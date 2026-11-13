@@ -44,7 +44,8 @@ public final class AgentTriggerChannels {
             key(HttpAgentTriggerChannel.ORG_NAME, HttpAgentTriggerChannel.MODULE_NAME),
             new HttpAgentTriggerChannel(),
             key(VoiceAgentChannel.ORG_NAME, VoiceAgentChannel.MODULE_NAME), new VoiceAgentChannel(),
-            key(A2aChannel.ORG_NAME, A2aChannel.MODULE_NAME), new A2aChannel());
+            key(A2aChannel.ORG_NAME, A2aChannel.MODULE_NAME), new A2aChannel(),
+            key(ScheduleChannel.ORG_NAME, ScheduleChannel.MODULE_NAME), new ScheduleChannel());
 
     private AgentTriggerChannels() {
     }

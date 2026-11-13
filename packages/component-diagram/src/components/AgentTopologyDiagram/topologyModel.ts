@@ -28,6 +28,8 @@ import {
     CDService,
     CDWorkflow,
     isVoiceAgentService,
+    SCHEDULE_MODULE,
+    scheduledRunFunctions,
     toIconDescriptor,
     VOICE_AGENT_MODULE,
 } from "@wso2/ballerina-core";
@@ -355,7 +357,7 @@ interface EntryLabels {
     icon?: string;
 }
 
-function entryLabelsFor(service: CDService): EntryLabels {
+function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
     const icon = toIconDescriptor(service.icon)?.url;
     if (isVoiceAgentService(service.type, icon)) {
         return {
@@ -368,6 +370,10 @@ function entryLabelsFor(service: CDService): EntryLabels {
     const modulePrefix = (service.type ?? "").split(":")[0] || "http";
     if (modulePrefix === A2A_MODULE) {
         return { title: "A2A", subtitle: "Agent-to-Agent", glyphType: modulePrefix, icon: toIconDescriptor(service.icon)?.url };
+    }
+    if (modulePrefix === SCHEDULE_MODULE) {
+        const listener = (model.listeners ?? []).find((candidate) => candidate.attachedServices?.includes(service.uuid));
+        return { title: listener?.symbol ?? "Schedule", subtitle: "Schedule", glyphType: modulePrefix };
     }
     return {
         title: serviceLabel(service),
@@ -574,11 +580,12 @@ function buildServiceEntries(model: CDModel, uuidToNodeId: Map<string, string>):
         const functions: Array<{ fn: CDFunction | CDResourceFunction; isResource: boolean }> = [
             ...(service.resourceFunctions ?? []).map((fn) => ({ fn, isResource: true as const })),
             ...(service.remoteFunctions ?? []).map((fn) => ({ fn, isResource: false as const })),
+            ...scheduledRunFunctions(service).map((fn) => ({ fn, isResource: false as const })),
         ];
         const entryId = `service::${agentNodeId(service.location.filePath, service.location.startLine.line)}`;
         const built = functions.map(({ fn, isResource }) => buildHandler(entryId, handlerLabelFor(fn, isResource), service.location.filePath, fn, uuidToNodeId, delegated));
         const own = [...built.filter((handler) => handler.node.wired), ...built.filter((handler) => !handler.node.wired)];
-        const labels = entryLabelsFor(service);
+        const labels = entryLabelsFor(model, service);
         entries.push({
             id: entryId,
             kind: "service",

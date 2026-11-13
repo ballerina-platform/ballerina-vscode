@@ -37,7 +37,7 @@ import {
 } from "@wso2/ballerina-core";
 // Imported from its own module: the barrel pulls in an LS transport jest cannot load.
 import { agentUsageKey } from "@wso2/ballerina-core/lib/interfaces/bi";
-import { isVoiceAgentService } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
+import { isVoiceAgentService, SCHEDULE_MODULE, scheduledRunFunctions } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 
 function iconUrl(icon?: string | IconDescriptor): string | undefined {
@@ -152,7 +152,7 @@ function entryPointTrigger(
     label: string,
     location: CDLocation
 ): AgentUsageTrigger {
-    const entryPoints = [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])];
+    const entryPoints = [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)];
     const wired = entryPoints.filter((fn) => (fn.connections?.length ?? 0) > 0 || (fn.workflows?.length ?? 0) > 0);
     return {
         ...trigger,
@@ -190,7 +190,8 @@ export function delegatedAgentUuids(model: CDModel): Set<string> {
 }
 
 function mentionedByHandler(service: CDService, uuid: string): boolean {
-    return [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])].some((fn) => fn.connections?.includes(uuid));
+    return [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+        .some((fn) => fn.connections?.includes(uuid));
 }
 
 function parentAgentUsages(model: CDModel, uuid: string): AgentUsage[] {
@@ -224,17 +225,24 @@ interface ServiceRows {
     isAgentChat: boolean;
     isVoiceChat: boolean;
     isHttp: boolean;
+    scheduleLabel?: string;
     tryIt?: AgentUsageTryIt;
     scopedTrigger: (rowLabel: string, location: CDLocation) => AgentUsageTrigger | undefined;
     serviceTrigger?: AgentUsageTrigger;
+}
+
+function scheduleListenerName(model: CDModel, service: CDService): string | undefined {
+    return (model.listeners ?? []).find((listener) => listener.attachedServices?.includes(service.uuid))?.symbol;
 }
 
 function serviceRows(model: CDModel, service: CDService, uuid: string, scope?: AgentTriggerDeletionScope): ServiceRows {
     const trigger = scope ? triggerFor(model, service) : undefined;
     const memberScoped = scope === "ENTRY_POINT" || scope === "ENTRY_POINT_BODY";
     const isVoiceChat = isVoiceAgentService(service.type, iconUrl(service.icon));
+    const isSchedule = modulePrefix(service.type) === SCHEDULE_MODULE;
     return {
-        subLabel: isVoiceChat && !service.absolutePath ? VOICE_SERVICE_LABEL : serviceSubLabel(service),
+        subLabel: isSchedule ? "Schedule" : isVoiceChat && !service.absolutePath ? VOICE_SERVICE_LABEL : serviceSubLabel(service),
+        scheduleLabel: isSchedule ? scheduleListenerName(model, service) : undefined,
         name: serviceName(service),
         isAgentChat: modulePrefix(service.type) === "ai",
         isVoiceChat,
@@ -266,7 +274,7 @@ function resourceUsage(service: CDService, resource: CDResourceFunction, rows: S
 }
 
 function remoteUsage(service: CDService, fn: CDFunction, rows: ServiceRows): AgentUsage {
-    const rowLabel = rows.isVoiceChat ? VOICE_CHAT_LABEL : fn.name;
+    const rowLabel = rows.isVoiceChat ? VOICE_CHAT_LABEL : rows.scheduleLabel ?? fn.name;
     return {
         label: rowLabel,
         serviceLabel: rows.subLabel,
@@ -317,7 +325,7 @@ function usagesForService(
         }
     }
 
-    for (const fn of service.remoteFunctions ?? []) {
+    for (const fn of [...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]) {
         if (runsAgent(fn, uuid, delegated)) {
             usages.push(remoteUsage(service, fn, rows));
         }

@@ -89,6 +89,11 @@ const SECTIONS: { kind: AgentTriggerKind; title: string; description: string }[]
         title: "File Sources",
         description: "The agent runs when a file becomes available in a location.",
     },
+    {
+        kind: "SCHEDULE",
+        title: "Scheduled Runs",
+        description: "The agent runs at a fixed interval, starting at a set time.",
+    },
 ];
 
 const EVENT_TRIGGER_SECTIONS: Partial<Record<AgentTriggerKind, { available: boolean; description: string }>> = {
@@ -130,8 +135,12 @@ const byPinThenName = (a: ServiceModel, b: ServiceModel) =>
 const isA2aChannel = (channel: ServiceModel | null) =>
     channel?.orgName === "ballerina" && channel?.moduleName === "a2a";
 
+const SCHEDULE_MODULE = "task";
+
 const channelIcon = (channel: ServiceModel) =>
-    CHANNEL_CODICONS[channel.moduleName]
+    channel.moduleName === SCHEDULE_MODULE
+        ? <Icon name="bi-clock" iconSx={{ fontSize: "24px", width: "24px", height: "24px" }} />
+        : CHANNEL_CODICONS[channel.moduleName]
         ? (
             <Icon
                 name={CHANNEL_CODICONS[channel.moduleName]}

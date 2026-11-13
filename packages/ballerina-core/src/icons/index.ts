@@ -113,6 +113,8 @@ export {
     resolveModuleFromIconUrl,
     VOICE_AGENT_MODULE,
     isVoiceAgentService,
+    SCHEDULE_MODULE,
+    scheduledRunFunctions,
     ENTRY_TYPE_GLYPH,
     resolveEntryTypeGlyph,
     KIND_DEFAULT_ICON,

@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import type { CDFunction, CDService } from "../interfaces/component-diagram";
+
 /**
  * A brand glyph override for an entry-point module: the `@wso2/ui-toolkit` `Icon` name to render,
  * plus the brand's tint color (omitted for glyphs that already read fine in the theme's default
@@ -111,9 +113,20 @@ export function isVoiceAgentService(type: string | undefined | null, iconUrl: st
 /** The module behind the WSO2 Integration voice agent. */
 export const VOICE_AGENT_MODULE = "ai.wso2.integration";
 
+/** The `ballerina/task` module, whose services run on a schedule. */
+export const SCHEDULE_MODULE = "task";
+
+/** The `execute` method a scheduled service's listener calls on each run; it is neither a resource nor remote. */
+export function scheduledRunFunctions(service: CDService): CDFunction[] {
+    return service.type === `${SCHEDULE_MODULE}:Service`
+        ? (service.functions ?? []).filter((fn) => fn.name === "execute")
+        : [];
+}
+
 export const ENTRY_TYPE_GLYPH: Record<string, BrandIcon & { isCodicon?: boolean }> = {
     ai: { glyph: "comment-discussion", isCodicon: true },
     [VOICE_AGENT_MODULE]: { glyph: "mic", isCodicon: true },
+    [SCHEDULE_MODULE]: { glyph: "bi-clock" },
     automation: { glyph: "bi-task" },
 };
 

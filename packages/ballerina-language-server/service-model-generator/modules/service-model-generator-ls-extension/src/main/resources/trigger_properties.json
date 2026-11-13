@@ -456,5 +456,22 @@
     "version": "0.8.0",
     "kind": "agent-a2a",
     "description": "Publish an agent so other agents can call it over the A2A protocol."
+  },
+  "30": {
+    "name": "task",
+    "orgName": "ballerina",
+    "packageName": "task",
+    "keywords": [
+      "schedule",
+      "task",
+      "timer",
+      "interval",
+      "recurring",
+      "cron"
+    ],
+    "triggerName": "Schedule",
+    "version": "2.11.4",
+    "kind": "agent-schedule",
+    "description": "Run an agent at a fixed interval, starting at a set time."
   }
 }

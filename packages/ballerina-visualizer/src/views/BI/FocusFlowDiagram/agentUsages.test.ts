@@ -1347,3 +1347,53 @@ describe("enteringUsageKeys", () => {
         expect(enteringUsageKeys([chat, hook], [chat])).toEqual([]);
     });
 });
+
+describe("schedule rows", () => {
+    const SCHEDULE_BAL = "/proj/schedule.bal";
+    const scheduleModel = {
+        ...model,
+        listeners: [
+            {
+                symbol: "dailyDigest",
+                location: { filePath: SCHEDULE_BAL, ...range(2) },
+                attachedServices: ["schedule-service"],
+                uuid: "schedule-listener",
+            },
+        ],
+        services: [
+            ...(model.services ?? []),
+            {
+                location: { filePath: SCHEDULE_BAL, ...range(8) },
+                attachedListeners: ["schedule-listener"],
+                connections: [AGENT_UUID],
+                functions: [
+                    {
+                        name: "execute",
+                        location: { filePath: SCHEDULE_BAL, ...range(9) },
+                        connections: [AGENT_UUID],
+                    },
+                ],
+                remoteFunctions: [],
+                resourceFunctions: [],
+                absolutePath: "",
+                type: "task:Service",
+                icon: "task.png",
+                uuid: "schedule-service",
+                enableFlowModel: true,
+                sortText: "schedule.bal8",
+            },
+        ],
+    } as unknown as CDModel;
+
+    it("shows a scheduled run under its listener's name, opening its execute method", () => {
+        const row = findAgentUsages(scheduleModel, { filePath: AGENTS_BAL, startLine: 4 })
+            .find((usage) => usage.type === "task:Service");
+        expect(row).toMatchObject({
+            label: "dailyDigest",
+            serviceLabel: "Schedule",
+            functionName: "execute",
+            documentUri: SCHEDULE_BAL,
+            position: { startLine: 9, endLine: 10 },
+        });
+    });
+});

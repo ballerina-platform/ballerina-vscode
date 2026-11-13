@@ -540,6 +540,22 @@ describe("buildTopology", () => {
         expect(onSubAgent.nodes.has(agentId(AGENTS_BAL, 5))).toBe(false);
     });
 
+    it("wires a scheduled service's execute to the agent it runs, titled by its listener", () => {
+        const agent = agentConnection("s", "newsAgent", AGENTS_BAL, 1);
+        const svc: CDService = {
+            ...service(SERVICES_BAL, 1, "task:Service", "", ["s"], []),
+            uuid: "schedule-service",
+            functions: [{ name: "execute", location: { filePath: SERVICES_BAL, ...range(2) }, connections: ["s"],
+                agentCalls: [{ connection: "s", line: 3 }] }],
+        };
+        const model = { ...modelOf([agent], [svc]), listeners: [{ symbol: "newsAgentSchedule", uuid: "l",
+            attachedServices: ["schedule-service"], location: { filePath: SERVICES_BAL, ...range(0) } }] } as unknown as CDModel;
+        const graph = buildTopology({ model, agents: [artifact("newsAgent", AGENTS_BAL, 1)] });
+
+        expect(graph.entries[0]).toMatchObject({ title: "newsAgentSchedule", subtitle: "Schedule", glyphType: "task" });
+        expect(graph.agents[0].orphan).toBe(false);
+    });
+
     it("marks an agent reachable from nothing as orphan", () => {
         const orphan = agentConnection("orph", "orphanAgent", AGENTS_BAL, 1);
         const graph = buildTopology({
