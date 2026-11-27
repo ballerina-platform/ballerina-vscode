@@ -78,6 +78,31 @@
       "items": [
         {
           "metadata": {
+            "label": "ai.azure",
+            "description": "",
+            "keywords": []
+          },
+          "items": [
+            {
+              "metadata": {
+                "label": "foundryPlatformHeaders",
+                "description": "Builds the platform headers a hosted agent forwards on its outbound calls to Foundry platform\nservices.\n\nAdd these headers to every outbound call the agent makes to a Foundry platform service, such as\nstorage, the toolbox (MCP) proxy or A2A, which are reached through the project endpoint\n(`FOUNDRY_PROJECT_ENDPOINT`, also in `ctx.agent.projectEndpoint`). The service uses them to resolve\nthe caller's context on its side. The listener doesn't add them to outbound calls for you.\n\nThe result holds `x-agent-foundry-call-id` with the call ID of the invocation, unchanged, when\nthe request carried one (`ctx.callId` is a string); otherwise it is empty, as in a local run. The\ncall ID is opaque: forward it as it is and never parse it or depend on its format.\n\nThe user ID (`x-agent-user-id`, `ctx.userId`) is intentionally not included. Foundry platform\nservices don't accept or trust it; it is only a partition key for per-user state inside the\ncontainer. The headers are in addition to the agent's own credentials: keep sending the\n`Authorization` header of the agent's managed identity as before.\n\nThe returned map is a new, mutable map each time, and it can be passed directly as the `headers`\nargument of an `http:Client` method, or assigned to a header map and extended with more headers:\n\n```ballerina\nresource function post invocations(@http:Payload json payload, azure:FoundryContext ctx)\n        returns json|error {\n    map<string|string[]> headers = azure:foundryPlatformHeaders(ctx);\n    headers[\"Authorization\"] = string `Bearer ${check getManagedIdentityToken()}`;\n    return check foundryClient->post(\"/storage/items\", payload, headers);\n}\n```\n",
+                "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_ai.azure_1.6.0.png"
+              },
+              "codedata": {
+                "node": "FUNCTION_CALL",
+                "org": "ballerinax",
+                "module": "ai.azure",
+                "packageName": "ai.azure",
+                "symbol": "foundryPlatformHeaders",
+                "version": "1.6.0"
+              },
+              "enabled": true
+            }
+          ]
+        },
+        {
+          "metadata": {
             "label": "azure_storage_service.blobs",
             "description": "",
             "keywords": []
@@ -242,31 +267,6 @@
                 "packageName": "ai.azure",
                 "symbol": "createCredential",
                 "version": "1.6.0"
-              },
-              "enabled": true
-            }
-          ]
-        },
-        {
-          "metadata": {
-            "label": "azure.storage.blob",
-            "description": "",
-            "keywords": []
-          },
-          "items": [
-            {
-              "metadata": {
-                "label": "parseEvent",
-                "description": "Parses one delivered blob event into a `BlobEvent`, for applications that receive blob events\nby another route, such as an Event Grid subscription delivering to Azure Service Bus.\n",
-                "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_azure.storage.blob_1.0.1.png"
-              },
-              "codedata": {
-                "node": "FUNCTION_CALL",
-                "org": "ballerinax",
-                "module": "azure.storage.blob",
-                "packageName": "azure.storage.blob",
-                "symbol": "parseEvent",
-                "version": "1.0.1"
               },
               "enabled": true
             }
