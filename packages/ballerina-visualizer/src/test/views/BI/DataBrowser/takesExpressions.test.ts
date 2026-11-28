@@ -16,8 +16,8 @@
  * under the License.
  */
 
-jest.mock("@wso2/ballerina-side-panel", () => ({
-    InsertTargetContext: {},
+jest.mock("@wso2/ballerina-side-panel", () => ({ InsertTargetContext: {} }));
+jest.mock("@wso2/ballerina-core", () => ({
     isSecretField: (field: { key: string; label?: string }) => /secret|api key/i.test(`${field.key} ${field.label ?? ""}`),
 }));
 jest.mock("@wso2/ballerina-rpc-client", () => ({}));

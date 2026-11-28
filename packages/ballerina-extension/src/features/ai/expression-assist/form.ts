@@ -19,7 +19,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FormAssistQuestion, FormAssistRequest, FormAssistResponse, FormAssistSlot } from "@wso2/ballerina-core";
+import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistQuestion, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
 import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
@@ -67,6 +67,11 @@ const newFormRun = (): FormRunState => ({ ...newAttemptState<FormCandidate>(), t
 const answered = (run: FormRunState) => !!(run.declined || run.question || run.explanation);
 const slotAt = (req: FormAssistRequest, path: string) => req.slots.find((slot) => slot.path === path);
 
+// The error orb asks for a fix, so an answer that changes nothing leaves the errors in place.
+export const fixingErrors = (req: FormAssistRequest) => req.instruction === FORM_FIX_REQUEST && !!req.errors?.length;
+const FIX_NOT_EXPLAINED = "The request asks to fix the listed errors, so an explanation is not an answer: submit_form with values that clear them, "
+    + "or call needs_flow_change when the cause is outside this form's values, such as the enclosing function or what this node calls.";
+
 // A run that ended on compiler errors, and no answer that needs the user, goes to a stronger model with what was tried.
 export function assistForm(req: FormAssistRequest): Promise<FormAssistResponse> {
     return withEscalation(
@@ -83,7 +88,7 @@ async function describeSubject(req: FormAssistRequest): Promise<Enclosing> {
         return describeEnclosing(req);
     }
     const enclosing = await describeEnclosing({ ...req, context: { ...req.context, startLine: req.subjectRange.startLine } });
-    return enclosing.code ? enclosing : { signature: "", code: await subjectCode(req, req.subjectRange) };
+    return enclosing.code ? enclosing : { signature: "", code: await subjectCode(req, req.subjectRange).catch(() => "") };
 }
 
 function runForm(req: FormAssistRequest, run: FormRunState, model: AnthropicModel, earlierTries: string): Promise<FormAssistResponse> {
@@ -186,7 +191,8 @@ function buildTools(req: FormAssistRequest, run: FormRunState, names: string[]) 
         explain: explainTool(run,
             "Only to say what this node or one of its current values means or does; it changes nothing. Never for what to add, change or suggest, even when asked as a question: submit those.",
             "One to three plain sentences; the first one answers the question asked, with no lead-in about what the node is. For \"explain this\", "
-                + "what the node does and what its values are for; asked what is missing or what else fits, the likely additions. Name values by their labels; no code, types or module names", "submit_form"),
+                + "what the node does and what its values are for; asked what is missing or what else fits, the likely additions. Name values by their labels; no code, types or module names", "submit_form",
+            () => (fixingErrors(req) ? FIX_NOT_EXPLAINED : undefined)),
         ...configurableTool(req, run),
         ...lookupTools(req, run, [...req.slots.map((slot) => slot.property), ...req.groups.flatMap((group) => group.item.map((field) => field.property))]
             .map((property) => siteFor(req, property))),
@@ -237,9 +243,9 @@ async function submitCandidate(req: FormAssistRequest, run: FormRunState, names:
     const next = candidate.flowChange
         ? "Call needs_flow_change again with these values fixed, or with none."
         : "Fix and submit again with every value, or call cannot_do if the form cannot hold what was asked.";
-    // A submit and a hand-off sent in one step are one answer: the hand-off carries the submitted values.
-    if (run.verified && run.best && !candidate.errors.length) {
-        run.best = joinCandidates(run.best, candidate);
+    // A submit and a hand-off sent in one step are one answer: the hand-off carries the submitted values, and keeps only its own that compile.
+    if (run.verified && run.best && (!candidate.errors.length || candidate.flowChange)) {
+        run.best = joinCandidates(run.best, candidate.errors.length ? { ...candidate, values: {}, groups: {}, actions: [], configurables: {} } : candidate);
         return "OK";
     }
     return recordAttempt(run, candidate) ? "OK" : attemptFeedback(candidate.errors, hints, [next]);
@@ -276,6 +282,17 @@ function generatedNameError(req: FormAssistRequest, run: FormRunState, candidate
 }
 
 // A group's row written as a value is the usual slip, so the error says where rows go.
+// The language server keys a value's description as `<key>Description`, e.g. typeDescription for type.
+function emptyDescribedValues(req: FormAssistRequest, candidate: FormCandidate, valueOf: (path: string) => string): string[] {
+    if (candidate.flowChange || req.focus) {
+        return [];
+    }
+    return Object.entries(candidate.values).flatMap(([path, text]) => {
+        const described = path.endsWith("Description") ? slotAt(req, path.slice(0, -"Description".length)) : undefined;
+        return described && text.trim() && !valueOf(described.path).trim() ? [`${described.path} (${described.label}): needs a value, since ${path} describes it`] : [];
+    });
+}
+
 function unknownPathError(req: FormAssistRequest, path: string): string {
     const group = req.groups.find((known) => path.startsWith(known.id));
     return group
@@ -342,6 +359,7 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
     const checked = (slot: FormAssistSlot) => !req.focus || slot.path in candidate.values;
     req.slots.filter((slot) => !candidate.flowChange && !slot.optional && !slot.withheld && !slot.credential && checked(slot) && applies(slot) && !slot.value.trim() && !candidate.values[slot.path]?.trim())
         .forEach((slot) => errors.push(`${slot.path} (${slot.label}): needs a value`));
+    errors.push(...emptyDescribedValues(req, candidate, valueOf));
     for (const { id } of candidate.actions) {
         if (!req.actions?.some((action) => action.id === id)) {
             errors.push(`${id}: no such action in this form`);
@@ -366,6 +384,9 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
         });
         rows.forEach((row, index) => group.item.forEach((field) => {
             const value = row[field.key] ?? "";
+            if (isWithheldCell(value)) {
+                return;
+            }
             if (!value.trim() && !field.property.optional) {
                 errors.push(`${id}[${index + 1}].${field.key}: needs a value`);
             }

@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ExpressionAssistRequest, FormAssistGroup, FormAssistRequest, FormAssistSlot } from "@wso2/ballerina-core";
+import { ExpressionAssistRequest, FormAssistGroup, FormAssistRequest, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
 import { NIL_RULES } from "../agent/nil-rules";
 
 const SURROUNDING_CODE_RULE = "The surrounding code marks where this value's node is, or where a new node goes. Only the if, else and loop blocks that contain the marker apply: their conditions say what is true where the value runs, so use them to make values and messages specific. Code elsewhere in the function is background; do not copy its values or messages.";
@@ -142,6 +142,8 @@ Filling values:
 - "Fill this form" fills every empty required value, and an optional one the node is pointless without: a value in
   scope of the right type when one fits, otherwise a realistic sample, listed in samples. In sources, say where each
   value taken from the code or scope comes from.
+- A request that says what the node does also asks for the optional values that follow from it, such as what it
+  returns; when no type in scope fits, use a basic one that holds it (string, a number type or json).
 - A credential (a key, token or password) never gets a sample or placeholder: use a configurable or variable in scope
   made for this form's own service, or a new one from create_configurable when the request asks for it; else leave it
   empty and say in the note that it still needs to be entered. A missing credential is never a flow change.
@@ -231,12 +233,17 @@ const promptFieldRule = (property: ExpressionAssistRequest["context"]["property"
 
 const namesVariable = (property: ExpressionAssistRequest["context"]["property"]) => selectedKind(property) === "LV_EXPRESSION";
 
+const agentContext = (agent: string | undefined, scope: string): string => agent
+    ? `The form belongs to this agent. Fit the values to it: a tool's description says when the agent calls it, and its Instructions name the tools it uses. ${scope}\n${agent}`
+    : "";
+
 export function buildUserPrompt(req: ExpressionAssistRequest, scope: string, expectedType: string, errors: string[], enclosing: Enclosing): string {
     const value = req.context.expression.trim();
     const otherFields = req.form?.fields ?? [];
     const listed = listedValues(req.context.property);
     const context = [
         req.form?.node ? `Node: ${req.form.node}` : "",
+        agentContext(req.agent, "The agent below is as saved; where this form's fields differ, they are newer and win."),
         enclosing.code ? `Surrounding code:\n${enclosing.code}` : enclosing.signature ? `Inside: ${enclosing.signature}` : "",
         otherFields.length ? `Other fields in this form:\n${otherFields.map(({ label, value }) => `- ${label}: ${value}`).join("\n")}` : "",
         req.formParts?.length ? `Other parts of this form:\n${req.formParts.map((part) => `- ${part}`).join("\n")}\n${OTHER_FIELDS_RULE}` : "",
@@ -498,7 +505,7 @@ const SUBJECT_CODE_RULE = "The code above is what this form edits, and its Value
 export function buildFormPrompt(req: FormAssistRequest, scope: string, enclosing: Enclosing, records: Record<string, string> = {}): string {
     const context = [
         `Node: ${req.node}`,
-        req.agent ? `The form belongs to this agent. Fit the values to it: a tool's description says when the agent calls it, and its Instructions name the tools it uses. Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool, its memory, its model provider, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win.\n${req.agent}` : "",
+        agentContext(req.agent, "Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool, its memory, its model provider, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win."),
         req.focus ? `Asked from the field: ${req.focus.label} (${req.focus.key}). It tells you what "this" refers to; it does not need to change. Change only what the request asks for and keep every other value as it is.` : "",
         askedLine(req.asked),
         req.errors?.length ? `Current errors:\n${req.errors.map((error) => `- ${error}`).join("\n")}` : "",
@@ -555,7 +562,9 @@ function groupLines(group: FormAssistGroup): string {
     const fields = group.item.map((field) => `${field.key} (${field.label}${field.property.optional ? ", optional" : ""}): ${field.typeFrom ? `a value of the row's ${field.typeFrom}` : declaredType(field.property)}`).join(", ");
     const rows = group.rows.map((row, index) => `    ${index + 1}. ${JSON.stringify(row)}`);
     const append = group.rows.length ? `    A new row goes after row ${group.rows.length} unless the request names a position.` : "";
-    return [`- ${group.id} (${group.label}, ${limits})${onlyWhen(group.when)}; each row: ${fields}.${about}`, ...rows, append].filter(Boolean).join("\n");
+    const withheld = group.rows.some((row) => Object.values(row).some(isWithheldCell))
+        ? "    A value shown as <withheld N> is a secret that is not shown; keep it exactly as written unless asked to change it." : "";
+    return [`- ${group.id} (${group.label}, ${limits})${onlyWhen(group.when)}; each row: ${fields}.${about}`, ...rows, append, withheld].filter(Boolean).join("\n");
 }
 
 // The values a select or a toggle accepts; empty when the select lists none.

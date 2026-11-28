@@ -1134,7 +1134,7 @@ function ArtifactFormContent(props: ArtifactFormProps) {
                 // As the diagnostics do: the node's codedata brings its module, e.g. ai.anthropic for a model provider.
                 codedata: nodeCodedata ?? fieldsRef.current.find((field) => field.key === input.key)?.codedata,
                 imports: formImportsRef.current[input.key],
-            }, input),
+            }, input, target.agent),
             abortExpressionAssist: (requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId }),
             assistForm: (instruction, description, requestId, context) => assistFormInForm(rpcClient, {
                 fileName,

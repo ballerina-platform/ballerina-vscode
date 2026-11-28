@@ -17,9 +17,9 @@
  */
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Configurables, InsertTarget, InsertTargetContext, InsertTargetContextType, isSecretField } from "@wso2/ballerina-side-panel";
+import { Configurables, InsertTarget, InsertTargetContext, InsertTargetContextType } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { InputType, LineRange } from "@wso2/ballerina-core";
+import { InputType, isSecretField, LineRange } from "@wso2/ballerina-core";
 import { ViewContent } from "@wso2/ui-toolkit";
 import { DataBrowser, DataBrowserProps } from "./DataBrowser";
 import { ValuePicker } from "./ValuePicker";

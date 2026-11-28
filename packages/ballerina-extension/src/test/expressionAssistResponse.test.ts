@@ -23,7 +23,12 @@ jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [] })
 jest.mock("../features/ai/expression-assist/run", () => ({}));
 jest.mock("../features/ai/expression-assist/context", () => ({}));
 
-import { checkForm, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
+jest.mock("@wso2/ballerina-core", () => ({
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"),
+}));
+import { FORM_FIX_REQUEST } from "@wso2/ballerina-core";
+import { checkForm, fixingErrors, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
 import { asDeclared, createConfigurableTool, namedIn } from "../features/ai/expression-assist/configurable";
 import { handOffRequestErrors } from "../features/ai/expression-assist/attempt";
 
@@ -138,6 +143,48 @@ describe("form Copilot focused on one field", () => {
 
     it("still asks for every empty required field when the whole form is filled", async () => {
         expect(await errorsOf(false)).toContain("properties.variable (Name): needs a value");
+    });
+});
+
+describe("form Copilot describing a value it leaves empty", () => {
+    const slot = (path: string, label: string) => ({ path, label, value: "", optional: true, property: { types: [] } });
+    const errorsOf = async (values: Record<string, string>, focused = false) => {
+        const req = {
+            slots: [slot("type", "Return Type"), slot("typeDescription", "Description")],
+            groups: [],
+            ...(focused ? { focus: { key: "typeDescription", label: "Description" } } : {}),
+        } as unknown as Parameters<typeof checkForm>[0];
+        const candidate = { values, groups: {}, imports: {}, actions: [], errors: [] } as unknown as Parameters<typeof checkForm>[1];
+        await checkForm(req, candidate, [], { searches: 0, modules: new Map(), seen: [] }, []);
+        return candidate.errors;
+    };
+    const missingType = "type (Return Type): needs a value, since typeDescription describes it";
+    const quiet = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    afterAll(() => quiet.mockRestore());
+
+    it("asks for the value its description is set for", async () => {
+        expect(await errorsOf({ typeDescription: "The quotient" })).toContain(missingType);
+    });
+
+    it("accepts the value and its description together", async () => {
+        expect(await errorsOf({ type: "float", typeDescription: "The quotient" })).not.toContain(missingType);
+    });
+
+    it("leaves the value alone for a request asked from the description field", async () => {
+        expect(await errorsOf({ typeDescription: "The quotient" }, true)).not.toContain(missingType);
+    });
+});
+
+describe("form Copilot asked to fix errors", () => {
+    const req = (instruction: string, errors: string[]) => ({ instruction, errors }) as unknown as Parameters<typeof fixingErrors>[0];
+
+    it("holds the error orb's request to a fix while errors are listed", () => {
+        expect(fixingErrors(req(FORM_FIX_REQUEST, ["invalid invocation of a non-isolated function in an 'isolated' function"]))).toBe(true);
+    });
+
+    it("lets other requests, and a fix request with no errors, be explained", () => {
+        expect(fixingErrors(req("What does this node do?", ["some error"]))).toBe(false);
+        expect(fixingErrors(req(FORM_FIX_REQUEST, []))).toBe(false);
     });
 });
 
