@@ -259,7 +259,17 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
                 await removeLocalConnection(rpcClient, recentIdentifier).catch((reason) =>
                     console.error(">>> Error removing the connection that was not created", reason),
                 );
+                return;
             }
+            // WSO2 Cloud has the connection: the local one keeps its configurables, and the wizard ends rather than create it again.
+            rpcClient.getCommonRpcClient().showErrorMessage({
+                message: `The WSO2 Cloud connection ${recentIdentifier} was created, but its configuration in this project was not finished: ${
+                    error instanceof Error ? error.message : String(error)
+                }. Check its values in config.bal before running.`,
+            });
+            platformRpcClient.refreshConnectionList();
+            resetDevantConfigs();
+            onClose({ recentIdentifier, artifactType: DIRECTORY_MAP.CONNECTION });
         },
         onSuccess: (_, { recentIdentifier }) => {
             platformRpcClient.refreshConnectionList();

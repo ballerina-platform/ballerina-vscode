@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
+import React, { useCallback, useEffect, useMemo, useState, type FC } from "react";
 import styled from "@emotion/styled";
 import { DIRECTORY_MAP, IntrospectCredentialsResponse, ParentPopupData, TableInfo } from "@wso2/ballerina-core";
 import { Tabs, ThemeColors, Typography, Button, Dropdown, OptionProps } from "@wso2/ui-toolkit";
@@ -364,8 +364,8 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
     const [connectionName, setConnectionName] = useState("");
     const [selectedUserCredentialId, setSelectedUserCredentialId] = useState<string>("");
     const [connectionError, setConnectionError] = useState<string | null>(null);
-    // The name the connection was written to the project under, when WSO2 Cloud then refused it.
-    const persistedName = useRef<string>();
+    // What the connection was written to the project as, when WSO2 Cloud then refused it: saving again resends only that.
+    const [persisted, setPersisted] = useState<{ name: string; selection: string }>();
     const [lsErrorDetails, setLsErrorDetails] = useState<LSErrorDetails>({ errorMessage: null });
     const [tableSearch, setTableSearch] = useState("");
 
@@ -522,7 +522,7 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
             const connNameDiagnostic = isValidDevantConnName(
                 connectionName,
                 existingDevantConnNames,
-                biConnectionNames.filter((name) => name !== persistedName.current),
+                biConnectionNames.filter((name) => name !== persisted?.name),
                 !!importedConnection,
             );
             if (connNameDiagnostic) {
@@ -539,8 +539,14 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
             const visualizerLocation = await rpcClient.getVisualizerLocation();
             const projPath = visualizerLocation.projectPath;
 
-            // Saving again after WSO2 Cloud refused the connection: the project already has it under this name.
-            if (persistedName.current !== connectionName) {
+            const selection = JSON.stringify([properties, tables.filter((item) => item.selected).map((item) => item.table)]);
+            if (persisted && persisted.selection !== selection) {
+                throw new Error(
+                    `${persisted.name} is already in this project with another database or other tables. Delete it from the project and add the connection again to change them.`,
+                );
+            }
+            // Saving again after WSO2 Cloud refused the connection: the project already has it.
+            if (!persisted) {
                 const persistResult = await persistConnection({
                     connectorWizardRpcClient: rpcClient.getConnectorWizardRpcClient(),
                     projectPath: projPath,
@@ -554,7 +560,7 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
                     if (persistResult.lsErrorDetails) setLsErrorDetails(persistResult.lsErrorDetails);
                     throw new Error(persistResult.connectionError);
                 }
-                persistedName.current = connectionName;
+                setPersisted({ name: connectionName, selection });
             }
 
             await createDevantConnection();
@@ -850,7 +856,7 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
                     <>
                         <CreatePersistConnectionStep
                             connectionName={connectionName}
-                            onConnectionNameChange={importedConnection ? () => {} : handleConnectionNameChange}
+                            onConnectionNameChange={importedConnection || persisted ? () => {} : handleConnectionNameChange}
                             connectorCredentials={connectorCredentials}
                             fieldValues={selectedMarketplaceItem && devantFieldValues ? devantFieldValues : fieldValues}
                             connectionError={saveDbConnError?.message ?? connectionError}
@@ -858,7 +864,7 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
                             onSave={saveDatabaseConnection}
                             isSaving={isSavingDbConn}
                             showConfigurablesPanel={!!!selectedMarketplaceItem}
-                            readOnlyConnectionName={!!importedConnection}
+                            readOnlyConnectionName={!!importedConnection || !!persisted}
                             additionalFields={
                                 !!selectedMarketplaceItem &&
                                 !!!importedConnection && (
