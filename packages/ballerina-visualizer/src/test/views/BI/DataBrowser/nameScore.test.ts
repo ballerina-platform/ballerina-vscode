@@ -18,7 +18,7 @@
 
 jest.mock("@wso2/ballerina-rpc-client", () => ({}));
 jest.mock("../../../../utils/bi", () => ({}));
-jest.mock("react-markdown", () => () => null);
+jest.mock("react-markdown", () => (): null => null);
 jest.mock("@wso2/ui-toolkit", () => ({ ThemeColors: {} }));
 jest.mock("../../../../views/BI/HelperPaneNew/utils/iconUtils", () => ({}));
 jest.mock("@wso2/ballerina-side-panel", () => ({}));

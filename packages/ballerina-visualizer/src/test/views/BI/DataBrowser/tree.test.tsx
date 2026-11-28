@@ -31,7 +31,7 @@ jest.mock("../../../../utils/bi", () => ({}));
 jest.mock("../../../../views/BI/HelperPaneNew/utils/iconUtils", () => ({ HelperPaneIconType: {}, getHelperPaneIcon: (): null => null }));
 
 import { DataNode, treeKeyDown } from "../../../../views/BI/DataBrowser/tree";
-import { descendantsWhere } from "../../../../views/BI/DataBrowser/useDataTree";
+import { DataItem, descendantsWhere } from "../../../../views/BI/DataBrowser/useDataTree";
 
 declare global {
     // eslint-disable-next-line no-var
@@ -118,8 +118,8 @@ describe("record rows in the Data Browser", () => {
 
 describe("the item row of a record array", () => {
     it("shows the fields of the item the stepper is on when responses arrive out of order", async () => {
-        const pending: Record<string, (fields: unknown[]) => void> = {};
-        const fetchFields = jest.fn((parent: { path: string }) => new Promise((resolve) => (pending[parent.path] = resolve)));
+        const pending: Record<string, (fields: DataItem[]) => void> = {};
+        const fetchFields = jest.fn((parent: DataItem) => new Promise<DataItem[]>((resolve) => (pending[parent.path] = resolve)));
         const item = { path: "list[0]", name: "list", type: "Order", opens: true, elementOf: "list" };
         act(() => root.render(<DataNode item={item} depth={0} fetchFields={fetchFields} defaultExpanded />));
         const next = container.querySelector<HTMLElement>("[aria-label='Next Item']")!;

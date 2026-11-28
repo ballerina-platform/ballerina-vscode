@@ -51,7 +51,7 @@ afterEach(() => {
 
 function search(query: string, childrenOf: (parent: DataItem) => Promise<DataItem[]>) {
     const latest: { current?: DataSearch } = {};
-    function Probe() {
+    function Probe(): null {
         latest.current = useDataSearch(query, sections, childrenOf, source);
         return null;
     }
