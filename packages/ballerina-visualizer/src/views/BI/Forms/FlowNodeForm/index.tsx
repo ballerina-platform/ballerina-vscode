@@ -143,6 +143,7 @@ import React from "react";
 import { SidePanelView } from "../../FlowDiagram/PanelManager";
 import { ConnectionKind, useCreateNode } from "../../../../components/ConnectionSelector";
 import { getFilteredTypesByKind } from "../../TypeEditor/utils";
+import { useAssistTarget } from "../../AIChatAgent/agentScope";
 import { useModalStack } from "../../../../Context";
 import { getArrayElementValues, getArraySubFormFieldFromTypes, stringToRawArrayElements, stringToRawObjectEntries } from "@wso2/ballerina-side-panel/lib/components/editors/utils";
 import { useAssistantName } from "../../../../hooks/useProductMode";
@@ -358,6 +359,7 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
     } = props;
 
     const { rpcClient } = useRpcContext();
+    const assistTarget = useAssistTarget(rpcClient);
 
     const [baseFields, setBaseFields] = useState<FormField[]>([]);
     const [formDiagnostics, setFormDiagnostics] = useState<DiagnosticMessage[]>([]);
@@ -1596,8 +1598,8 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
             startLine: updateLineRange(targetLineRange, expressionOffsetRef.current).startLine,
             codedata: node.codedata,
             imports: formImportsRef.current[input.key],
-        }, input);
-    }, [rpcClient, fileName, targetLineRange, node]);
+        }, input, assistTarget.agent);
+    }, [rpcClient, fileName, targetLineRange, node, assistTarget.agent]);
 
     const handleCompletionItemSelect = async (
         value: string,

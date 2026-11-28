@@ -233,12 +233,17 @@ const promptFieldRule = (property: ExpressionAssistRequest["context"]["property"
 
 const namesVariable = (property: ExpressionAssistRequest["context"]["property"]) => selectedKind(property) === "LV_EXPRESSION";
 
+const agentContext = (agent: string | undefined, scope: string): string => agent
+    ? `The form belongs to this agent. Fit the values to it: a tool's description says when the agent calls it, and its Instructions name the tools it uses. ${scope}\n${agent}`
+    : "";
+
 export function buildUserPrompt(req: ExpressionAssistRequest, scope: string, expectedType: string, errors: string[], enclosing: Enclosing): string {
     const value = req.context.expression.trim();
     const otherFields = req.form?.fields ?? [];
     const listed = listedValues(req.context.property);
     const context = [
         req.form?.node ? `Node: ${req.form.node}` : "",
+        agentContext(req.agent, "The agent below is as saved; where this form's fields differ, they are newer and win."),
         enclosing.code ? `Surrounding code:\n${enclosing.code}` : enclosing.signature ? `Inside: ${enclosing.signature}` : "",
         otherFields.length ? `Other fields in this form:\n${otherFields.map(({ label, value }) => `- ${label}: ${value}`).join("\n")}` : "",
         req.formParts?.length ? `Other parts of this form:\n${req.formParts.map((part) => `- ${part}`).join("\n")}\n${OTHER_FIELDS_RULE}` : "",
@@ -500,7 +505,7 @@ const SUBJECT_CODE_RULE = "The code above is what this form edits, and its Value
 export function buildFormPrompt(req: FormAssistRequest, scope: string, enclosing: Enclosing, records: Record<string, string> = {}): string {
     const context = [
         `Node: ${req.node}`,
-        req.agent ? `The form belongs to this agent. Fit the values to it: a tool's description says when the agent calls it, and its Instructions name the tools it uses. Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool, its memory, its model provider, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win.\n${req.agent}` : "",
+        agentContext(req.agent, "Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool, its memory, its model provider, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win."),
         req.focus ? `Asked from the field: ${req.focus.label} (${req.focus.key}). It tells you what "this" refers to; it does not need to change. Change only what the request asks for and keep every other value as it is.` : "",
         askedLine(req.asked),
         req.errors?.length ? `Current errors:\n${req.errors.map((error) => `- ${error}`).join("\n")}` : "",

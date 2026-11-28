@@ -141,7 +141,8 @@ async function signedIn(ai: ReturnType<BallerinaRpcClient["getAiPanelRpcClient"]
 export async function assistExpressionInForm(
     rpcClient: BallerinaRpcClient,
     { fileName, startLine, codedata, imports }: AssistLocation,
-    { key, property, value, variableType, ...input }: AssistInput
+    { key, property, value, variableType, ...input }: AssistInput,
+    agent?: string
 ): Promise<ExpressionAssistResponse> {
     const ai = rpcClient.getAiPanelRpcClient();
     if (!(await signedIn(ai))) {
@@ -150,6 +151,7 @@ export async function assistExpressionInForm(
     const typed = variableType ? { ...property, types: property.types.map((type) => ({ ...type, ballerinaType: variableType })) } : property;
     return ai.assistExpression({
         ...input,
+        agent,
         filePath: fileName,
         field: { label: property.metadata?.label ?? key, description: property.metadata?.description },
         context: {
