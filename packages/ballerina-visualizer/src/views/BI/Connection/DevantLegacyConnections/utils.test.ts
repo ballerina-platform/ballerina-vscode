@@ -18,7 +18,7 @@
 
 import type { PlatformExtState } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { MarketplaceItem } from "@wso2/wso2-platform-core";
-import { KB_SERVICE_TAG, devantIdsOf, filterConnectionMarketplaceItems, generateInitialConnectionName, hasDevantProject, isValidDevantConnName } from "./utils";
+import { KB_SERVICE_TAG, devantIdsOf, filterConnectionMarketplaceItems, generateInitialConnectionName, hasDevantProject, isValidDevantConnName, removeLocalConnection } from "./utils";
 
 const PAGE_SIZE = 24;
 
@@ -151,5 +151,31 @@ describe("devantIdsOf", () => {
 
     it("answers blanks for what is not selected", () => {
         expect(devantIdsOf(undefined)).toEqual({ orgId: "", componentId: "", projectId: "", envKey: undefined });
+    });
+});
+
+describe("removeLocalConnection", () => {
+    const client = (connections: unknown[]) => {
+        const deleteFlowNode = jest.fn(async () => ({}));
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({ getModuleNodes: async () => ({ flowModel: { connections } }), deleteFlowNode }),
+            getVisualizerRpcClient: () => ({ joinProjectPath: async ({ segments }: { segments: string[] }) => ({ filePath: `/ws/shop/${segments[0]}` }) }),
+        };
+        return { rpcClient: rpcClient as never, deleteFlowNode };
+    };
+    const node = (name: string) => ({ properties: { variable: { value: name } }, codedata: { lineRange: { fileName: "connections.bal" } } });
+
+    it("deletes the connection of that name from its file", async () => {
+        const orders = node("orders_db");
+        const { rpcClient, deleteFlowNode } = client([node("billing"), orders]);
+        await removeLocalConnection(rpcClient, "orders_db");
+        expect(deleteFlowNode).toHaveBeenCalledTimes(1);
+        expect(deleteFlowNode).toHaveBeenCalledWith({ filePath: "/ws/shop/connections.bal", flowNode: orders });
+    });
+
+    it("deletes nothing when the project has no connection of that name", async () => {
+        const { rpcClient, deleteFlowNode } = client([node("billing")]);
+        await removeLocalConnection(rpcClient, "orders_db");
+        expect(deleteFlowNode).not.toHaveBeenCalled();
     });
 });

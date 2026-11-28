@@ -19,6 +19,7 @@
 import { SyntaxTree } from "@wso2/ballerina-core";
 import { CaptureBindingPattern, ModulePart, STKindChecker } from "@wso2/syntax-tree";
 import * as fs from "fs";
+import * as yaml from "js-yaml";
 import * as path from "path";
 import * as vscode from "vscode";
 import { Uri, WorkspaceEdit, workspace } from "vscode";
@@ -49,6 +50,31 @@ configurable string? ${ProxyConfigEnvVars.proxyHost.varName} = ();
 configurable int? ${ProxyConfigEnvVars.proxyPort.varName} = ();
 http:ProxyConfig? ${ProxyConfigEnvVars.proxyConfig.varName} = ${ProxyConfigEnvVars.proxyHost.varName} is string && ${ProxyConfigEnvVars.proxyPort.varName} is int ? { host: <string> ${ProxyConfigEnvVars.proxyHost.varName}, port: <int> ${ProxyConfigEnvVars.proxyPort.varName} } : ();
 \n`;
+
+/** The WSO2 Cloud connections the project's `component.yaml` records, by name: the ones its code was linked to. */
+export function linkedConnectionNames(projectPath: string): Set<string> {
+    const names = new Set<string>();
+    for (const dir of [".wso2", ".choreo"]) {
+        const file = path.join(projectPath, dir, "component.yaml");
+        if (!fs.existsSync(file)) {
+            continue;
+        }
+        try {
+            const content = yaml.load(fs.readFileSync(file, "utf8")) as
+                | { dependencies?: Record<"connectionReferences" | "serviceReferences", { name?: string }[] | undefined> }
+                | undefined;
+            const references = [...(content?.dependencies?.connectionReferences ?? []), ...(content?.dependencies?.serviceReferences ?? [])];
+            for (const reference of references) {
+                if (reference?.name) {
+                    names.add(reference.name);
+                }
+            }
+        } catch (err) {
+            console.warn(`Could not read ${file}: ${err}`);
+        }
+    }
+    return names;
+}
 
 /** Adds the proxy configurables to `config.bal`, with the http import, unless they are there. */
 export const addProxyConfigurable = async (configBalFileUri: Uri) => {

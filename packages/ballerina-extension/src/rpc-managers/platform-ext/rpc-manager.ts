@@ -91,7 +91,7 @@ import {
 import { StateMachine } from "../../stateMachine";
 import { CaptureBindingPattern, ModulePart, ModuleVarDecl, STKindChecker } from "@wso2/syntax-tree";
 import { DeleteBiDevantConnectionReq } from "./types";
-import { hydratePlatformExtStore, platformExtStore } from "./platform-store";
+import { beginConnectionRefresh, hydratePlatformExtStore, platformExtStore } from "./platform-store";
 import { Messenger } from "vscode-messenger";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import {
@@ -1771,17 +1771,19 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         if (getCloudPlatform()) {
             return;
         }
+        const latest = beginConnectionRefresh();
         try {
-            platformExtStore.getState().setConnectionState({ loading: true });
             const connections = await this.getAllConnections();
-            // A switch to another platform meanwhile: its manager has the list now, and nothing is loading here any more.
-            if (getCloudPlatform()) {
-                platformExtStore.getState().setConnectionState({ loading: false });
+            // A newer refresh, this manager's or another platform's, has the list and the loading now.
+            if (!latest()) {
                 return;
             }
-            platformExtStore.getState().setConnectionState({ list: connections, loading: false });
+            // A switch to another platform meanwhile: the answer is dropped, but nothing is loading any more.
+            platformExtStore.getState().setConnectionState(getCloudPlatform() ? { loading: false } : { list: connections, loading: false });
         } catch (err) {
-            platformExtStore.getState().setConnectionState({ loading: false });
+            if (latest()) {
+                platformExtStore.getState().setConnectionState({ loading: false });
+            }
             log(`Failed to refresh connection list: ${err}`);
         }
     }

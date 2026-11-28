@@ -43,8 +43,13 @@ jest.mock("../features/devant/integration-type", () => ({ confirmListenerAlongsi
 jest.mock("../utils/config", () => ({ getOrgPackageName: jest.fn() }));
 
 import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
-import { window } from "vscode";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { debug, window } from "vscode";
+import { linkedConnectionNames } from "../rpc-managers/platform-ext/devant/platform-utils";
 import { DevantPlatformExtRpcManager } from "../rpc-managers/platform-ext/devant/rpc-manager";
+import { StateMachine } from "../stateMachine";
 import { hydratePlatformExtStore, platformExtStore } from "../rpc-managers/platform-ext/platform-store";
 import { PlatformExtRpcManager } from "../rpc-managers/platform-ext/rpc-manager";
 
@@ -120,6 +125,133 @@ describe("a connection list read while the platform switches", () => {
         expect(connections()?.list).toEqual(listed);
         await devant.refreshConnectionList();
         expect(connections()).toMatchObject({ list: [], loading: false });
+    });
+});
+
+describe("two refreshes of the one connection list", () => {
+    it("a late answer of the platform left does not end the loading the other platform's manager started", async () => {
+        cloudPlatform = DEVANT_PLATFORM;
+        const devant = new DevantPlatformExtRpcManager();
+        const cloud = new PlatformExtRpcManager();
+        let answerDevant: (list: never[]) => void = () => undefined;
+        let answerCloud: (list: never[]) => void = () => undefined;
+        devant.getAllConnections = () => new Promise((resolve) => (answerDevant = resolve));
+        cloud.getAllConnections = () => new Promise((resolve) => (answerCloud = resolve));
+
+        const left = devant.refreshConnectionList();
+        cloudPlatform = undefined;
+        const current = cloud.refreshConnectionList();
+        answerDevant([]);
+        await left;
+        expect(connections()?.loading).toBe(true);
+
+        answerCloud(listed);
+        await current;
+        expect(connections()).toMatchObject({ list: listed, loading: false });
+    });
+
+    it("a failed read does not end the loading of a refresh started after it", async () => {
+        cloudPlatform = DEVANT_PLATFORM;
+        const devant = new DevantPlatformExtRpcManager();
+        let fail: (error: Error) => void = () => undefined;
+        let answer: (list: never[]) => void = () => undefined;
+        devant.getAllConnections = () => new Promise((_resolve, reject) => (fail = reject));
+        const first = devant.refreshConnectionList();
+        devant.getAllConnections = () => new Promise((resolve) => (answer = resolve));
+        const second = devant.refreshConnectionList();
+        fail(new Error("Devant refused it"));
+        await first;
+        expect(connections()?.loading).toBe(true);
+        answer(listed);
+        await second;
+        expect(connections()).toMatchObject({ list: listed, loading: false });
+    });
+});
+
+describe("Devant's proxy for a run", () => {
+    it("stops when its run ends, known by the port in the copy of the configuration VS Code hands back", async () => {
+        cloudPlatform = DEVANT_PLATFORM;
+        const manager = new DevantPlatformExtRpcManager();
+        manager.startProxyServer = async () => ({ proxyServerPort: 4100, envVars: { ORDERS_URL: "http://orders" }, requiresProxy: false });
+        const stopped: number[] = [];
+        manager.stopProxyServer = async ({ proxyPort }) => {
+            stopped.push(proxyPort);
+        };
+        let ended: (session: unknown) => void = () => undefined;
+        jest.spyOn(debug, "onDidTerminateDebugSession").mockImplementation((listener) => {
+            ended = listener as (session: unknown) => void;
+            return { dispose() {} };
+        });
+
+        const config = { type: "ballerina", name: "Run", request: "launch" };
+        await manager.setupDevantProxyForDebugging(config);
+        expect((config as { env?: Record<string, string> }).env).toMatchObject({ ORDERS_URL: "http://orders" });
+
+        ended({ configuration: { ...config, devantProxyPort: 4999 } });
+        expect(stopped).toEqual([]);
+        ended({ configuration: JSON.parse(JSON.stringify(config)) });
+        expect(stopped).toEqual([4100]);
+    });
+});
+
+describe("deleting a connection from the project on Devant", () => {
+    const position = { startLine: 3, startColumn: 0, endLine: 3, endColumn: 40 };
+    const tree = {
+        syntaxTree: {
+            members: [{ kind: "ModuleVarDecl", position, typedBindingPattern: { bindingPattern: { variableName: { value: "orders_db" } } } }],
+        },
+    };
+    let dir: string;
+    const devantApi = { deleteConnection: jest.fn(async () => undefined), deleteLocalConnectionsConfig: jest.fn(async () => undefined) };
+
+    const deleteIt = async () => {
+        const manager = new DevantPlatformExtRpcManager();
+        const stubbed = manager as unknown as { withDevant: (call: (api: typeof devantApi) => unknown) => Promise<unknown> };
+        stubbed.withDevant = async (call) => call(devantApi);
+        manager.getDevantConsoleUrl = async () => "https://console.example.invalid";
+        manager.refreshConnectionList = async () => undefined;
+        await manager.deleteBiDevantConnection({ filePath: path.join(dir, "connections.bal"), ...position } as never);
+    };
+
+    beforeEach(() => {
+        cloudPlatform = DEVANT_PLATFORM;
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "devant-delete-"));
+        Object.assign(StateMachine, {
+            setEditMode: jest.fn(),
+            setReadyMode: jest.fn(),
+            context: () => ({ projectPath: dir, langClient: { getSyntaxTree: async () => tree } }),
+        });
+        platformExtStore.getState().setConnectionState({ list: [{ name: "orders-db", componentId: "c1", groupUuid: "g1" }] as never[] });
+        devantApi.deleteConnection.mockClear();
+        devantApi.deleteLocalConnectionsConfig.mockClear();
+    });
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+        Object.assign(StateMachine, { context: () => ({}) });
+    });
+
+    it("leaves a WSO2 Cloud connection that only shares the connector's name", async () => {
+        await deleteIt();
+        expect(devantApi.deleteConnection).not.toHaveBeenCalled();
+        expect(devantApi.deleteLocalConnectionsConfig).not.toHaveBeenCalled();
+    });
+
+    it("deletes the WSO2 Cloud connection the project records for the connector", async () => {
+        fs.mkdirSync(path.join(dir, ".wso2"));
+        fs.writeFileSync(
+            path.join(dir, ".wso2", "component.yaml"),
+            "schemaVersion: '1.2'\ndependencies:\n  connectionReferences:\n    - name: orders-db\n      resourceRef: database:orders/orders\n",
+        );
+        await deleteIt();
+        expect(devantApi.deleteLocalConnectionsConfig).toHaveBeenCalledWith({ componentDir: dir, connectionName: "orders-db" });
+        expect(devantApi.deleteConnection).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "g1", connectionName: "orders-db" }));
+    });
+
+    it("reads a reference an older project keeps under .choreo, as a service reference too", () => {
+        fs.mkdirSync(path.join(dir, ".choreo"));
+        fs.writeFileSync(path.join(dir, ".choreo", "component.yaml"), "dependencies:\n  serviceReferences:\n    - name: billing\n");
+        expect([...linkedConnectionNames(dir)]).toEqual(["billing"]);
+        expect([...linkedConnectionNames(path.join(dir, "nowhere"))]).toEqual([]);
     });
 });
 

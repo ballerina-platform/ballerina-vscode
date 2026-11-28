@@ -22,7 +22,8 @@ import {
     ServiceInfoVisibilityEnum,
     type MarketplaceItem,
 } from "@wso2/wso2-platform-core";
-import React, { useEffect, type FC } from "react";
+import React, { useEffect, useRef, type FC } from "react";
+import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { useMutation } from "@tanstack/react-query";
 import { DevantTempConfig } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
@@ -34,6 +35,7 @@ import {
     getInitialVisibility,
     getPossibleVisibilities,
     isValidDevantConnName,
+    removeLocalConnection,
 } from "./utils";
 
 interface Props extends Omit<ConnectionConfigurationFormProps, "devantConfigs"> {
@@ -66,6 +68,7 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
         existingDevantConnNames,
     } = props;
     const { platformExtState, platformRpcClient } = usePlatformExtContext();
+    const { rpcClient } = useRpcContext();
 
     let initialNameCandidate =
         selectedMarketplaceItem?.name?.replaceAll(" ", "_")?.replaceAll("-", "_") || "my_connection";
@@ -99,8 +102,11 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
         }
     }, [props.selectedConnector]);
 
+    // Whether the attempt under way has created its connection in WSO2 Cloud.
+    const createdInCloud = useRef(false);
     const { mutate: createDevantInternalConnNonOAS, isPending: isCreating } = useMutation({
         mutationFn: async ({ recentIdentifier }: { recentIdentifier: string }) => {
+            createdInCloud.current = false;
             if (importedConnection) {
                 const connectionDetailed = await platformRpcClient.getConnection({
                     connectionGroupId: importedConnection.groupUuid,
@@ -156,6 +162,8 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
                         .map((item) => item.name),
                 });
 
+                createdInCloud.current = true;
+
                 await platformRpcClient.replaceDevantTempConfigValues({
                     configs: devantConfigs,
                     createdConnection: createdConnection,
@@ -188,6 +196,8 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
                         ?.filter((item) => item.isSensitive)
                         .map((item) => item.name),
                 });
+
+                createdInCloud.current = true;
 
                 await platformRpcClient.replaceDevantTempConfigValues({
                     configs: devantConfigs,
@@ -227,6 +237,8 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
                     generateCreds: true,
                 });
 
+                createdInCloud.current = true;
+
                 await platformRpcClient.replaceDevantTempConfigValues({
                     configs: devantConfigs,
                     createdConnection: createdConnection,
@@ -240,8 +252,14 @@ export const DevantBIConnectorCreateForm: FC<Props> = (props) => {
                 });
             }
         },
-        onError: (error) => {
+        onError: async (error, { recentIdentifier }) => {
             console.error(">>> Error creating WSO2 Cloud connection", error);
+            // Nothing was created there for the connection the form just wrote, so it is taken back and saving again writes it once.
+            if (!createdInCloud.current) {
+                await removeLocalConnection(rpcClient, recentIdentifier).catch((reason) =>
+                    console.error(">>> Error removing the connection that was not created", reason),
+                );
+            }
         },
         onSuccess: (_, { recentIdentifier }) => {
             platformRpcClient.refreshConnectionList();

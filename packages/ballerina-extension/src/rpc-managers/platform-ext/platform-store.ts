@@ -55,6 +55,18 @@ export function hydratePlatformExtStore(): Promise<void> {
     return hydration;
 }
 
+let connectionRefresh = 0;
+
+/**
+ * Marks the connection list as loading and answers whether this refresh is still the latest. Each platform's
+ * manager refreshes the same list, so only the latest refresh, whichever manager's, may write it or end the loading.
+ */
+export function beginConnectionRefresh(): () => boolean {
+    const mine = ++connectionRefresh;
+    platformExtStore.getState().setConnectionState({ loading: true });
+    return () => mine === connectionRefresh;
+}
+
 export const platformExtStore = createStore(
     persist<PlatformExtStore>(
         (set, get) => ({

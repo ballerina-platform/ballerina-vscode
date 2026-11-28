@@ -19,6 +19,7 @@
 import { AvailableNode, Category, IntrospectCredentialsResponse, PropertyModel } from "@wso2/ballerina-core";
 import { MarketplaceItem, MarketplaceItemSchema, Project, ServiceInfoVisibilityEnum } from "@wso2/wso2-platform-core";
 import { PlatformExtState } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import styled from "@emotion/styled";
 import { toConnectionName } from "../DevantConnections/utils";
 
@@ -36,6 +37,20 @@ export const devantIdsOf = (state?: PlatformExtState | null) => ({
     projectId: state?.devant?.selectedContext?.project?.id || "",
     envKey: state?.devant?.selectedEnv?.templateId,
 });
+
+/**
+ * Takes back the connection a form wrote to the project, by its variable name, when the WSO2 Cloud connection it
+ * was written for could not be created: saving again then writes it once, not twice.
+ */
+export async function removeLocalConnection(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const { flowModel } = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
+    const node = flowModel?.connections?.find((item) => item.properties?.variable?.value === name);
+    if (!node) {
+        return;
+    }
+    const { filePath } = await rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: [node.codedata.lineRange.fileName] });
+    await rpcClient.getBIDiagramRpcClient().deleteFlowNode({ filePath, flowNode: node });
+}
 
 export const ProgressWrap = styled.div`
     display: flex;

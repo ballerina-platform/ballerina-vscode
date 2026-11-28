@@ -52,6 +52,7 @@ import {
     getKnownAvailableNode,
     ProgressWrap,
 } from "./utils";
+import { useDevantTempConfigs } from "./useDevantTempConfigs";
 import { ModulePart, STKindChecker } from "@wso2/syntax-tree";
 import { URI } from "vscode-uri";
 import { DevantDatabaseCredentials } from "./DevantDatabaseCredentials";
@@ -66,7 +67,7 @@ interface DevantConnectorPopupProps {
 }
 
 export function DevantConnectorPopup(props: DevantConnectorPopupProps) {
-    const { onClose, onNavigateToOverview, isPopup, fileName, target, projectPath } = props;
+    const { onNavigateToOverview, isPopup, fileName, target, projectPath } = props;
     const { platformRpcClient, platformExtState, importConnection } = usePlatformExtContext();
     const [isCreating, setIsCreating] = useState<boolean>(true);
     const { rpcClient } = useRpcContext();
@@ -74,7 +75,18 @@ export function DevantConnectorPopup(props: DevantConnectorPopupProps) {
     const [selectedMarketplaceItem, setSelectedMarketplaceItem] = useState<MarketplaceItem | null>(null);
     const [steps, setSteps] = useState<DevantConnectionFlowStep[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
-    const [devantConfigs, setDevantConfigs] = useState<DevantTempConfig[]>([]);
+    const {
+        configs: devantConfigs,
+        set: setDevantConfigs,
+        take: takeDevantConfigs,
+    } = useDevantTempConfigs((nodes) => platformRpcClient?.deleteDevantTempConfigs({ nodes }));
+    // With a payload the flow is done, and its placeholders are the connection's configurables now.
+    const onClose = (parent?: ParentPopupData) => {
+        if (parent) {
+            takeDevantConfigs();
+        }
+        props.onClose?.(parent);
+    };
     const [availableNode, setAvailableNode] = useState<AvailableNode>();
     const [IDLFilePath, setIDLFilePath] = useState<string>("");
     const [oasConnectorName, setOasConnectorName] = useState<string>("");
@@ -388,16 +400,22 @@ export function DevantConnectorPopup(props: DevantConnectorPopupProps) {
         },
     });
 
-    const { mutate: deleteTempConfig, mutateAsync: deleteTempConfigAsync } = useMutation({
-        mutationFn: async () => {
-            if (devantConfigs.length > 0) {
+    const deleteTempConfigAsync = async () => {
+        // Taken before anything is awaited, so the wizard going away meanwhile does not remove them again.
+        const configs = takeDevantConfigs();
+        try {
+            if (configs.length > 0) {
                 await platformRpcClient?.deleteDevantTempConfigs({
-                    nodes: devantConfigs.map((config) => config.node!),
+                    nodes: configs.map((config) => config.node!),
                 });
             }
-        },
-        onSettled: () => setDevantConfigs([]),
-    });
+        } finally {
+            setDevantConfigs([]);
+        }
+    };
+    const deleteTempConfig = () => {
+        deleteTempConfigAsync().catch((error) => console.error(">>> Error removing the placeholder configurables", error));
+    };
 
     let title: string = isCreating ? "Add Connection" : "Import Connection";
 

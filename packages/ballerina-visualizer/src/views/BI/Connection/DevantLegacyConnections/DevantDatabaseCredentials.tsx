@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useCallback, useEffect, useMemo, useState, type FC } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
 import styled from "@emotion/styled";
 import { DIRECTORY_MAP, IntrospectCredentialsResponse, ParentPopupData, TableInfo } from "@wso2/ballerina-core";
 import { Tabs, ThemeColors, Typography, Button, Dropdown, OptionProps } from "@wso2/ui-toolkit";
@@ -364,6 +364,8 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
     const [connectionName, setConnectionName] = useState("");
     const [selectedUserCredentialId, setSelectedUserCredentialId] = useState<string>("");
     const [connectionError, setConnectionError] = useState<string | null>(null);
+    // The name the connection was written to the project under, when WSO2 Cloud then refused it.
+    const persistedName = useRef<string>();
     const [lsErrorDetails, setLsErrorDetails] = useState<LSErrorDetails>({ errorMessage: null });
     const [tableSearch, setTableSearch] = useState("");
 
@@ -520,7 +522,7 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
             const connNameDiagnostic = isValidDevantConnName(
                 connectionName,
                 existingDevantConnNames,
-                biConnectionNames,
+                biConnectionNames.filter((name) => name !== persistedName.current),
                 !!importedConnection,
             );
             if (connNameDiagnostic) {
@@ -537,18 +539,22 @@ export const DevantDatabaseCredentials: FC<Props> = (props) => {
             const visualizerLocation = await rpcClient.getVisualizerLocation();
             const projPath = visualizerLocation.projectPath;
 
-            const persistResult = await persistConnection({
-                connectorWizardRpcClient: rpcClient.getConnectorWizardRpcClient(),
-                projectPath: projPath,
-                connectionName,
-                properties,
-                tables,
-            });
+            // Saving again after WSO2 Cloud refused the connection: the project already has it under this name.
+            if (persistedName.current !== connectionName) {
+                const persistResult = await persistConnection({
+                    connectorWizardRpcClient: rpcClient.getConnectorWizardRpcClient(),
+                    projectPath: projPath,
+                    connectionName,
+                    properties,
+                    tables,
+                });
 
-            if (!persistResult.success) {
-                if (persistResult.connectionError) setConnectionError(persistResult.connectionError);
-                if (persistResult.lsErrorDetails) setLsErrorDetails(persistResult.lsErrorDetails);
-                throw new Error(persistResult.connectionError);
+                if (!persistResult.success) {
+                    if (persistResult.connectionError) setConnectionError(persistResult.connectionError);
+                    if (persistResult.lsErrorDetails) setLsErrorDetails(persistResult.lsErrorDetails);
+                    throw new Error(persistResult.connectionError);
+                }
+                persistedName.current = connectionName;
             }
 
             await createDevantConnection();

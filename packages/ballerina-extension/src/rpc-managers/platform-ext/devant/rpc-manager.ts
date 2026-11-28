@@ -112,7 +112,7 @@ import {
 import type { PlatformExtManager } from "../router";
 import { noticeMissingCloudAccess } from "../rpc-manager";
 import type { DeleteBiDevantConnectionReq } from "../types";
-import { hydratePlatformExtStore, platformExtStore } from "../platform-store";
+import { beginConnectionRefresh, hydratePlatformExtStore, platformExtStore } from "../platform-store";
 import {
     addConfigurable,
     addConnection,
@@ -125,7 +125,14 @@ import {
     specFileIn,
     Templates,
 } from "../platform-utils";
-import { addProxyConfigurable, DEVANT_API_KEY_HEADER, DEVANT_PLATFORM, hasDevantContextYaml, readApiDefinition } from "./platform-utils";
+import {
+    addProxyConfigurable,
+    DEVANT_API_KEY_HEADER,
+    DEVANT_PLATFORM,
+    hasDevantContextYaml,
+    linkedConnectionNames,
+    readApiDefinition,
+} from "./platform-utils";
 import { isComponent, toEnvironment } from "./mapping";
 
 const EMPTY_DEVANT_STATE: DevantPlatformExtState = { userInfo: null, components: [] };
@@ -855,9 +862,12 @@ export class DevantPlatformExtRpcManager implements PlatformExtManager {
                 delete debugConfig.env[ProxyConfigEnvVars.proxyPort.envName];
             }
 
+            // The ended session's configuration is a copy of this one, so the run is known by the port it was given.
+            const proxyPort = devantProxyResp.proxyServerPort;
+            debugConfig.devantProxyPort = proxyPort;
             const disposable = vscode.debug.onDidTerminateDebugSession((session) => {
-                if (session.configuration === debugConfig) {
-                    this.stopProxyServer({ proxyPort: devantProxyResp.proxyServerPort });
+                if (session.configuration.devantProxyPort === proxyPort) {
+                    this.stopProxyServer({ proxyPort });
                     disposable.dispose();
                 }
             });
@@ -994,7 +1004,12 @@ export class DevantPlatformExtRpcManager implements PlatformExtManager {
                         .state?.devantConns?.list?.find(
                             (connItem) => connItem.name?.replaceAll("-", "_").replaceAll(" ", "_") === connectionName,
                         );
-                    if (matchingConnListItem) {
+                    // A connector that only shares a WSO2 Cloud connection's name is not that connection.
+                    const linked = matchingConnListItem && linkedConnectionNames(projectPath).has(matchingConnListItem.name);
+                    if (matchingConnListItem && !linked) {
+                        log(`${connectionName} is not recorded as the WSO2 Cloud connection ${matchingConnListItem.name}, which is left as it is`);
+                    }
+                    if (matchingConnListItem && linked) {
                         await this.deleteLocalConnectionsConfig({
                             componentDir: projectPath,
                             connectionName: matchingConnListItem.name,
@@ -1328,13 +1343,19 @@ export class DevantPlatformExtRpcManager implements PlatformExtManager {
         if (!isDevant()) {
             return;
         }
+        const latest = beginConnectionRefresh();
         try {
-            platformExtStore.getState().setConnectionState({ loading: true });
             const connections = await this.getAllConnections();
+            // A newer refresh, this manager's or another platform's, has the list and the loading now.
+            if (!latest()) {
+                return;
+            }
             // A switch to another platform meanwhile: the answer is dropped, but nothing is loading any more.
             platformExtStore.getState().setConnectionState(isDevant() ? { list: connections ?? [], loading: false } : { loading: false });
         } catch (err) {
-            platformExtStore.getState().setConnectionState({ loading: false });
+            if (latest()) {
+                platformExtStore.getState().setConnectionState({ loading: false });
+            }
             log(`Failed to refresh connection list: ${err}`);
         }
     }
