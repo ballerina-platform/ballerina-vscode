@@ -603,17 +603,32 @@ const displayName = (name: string) => name.replace(/^'/, "");
 
 const callText = (entry: FunctionEntry) => `${displayName(entry.name)}()`;
 
+const isUpper = (char = "") => char !== char.toLowerCase();
+
+// A word starts after a non-letter, at a capital after a lower-case letter, or at the capital that ends an acronym (APIKey).
+const startsWord = (name: string, at: number): boolean => {
+    const prev = name[at - 1];
+    if (!/[a-z]/i.test(prev)) {
+        return true;
+    }
+    return isUpper(name[at]) && (!isUpper(prev) || /[a-z]/.test(name[at + 1] ?? ""));
+};
+
 // The LS also matches descriptions; a match inside a word (KNOWledge for "now") counts as no match.
-const nameScore = (name: string, q: string): number => {
+export const nameScore = (name: string, q: string): number => {
     const lower = name.toLowerCase();
-    const at = lower.indexOf(q);
     if (lower === q) {
         return 4;
     }
-    if (at === 0) {
+    if (lower.startsWith(q)) {
         return 3;
     }
-    return at > 0 && name[at] !== lower[at] ? 2 : 0;
+    for (let at = lower.indexOf(q, 1); at > 0; at = lower.indexOf(q, at + 1)) {
+        if (startsWord(name, at)) {
+            return 2;
+        }
+    }
+    return 0;
 };
 
 // Searching a module's name ("uuid", "random") is asking for that module's functions.

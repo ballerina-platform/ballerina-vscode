@@ -134,8 +134,11 @@ export const firstItem = (parent: DataItem, element: string): DataItem => {
 
 /** A field of `parent` from its completion; after a value that may be nil every access is `?.`, and so may be nil too. */
 export const fieldItem = (parent: DataItem, insertText: string, label: string, type: string): DataItem => {
-    const parentNil = canBeNil(parent);
-    return { path: `${parent.path}${parentNil ? "?." : "."}${insertText}`, name: label, type, nilable: parentNil || nilable(type) };
+    // The server writes an optional field that may be nil as `?.city`, to replace the dot already typed.
+    const optionalAccess = insertText.startsWith("?.");
+    const viaNil = canBeNil(parent) || optionalAccess;
+    const field = optionalAccess ? insertText.slice(2) : insertText;
+    return { path: `${parent.path}${viaNil ? "?." : "."}${field}`, name: label, type, nilable: viaNil || nilable(type) };
 };
 
 /** A condition's choices under a value: order.status == PAID for each value its type allows. */

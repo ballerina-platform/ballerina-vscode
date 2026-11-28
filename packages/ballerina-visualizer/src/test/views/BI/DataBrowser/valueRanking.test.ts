@@ -181,6 +181,16 @@ describe("fieldItem", () => {
         expect(fieldItem(card, "'type", "type", "string")).toMatchObject({ path: "order.card.'type", name: "type", nilable: false });
     });
 
+    it("reads an optional field that may be nil with ?. instead of joining the server's ?. on", () => {
+        const order: DataItem = { path: "ord", name: "ord", type: "Order" };
+        expect(fieldItem(order, "?.shipping", "shipping", "Address?")).toMatchObject({ path: "ord?.shipping", nilable: true });
+        const address: DataItem = { path: "ord.address", name: "address", type: "Address" };
+        expect(fieldItem(address, "?.city", "city", "string?").path).toBe("ord.address?.city");
+        expect(fieldItem(address, "?.'type", "type", "string?").path).toBe("ord.address?.'type");
+        const billing: DataItem = { path: "ord.billing", name: "billing", type: "Address?", nilable: true };
+        expect(fieldItem(billing, "?.city", "city", "string?").path).toBe("ord.billing?.city");
+    });
+
     it("lets an optional field make the values after it nilable", () => {
         const order: DataItem = { path: "order", name: "order", type: "Order" };
         expect(fieldItem(order, "payer", "payer", "Payer?").nilable).toBe(true);
