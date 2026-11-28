@@ -19,7 +19,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FormAssistQuestion, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
+import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistQuestion, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
 import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
@@ -66,6 +66,11 @@ type FormRunState = AttemptState<FormCandidate> & {
 const newFormRun = (): FormRunState => ({ ...newAttemptState<FormCandidate>(), tries: [], configurables: [] });
 const answered = (run: FormRunState) => !!(run.declined || run.question || run.explanation);
 const slotAt = (req: FormAssistRequest, path: string) => req.slots.find((slot) => slot.path === path);
+
+// The error orb asks for a fix, so an answer that changes nothing leaves the errors in place.
+export const fixingErrors = (req: FormAssistRequest) => req.instruction === FORM_FIX_REQUEST && !!req.errors?.length;
+const FIX_NOT_EXPLAINED = "The request asks to fix the listed errors, so an explanation is not an answer: submit_form with values that clear them, "
+    + "or call needs_flow_change when the cause is outside this form's values, such as the enclosing function or what this node calls.";
 
 // A run that ended on compiler errors, and no answer that needs the user, goes to a stronger model with what was tried.
 export function assistForm(req: FormAssistRequest): Promise<FormAssistResponse> {
@@ -186,7 +191,8 @@ function buildTools(req: FormAssistRequest, run: FormRunState, names: string[]) 
         explain: explainTool(run,
             "Only to say what this node or one of its current values means or does; it changes nothing. Never for what to add, change or suggest, even when asked as a question: submit those.",
             "One to three plain sentences; the first one answers the question asked, with no lead-in about what the node is. For \"explain this\", "
-                + "what the node does and what its values are for; asked what is missing or what else fits, the likely additions. Name values by their labels; no code, types or module names", "submit_form"),
+                + "what the node does and what its values are for; asked what is missing or what else fits, the likely additions. Name values by their labels; no code, types or module names", "submit_form",
+            () => (fixingErrors(req) ? FIX_NOT_EXPLAINED : undefined)),
         ...configurableTool(req, run),
         ...lookupTools(req, run, [...req.slots.map((slot) => slot.property), ...req.groups.flatMap((group) => group.item.map((field) => field.property))]
             .map((property) => siteFor(req, property))),

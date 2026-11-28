@@ -221,7 +221,7 @@ export function askUserTool(run: { question?: FormAssistQuestion }, description 
 }
 
 // The answer comes first, then what it suggests changing; an answer that suggests a change goes back to the submit tool as one.
-export function explainTool(run: { explanation?: string }, description: string, text: string, submit: string) {
+export function explainTool(run: { explanation?: string }, description: string, text: string, submit: string, refuse?: () => string | undefined) {
     return tool({
         description,
         inputSchema: z.object({
@@ -234,6 +234,10 @@ export function explainTool(run: { explanation?: string }, description: string, 
             }
             if (!NO_CHANGE.test(change)) {
                 return `That answer suggests a change (${change}): call ${submit} with it and put the reason in its note; the user reviews it before it applies.`;
+            }
+            const refusal = refuse?.();
+            if (refusal) {
+                return refusal;
             }
             run.explanation = text;
             return "Answered.";

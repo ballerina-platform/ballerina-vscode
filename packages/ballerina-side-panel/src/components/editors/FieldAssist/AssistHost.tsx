@@ -20,7 +20,7 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import { createPortal } from "react-dom";
 import { clamp } from "lodash";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
-import { AgentRunState, AssistFlowChange, ExpressionProperty, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
+import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
 import type { FormField } from "../../Form/types";
 import type { FormAssistDescription } from "./FormAssist";
 import type { FieldThread } from "./FieldAssist";
@@ -118,7 +118,6 @@ export interface FormErrors {
     outside: string[];
 }
 
-const FIX_REQUEST = "Fix the errors in this form";
 
 // One field's error has that field's own Fix; the form's Copilot is for several, or one no field holds.
 export const offersFix = (errors?: FormErrors) => !!errors && (errors.fields.length > 1 || errors.outside.length > 0);
@@ -728,7 +727,7 @@ export function AssistHeaderButton() {
     if (errors) {
         const fixErrors = () => {
             host.open(FORM_SCOPE);
-            host.liveForm()?.handOff([FIX_REQUEST]);
+            host.liveForm()?.handOff([FORM_FIX_REQUEST]);
         };
         // Keyed apart from the toggle, so switching mounts a fresh button; the bubble stays until the errors change or the thread opens.
         return (

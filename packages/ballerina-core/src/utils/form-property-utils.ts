@@ -82,6 +82,9 @@ export interface RowStep {
     now?: string;
 }
 
+// The error orb's request to the form Copilot; the extension accepts only a fix as its answer.
+export const FORM_FIX_REQUEST = "Fix the errors in this form";
+
 // Lines rows up by content, so a row inserted at the top reads as one addition, not every row changing.
 export function alignRows(before: string[], after: string[]): RowStep[] {
     const common: number[][] = Array.from({ length: before.length + 1 }, () => new Array(after.length + 1).fill(0));

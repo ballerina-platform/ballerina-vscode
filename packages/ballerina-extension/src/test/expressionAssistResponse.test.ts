@@ -23,8 +23,12 @@ jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [] })
 jest.mock("../features/ai/expression-assist/run", () => ({}));
 jest.mock("../features/ai/expression-assist/context", () => ({}));
 
-jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
-import { checkForm, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
+jest.mock("@wso2/ballerina-core", () => ({
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"),
+}));
+import { FORM_FIX_REQUEST } from "@wso2/ballerina-core";
+import { checkForm, fixingErrors, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
 import { asDeclared, createConfigurableTool, namedIn } from "../features/ai/expression-assist/configurable";
 import { handOffRequestErrors } from "../features/ai/expression-assist/attempt";
 
@@ -168,6 +172,19 @@ describe("form Copilot describing a value it leaves empty", () => {
 
     it("leaves the value alone for a request asked from the description field", async () => {
         expect(await errorsOf({ typeDescription: "The quotient" }, true)).not.toContain(missingType);
+    });
+});
+
+describe("form Copilot asked to fix errors", () => {
+    const req = (instruction: string, errors: string[]) => ({ instruction, errors }) as unknown as Parameters<typeof fixingErrors>[0];
+
+    it("holds the error orb's request to a fix while errors are listed", () => {
+        expect(fixingErrors(req(FORM_FIX_REQUEST, ["invalid invocation of a non-isolated function in an 'isolated' function"]))).toBe(true);
+    });
+
+    it("lets other requests, and a fix request with no errors, be explained", () => {
+        expect(fixingErrors(req("What does this node do?", ["some error"]))).toBe(false);
+        expect(fixingErrors(req(FORM_FIX_REQUEST, []))).toBe(false);
     });
 });
 

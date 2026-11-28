@@ -21,7 +21,7 @@ jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [], n
 jest.mock("../features/ai/expression-assist/context", () => ({ checkExpression: (...args: unknown[]) => checkExpression(...args) }));
 
 jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
-import { alwaysNil, cannotDoTool, newAttemptState, recordAttempt, secretInValue } from "../features/ai/expression-assist/attempt";
+import { alwaysNil, cannotDoTool, explainTool, newAttemptState, recordAttempt, secretInValue } from "../features/ai/expression-assist/attempt";
 
 const site = (ballerinaType: string) => ({
     filePath: "main.bal",
@@ -51,6 +51,26 @@ const call = (flowCheck: boolean) => {
     const tool = cannotDoTool(run, "test", flowCheck);
     return { run, refuse: (reason: string) => tool.execute!({ reason, evidence: "missing_name", cites: "email" }, { toolCallId: "t", messages: [] }) };
 };
+
+describe("explanation the run refuses", () => {
+    const explain = (refusal?: string) => {
+        const run: { explanation?: string } = {};
+        const tool = explainTool(run, "test", "test", "submit_form", () => refusal);
+        return { run, answer: () => tool.execute!({ text: "The errors come from the surrounding code.", change: "nothing" }, { toolCallId: "t", messages: [] }) };
+    };
+
+    it("sends a no-change answer back when the run needs a change", async () => {
+        const { run, answer } = explain("Fix it instead.");
+        expect(await answer()).toBe("Fix it instead.");
+        expect(run.explanation).toBeUndefined();
+    });
+
+    it("accepts it otherwise", async () => {
+        const { run, answer } = explain();
+        expect(await answer()).toBe("Answered.");
+        expect(run.explanation).toBe("The errors come from the surrounding code.");
+    });
+});
 
 describe("refusal with a flow change on offer", () => {
     it("asks once whether a flow change fits, then accepts the refusal", async () => {
