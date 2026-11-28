@@ -169,7 +169,7 @@ describe("form fields for the Copilot", () => {
         const params = field("parameters", "PARAM_MANAGER", {
             value: [hidden, shown],
             paramManagerProps: { paramValues: [hidden, shown], formFields: [field("type", "TYPE"), field("variable", "IDENTIFIER")] },
-        } as Partial<FormField>);
+        } as unknown as Partial<FormField>);
         const values: Record<string, unknown> = { parameters: [hidden, shown] };
         writeFields(treeFields([params]), { parameters: [{ type: "string", variable: "id" }, { type: "int", variable: "count" }] }, writer(values));
         expect((values.parameters as { key: string }[]).map((param) => param.key)).toEqual(["caller", "id", ""]);
