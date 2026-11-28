@@ -276,6 +276,17 @@ function generatedNameError(req: FormAssistRequest, run: FormRunState, candidate
 }
 
 // A group's row written as a value is the usual slip, so the error says where rows go.
+// The language server keys a value's description as `<key>Description`, e.g. typeDescription for type.
+function emptyDescribedValues(req: FormAssistRequest, candidate: FormCandidate, valueOf: (path: string) => string): string[] {
+    if (candidate.flowChange || req.focus) {
+        return [];
+    }
+    return Object.entries(candidate.values).flatMap(([path, text]) => {
+        const described = path.endsWith("Description") ? slotAt(req, path.slice(0, -"Description".length)) : undefined;
+        return described && text.trim() && !valueOf(described.path).trim() ? [`${described.path} (${described.label}): needs a value, since ${path} describes it`] : [];
+    });
+}
+
 function unknownPathError(req: FormAssistRequest, path: string): string {
     const group = req.groups.find((known) => path.startsWith(known.id));
     return group
@@ -342,6 +353,7 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
     const checked = (slot: FormAssistSlot) => !req.focus || slot.path in candidate.values;
     req.slots.filter((slot) => !candidate.flowChange && !slot.optional && !slot.withheld && !slot.credential && checked(slot) && applies(slot) && !slot.value.trim() && !candidate.values[slot.path]?.trim())
         .forEach((slot) => errors.push(`${slot.path} (${slot.label}): needs a value`));
+    errors.push(...emptyDescribedValues(req, candidate, valueOf));
     for (const { id } of candidate.actions) {
         if (!req.actions?.some((action) => action.id === id)) {
             errors.push(`${id}: no such action in this form`);

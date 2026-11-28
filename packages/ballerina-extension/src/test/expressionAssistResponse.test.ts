@@ -142,6 +142,35 @@ describe("form Copilot focused on one field", () => {
     });
 });
 
+describe("form Copilot describing a value it leaves empty", () => {
+    const slot = (path: string, label: string) => ({ path, label, value: "", optional: true, property: { types: [] } });
+    const errorsOf = async (values: Record<string, string>, focused = false) => {
+        const req = {
+            slots: [slot("type", "Return Type"), slot("typeDescription", "Description")],
+            groups: [],
+            ...(focused ? { focus: { key: "typeDescription", label: "Description" } } : {}),
+        } as unknown as Parameters<typeof checkForm>[0];
+        const candidate = { values, groups: {}, imports: {}, actions: [], errors: [] } as unknown as Parameters<typeof checkForm>[1];
+        await checkForm(req, candidate, [], { searches: 0, modules: new Map(), seen: [] }, []);
+        return candidate.errors;
+    };
+    const missingType = "type (Return Type): needs a value, since typeDescription describes it";
+    const quiet = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    afterAll(() => quiet.mockRestore());
+
+    it("asks for the value its description is set for", async () => {
+        expect(await errorsOf({ typeDescription: "The quotient" })).toContain(missingType);
+    });
+
+    it("accepts the value and its description together", async () => {
+        expect(await errorsOf({ type: "float", typeDescription: "The quotient" })).not.toContain(missingType);
+    });
+
+    it("leaves the value alone for a request asked from the description field", async () => {
+        expect(await errorsOf({ typeDescription: "The quotient" }, true)).not.toContain(missingType);
+    });
+});
+
 describe("a submit and a hand-off sent together", () => {
     it("hand off with the submitted values, and drop the skipped part the hand-off covers", () => {
         const submit = { values: { "properties.maxIter": "5" }, groups: {}, imports: {}, actions: [], note: "Limits it to 5 iterations.", skipped: "memory", errors: [] };

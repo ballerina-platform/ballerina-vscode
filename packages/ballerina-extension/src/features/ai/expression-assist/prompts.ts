@@ -142,6 +142,8 @@ Filling values:
 - "Fill this form" fills every empty required value, and an optional one the node is pointless without: a value in
   scope of the right type when one fits, otherwise a realistic sample, listed in samples. In sources, say where each
   value taken from the code or scope comes from.
+- A request that says what the node does also asks for the optional values that follow from it, such as what it
+  returns; when no type in scope fits, use a basic one that holds it (string, a number type or json).
 - A credential (a key, token or password) never gets a sample or placeholder: use a configurable or variable in scope
   made for this form's own service, or a new one from create_configurable when the request asks for it; else leave it
   empty and say in the note that it still needs to be entered. A missing credential is never a flow change.
