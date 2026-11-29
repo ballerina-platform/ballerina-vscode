@@ -67,7 +67,7 @@ describe("HTTP responses for the Copilot", () => {
     it("drops a user-defined type and keeps the headers when the status code changes", () => {
         const model = returnType();
         model.responses[0].type.value = "MyOk";
-        model.responses[0].headers.values = [{ name: "X-Trace", type: "string", optional: false }];
+        model.responses[0].headers.values = [{ name: "X-Trace", type: "string", optional: false }] as unknown as string[];
         const [changed] = applyResponses(model, [{ statusCode: "201", body: "json", name: "CreatedResponse" }]).responses;
         expect(changed).toMatchObject({ statusCode: { value: "201" }, type: { value: "" }, name: { value: "CreatedResponse" } });
         expect(changed.headers.values).toEqual(model.responses[0].headers.values);
