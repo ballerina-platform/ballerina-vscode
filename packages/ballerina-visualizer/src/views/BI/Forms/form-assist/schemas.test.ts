@@ -186,12 +186,13 @@ describe("form assist node schemas", () => {
 
     it("picks the listed option for a quoted value, also from the expression mode", () => {
         const event = node(variableNode);
-        event.properties.cardinality = {
+        (event.properties as Record<string, Property>).cardinality = {
             metadata: { label: "Cardinality", description: "" }, value: "\"MULTI_EVENT\"", optional: true, editable: true,
             types: [{ fieldType: "SINGLE_SELECT", selected: false, options: [{ label: "Multiple Events", value: "MULTI_EVENT" }, { label: "Single Event", value: "SINGLE_EVENT" }] },
                 { fieldType: "EXPRESSION", selected: true }],
         } as unknown as Property;
-        const cardinality = nodeAssistSchema(event).apply(event, { values: { "properties.cardinality": "\"SINGLE_EVENT\"" } }).properties.cardinality as Property;
+        const applied = nodeAssistSchema(event).apply(event, { values: { "properties.cardinality": "\"SINGLE_EVENT\"" } });
+        const cardinality = (applied.properties as Record<string, Property>).cardinality;
         expect([cardinality.value, selectedMode(cardinality)]).toEqual(["SINGLE_EVENT", "SINGLE_SELECT"]);
     });
 
