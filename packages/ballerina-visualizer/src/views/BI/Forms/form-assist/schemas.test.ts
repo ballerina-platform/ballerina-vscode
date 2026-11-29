@@ -184,6 +184,17 @@ describe("form assist node schemas", () => {
         });
     });
 
+    it("picks the listed option for a quoted value, also from the expression mode", () => {
+        const event = node(variableNode);
+        event.properties.cardinality = {
+            metadata: { label: "Cardinality", description: "" }, value: "\"MULTI_EVENT\"", optional: true, editable: true,
+            types: [{ fieldType: "SINGLE_SELECT", selected: false, options: [{ label: "Multiple Events", value: "MULTI_EVENT" }, { label: "Single Event", value: "SINGLE_EVENT" }] },
+                { fieldType: "EXPRESSION", selected: true }],
+        } as unknown as Property;
+        const cardinality = nodeAssistSchema(event).apply(event, { values: { "properties.cardinality": "\"SINGLE_EVENT\"" } }).properties.cardinality as Property;
+        expect([cardinality.value, selectedMode(cardinality)]).toEqual(["SINGLE_EVENT", "SINGLE_SELECT"]);
+    });
+
     it("offers a select and a toggle with no expression mode as they are, keeping a toggle's boolean", () => {
         const register = node(variableNode);
         const properties = register.properties as Record<string, Property>;
@@ -203,5 +214,36 @@ describe("form assist node schemas", () => {
         const appliedProperties = applied.properties as Record<string, Property>;
         expect(appliedProperties.agent.value).toBe("supportAgent");
         expect(appliedProperties.wait.value).toBe(true);
+    });
+
+    it("offers a documentation field as plain text and keeps its own editor", () => {
+        const activity = node(variableNode);
+        (activity.properties as Record<string, Property>).functionNameDescription = {
+            metadata: { label: "Description", description: "" }, value: "", optional: true, editable: true,
+            types: [{ fieldType: "DOC_TEXT", selected: true }],
+        } as unknown as Property;
+        const { applied, described } = roundTrip(activity, { values: { "properties.functionNameDescription": "Fetches a practice problem." } });
+        const slot = described.slots.find((entry) => entry.path === "properties.functionNameDescription");
+        expect(slot?.property.types?.[0].fieldType).toBe("STRING");
+        expect(slot?.value).toBe("Fetches a practice problem.");
+        expect(selectedMode((applied.properties as Record<string, Property>).functionNameDescription)).toBe("DOC_TEXT");
+    });
+
+    it("offers a dropdown's options and the fields each one reveals, held in the node's hidden properties", () => {
+        const activity = node(variableNode);
+        const sub = { metadata: { label: "Max Retries", description: "" }, value: "", types: [{ fieldType: "EXPRESSION", selected: true }] };
+        Object.assign(activity.properties as Record<string, unknown>, {
+            retryPolicy: {
+                metadata: { label: "Retry Policy", description: "" }, value: "NoRetry", editable: true,
+                types: [{ fieldType: "DROPDOWN_CHOICE", selected: true, options: [{ label: "No Retry", value: "NoRetry" }, { label: "Auto Retry", value: "AutoRetry" }] }],
+                dynamicFormFields: { NoRetry: {}, AutoRetry: { maxRetries: sub }, RetryBeforeReview: { maxRetries: sub } },
+            },
+            maxRetries: { ...sub, editable: true, optional: true, hidden: true },
+        });
+        const { applied, described } = roundTrip(activity, { values: { "properties.retryPolicy": "AutoRetry", "properties.maxRetries": "5" } });
+        const slots = Object.fromEntries(described.slots.map((slot) => [slot.path, slot]));
+        expect(slots["properties.retryPolicy"].property.types?.[0]).toMatchObject({ fieldType: "SINGLE_SELECT", options: [{ value: "NoRetry" }, { value: "AutoRetry" }] });
+        expect(slots["properties.maxRetries"]).toMatchObject({ value: "5", when: [{ path: "properties.retryPolicy", values: ["AutoRetry", "RetryBeforeReview"] }] });
+        expect((applied.properties as Record<string, Property>).retryPolicy.value).toBe("AutoRetry");
     });
 });
