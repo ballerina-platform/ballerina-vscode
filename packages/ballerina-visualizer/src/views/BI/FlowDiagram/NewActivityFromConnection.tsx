@@ -168,10 +168,6 @@ interface NewActivityFromConnectionProps {
     /** "Create Activity": called after the activity is generated to return to the activity selection
      * screen. Falls back to onActivityCreated when not provided. */
     onActivityCreatedReturnToList?: (activityName: string) => void;
-    /** Navigate back to the activity list (from the connection list). */
-    onBack?: () => void;
-    /** Close the side panel. */
-    onClose?: () => void;
 }
 
 /**
@@ -193,7 +189,7 @@ interface NewActivityFromConnectionProps {
  * the new activity selected (step 3) where the workflow data is wired in.
  */
 export function NewActivityFromConnection(props: NewActivityFromConnectionProps): JSX.Element {
-    const { fileName, onActivityCreated, onActivityCreatedReturnToList, onBack, onClose } = props;
+    const { fileName, onActivityCreated, onActivityCreatedReturnToList } = props;
     const { rpcClient } = useRpcContext();
     const fileEnd = useEndOfFile(fileName);
 
@@ -645,9 +641,6 @@ export function NewActivityFromConnection(props: NewActivityFromConnectionProps)
                     categories={categories}
                     onSelect={handleOnSelectNode}
                     onAddConnection={handleAddConnection}
-                    onClose={onClose}
-                    onBack={onBack}
-                    title={"Connections"}
                     searchPlaceholder={"Search connections"}
                     panelBodySx={{ height: "calc(100vh - 140px)" }}
                 />
