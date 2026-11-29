@@ -119,6 +119,7 @@ const Row = styled.div<{ clickable?: boolean }>`
     justify-content: space-between;
     padding: 10px 15px;
     margin-top: 10px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: var(--vscode-editorHoverWidget-statusBarBackground);
     cursor: ${(p: { clickable?: boolean }) => (p.clickable ? "pointer" : "default")};
     &:hover {
@@ -150,7 +151,7 @@ const TypeBadge = styled.span`
     font-size: 11px;
     color: ${ThemeColors.ON_SURFACE_VARIANT};
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 3px;
+    border-radius: var(--vscode-cornerRadius-small, 4px);
     padding: 1px 6px;
 `;
 
@@ -182,7 +183,7 @@ const ConfigCard = styled.div<{ clickable?: boolean }>`
     margin-top: 10px;
     padding: 14px 15px;
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: ${ThemeColors.SURFACE_DIM};
     cursor: ${(p: { clickable?: boolean }) => (p.clickable ? "pointer" : "default")};
     transition: border-color 0.1s ease;
@@ -282,7 +283,7 @@ const AdvancedCard = styled.div`
     display: flex;
     flex-direction: column;
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: ${ThemeColors.SURFACE_DIM};
     overflow: hidden;
 `;
@@ -1227,7 +1228,6 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                     <ScrollableSection>
                         <Section style={{ margin: "4px 0 0" }}>
                             <AgentInfoCard
-                                borderRadius={4}
                                 label={agentClassModel.name}
                                 description={agentClassModel.documentation?.value}
                                 onClick={() => openPanelUnlessSelecting("config")}
