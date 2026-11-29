@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import styled from "@emotion/styled";
 import { DIRECTORY_MAP, EVENT_TYPE, isSamePath, MACHINE_VIEW, ProjectStructureArtifactResponse } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { AssistMark, SectionChanges, useAssistSource } from "@wso2/ballerina-side-panel";
 import { Button, Codicon, LinkButton, TextField, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { URI, Utils } from "vscode-uri";
 import { IntroText } from "./AddAgentPopup/styles";
@@ -35,8 +36,19 @@ import {
 } from "../ProjectForm/styles";
 import { sanitizeOrgHandle, toPascalCase, toSnakeCasePackageName, validateComponentName, validateOrgName, validatePackageName } from "../ProjectForm/utils";
 import { FormStyles } from "../Forms/styles";
-
-type DefinitionDestination = "library" | "current";
+import { AssistedField, PartsFormAssist } from "../Forms/form-assist/PartsFormAssist";
+import { FILE_START } from "../../../hooks/useEndOfFile";
+import {
+    DESCRIPTION_SLOT,
+    DESTINATION_SLOT,
+    DefinitionDestination,
+    LIBRARY_PATHS,
+    LIBRARY_SLOTS,
+    LibraryFormData,
+    NAME_SLOT,
+    applyDefinition,
+    describeDefinition,
+} from "./agentDefinitionAssist";
 
 const FormLayout = styled.div`
     display: flex;
@@ -96,13 +108,6 @@ interface AgentDefinitionFormProps {
     inModal?: boolean;
 }
 
-interface LibraryFormData {
-    name: string;
-    packageName: string;
-    orgName: string;
-    version: string;
-}
-
 type ValidatedLibraryField = "name" | "packageName" | "orgName";
 
 type TouchedLibraryFields = Record<ValidatedLibraryField, boolean>;
@@ -110,7 +115,6 @@ type TouchedLibraryFields = Record<ValidatedLibraryField, boolean>;
 interface LibraryDetailsFormProps {
     data: LibraryFormData;
     onChange: (changes: Partial<LibraryFormData>) => void;
-    onPackageNameTouched: () => void;
     onFieldTouched: (field: ValidatedLibraryField) => void;
     isOrgLocked: boolean;
     touchedFields: TouchedLibraryFields;
@@ -120,7 +124,6 @@ interface LibraryDetailsFormProps {
 function LibraryDetailsForm({
     data,
     onChange,
-    onPackageNameTouched,
     onFieldTouched,
     isOrgLocked,
     touchedFields,
@@ -142,7 +145,10 @@ function LibraryDetailsForm({
     return (
         <LibraryDetails>
             <FormStyles.Row>
-                Advanced Configurations
+                <span>
+                    Advanced Configurations
+                    <SectionChanges keys={LIBRARY_SLOTS} onReveal={() => setShowAdvancedOptions(true)} />
+                </span>
                 <LinkButton
                     onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
                     sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}
@@ -157,56 +163,63 @@ function LibraryDetailsForm({
             </FormStyles.Row>
             {showAdvancedOptions && (
                 <LibraryDetails>
-                    <TextField
-                        label="Library Name"
-                        required
-                        placeholder="Meeting Notes Agent"
-                        description="The reusable library package created in this workspace."
-                        value={data.name}
-                        errorMsg={visibleError(libraryNameError, "name")}
-                        onTextChange={(name) => {
-                            onFieldTouched("name");
-                            onChange({ name });
-                        }}
-                        onBlur={() => onFieldTouched("name")}
-                        sx={{ width: "100%" }}
-                    />
-                    <TextField
-                        label="Package Name"
-                        required
-                        description="Provide a name for the package."
-                        value={data.packageName}
-                        errorMsg={visibleError(packageNameError, "packageName")}
-                        onTextChange={(packageName) => {
-                            onFieldTouched("packageName");
-                            onPackageNameTouched();
-                            onChange({ packageName });
-                        }}
-                        onBlur={() => onFieldTouched("packageName")}
-                        sx={{ width: "100%" }}
-                    />
-                    <TextField
-                        label="Organization"
-                        required
-                        description="Provide the name of the organization that owns this package."
-                        value={data.orgName}
-                        disabled={isOrgLocked}
-                        errorMsg={visibleError(orgNameError, "orgName")}
-                        onTextChange={(orgName) => {
-                            onFieldTouched("orgName");
-                            onChange({ orgName });
-                        }}
-                        onBlur={() => onFieldTouched("orgName")}
-                        sx={{ width: "100%" }}
-                    />
-                    <TextField
-                        label="Package Version"
-                        placeholder="0.1.0"
-                        description="Provide a version for the package."
-                        value={data.version}
-                        onTextChange={(version) => onChange({ version })}
-                        sx={{ width: "100%" }}
-                    />
+                    <AssistedField path={LIBRARY_PATHS.name}>
+                        <TextField
+                            label="Library Name"
+                            required
+                            placeholder="Meeting Notes Agent"
+                            description="The reusable library package created in this workspace."
+                            value={data.name}
+                            errorMsg={visibleError(libraryNameError, "name")}
+                            onTextChange={(name) => {
+                                onFieldTouched("name");
+                                onChange({ name });
+                            }}
+                            onBlur={() => onFieldTouched("name")}
+                            sx={{ width: "100%" }}
+                        />
+                    </AssistedField>
+                    <AssistedField path={LIBRARY_PATHS.packageName}>
+                        <TextField
+                            label="Package Name"
+                            required
+                            description="Provide a name for the package."
+                            value={data.packageName}
+                            errorMsg={visibleError(packageNameError, "packageName")}
+                            onTextChange={(packageName) => {
+                                onFieldTouched("packageName");
+                                onChange({ packageName });
+                            }}
+                            onBlur={() => onFieldTouched("packageName")}
+                            sx={{ width: "100%" }}
+                        />
+                    </AssistedField>
+                    <AssistedField path={LIBRARY_PATHS.orgName}>
+                        <TextField
+                            label="Organization"
+                            required
+                            description="Provide the name of the organization that owns this package."
+                            value={data.orgName}
+                            disabled={isOrgLocked}
+                            errorMsg={visibleError(orgNameError, "orgName")}
+                            onTextChange={(orgName) => {
+                                onFieldTouched("orgName");
+                                onChange({ orgName });
+                            }}
+                            onBlur={() => onFieldTouched("orgName")}
+                            sx={{ width: "100%" }}
+                        />
+                    </AssistedField>
+                    <AssistedField path={LIBRARY_PATHS.version}>
+                        <TextField
+                            label="Package Version"
+                            placeholder="0.1.0"
+                            description="Provide a version for the package."
+                            value={data.version}
+                            onTextChange={(version) => onChange({ version })}
+                            sx={{ width: "100%" }}
+                        />
+                    </AssistedField>
                 </LibraryDetails>
             )}
         </LibraryDetails>
@@ -287,8 +300,22 @@ export function AgentDefinitionForm({
         if (changes.name !== undefined) {
             setLibraryNameEdited(true);
         }
+        if (changes.packageName !== undefined) {
+            setLibraryPackageNameTouched(true);
+        }
         setLibrary((current) => ({ ...current, ...changes }));
     };
+
+    const assistState = {
+        name, description, canCreateLibrary, destination, library, isOrgLocked: isLibraryOrgLocked,
+        onNameChange: handleNameChange, setDescription, setDestination, onLibraryChange: handleLibraryChange,
+    };
+    useAssistSource({
+        describe: () => ({ slots: describeDefinition(assistState), groups: [] }),
+        apply: (change) => applyDefinition(assistState, change),
+    });
+    // The definition has no file yet; its values are plain text, so none is checked in a file.
+    const assistLocation = { fileName: Utils.joinPath(URI.file(projectPath), "agents.bal").fsPath, startLine: FILE_START.startLine };
 
     const handleLibraryFieldTouched = (field: ValidatedLibraryField) => {
         setLibraryFieldTouched((current) => current[field] ? current : { ...current, [field]: true });
@@ -390,6 +417,7 @@ export function AgentDefinitionForm({
     return (
         <FormLayout>
             <FormFields style={inModal ? { padding: "16px" } : undefined}>
+                <PartsFormAssist location={assistLocation} node="a new agent definition" />
                 <IntroText>
                     Create a reusable agent template that you can share with others and instantiate across projects.
                 </IntroText>
@@ -410,15 +438,18 @@ export function AgentDefinitionForm({
                             Will be created as: <strong>{normalizedName}</strong>
                         </NameHint>
                     )}
+                    <AssistMark fieldKey={NAME_SLOT} />
                 </NameField>
-                <TextField
-                    label="Description"
-                    placeholder="e.g., An agent that provides customer support."
-                    description="A brief description of what this agent does. Shown in the library catalog."
-                    value={description}
-                    onTextChange={setDescription}
-                    sx={{ width: "100%" }}
-                />
+                <AssistedField path={DESCRIPTION_SLOT}>
+                    <TextField
+                        label="Description"
+                        placeholder="e.g., An agent that provides customer support."
+                        description="A brief description of what this agent does. Shown in the library catalog."
+                        value={description}
+                        onTextChange={setDescription}
+                        sx={{ width: "100%" }}
+                    />
+                </AssistedField>
                 {canCreateLibrary && (
                     <ProjectTypeContainer>
                         <ProjectTypeLabel>Create this definition in</ProjectTypeLabel>
@@ -448,13 +479,13 @@ export function AgentDefinitionForm({
                                 </RadioContent>
                             </RadioOption>
                         </RadioGroup>
+                        <AssistMark fieldKey={DESTINATION_SLOT} />
                     </ProjectTypeContainer>
                 )}
                 {canCreateLibrary && destination === "library" && (
                     <LibraryDetailsForm
                         data={library}
                         onChange={handleLibraryChange}
-                        onPackageNameTouched={() => setLibraryPackageNameTouched(true)}
                         onFieldTouched={handleLibraryFieldTouched}
                         isOrgLocked={isLibraryOrgLocked}
                         touchedFields={libraryFieldTouched}
