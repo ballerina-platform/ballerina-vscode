@@ -186,6 +186,24 @@ const MODEL_PROVIDER_PARTS: Partial<Record<SidePanelView, AgentPart>> = {
     [SidePanelView.CONNECTION_CREATE]: "NEW_MODEL_PROVIDER",
 };
 
+// The part each durable agent form sets; other panels on the declaration canvas are opened from one of them.
+const DURABLE_FORM_PARTS: Record<string, AgentPart> = {
+    DURABLE_AGENT_RUN: "AGENT",
+    DURABLE_AGENT_ADD_ACTIVITY: "ACTIVITY",
+    DURABLE_AGENT_REGISTER_TOOL: "TOOL",
+    DURABLE_AGENT_HUMAN_TASK: "HUMAN_TASK",
+    DURABLE_AGENT_REGISTER_EVENT: "EVENT",
+    DURABLE_AGENT_PEER: "PEER",
+};
+
+const durablePart = (view: SidePanelView, node: FlowNode | undefined): AgentPart =>
+    (view === SidePanelView.FORM && DURABLE_FORM_PARTS[node?.codedata?.node ?? ""])
+    || (view === SidePanelView.ACTIVITY_FROM_CONNECTION && "ACTIVITY") || "NESTED";
+
+// On a durable agent's declaration canvas every panel belongs to its agent box.
+const durableScope = (flow: Flow | undefined, providerPart: AgentPart | undefined, view: SidePanelView, node: FlowNode | undefined, close: () => void) =>
+    scopeOf(findDurableAgentBox(flow), providerPart ?? durablePart(view, node), close);
+
 // AI component pickers resolve templates from Central, so selecting one shows a full-panel loader.
 const AI_COMPONENT_PICKER_VIEWS: SidePanelView[] = [
     SidePanelView.MODEL_PROVIDERS,
@@ -4307,9 +4325,6 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         onChat: handleOnChatWithAgent,
     });
 
-    const providerPart = showSidePanel && selectedConnectionKind === "MODEL_PROVIDER" ? MODEL_PROVIDER_PARTS[sidePanelView] : undefined;
-    const agentScope = scopeOf(agentEditor.agentNode, providerPart ?? agentEditor.view, handleOnCloseSidePanel);
-
     const { syncToolEdits } = agentEditor;
     useEffect(() => {
         syncToolEdits(model);
@@ -4468,6 +4483,11 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     // A new model object rebuilds the canvas and closes any open menu, so an unchanged agent box keeps the old object.
     const displayModel = useStableFlow(shownModel, agentOnlyView);
     displayModelRef.current = displayModel;
+
+    const providerPart = showSidePanel && selectedConnectionKind === "MODEL_PROVIDER" ? MODEL_PROVIDER_PARTS[sidePanelView] : undefined;
+    const agentScope = agentOnlyView
+        ? durableScope(displayModel, providerPart, sidePanelView, selectedNodeRef.current, handleOnCloseSidePanel)
+        : scopeOf(agentEditor.agentNode, providerPart ?? agentEditor.view, handleOnCloseSidePanel);
 
     // The diagram props are memoised without the handlers, so the page's callbacks are read through refs.
     const onFlowSavedRef = useRef(onFlowSaved);

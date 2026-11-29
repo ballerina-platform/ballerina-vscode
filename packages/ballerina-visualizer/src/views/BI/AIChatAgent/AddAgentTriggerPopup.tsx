@@ -153,7 +153,7 @@ const channelIcon = (channel: ServiceModel) =>
 export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     const { agentName, agentOrgName, agentKind, agentEvent, projectPath, onClose } = props;
     const { rpcClient } = useRpcContext();
-    const agent = useModuleAgent(agentName);
+    const agent = useModuleAgent(agentName, agentKind === "durable");
     const { cacheTriggers, setCacheTriggers } = useVisualizerContext();
     const [triggers, setTriggers] = useState<TriggerModelsResponse>(cacheTriggers);
     const [isLoading, setIsLoading] = useState(cacheTriggers.local.length === 0);
