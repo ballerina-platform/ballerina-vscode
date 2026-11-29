@@ -1366,6 +1366,15 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private void addAgentCallProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, null);
+    }
+
+    // A declared configuration field keeps the template's type, so a value is checked against it.
+    private void addAgentConfigProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, DurableAgentRunBuilder.CONFIGURATION_TYPES.get(key));
+    }
+
+    private void addAgentCallProperty(String key, String label, String doc, String value, String ballerinaType) {
         if (value == null || value.isEmpty()) {
             return;
         }
@@ -1374,7 +1383,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     .label(label)
                     .description(doc)
                     .stepOut()
-                .type(Property.ValueType.EXPRESSION)
+                .type(Property.ValueType.EXPRESSION, ballerinaType)
                 .value(value)
                 .editable(true)
                 .stepOut()
@@ -1729,19 +1738,19 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
                 // Each declared configuration field travels to the form, so it opens on the declared
                 // value rather than blank.
-                case "resultType" -> addAgentCallProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
+                case "resultType" -> addAgentConfigProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
                         DurableAgentRunBuilder.RESULT_TYPE_LABEL, DurableAgentRunBuilder.RESULT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "inputType" -> addAgentCallProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
+                case "inputType" -> addAgentConfigProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
                         DurableAgentRunBuilder.INPUT_TYPE_LABEL, DurableAgentRunBuilder.INPUT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "eventTimeout" -> addAgentCallProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
+                case "eventTimeout" -> addAgentConfigProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
                         DurableAgentRunBuilder.EVENT_TIMEOUT_LABEL, DurableAgentRunBuilder.EVENT_TIMEOUT_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxEventWaits" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
+                case "maxEventWaits" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
                         DurableAgentRunBuilder.MAX_EVENT_WAITS_LABEL, DurableAgentRunBuilder.MAX_EVENT_WAITS_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxIter" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
+                case "maxIter" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
                         DurableAgentRunBuilder.MAX_ITER_LABEL, DurableAgentRunBuilder.MAX_ITER_DOC,
                         valueExpr.toSourceCode().trim());
                 // approvalPolicy is composite: collectCapabilityFields explodes it into the gate flag

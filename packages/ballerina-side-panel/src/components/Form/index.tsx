@@ -34,7 +34,7 @@ import {
 import styled from "@emotion/styled";
 import { indentedFieldStyles } from "./styles";
 
-import { ExpressionFormField, FieldDerivation, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues } from "./types";
+import { ExpressionFormField, FieldDerivation, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues, InjectedComponent } from "./types";
 import { FieldFactory } from "../editors/FieldFactory";
 import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { assistProperty, getValueForDropdown, isDropdownField } from "../editors/utils";
@@ -502,11 +502,7 @@ export interface FormProps {
     handleSelectedTypeChange?: (type: string | CompletionItem) => void;
     scopeFieldAddon?: React.ReactNode;
     onChange?: (fieldKey: string, value: any, allValues: FormValues, isFieldDirty?: boolean) => void;
-    injectedComponents?: {
-        component: React.ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     hideSaveButton?: boolean; // Option to hide the save button
     footerActionButton?: boolean; // Render save button as footer action button
     footerCancelButton?: boolean; // Pair the footer action button with a secondary onCancelForm button
@@ -532,6 +528,9 @@ const toDiagnosticList = (fieldDiagnostics: FormField["diagnostics"]): FormDiagn
     const raw = fieldDiagnostics as any;
     return Array.isArray(raw) ? raw : (raw?.diagnostics ?? []);
 };
+
+const shownDiagnostics = (diagnostics: Diagnostic[]) =>
+    diagnostics.filter((d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'");
 
 /** What a parent can do to a mounted form through its ref. */
 export interface FormHandle {
@@ -671,7 +670,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
 
     // A form rebuilt after a Copilot change or revert in an advanced field keeps that section open.
     const advancedFields = formFields.filter((field) => field.advanced);
-    const copilotChanged = useCopilotChanged(keysWithin(advancedFields));
+    const advancedKeys = [...keysWithin(advancedFields), ...(injectedComponents ?? []).filter((part) => part.advanced).flatMap((part) => part.assistKeys ?? [])];
+    const copilotChanged = useCopilotChanged(advancedKeys);
     const [showAdvancedOptions, setShowAdvancedOptions] = useState(props.defaultExpandAdvanced ?? copilotChanged);
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const toggleGroup = (groupId: string) =>
@@ -1210,56 +1210,31 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     const containerRef = useFocusOnOpen(!!onSubmit && !hideSaveButton);
     const saveTooltip = `${submitText || "Save"} (${SAVE_SHORTCUT_LABEL})`;
 
+    // Errors follow the diagnostics after render; setting them while rendering updates the fields' controllers mid-render.
+    useEffect(() => {
+        diagnosticsInfo?.forEach(({ key, diagnostics }) => {
+            if (!key) {
+                return;
+            }
+            if (!Array.isArray(diagnostics) || diagnostics.length === 0) {
+                // Only the expression diagnostics' own errors; other validators (e.g. PathEditor) keep theirs.
+                if (errors[key]?.type === "expression_diagnostic") {
+                    clearErrors(key);
+                    // clearErrors does not refresh formState.isValid, so Save re-enables only after a revalidation.
+                    trigger(key);
+                }
+                return;
+            }
+            setError(key, { type: "expression_diagnostic", message: shownDiagnostics(diagnostics).map((d) => d.message).join("\n") });
+        });
+    }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
+
     const isValid = useMemo(() => {
-        let hasDiagnostics: boolean = false;
-
-        // Check diagnostics from diagnosticsInfo state
-        if (diagnosticsInfo) {
-            for (const diagnosticsInfoItem of diagnosticsInfo) {
-                const key = diagnosticsInfoItem.key;
-                if (!key) {
-                    continue;
-                }
-
-                let diagnostics: Diagnostic[] = Array.isArray(diagnosticsInfoItem.diagnostics) ? diagnosticsInfoItem.diagnostics : [];
-                if (diagnostics.length === 0) {
-                    // Only clear errors that were set by the expression diagnostics system,
-                    // not errors set by other validators (e.g., PathEditor)
-                    if (errors[key]?.type === "expression_diagnostic") {
-                        clearErrors(key);
-                        // clearErrors removes the entry but does not refresh formState.isValid;
-                        // trigger a revalidation so Save re-enables once diagnostics go clean.
-                        trigger(key);
-                    }
-                    continue;
-                } else {
-                    // Filter the BCE2066 diagnostics
-                    diagnostics = diagnostics.filter(
-                        (d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'"
-                    );
-
-                    const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                    setError(key, { type: "expression_diagnostic", message: diagnosticsMessage });
-
-                    // If the severity is not ERROR, don't invalidate
-                    const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                    if (hasErrorDiagnostics) {
-                        hasDiagnostics = true;
-                    } else {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        // Check diagnostics directly from formFields
-        for (const field of formFields) {
-            if (field.diagnostics && field.diagnostics.length > 0 && droppedFieldDiagnostics[field.key] !== field.diagnostics) {
-                hasDiagnostics = true;
-            }
-        }
-
-        return !hasDiagnostics;
+        const diagnosticsBlock = diagnosticsInfo?.some(({ key, diagnostics }) =>
+            key && Array.isArray(diagnostics) && shownDiagnostics(diagnostics).some((d) => d.severity === 1));
+        const fieldsBlock = formFields.some((field) =>
+            !!field.diagnostics?.length && droppedFieldDiagnostics[field.key] !== field.diagnostics);
+        return !diagnosticsBlock && !fieldsBlock;
     }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
 
     const prevValuesRef = useRef<FormValues>({});
@@ -1609,7 +1584,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
                     <S.Row>
                         <S.SectionTitle>
                             {optionalFieldsTitle}
-                            <SectionChanges fields={advancedFields} onReveal={handleOnShowAdvancedOptions} />
+                            <SectionChanges keys={advancedKeys} onReveal={handleOnShowAdvancedOptions} />
                         </S.SectionTitle>
                         <S.ButtonContainer>
                             {!showAdvancedOptions && (
@@ -1754,6 +1729,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
                                 onClick={() => toggleGroup(group.id)}
                             >
                                 <S.GroupTitle>{group.label}</S.GroupTitle>
+                                <SectionChanges fields={groupFields}
+                                    onReveal={() => setExpandedGroups((prev) => ({ ...prev, [group.id]: true }))} />
                                 {showIssueIcon && (
                                     <S.GroupIssueIcon
                                         title="This section has a required or invalid field"

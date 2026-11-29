@@ -59,12 +59,7 @@ public final class KeptImports {
     private KeptImports() {
     }
 
-    /**
-     * Puts the copy back to its own text unless the request about to run keeps the imports.
-     *
-     * @param context the request's context
-     * @param keeps   whether the request may run with the kept imports
-     */
+    /** Puts the copy back to its own text unless the request about to run keeps the imports. */
     public static void prepare(ExpressionEditorContext context, Predicate<Kept> keeps) {
         Path path = context.filePath();
         of(path, context.textDocument().toString())
@@ -75,14 +70,7 @@ public final class KeptImports {
                 });
     }
 
-    /**
-     * Records the imports a request added to the copy.
-     *
-     * @param path    the copy's path
-     * @param before  the copy's text before the request
-     * @param after   the copy's text with the request's imports
-     * @param imports the import statements the request added
-     */
+    /** Records the imports a request added to the copy. */
     public static void keep(Path path, String before, String after, String imports) {
         Optional<Kept> earlier = of(path, before);
         Set<String> modules = new HashSet<>(earlier.map(Kept::modules).orElse(Set.of()));
@@ -98,12 +86,7 @@ public final class KeptImports {
                 Set.copyOf(prefixes)));
     }
 
-    /**
-     * Puts the copy back to its own text, for a reader of the copy that is not a probe request.
-     *
-     * @param workspaceManager the copy's workspace manager
-     * @param path             the copy's path
-     */
+    /** Puts the copy back to its own text, for a reader of the copy that is not a probe request. */
     public static void release(WorkspaceManager workspaceManager, Path path) {
         Kept kept = KEPT.remove(path);
         if (kept == null) {

@@ -106,23 +106,13 @@ export function AssistShell({ history, replies, loadingLabel, error, withheld, p
                 setDraft(starter);
                 inputRef.current?.focus();
             }} />}
-            {/* The popover's header already carries Copilot's glyph. */}
             <PromptInput className="copilot-prompt" inputRef={inputRef} glyph={headless} draft={draft} setDraft={setDraft} placeholder={placeholder}
                 loading={loading} onSend={send} onStop={onStop} onClose={onClose} onTab={proposal && !loading ? onAccept : undefined} />
         </S.EmbeddedPanel>
     );
 }
 
-interface ThreadViewProps {
-    history: string[];
-    replies?: string[];
-    loadingLabel?: string;
-    error?: string;
-    reply?: string;
-    withheld?: boolean;
-    onClear?: () => void;
-    inputRef: React.RefObject<HTMLTextAreaElement>;
-}
+type ThreadViewProps = Pick<AssistShellProps, "history" | "replies" | "loadingLabel" | "error" | "reply" | "withheld" | "onClear"> & { inputRef: React.RefObject<HTMLTextAreaElement> };
 
 // Earlier turns, the latest request and Copilot's answer scroll together under the bar, so a long thread never pushes the field away.
 function ThreadView({ history, replies, loadingLabel, error, reply, withheld, onClear, inputRef }: ThreadViewProps) {

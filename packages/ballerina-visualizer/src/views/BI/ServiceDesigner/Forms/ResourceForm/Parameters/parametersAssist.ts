@@ -56,7 +56,6 @@ const withValue = (property: PropertyModel | undefined, value: string): Property
 
 const defaultValueOf = (param: ParameterModel) => (param.defaultValue as PropertyModel | undefined);
 
-// Query parameters and headers take an HTTP type and an optional default of that type.
 const typeItems = (template: ParameterModel): FormAssistGroup["item"] => {
     const defaultValue = defaultValueOf(template);
     return [

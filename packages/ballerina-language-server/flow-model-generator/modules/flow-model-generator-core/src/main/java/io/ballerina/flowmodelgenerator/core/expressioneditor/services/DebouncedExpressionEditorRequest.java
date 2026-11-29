@@ -105,10 +105,6 @@ public abstract class DebouncedExpressionEditorRequest<T> implements Callable<T>
     /**
      * Whether this request may run with the probe imports an earlier one left in the copy. A request that reads more
      * than its own statement, such as a completion, runs only with the imports it adds itself.
-     *
-     * @param context the request's context
-     * @param kept    the imports the copy holds
-     * @return true if the request may run with them
      */
     protected boolean keepsImports(ExpressionEditorContext context, KeptImports.Kept kept) {
         return context.probeModules().containsAll(kept.modules());

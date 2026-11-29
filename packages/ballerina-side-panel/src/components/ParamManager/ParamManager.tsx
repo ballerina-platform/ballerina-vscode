@@ -50,8 +50,7 @@ export interface Parameter {
 }
 
 
-// Rows follow a list Copilot writes into the form; each row keeps the range object the rename log tracks.
-// Only a new list counts: the same list re-rendered must not drop a row still being added.
+// Rows follow a new list Copilot writes into the form, keeping the range objects the rename log tracks; the same list re-rendered keeps a row still being added.
 export function useHeldParameters(value: Parameter[] | undefined, parameters: Parameter[], setParameters: (parameters: Parameter[]) => void) {
     const held = useRef(value);
     useEffect(() => {

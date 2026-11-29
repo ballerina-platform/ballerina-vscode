@@ -169,10 +169,7 @@ public class TypeDiagnosticRequest extends DiagnosticsRequest {
         return kind == SyntaxKind.SIMPLE_NAME_REFERENCE || kind == SyntaxKind.QUALIFIED_NAME_REFERENCE;
     }
 
-    /**
-     * The type as this document names it, with the modules it was picked with imported into the checked copy: the
-     * form adds those imports on save.
-     */
+    /** The type as this document names it, with the imports the form adds on save applied to the checked copy. */
     private static String withPendingImports(ExpressionEditorContext context, String type) {
         Map<String, String> imports = context.getProperty().importStatements();
         if (imports == null || imports.isEmpty()) {

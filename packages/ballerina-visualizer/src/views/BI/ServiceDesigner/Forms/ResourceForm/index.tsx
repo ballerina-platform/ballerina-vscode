@@ -25,9 +25,8 @@ import styled from '@emotion/styled';
 import { getDefaultResponse, HTTP_METHOD } from '../../utils';
 import { ConfigProperties, FunctionModel, ParameterModel, HttpPayloadContext, PropertyModel, ReturnTypeModel, ProjectStructureArtifactResponse } from '@wso2/ballerina-core';
 import { Parameters } from './Parameters/Parameters';
-import { FieldsFormAssist, PanelContainer, RunFormAssist } from '@wso2/ballerina-side-panel';
-import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { assistFormInForm } from '../../../Forms/form-utils';
+import { PanelContainer } from '@wso2/ballerina-side-panel';
+import { PartsFormAssist } from '../../../Forms/form-assist/PartsFormAssist';
 import { ResourceConfig } from './ResourceConfig/ResourceConfig';
 import { AssistSubject } from '../../../Forms/ArtifactForm';
 import { FILE_START, useEndOfFile } from '../../../../../hooks/useEndOfFile';
@@ -118,12 +117,8 @@ export interface ResourceFormProps {
 
 export function ResourceForm(props: ResourceFormProps) {
 	const { model, isSaving, onSave, onClose, isNew, payloadContext, filePath, existingResources } = props;
-	const { rpcClient } = useRpcContext();
 	// A new resource has no lines yet; its values are checked at the end of the service's file, where module names are in scope.
 	const endOfFile = useEndOfFile(isNew ? filePath : undefined);
-	const runAssist: RunFormAssist = (instruction, description, requestId, context) => assistFormInForm(rpcClient,
-		{ fileName: filePath, startLine: endOfFile.startLine },
-		{ requestId, instruction, node: "a new resource of an HTTP service", ...context, ...description });
 
 	const [functionModel, setFunctionModel] = useState<FunctionModel>(model);
 	const [isPathValid, setIsPathValid] = useState<boolean>(false);
@@ -255,7 +250,7 @@ export function ResourceForm(props: ResourceFormProps) {
 						{isSaving && <ProgressIndicator id="resource-loading-bar" />}
 						<SidePanelBody>
 							{filePath && endOfFile !== FILE_START && (
-								<FieldsFormAssist run={runAssist} abort={(requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId })} />
+								<PartsFormAssist location={{ fileName: filePath, startLine: endOfFile.startLine }} node="a new resource of an HTTP service" />
 							)}
 							<ResourcePath method={functionModel.accessor} path={functionModel.name} onChange={onPathChange} isNew={true} onError={onResourcePathError} existingResources={existingResources} />
 							<Divider />

@@ -298,15 +298,13 @@ export function withoutCascades(errors: string[]): string[] {
     return own.length ? own : errors;
 }
 
-// `acme/order_hub:0.1.0:Customer` reads as `Customer` in its own package, and `ballerinax/trigger.github:1.0.0:Issue` as
-// `github:Issue`: the org and version only cost tokens, and a library type needs its module prefix in code.
+// Org and version only cost tokens; a type from another module keeps its prefix, e.g. `github:Issue`, since code needs it.
 export function shortTypeNames(type: string, home = ""): string {
     return type.replace(/\b([\w.-]+\/([\w.]+)):[\w.-]+:(\w+)/g, (_, module: string, name: string, typeName: string) =>
         module === home ? typeName : `${name.split(".").pop()}:${typeName}`);
 }
 
-// The language server lists the type first, then each record it reaches, every one followed by indented field docs.
-// Record lines go in before any docs, so a long description loses docs first and never ends mid-record.
+// Record lines go in before their indented field docs, so a long description loses docs first and never ends mid-record.
 export function fitTypeDescription(text: string, limit: number): string {
     const [[main, ...mainDocs], ...nested] = text.split(/\r?\n(?=\S)/).map((block) => block.split(/\r?\n/));
     if (main.length > limit) {

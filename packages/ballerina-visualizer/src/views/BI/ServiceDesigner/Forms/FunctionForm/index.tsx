@@ -23,20 +23,30 @@ import { FunctionName } from './FunctionName/FunctionName';
 import { FunctionReturn } from './Return/FunctionReturn';
 import styled from '@emotion/styled';
 import { FunctionModel, ParameterModel, PropertyModel, ReturnTypeModel } from '@wso2/ballerina-core';
+import { useAssistSource } from '@wso2/ballerina-side-panel';
 import { Parameters } from './Parameters/Parameters';
 import { EditorContentColumn } from '../../styles';
+import { AssistedField, PartsFormAssist, useEndOfFileLocation } from '../../../Forms/form-assist/PartsFormAssist';
+import { applyFunction, describeFunction, FUNCTION_SLOT } from './functionAssist';
 
 export interface ResourceFormProps {
 	model: FunctionModel;
+	filePath: string;
 	onSave: (functionModel: FunctionModel) => void;
 	onClose: () => void;
 }
 
 export function FunctionForm(props: ResourceFormProps) {
-	const { model, onSave, onClose } = props;
+	const { model, filePath, onSave, onClose } = props;
 
 	const [isLoading, setIsLoading] = useState<boolean>(false);
 	const [functionModel, setFunctionModel] = useState<FunctionModel>(model);
+	const assistLocation = useEndOfFileLocation(filePath);
+
+	useAssistSource({
+		describe: () => ({ slots: describeFunction(functionModel), groups: [] }),
+		apply: ({ values = {} }) => setFunctionModel(applyFunction(functionModel, values)),
+	});
 
 	useEffect(() => {
 		console.log("Function Model", model);
@@ -61,7 +71,6 @@ export function FunctionForm(props: ResourceFormProps) {
 	};
 
 	const handleResponseChange = (response: ReturnTypeModel) => {
-		response.value = "";
 		const updatedFunctionModel = {
 			...functionModel,
 			returnType: response
@@ -71,19 +80,24 @@ export function FunctionForm(props: ResourceFormProps) {
 	};
 
 	const handleSave = () => {
-		onSave(functionModel);
+		onSave({ ...functionModel, returnType: { ...functionModel.returnType, value: functionModel.returnType.value?.trim() } });
 	}
 
 	return (
 		<>
 			{isLoading && <ProgressIndicator id="resource-loading-bar" />}
 			<SidePanelBody>
+				<PartsFormAssist location={assistLocation} node={`the ${model.name.value || "new"} function of a service`} subjectRange={model.codedata?.lineRange} />
 				<EditorContentColumn>
-					<FunctionName name={functionModel.name} onChange={onNameChange} readonly={!functionModel.name.editable} />
+					<AssistedField path={FUNCTION_SLOT.name}>
+						<FunctionName name={functionModel.name} onChange={onNameChange} readonly={!functionModel.name.editable} />
+					</AssistedField>
 					<Divider />
 					<Parameters parameters={[]} onChange={handleParamChange} canAddParameters={true} />
 					<Typography sx={{ marginBlockEnd: 10 }} variant="h4">Returns</Typography>
-					<FunctionReturn returnType={functionModel.returnType} onChange={handleResponseChange} readonly={!functionModel.returnType.editable} />
+					<AssistedField path={FUNCTION_SLOT.returnType}>
+						<FunctionReturn returnType={functionModel.returnType} onChange={handleResponseChange} readonly={!functionModel.returnType.editable} />
+					</AssistedField>
 				</EditorContentColumn>
 				<ActionButtons
 					primaryButton={{ text: "Save", onClick: handleSave, tooltip: "Save" }}

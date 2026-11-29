@@ -39,6 +39,7 @@ import { useInsertTargetContext } from "../../../context/insertTarget";
 import { useAssistHost, useExclusivePopover, usePresence } from "../FieldAssist/AssistHost";
 import { AssistMark } from "../FieldAssist/AssistMark";
 import { DataBrowserResizeHandle } from "../../DataBrowserResizeHandle";
+import { EASE_OUT, fade, fadeOut } from "../FieldAssist/styles";
 
 interface ExpandedPromptEditorProps {
     isOpen: boolean;
@@ -82,9 +83,6 @@ interface ExpandedPromptEditorProps {
     assistKey?: string;
 }
 
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
-const fadeIn = keyframes`from { opacity: 0; }`;
-const fadeOut = keyframes`to { opacity: 0; }`;
 const boxIn = keyframes`from { opacity: 0; transform: scale(0.97); }`;
 const boxOut = keyframes`to { opacity: 0; transform: scale(0.98); }`;
 // The Data Browser opens and closes like the Copilot card, sideways.
@@ -92,7 +90,7 @@ const asideIn = keyframes`from { width: 0; margin-right: 0; opacity: 0; }`;
 const asideOut = keyframes`to { width: 0; margin-right: 0; opacity: 0; }`;
 
 const ModalContainer = styled.div<{ closing: boolean }>`
-    animation: ${({ closing }) => closing ? fadeOut : fadeIn} ${({ closing }) => closing ? 120 : 160}ms ${EASE_OUT} forwards;
+    animation: ${({ closing }) => closing ? fadeOut : fade} ${({ closing }) => closing ? 120 : 160}ms ${EASE_OUT} forwards;
     position: fixed;
     top: 0;
     left: 0;
@@ -111,7 +109,7 @@ const ModalBox = styled.div<{ closing: boolean; sizing?: "grow" | "shrink" }>`
     /* Only while the browser toggles: a transition would make the native resize lag the pointer. */
     transition: ${({ sizing }) => sizing ? `width ${sizing === "grow" ? 180 : 120}ms ${EASE_OUT}` : "none"};
     @media (prefers-reduced-motion: reduce) {
-        animation-name: ${({ closing }) => closing ? fadeOut : fadeIn};
+        animation-name: ${({ closing }) => closing ? fadeOut : fade};
         transition: none;
     }
     width: 1000px;
@@ -168,7 +166,7 @@ const ModalBody = styled.div`
 const BrowserAside = styled.aside<{ closing: boolean }>`
     animation: ${({ closing }) => closing ? asideOut : asideIn} ${({ closing }) => closing ? 120 : 180}ms ${EASE_OUT} ${({ closing }) => closing ? "forwards" : "backwards"};
     @media (prefers-reduced-motion: reduce) {
-        animation-name: ${({ closing }) => closing ? fadeOut : fadeIn};
+        animation-name: ${({ closing }) => closing ? fadeOut : fade};
     }
     position: relative;
     width: var(--data-browser-width);

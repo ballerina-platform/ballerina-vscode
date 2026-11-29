@@ -47,7 +47,7 @@ import {
     getPrimaryInputType,
     FieldType,
 } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, TextField, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
 import {
     convertBICategoriesToSidePanelCategories,
@@ -83,6 +83,7 @@ import {
     displayResourcePath,
 } from "../Connection/ConnectorBrowser";
 import { KnowledgeBaseBrowser } from "./KnowledgeBaseBrowser";
+import { DependencyNameField } from "./DependencyNameField";
 import {
     INCLUDE_CONTEXT_KEY,
     RESULT_TYPE_GROUP,
@@ -1737,11 +1738,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                                     </Typography>
                                                     <ReadOnlyValue>{depClientType}</ReadOnlyValue>
                                                 </ReadOnlyField>
-                                                <TextField
-                                                    label="Input Name"
+                                                <DependencyNameField
+                                                    location={{ fileName: agentFilePath.current, startLine: targetRef.current.startLine }}
+                                                    clientType={depClientType}
                                                     value={depName}
-                                                    errorMsg={depNameError}
-                                                    onTextChange={(value: string) => { setDepName(value); setDepNameError(""); }}
+                                                    error={depNameError}
+                                                    onChange={(value: string) => { setDepName(value); setDepNameError(""); }}
                                                 />
                                             </DependencyFormContainer>
                                         )}

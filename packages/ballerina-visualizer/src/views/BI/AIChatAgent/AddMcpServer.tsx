@@ -396,7 +396,6 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                     .map(tool => tool.name);
                 setSelectedMcpTools(new Set(toolsToSelect));
             } else {
-                // Tools the form Copilot named, else every tool
                 const named = response.tools.filter(tool => pendingToolsRef.current?.includes(tool.name)).map(tool => tool.name);
                 pendingToolsRef.current = undefined;
                 setSelectedMcpTools(new Set(named.length ? named : response.tools.map(tool => tool.name)));
@@ -939,6 +938,8 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                             selected={selectedMcpTools}
                             setSelected={setSelectedMcpTools}
                             pickLater={(tools) => { pendingToolsRef.current = tools; }}
+                            scopes={showScopes ? toolScopes : undefined}
+                            setScopes={setToolScopes}
                         />
                         <RequiresAuthCheckbox
                             checked={requiresAuth}
@@ -990,6 +991,7 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                 ),
                 index: 0,
                 advanced: true,
+                assistKeys: [INCLUDE_CONTEXT_SLOT],
             }];
     }, [availableMcpTools, selectedMcpTools, loadingMcpTools, mcpToolsError, serverUrl, handleToolSelectionChange, handleSelectAllTools, isSaveDisabled, requiresAuth, toolsInclude, editMode, toolSource, resolutionError, handleRetryFetch, toolScopes, handleToolScopesChange, showScopes, includeContext, mcpV2, httpConfigExpression]);
 

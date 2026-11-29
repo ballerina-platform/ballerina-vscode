@@ -43,12 +43,6 @@ describe("type form Copilot schema", () => {
         expect(fields.description).toContain("Customer");
     });
 
-    it("lets a new record become an array", () => {
-        const paths = describeType(record([]))!.slots.map((slot) => slot.path);
-        expect(paths).toEqual(expect.arrayContaining(["elementType", "arraySize"]));
-        expect(describeType(record([]), [], false)!.slots.map((slot) => slot.path)).not.toContain("elementType");
-    });
-
     it("keeps what a row leaves out", () => {
         const before = record([field("id", "string", { optional: true, readonly: true, defaultValue: "\"x\"", docs: "The ID" })]);
         const after = applyToType(before, { groups: { fields: [{ name: "id", type: "string" }] } });
@@ -117,7 +111,9 @@ describe("type form Copilot schema", () => {
 
     it("keeps a saved type's name and kind", () => {
         const saved = record([field("id", "string")]);
-        expect(describeType(saved, [], false).slots.map((slot) => slot.path)).not.toContain("name");
+        const savedPaths = describeType(saved, [], false).slots.map((slot) => slot.path);
+        expect(savedPaths).not.toContain("name");
+        expect(savedPaths).not.toContain("elementType");
         const savedEnum = { ...saved, codedata: { ...saved.codedata, node: "ENUM" } } as Type;
         const described = describeType(savedEnum, [], false)!;
         expect(described.groups.map((group) => group.id)).toEqual(["members"]);

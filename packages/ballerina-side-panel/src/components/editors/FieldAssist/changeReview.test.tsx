@@ -18,7 +18,9 @@
 
 import React from "react";
 import { render } from "@testing-library/react";
-import { ReviewDiff, ValueDiff, changeKind, isRewrite, wordDiff } from "./ChangeReview";
+import { ReviewDiff, ValueDiff, changeKind, isRewrite, reviewOrder, wordDiff } from "./ChangeReview";
+import type { AssistHostValue } from "./AssistHost";
+import { CHANGED_FIELD, CHANGED_SECTION } from "./styles";
 
 const joined = (before: string, after: string) => {
     const parts = wordDiff(before, after);
@@ -135,5 +137,22 @@ describe("ReviewDiff", () => {
         expect(lines(<ReviewDiff before="{keepAlive: http:KEEPALIVE_NEVER}" after="{keepAlive: http:KEEPALIVE_ALWAYS}" display="code" />)).toEqual([
             { text: "{keepAlive: http:KEEPALIVE_NEVERKEEPALIVE_ALWAYS}", changed: ["KEEPALIVE_NEVER", "KEEPALIVE_ALWAYS"] },
         ]);
+    });
+});
+
+describe("reviewOrder", () => {
+    const hostWith = (...keys: string[]) => ({ applied: { marks: Object.fromEntries(keys.map((key) => [key, {}])) } }) as unknown as AssistHostValue;
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    it("places a change in a closed section at the section's header", () => {
+        document.body.innerHTML = `<div ${CHANGED_FIELD}="queries"></div><span ${CHANGED_SECTION}="threshold"></span><div ${CHANGED_FIELD}="runs"></div>`;
+        expect(reviewOrder(hostWith("runs", "threshold", "queries"))).toEqual(["queries", "threshold", "runs"]);
+    });
+
+    it("places a change in an open section at its own field", () => {
+        document.body.innerHTML = `<span ${CHANGED_SECTION}="b c"></span><div ${CHANGED_FIELD}="c"></div><div ${CHANGED_FIELD}="b"></div>`;
+        expect(reviewOrder(hostWith("b", "c"))).toEqual(["c", "b"]);
     });
 });

@@ -22,7 +22,7 @@ import { scrollParent, useAssistHost } from "./AssistHost";
 import type { FormField } from "../../Form/types";
 import { ChangeCard, currentReview, rowGroup } from "./ChangeReview";
 import { keysWithin } from "./formFields";
-import { CHANGED_FIELD, S, changedFieldStyles } from "./styles";
+import { CHANGED_FIELD, CHANGED_SECTION, S, changedFieldStyles } from "./styles";
 
 // `expanded` is the mark in the field's expanded editor, which takes the review card while that editor is open.
 export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; expanded?: boolean }) {
@@ -36,6 +36,8 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
             return;
         }
         field.setAttribute(CHANGED_FIELD, fieldKey);
+        host?.markShown();
+        const stopWatching = watchVisibility(field, () => host?.markShown());
         const stopReveal = host?.reveal.current?.includes(fieldKey) ? revealField(field, host.reveal) : undefined;
         // The field's own Copilot and its review card open inside the field; typing a request there is not an edit.
         const inCopilot = (event: Event) => !!(event.target as Element).closest?.(".copilot-panel, [data-copilot-card]");
@@ -48,15 +50,17 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
                 host?.dropMark(fieldKey);
             }
         };
-        // Focusing a changed field brings its review card, so the user needn't step to it with the arrows.
-        const focused = () => host?.setReviewKey(fieldKey);
+        // Focusing a changed field brings its review card, so the user needn't step to it with the arrows; the card's own focus is not the field's.
+        const focused = (event: Event) => !inCopilot(event) && host?.setReviewKey(fieldKey);
         const listeners: [string, (event: Event) => void, boolean][] = [
             ["pointerdown", touch, true], ["keydown", touch, true], ["input", edited, true], ["change", edited, true], ["focusin", focused, false],
         ];
         listeners.forEach(([type, listener, capture]) => field.addEventListener(type, listener, capture));
         return () => {
             stopReveal?.();
+            stopWatching();
             field.removeAttribute(CHANGED_FIELD);
+            host?.markShown();
             listeners.forEach(([type, listener, capture]) => field.removeEventListener(type, listener, capture));
         };
     }, [mark, fieldKey, field]);
@@ -69,6 +73,20 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
             {field && currentReview(host) === fieldKey && (host.expandedKey === fieldKey) === expanded && <ChangeCard host={host} fieldKey={fieldKey} mark={mark} field={field} inline={expanded} />}
         </>
     );
+}
+
+// A group that closes hides its fields without removing them, so the review card moves on only when told.
+function watchVisibility(field: HTMLElement, onChange: () => void): () => void {
+    const visible = () => field.checkVisibility?.() ?? true;
+    let shown = visible();
+    const observer = new ResizeObserver(() => {
+        if (visible() !== shown) {
+            shown = !shown;
+            onChange();
+        }
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
 }
 
 const USER_INPUT = ["wheel", "pointerdown", "keydown", "touchstart"];
@@ -110,12 +128,13 @@ export function SectionChanges({ fields = [], keys, onReveal }: { fields?: FormF
     const host = useAssistHost();
     const fieldKeys = keys ?? keysWithin(fields);
     const within = (key: string) => fieldKeys.includes(key) || fieldKeys.includes(rowGroup(key) ?? "");
-    const count = Object.keys(host?.applied?.marks ?? {}).filter(within).length;
+    const changed = Object.keys(host?.applied?.marks ?? {}).filter(within);
+    const count = changed.length;
     const reviewed = !!host?.reviewKey && within(host.reviewKey);
     useEffect(() => {
         if (count || reviewed) {
             onReveal();
         }
-    }, [count, reviewed, host?.reviewKey]);
-    return count ? <S.Tag>{count === 1 ? "1 Change" : `${count} Changes`}</S.Tag> : null;
+    }, [count, reviewed, host?.reviewKey, host?.reviewSteps]);
+    return count ? <S.Tag {...{ [CHANGED_SECTION]: changed.join(" ") }}>{count === 1 ? "1 Change" : `${count} Changes`}</S.Tag> : null;
 }

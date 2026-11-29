@@ -99,8 +99,8 @@ function mergeWhen(first?: FormAssistCondition[], second?: FormAssistCondition[]
     return first.map((condition, index) => ({ path: condition.path, values: [...new Set([...condition.values, ...second[index].values])] }));
 }
 
-/** Every field the Copilot can fill, with the conditions that reveal it; containers are flattened. */
-export function treeFields(fields: FormField[]): TreeField[] {
+/** Every field the Copilot can fill, with the conditions that reveal it, `when` holding for all (e.g. a custom radio's fields); containers are flattened. */
+export function treeFields(fields: FormField[], when?: FormAssistCondition[]): TreeField[] {
     const found = new Map<string, TreeField>();
     const walk = (list: FormField[], when?: FormAssistCondition[]) => list.forEach((field) => {
         if (field.enabled === false || field.hidden) {
@@ -122,7 +122,7 @@ export function treeFields(fields: FormField[]): TreeField[] {
                 walk(children, [...(when ?? []), { path: field.key, values: [value] }]));
         }
     });
-    walk(fields);
+    walk(fields, when);
     return [...found.values()];
 }
 

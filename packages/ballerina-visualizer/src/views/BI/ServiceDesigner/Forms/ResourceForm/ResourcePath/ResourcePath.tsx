@@ -19,9 +19,11 @@
 import React, { useEffect, useState } from 'react';
 import { Codicon, Dropdown, LinkButton, TextField, Typography } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
-import { ExpressionProperty, FormAssistSlot, ParameterModel, ProjectStructureArtifactResponse, PropertyModel, toDisplayPath } from '@wso2/ballerina-core';
-import { AssistMark, SegmentParam, useAssistSource } from '@wso2/ballerina-side-panel';
+import { FormAssistSlot, ParameterModel, ProjectStructureArtifactResponse, PropertyModel, toDisplayPath } from '@wso2/ballerina-core';
+import { SegmentParam, useAssistSource } from '@wso2/ballerina-side-panel';
 import { parseResourcePath } from '../Utils/ResourcePathParser';
+import { choiceSlot, slotProperty } from '../../../../Forms/form-assist/slots';
+import { AssistedField } from '../../../../Forms/form-assist/PartsFormAssist';
 import { getColorByMethod } from '../../../../../../utils/utils';
 import { ParamEditor } from '../Parameters/ParamEditor';
 
@@ -162,13 +164,10 @@ function isDuplicateResourcePath(pathID: string, existingPathID: string): boolea
 const METHOD_SLOT = "resource.method";
 const PATH_SLOT = "resource.path";
 
-const slotProperty = (type: object) => ({ types: [{ selected: true, ...type }] }) as unknown as ExpressionProperty;
-
-/** The method and path as the form's Copilot reads and fills them. */
 function resourceSlots(method: PropertyModel, path: PropertyModel, methodEditable: boolean): FormAssistSlot[] {
 	const methodSlot: FormAssistSlot = {
 		path: METHOD_SLOT, label: "HTTP Method", value: (method.value ?? "").toUpperCase(),
-		property: slotProperty({ fieldType: "SINGLE_SELECT", options: verbs.map(({ value }) => ({ value, label: value })) }),
+		property: choiceSlot(verbs.map(({ value }) => ({ value, label: value }))),
 	};
 	return [
 		...(methodEditable ? [methodSlot] : []),
@@ -323,8 +322,8 @@ export function ResourcePath(props: ResourcePathProps) {
 
 	return (
 		<>
-			<div>
-			<div>
+			<AssistedField path={METHOD_SLOT}>
+			<AssistedField path={PATH_SLOT}>
 			<PathContainer>
 				<div
 					style={{
@@ -371,10 +370,8 @@ export function ResourcePath(props: ResourcePathProps) {
 					onFocus={(e) => e.target.select()}
 				/>
 			</PathContainer>
-			<AssistMark fieldKey={PATH_SLOT} />
-			</div>
-			<AssistMark fieldKey={METHOD_SLOT} />
-			</div>
+			</AssistedField>
+			</AssistedField>
 			<>
 				{showParamEditor && editModel ? (
 					<ParamEditor

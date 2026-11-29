@@ -16,8 +16,6 @@
  * under the License.
  */
 
-jest.mock("@wso2/ballerina-side-panel", () => ({ useAssistSource: jest.fn() }));
-
 import { McpAssistState, applyMcp, describeMcp } from "../../../../views/BI/AIChatAgent/Mcp/mcpAssist";
 
 const state = (overrides: Partial<McpAssistState> = {}): McpAssistState => ({
@@ -55,5 +53,13 @@ describe("MCP form parts for the form Copilot", () => {
         expect(describeMcp(mcp).groups[0].rows).toEqual([{ tool: "search" }, { tool: "book" }]);
         applyMcp(mcp, { groups: { selectedTools: [{ tool: "book" }, { tool: "cancel" }] } });
         expect(mcp.setSelected).toHaveBeenCalledWith(new Set(["book"]));
+    });
+
+    it("offers each picked tool's scopes and sets the ones the rows name", () => {
+        const mcp = state({ toolsInclude: "selected", tools: ["search", "book"], selected: new Set(["search", "book"]),
+            scopes: { search: ["read"] }, setScopes: jest.fn() });
+        expect(describeMcp(mcp).groups[0].rows).toEqual([{ tool: "search", scopes: "read" }, { tool: "book", scopes: "" }]);
+        applyMcp(mcp, { groups: { selectedTools: [{ tool: "search", scopes: "read" }, { tool: "book", scopes: "write, admin" }] } });
+        expect(mcp.setScopes).toHaveBeenCalledWith({ search: ["read"], book: ["write", "admin"] });
     });
 });

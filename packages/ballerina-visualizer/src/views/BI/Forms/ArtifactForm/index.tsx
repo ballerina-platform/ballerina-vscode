@@ -54,7 +54,8 @@ import {
     HelperpaneOnChangeOptions,
     InputMode,
     getTypeCompletionSearchText,
-    isNodeTypeField
+    isNodeTypeField,
+    InjectedComponent
 } from "@wso2/ballerina-side-panel";
 import { isTypedescField } from "../../../../utils/type-constraint";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -125,11 +126,7 @@ interface ArtifactFormProps {
     hideInfoBanner?: boolean;
     preserveFieldOrder?: boolean;
     bottomFields?: string[];
-    injectedComponents?: {
-        component: ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     changeOptionalFieldTitle?: string;
     onChange?: (fieldKey: string, value: any, allValues: FormValues, formImports: FormImports) => void;
     hideSaveButton?: boolean;
@@ -217,7 +214,6 @@ function ArtifactFormContent(props: ArtifactFormProps) {
 
     const { rpcClient } = useRpcContext();
     const target = useAssistTarget(rpcClient);
-    const close = target.close;
     // Hosts (e.g. the pre-project Add Integration wizard) can restrict what forms
     // mounted beneath them may offer; unrestricted when no provider is present.
     const hostCapabilities = useContext(FormHostCapabilitiesContext);
@@ -1151,8 +1147,8 @@ function ArtifactFormContent(props: ArtifactFormProps) {
                 ...description,
             }),
             runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
-            continueFormInChat: close && (async (request, values, context) =>
-                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], close)),
+            continueFormInChat: target.close && (async (request, values, context) =>
+                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], target.close)),
             onCompletionItemSelect: handleCompletionItemSelect,
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,

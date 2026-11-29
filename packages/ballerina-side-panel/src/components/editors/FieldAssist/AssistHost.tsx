@@ -16,15 +16,16 @@
  * under the License.
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clamp } from "lodash";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
-import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
+import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistCondition, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
 import type { FormField } from "../../Form/types";
 import type { FormAssistDescription } from "./FormAssist";
 import type { FieldThread } from "./FieldAssist";
 import { FormWriter, describeForm, treeFields, writeFields } from "./formFields";
+import { assistProperty } from "../utils";
 import { S } from "./styles";
 import { UNDONE } from "./Handoff";
 
@@ -118,7 +119,6 @@ export interface FormErrors {
     outside: string[];
 }
 
-
 // One field's error has that field's own Fix; the form's Copilot is for several, or one no field holds.
 export const offersFix = (errors?: FormErrors) => !!errors && (errors.fields.length > 1 || errors.outside.length > 0);
 
@@ -199,6 +199,12 @@ export interface AssistHostValue {
     reveal: React.MutableRefObject<string[] | undefined>;
     // The change the review card sits under, and whether the card takes the focus when it moves there.
     reviewKey?: string;
+    // Changes as a mark shows or hides, so the review card follows a step into a section that just opened.
+    marksShown: number;
+    markShown: () => void;
+    // Counts the review card's steps, so a section opens for a step to a change it hides, even the change already stepped to.
+    reviewSteps: number;
+    stepReview: () => void;
     setReviewKey: (key?: string) => void;
     // The field whose expanded editor is open; its review card shows in that editor instead of under the field.
     expandedKey?: string;
@@ -305,6 +311,8 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
     const reveal = useRef<string[]>();
     const [orb, setOrb] = useState<HTMLElement | null>(null);
     const [reviewKey, setReviewKey] = useState<string>();
+    const [marksShown, markShown] = useReducer((count: number) => count + 1, 0);
+    const [reviewSteps, stepReview] = useReducer((count: number) => count + 1, 0);
     const [expandedKey, setExpandedKey] = useState<string>();
     const reviewFocus = useRef<ReviewFocus>();
     const [revising, setRevising] = useState<string>();
@@ -420,6 +428,10 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
         reveal,
         reviewKey,
         setReviewKey,
+        marksShown,
+        markShown,
+        reviewSteps,
+        stepReview,
         expandedKey,
         setExpandedKey,
         reviewFocus,
@@ -431,7 +443,7 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
         dropMark,
         formErrors,
         setFormErrors,
-    }), [scope, cardScope, closing, open, close, release, registerForm, handOff, formReady, docked, fields.register, fields.all, fields.count, fieldThreads.register, reviseInField, stopFieldThread, fieldRunning, fieldThread, registerFieldSource, fieldSources, sources.count, dockOwner, claimDock, actions.register, actions.all, body, draft, orb, orbState, reviewKey, expandedKey, revising, review, applied, dropMark, formErrors]);
+    }), [scope, cardScope, closing, open, close, release, registerForm, handOff, formReady, docked, fields.register, fields.all, fields.count, fieldThreads.register, reviseInField, stopFieldThread, fieldRunning, fieldThread, registerFieldSource, fieldSources, sources.count, dockOwner, claimDock, actions.register, actions.all, body, draft, orb, orbState, reviewKey, marksShown, reviewSteps, expandedKey, revising, review, applied, dropMark, formErrors]);
 
     return <AssistHostContext.Provider value={value}>{children}</AssistHostContext.Provider>;
 }
@@ -546,9 +558,7 @@ export function withFieldChange(current: AppliedChanges | undefined, key: string
     const putBack = older?.revert ?? mark.revert;
     const revert = () => {
         putBack();
-        if (removeCreated) {
-            void removeCreated();
-        }
+        removeCreated && void removeCreated();
     };
     const merged = older ? { ...mark, before: older.before, display: older.display, values: older.values && mark.values && { before: older.values.before, after: mark.values.after } } : mark;
     return {
@@ -602,7 +612,6 @@ interface Anchored {
 
 const maxHeight = (view: Window, top: number) => ({ ["--popover-max-height" as string]: `${view.innerHeight - top - POPOVER_MARGIN}px` });
 
-// Runs `update` as the window resizes or anything in it scrolls; returns the remover.
 export function onViewChange(view: Window, update: () => void): () => void {
     view.addEventListener("resize", update);
     view.addEventListener("scroll", update, true);
@@ -701,14 +710,10 @@ function useFormHint(ready: boolean, used: boolean) {
         setShown(false);
     }, []);
     useEffect(() => {
-        if (ready && !hintUsed()) {
-            setShown(true);
-        }
+        ready && !hintUsed() && setShown(true);
     }, [ready]);
     useEffect(() => {
-        if (used) {
-            dismiss();
-        }
+        used && dismiss();
     }, [used]);
     return { shown, dismiss };
 }
@@ -786,8 +791,11 @@ export function AssistActionEntry({ id, label, description, open }: AssistAction
 interface AssistFieldTreeProps {
     fields: FormField[];
     form: FormWriter;
-    toProperty: (field: FormField) => ExpressionProperty;
+    toProperty?: (field: FormField) => ExpressionProperty;
     updateImports?: (key: string, imports: Imports) => void;
+    when?: FormAssistCondition[];
+    // After the fields are written, e.g. to show the part that holds them.
+    onApply?: () => void;
 }
 
 export function useAssistSource(source: AssistFieldSource) {
@@ -800,14 +808,13 @@ export function useAssistSource(source: AssistFieldSource) {
     }), [host?.registerFieldSource]);
 }
 
-export function AssistFieldTree({ fields, form, toProperty, updateImports }: AssistFieldTreeProps) {
+export function AssistFieldTree({ fields, form, toProperty = assistProperty, updateImports, when, onApply }: AssistFieldTreeProps) {
     useAssistSource({
-        describe: () => describeForm(treeFields(fields), form.getValues(), toProperty),
+        describe: () => describeForm(treeFields(fields, when), form.getValues(), toProperty),
         apply: ({ values = {}, groups = {}, imports }) => {
-            const [first] = writeFields(treeFields(fields), { ...groups, ...values }, form);
-            if (first && imports) {
-                updateImports?.(first, imports);
-            }
+            const written = writeFields(treeFields(fields, when), { ...groups, ...values }, form);
+            imports && written.forEach((key) => updateImports?.(key, imports));
+            onApply?.();
         },
     });
     return null;

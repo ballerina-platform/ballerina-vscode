@@ -934,8 +934,17 @@ export interface PromptEnhancementResponse {
 // ==================================
 export type ExpressionAssistMode = "generate" | "refine" | "fix";
 
-export interface ExpressionAssistRequest {
+export interface AssistRequestBase {
     requestId: string;
+    /** The agent the form belongs to: its name, role, instructions, model, memory and tools. */
+    agent?: string;
+    /** Copilot's reply to each of `earlier`, by index, as the thread showed it. */
+    replies?: string[];
+    /** The question Copilot asked last; `instruction` answers it. */
+    asked?: string;
+}
+
+export interface ExpressionAssistRequest extends AssistRequestBase {
     mode: ExpressionAssistMode;
     instruction?: string;
     /** Where the field sits; `context.expression` is the field's current value. */
@@ -947,18 +956,12 @@ export interface ExpressionAssistRequest {
     valueWithheld?: boolean;
     /** The node kind and the form's other filled-in fields, e.g. a variable's name. */
     form?: { node?: string; fields: { label: string; value: string }[] };
-    /** The agent the form belongs to: its name, role, instructions, model, memory and tools. */
-    agent?: string;
     /** The form's other parts, e.g. "Else If branches (repeatable)"; when set, the whole form can take the request over. */
     formParts?: string[];
     /** The main Copilot can take a change outside the form, e.g. a new step before this one. */
     canChangeFlow?: boolean;
     /** The user's earlier requests in this field's thread, oldest first; `instruction` is the latest. */
     earlier?: string[];
-    /** Copilot's reply to each of `earlier`, by index, as the thread showed it. */
-    replies?: string[];
-    /** The question Copilot asked last; `instruction` answers it. */
-    asked?: string;
 }
 
 /** Declares a configurable that the expression refers to; the editor creates it when the user accepts. */
@@ -995,9 +998,7 @@ export interface ExpressionAssistResponse {
     declined?: boolean;
 }
 
-export interface AbortExpressionAssistRequest {
-    requestId: string;
-}
+export type AbortExpressionAssistRequest = Pick<AssistRequestBase, "requestId">;
 
 /** One value a form-level request can fill; `path` addresses it in the node, e.g. `properties.condition`. */
 export interface FormAssistSlot {
@@ -1053,15 +1054,12 @@ export interface FormAssistAction {
     description: string;
 }
 
-export interface FormAssistRequest {
-    requestId: string;
+export interface FormAssistRequest extends AssistRequestBase {
     instruction: string;
     filePath: string;
     /** The node's position; each value is checked with its own property in place of `context.property`. */
     context: ExpressionEditorContext;
     node: string;
-    /** The agent the form belongs to: its name, role, instructions, model, memory and tools. */
-    agent?: string;
     slots: FormAssistSlot[];
     groups: FormAssistGroup[];
     actions?: FormAssistAction[];
@@ -1069,12 +1067,8 @@ export interface FormAssistRequest {
     focus?: { key: string; label: string };
     /** The user's earlier messages in this thread, oldest first; `instruction` is the latest. */
     earlier?: string[];
-    /** Copilot's reply to each of `earlier`, by index, as the thread showed it. */
-    replies?: string[];
     /** A suggestion for the focus field that the thread produced but the user has not applied. */
     pending?: string;
-    /** The question Copilot asked last; `instruction` answers it. */
-    asked?: string;
     /** The form's current errors: "Label: message" for a field, the bare message for the whole step. */
     errors?: string[];
     /** Where the thing the form edits sits in the source, e.g. the resource a resource form configures; its code is read from there, while values are still checked at `context`. */

@@ -24,7 +24,7 @@ import { Codicon, Icon } from "@wso2/ui-toolkit";
 import { AppliedChanges, AppliedMark, AssistFocus, AssistHostValue, ReviewFocus, ReviewSide, ValueDisplay, markUndone, onViewChange, scrollParent, undoAll } from "./AssistHost";
 import { PromptInput } from "./AssistShell";
 import { HandoffCard, handOffNote } from "./Handoff";
-import { CHANGED_FIELD, S } from "./styles";
+import { CHANGED_FIELD, CHANGED_SECTION, S } from "./styles";
 
 export interface DiffPart {
     text: string;
@@ -81,12 +81,18 @@ export function isRewrite(parts: DiffPart[]): boolean {
     return longest > 0 && same / longest < REWRITE_SHARE;
 }
 
-const shownKeys = () => [...document.querySelectorAll(`[${CHANGED_FIELD}]`)].map((field) => field.getAttribute(CHANGED_FIELD));
+// A field in a closed group stays in the page, hidden.
+const shownKeys = () => [...document.querySelectorAll(`[${CHANGED_FIELD}]`)]
+    .filter((field) => field.checkVisibility?.() ?? true)
+    .map((field) => field.getAttribute(CHANGED_FIELD));
 
-function reviewOrder(host: AssistHostValue): string[] {
+// A change in a closed section takes the place of the section's header.
+export function reviewOrder(host: AssistHostValue): string[] {
     const keys = Object.keys(host.applied?.marks ?? {});
-    const shown = shownKeys();
-    const rank = (key: string) => (shown.includes(key) ? shown.indexOf(key) : shown.length);
+    const anchors = [...document.querySelectorAll(`[${CHANGED_FIELD}], [${CHANGED_SECTION}]`)];
+    const own = (key: string) => anchors.findIndex((anchor) => anchor.getAttribute(CHANGED_FIELD) === key);
+    const section = (key: string) => anchors.findIndex((anchor) => !!anchor.getAttribute(CHANGED_SECTION)?.split(" ").includes(key));
+    const rank = (key: string) => [own(key), section(key)].find((index) => index >= 0) ?? anchors.length;
     return keys.sort((a, b) => rank(a) - rank(b));
 }
 
@@ -249,7 +255,7 @@ export function ChangeCard({ host, fieldKey, mark, field, inline }: ChangeCardPr
     const side = mark.inField || inline ? undefined : host.reviewSide;
     const beside = useBeside(field, side, card);
     const keys = reviewOrder(host);
-    const added = changeKind(mark.added ? "" : mark.before, mark.after ?? "", mark.display) === "added";
+    const added = mark.added || !mark.before.trim();
     const changeCard = (
         <S.ChangeCard
             ref={setCard}
@@ -290,9 +296,8 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
     const moveTo = (key: string | undefined, focus: ReviewFocus) => {
         host.reviewFocus.current = focus;
         host.setReviewKey(key);
-        if (key) {
-            reveal(key);
-        }
+        host.stepReview();
+        key && reveal(key);
     };
     // A decision ends a revision still running; the value the user decided on stays. After the last one, the field takes the focus back.
     const decide = (apply: () => void, next?: string) => {
@@ -309,8 +314,6 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
         }
     };
     const nextChange = keys.length > 1 ? step(1) : undefined;
-    const before = mark.added ? "" : mark.before;
-    const after = mark.after ?? "";
     const closePrompt = () => {
         host.setRevising(undefined);
         reviseRef.current?.focus({ preventScroll: true });
@@ -337,7 +340,7 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
             </S.ChangeCardHead>
             {!added && (
                 <S.Diff prose={!mark.display}>
-                    <ReviewDiff before={before} after={after} display={mark.display} />
+                    <ReviewDiff before={mark.before} after={mark.after ?? ""} display={mark.display} />
                 </S.Diff>
             )}
             {mark.note && <S.Note>{mark.note}</S.Note>}

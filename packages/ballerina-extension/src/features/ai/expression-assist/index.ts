@@ -18,7 +18,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { AssistFlowChange, CreateConfigurableAction, ExpressionAssistAction, ExpressionAssistRequest, ExpressionAssistResponse, FormAssistQuestion } from "@wso2/ballerina-core";
+import { AssistFlowChange, ExpressionAssistAction, ExpressionAssistRequest, ExpressionAssistResponse } from "@wso2/ballerina-core";
 import { SYSTEM_PROMPT, buildUserPrompt, fixedChoices, scopeNames } from "./prompts";
 import { asDeclared, createConfigurableTool, namedIn } from "./configurable";
 import { checkExpression, describeEnclosing, describeExpectedType, stripSemicolon } from "./context";
@@ -40,19 +40,13 @@ interface Candidate {
 }
 
 interface RunState extends AttemptState<Candidate> {
-    // Configurables proposed for part of the value; a submitted value names the ones it uses.
-    configurables: CreateConfigurableAction[];
     editsOtherFields?: boolean;
     flowChange?: AssistFlowChange;
     // A hand-off asked for before the run settled on a value alone; kept with that value, so no part is dropped unsaid.
     proposedFlowChange?: AssistFlowChange;
-    explanation?: string;
-    question?: FormAssistQuestion;
-    // The loop ran to its end, so it was neither stopped nor timed out.
-    finished?: boolean;
 }
 
-const newRun = (): RunState => ({ ...newAttemptState<Candidate>(), configurables: [] });
+const newRun = (): RunState => newAttemptState<Candidate>();
 const answered = (run: RunState) => !!(run.declined || run.question || run.editsOtherFields || run.flowChange || run.explanation);
 
 // A run that ended without a value that compiles, and no answer that needs the user, goes to a stronger model.

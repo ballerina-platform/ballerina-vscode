@@ -16,11 +16,13 @@
  * under the License.
  */
 
-import { CodeContext, CodeData, ConfigVariable, ExpressionAssistAction, ExpressionAssistResponse, FlowNode, FormAssistRequest, FormAssistResponse, Imports, LineRange, LinePosition } from "@wso2/ballerina-core";
-import { ConfigurableSeed, SECRET_VALUE, FormAssistContext, FormAssistDescription, FormExpressionEditorProps, FormImports, FormValues, configLiteral } from "@wso2/ballerina-side-panel";
+import { CodeContext, CodeData, ConfigVariable, ExpressionAssistAction, ExpressionAssistResponse, FlowNode, FormAssistRequest, FormDiagnostics, FormAssistResponse, Imports, LineRange, LinePosition } from "@wso2/ballerina-core";
+import { ConfigurableSeed, SECRET_VALUE, FormAssistContext, FormAssistDescription, FormExpressionEditorProps, FormImports, FormValues, configLiteral, isSaveShortcut, useFocusOnOpen } from "@wso2/ballerina-side-panel";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { RemoveEmptyNodesVisitor, traverseNode } from "@wso2/bi-diagram";
 import { URI, Utils } from "vscode-uri";
+import { useEffect, type KeyboardEvent } from "react";
+import type { UseFormClearErrors, UseFormSetError } from "react-hook-form";
 
 import { updateNodeProperties } from "../../../utils/bi";
 import { createMiniChatPrompt } from "../../../components/AgentStatusOrb/promptHandoff";
@@ -38,6 +40,35 @@ export function createNodeWithUpdatedLineRange(node: FlowNode, targetLineRange: 
             },
         }
     }
+}
+
+export function useFormContainer(canSubmit: boolean, disabled: boolean, save: () => void) {
+    const ref = useFocusOnOpen(canSubmit);
+    const onKeyDown = (event: KeyboardEvent) => {
+        if (canSubmit && isSaveShortcut(event) && !disabled) {
+            event.preventDefault();
+            save();
+        }
+    };
+    return { ref, tabIndex: -1, onKeyDown };
+}
+
+// Diagnostics become form errors after render; setting them while rendering updates the fields' controllers mid-render.
+export function useDiagnosticErrors(diagnosticsInfo: FormDiagnostics[] | undefined, setError: UseFormSetError<FormValues>,
+    clearErrors: UseFormClearErrors<FormValues>): boolean {
+    useEffect(() => {
+        diagnosticsInfo?.forEach(({ key, diagnostics }) => {
+            if (!key) {
+                return;
+            }
+            if (diagnostics?.length) {
+                setError(key, { type: "validate", message: diagnostics.map((d) => d.message).join("\n") });
+            } else {
+                clearErrors(key);
+            }
+        });
+    }, [diagnosticsInfo]);
+    return !diagnosticsInfo?.some(({ key, diagnostics }) => key && diagnostics?.some((d) => d.severity === 1));
 }
 
 export function processFormData(data: FormValues): FormValues {

@@ -29,9 +29,11 @@ import {
 } from "../components/editors/FieldAssist/FieldAssist";
 import { DialogFieldAssist, useFieldThread } from "../components/editors/FieldAssist/StructuredFieldAssist";
 import { FormAssist, FormAssistDescription, changesOf, keepUnsavedEdits } from "../components/editors/FieldAssist/FormAssist";
-import { AppliedMark, AssistHeaderButton, AssistHostProvider, AssistHostValue, FormController, markUndone, useAssistHost } from "../components/editors/FieldAssist/AssistHost";
+import { AppliedMark, AssistFieldTree, AssistHeaderButton, AssistHostProvider, AssistHostValue, FormController, markUndone, useAssistHost } from "../components/editors/FieldAssist/AssistHost";
 import { FormExpressionEditorProps, FormField } from "../components/Form/types";
 import { AssistShell } from "../components/editors/FieldAssist/AssistShell";
+import { AssistSlot } from "../components/editors/FieldAssist/AssistSlot";
+import { renderWithForm } from "./formHarness";
 
 interface HarnessProps {
     initial: string;
@@ -572,5 +574,36 @@ describe("configurables a form turn creates", () => {
         await act(async () => host.liveForm()!.stop());
         await act(async () => declared());
         await waitFor(() => expect(removeLate).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("a form Copilot value in a field that is not an expression editor", () => {
+    it("keeps the reply's imports on the value it writes", () => {
+        const updateImports = jest.fn();
+        let host: AssistHostValue;
+        const Probe = () => {
+            host = useAssistHost()!;
+            return null;
+        };
+        const field = { key: "enabled", label: "Enabled", type: "FLAG", optional: true, editable: true, documentation: "", value: false,
+            types: [{ fieldType: "FLAG", selected: true }] } as unknown as FormField;
+        renderWithForm(<AssistHostProvider><Probe /><AssistSlot field={field} kind="FLAG" /></AssistHostProvider>, { context: { updateImports } });
+        act(() => host.assistFields().get("enabled")!.apply("true", { io: "ballerina/io" }));
+        expect(updateImports).toHaveBeenCalledWith("enabled", { io: "ballerina/io" });
+    });
+
+    it("gives the reply's imports to every field the form writes", () => {
+        const updateImports = jest.fn();
+        let host: AssistHostValue;
+        const Probe = () => {
+            host = useAssistHost()!;
+            return null;
+        };
+        const flag = (key: string) => ({ key, label: key, type: "FLAG", optional: true, editable: true, documentation: "", value: false,
+            types: [{ fieldType: "FLAG", selected: true }] } as unknown as FormField);
+        const form = { getValues: () => ({}), setValue: jest.fn() };
+        render(<AssistHostProvider><Probe /><AssistFieldTree fields={[flag("a"), flag("b")]} form={form} updateImports={updateImports} /></AssistHostProvider>);
+        act(() => host.fieldSources()[0].apply({ values: { a: "true", b: "true" }, imports: { io: "ballerina/io" } }));
+        expect(updateImports.mock.calls).toEqual([["a", { io: "ballerina/io" }], ["b", { io: "ballerina/io" }]]);
     });
 });

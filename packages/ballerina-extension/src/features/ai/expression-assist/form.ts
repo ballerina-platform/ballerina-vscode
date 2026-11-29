@@ -19,7 +19,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistQuestion, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
+import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
 import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
@@ -51,19 +51,13 @@ interface FormCandidate {
 }
 
 type FormRunState = AttemptState<FormCandidate> & {
-    question?: FormAssistQuestion;
-    explanation?: string;
     // Each submit with its errors, so an escalated run starts from them.
     tries: string[];
-    // The loop ran to its end, so it was neither stopped nor timed out.
-    finished?: boolean;
     // A new node's made-up name was sent back once for a real one.
     askedName?: boolean;
-    // Configurables proposed in this run; a submit uses the ones its values name.
-    configurables: CreateConfigurableAction[];
 };
 
-const newFormRun = (): FormRunState => ({ ...newAttemptState<FormCandidate>(), tries: [], configurables: [] });
+const newFormRun = (): FormRunState => ({ ...newAttemptState<FormCandidate>(), tries: [] });
 const answered = (run: FormRunState) => !!(run.declined || run.question || run.explanation);
 const slotAt = (req: FormAssistRequest, path: string) => req.slots.find((slot) => slot.path === path);
 
@@ -281,7 +275,6 @@ function generatedNameError(req: FormAssistRequest, run: FormRunState, candidate
     return !purpose && renamed ? `${slot.path}: the request does not say what this is for, so keep the name ${slot.value}` : undefined;
 }
 
-// A group's row written as a value is the usual slip, so the error says where rows go.
 // The language server keys a value's description as `<key>Description`, e.g. typeDescription for type.
 function emptyDescribedValues(req: FormAssistRequest, candidate: FormCandidate, valueOf: (path: string) => string): string[] {
     if (candidate.flowChange || req.focus) {
@@ -293,6 +286,7 @@ function emptyDescribedValues(req: FormAssistRequest, candidate: FormCandidate, 
     });
 }
 
+// A group's row written as a value is the usual slip, so the error says where rows go.
 function unknownPathError(req: FormAssistRequest, path: string): string {
     const group = req.groups.find((known) => path.startsWith(known.id));
     return group
@@ -351,8 +345,7 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
     // A list offered both whole and as rows takes one of the two.
     Object.keys(candidate.groups).filter((id) => candidate.values[`properties.${id}`]?.trim())
         .forEach((id) => errors.push(`${id}: set properties.${id} as one value or the ${id} rows, not both; leave the rows out when a variable holds the list`));
-    // The form can't be saved with a required value empty, so a submit that leaves one is not done, unless the chat takes
-    // the step over or the value does not apply to the choices this answer leaves.
+    // The form can't be saved with a required value empty, so a submit that leaves one is not done.
     const valueOf = (path: string) => candidate.values[path] ?? slotAt(req, path)?.value ?? "";
     const applies = (slot: FormAssistSlot) => (slot.when ?? []).every(({ path, values }) => values.includes(valueOf(path)));
     // A request asked from one field leaves the fields it does not touch as they are, even when one is still empty.

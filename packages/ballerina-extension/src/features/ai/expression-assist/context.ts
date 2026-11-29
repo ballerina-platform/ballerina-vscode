@@ -140,7 +140,6 @@ export async function describeEnclosing(site: AssistSite): Promise<Enclosing> {
     if (!range?.startLine || !range?.endLine) {
         return { signature: "", code: "" };
     }
-    // The enclosing function's lines, read from the editor's copy, with the field's node marked and secrets left out.
     const code = await Promise.resolve(workspace.openTextDocument(Uri.file(site.filePath)))
         .then((document) => redactSecrets(markNode(document.getText(new Range(range.startLine.line, 0, range.endLine.line + 1, 0)), range.startLine.line, site.context.startLine)))
         .catch(() => "");

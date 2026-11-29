@@ -16,6 +16,8 @@ enum TypeNodeKind {
     ARRAY = "ARRAY"
 }
 
+const TYPE_FLAGS = [["isReadOnly", "Readonly Type"], ["isPublic", "Accessible by Other Integrations"]] as const;
+
 export function AdvancedOptions({ type, onChange }: AdvancedOptionsProps) {
     const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
@@ -47,48 +49,28 @@ export function AdvancedOptions({ type, onChange }: AdvancedOptionsProps) {
                             onChange({ ...type, allowAdditionalFields: checked });
                         }}
                     />}
-                    <div>
-                        <CheckBox
-                            sx={{ border: 'none', padding: '5px' }}
-                            label="Readonly Type"
-                            checked={type?.properties?.isReadOnly?.value === "true"}
-                            onChange={(checked: boolean) => {
-                                // Match the same pattern used in the working checkbox
-                                onChange({
-                                    ...type,
-                                    properties: {
-                                        ...type.properties,
-                                        isReadOnly: {
-                                            ...type.properties?.isReadOnly,
-                                            value: checked ? "true" : "false"
+                    {TYPE_FLAGS.map(([key, label]) => (
+                        <div key={key}>
+                            <CheckBox
+                                sx={{ border: 'none', padding: '5px' }}
+                                label={label}
+                                checked={type?.properties?.[key]?.value === "true"}
+                                onChange={(checked: boolean) => {
+                                    onChange({
+                                        ...type,
+                                        properties: {
+                                            ...type.properties,
+                                            [key]: {
+                                                ...type.properties?.[key],
+                                                value: checked ? "true" : "false"
+                                            }
                                         }
-                                    }
-                                });
-                            }}
-                        />
-                        <AssistMark fieldKey="isReadOnly" />
-                    </div>
-                    <div>
-                        <CheckBox
-                            sx={{ border: 'none', padding: '5px' }}
-                            label="Accessible by Other Integrations"
-                            checked={type?.properties?.isPublic?.value === "true"}
-                            onChange={(checked: boolean) => {
-                                // Match the same pattern used in the working checkbox
-                                onChange({
-                                    ...type,
-                                    properties: {
-                                        ...type.properties,
-                                        isPublic: {
-                                            ...type.properties?.isPublic,
-                                            value: checked ? "true" : "false"
-                                        }
-                                    }
-                                });
-                            }}
-                        />
-                        <AssistMark fieldKey="isPublic" />
-                    </div>
+                                    });
+                                }}
+                            />
+                            <AssistMark fieldKey={key} />
+                        </div>
+                    ))}
                 </>
             )}
         </div>

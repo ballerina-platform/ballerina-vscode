@@ -36,7 +36,7 @@ const STRING_TEMPLATE = /^string\s*`[\s\S]*`$/;
 const NUMBER_LITERAL = /^-?\d+(\.\d+)?[dDfF]?$/;
 // A select, a toggle or a number box that also takes an expression; the helper fills it through that expression.
 // A list or map that also takes an expression can be set whole, e.g. matches, instead of row by row.
-const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP"]);
+const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP", "TEXT_SET", "EXPRESSION_SET"]);
 const CHOICE_TYPES = new Set(["SINGLE_SELECT", "FLAG"]);
 const REPEATABLE_TYPES = new Set(["REPEATABLE_LIST", "REPEATABLE_MAP", "REPEATABLE_PROPERTY"]);
 const ENTRY_KEY = "key";
@@ -75,6 +75,8 @@ function fitsMode(type: InputType | undefined, value: string): boolean {
         // A single value for a list or map is the whole thing, which only the expression editor holds.
         case "REPEATABLE_LIST":
         case "REPEATABLE_MAP":
+        case "TEXT_SET":
+        case "EXPRESSION_SET":
             return false;
         default:
             return true;
@@ -120,8 +122,6 @@ function matchBranches(branches: Branch[], valueOf: (branch: Branch) => string, 
 // A toggle group: one empty row when the branch is on.
 const toggle = (id: string, label: string, on: boolean, description?: string): FormAssistGroup =>
     ({ id, label, description, item: [], rows: on ? [{}] : [], min: 0, max: 1 });
-
-// ---- If ----
 
 const isElse = (branch: Branch) => branch.label === "Else";
 const IF_LABEL = "Then";
@@ -173,8 +173,6 @@ const ifSchema: NodeAssistSchema = {
         return next;
     },
 };
-
-// ---- Match ----
 
 const patternsOf = (branch: Branch) => (branch.properties?.patterns?.value as unknown as Property[] | undefined) ?? [];
 // A new Match node's first case has no pattern entry yet.
@@ -234,8 +232,6 @@ const matchSchema: NodeAssistSchema = {
     },
 };
 
-// ---- Fork ----
-
 const forkSchema: NodeAssistSchema = {
     describe: (node) => ({
         slots: [],
@@ -263,8 +259,6 @@ const forkSchema: NodeAssistSchema = {
         return next;
     },
 };
-
-// ---- Any node built from its properties: variables, foreach, calls, wait, data mapper creation ----
 
 // Row templates arrive without the list's imports, so a row's ai:ChatMessage would not resolve.
 function rowTemplate(property: Property, type: InputType): Property | undefined {
@@ -337,17 +331,13 @@ function visibleProperties(node: FlowNode): [string, Property, InputType][] {
         .filter(([, property, type]) => property && !property.hidden && type);
 }
 
-// Imports ride on the first filled property; the form collects every property's imports on save.
-function applyValues(node: FlowNode, patch: FormAssistResponse) {
-    let imports = patch.imports;
-    Object.entries(patch.values ?? {}).forEach(([path, value]) => {
+// Every filled property carries the reply's imports, since the form checks each property with its own.
+function applyValues(node: FlowNode, { values = {}, imports }: FormAssistResponse) {
+    Object.entries(values).forEach(([path, value]) => {
         const property = node.properties?.[path.replace(/^properties\./, "") as keyof typeof node.properties];
         if (property) {
             setValue(property, value);
-            if (imports) {
-                property.imports = { ...property.imports, ...imports };
-                imports = undefined;
-            }
+            property.imports = imports ? { ...property.imports, ...imports } : property.imports;
         }
     });
 }

@@ -22,7 +22,7 @@ import { Icon } from "@wso2/ui-toolkit";
 import { S } from "./styles";
 import { AssistShell } from "./AssistShell";
 import { ValueDiff } from "./ChangeReview";
-import { DeclinedCard, EXPLAINED, HandoffCard, NOT_DONE, NO_VALID_VALUE, QuestionCard, STOPPED, compileFailure, handOffNote, markedTurns, questionReply, threadRequest } from "./Handoff";
+import { DeclinedCard, EXPLAINED, HandoffCard, NOT_DONE, QuestionCard, STOPPED, compileFailure, handOffNote, markedTurns, questionReply, threadRequest } from "./Handoff";
 
 export interface FieldAssistInput {
     requestId: string;
@@ -345,7 +345,7 @@ export function useFieldAssist({ assist, thread, abort, getValue, sensitive = fa
     };
 }
 
-interface FieldAssistPanelProps {
+export interface FieldAssistPanelProps {
     assist: ReturnType<typeof useFieldAssist>;
     value: string;
     // May create things outside the field first (see `actions`); a rejection keeps the panel open with the error.
@@ -428,7 +428,7 @@ export function FieldAssistPanel({ assist, value, onApply, display = (expression
             {state.question && <QuestionCard question={state.question} onAnswer={assist.submit} />}
             {state.declined && <DeclinedCard reason={state.declined} onContinue={assist.canContinue ? assist.toChat : undefined} onDismiss={assist.dismissOutside} />}
             {state.handoff && <HandoffCard flowChange={state.handoff} onContinue={assist.toChat} onDismiss={assist.dismissOutside} />}
-            {state.failed && <DeclinedCard reason={NO_VALID_VALUE} onContinue={assist.toChat} onDismiss={assist.dismissOutside} />}
+            {state.failed && <DeclinedCard reason="Copilot found no valid value for this field." onContinue={assist.toChat} onDismiss={assist.dismissOutside} />}
         </AssistShell>
     );
 }
