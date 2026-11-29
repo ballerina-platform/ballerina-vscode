@@ -71,7 +71,6 @@ export function FunctionForm(props: ResourceFormProps) {
 	};
 
 	const handleResponseChange = (response: ReturnTypeModel) => {
-		response.value = "";
 		const updatedFunctionModel = {
 			...functionModel,
 			returnType: response
@@ -81,7 +80,7 @@ export function FunctionForm(props: ResourceFormProps) {
 	};
 
 	const handleSave = () => {
-		onSave(functionModel);
+		onSave({ ...functionModel, returnType: { ...functionModel.returnType, value: functionModel.returnType.value?.trim() } });
 	}
 
 	return (
