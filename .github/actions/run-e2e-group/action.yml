@@ -71,8 +71,7 @@ runs:
         # Windows runs VS Code headed on the runner's own desktop, so there is no xvfb
         # display to create and no ffmpeg X11 screen grab to wrap the run in. The suite
         # captures its own failure screenshots (setup.ts) and session video (test.list.ts)
-        # on both platforms, and BI_E2E_TRACE keeps traces working where retries are 0;
-        # only the whole-session record.mp4 is Linux-only.
+        # on both platforms; only the whole-session record.mp4 is Linux-only.
         if [ "$RUNNER_OS" = "Windows" ]; then
           cd packages/ballerina-extension
           pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP"
@@ -86,8 +85,8 @@ runs:
     # The first-attempt step is continue-on-error, and the re-run below — the only step
     # that turns a test failure into a job failure — now only runs on the manual re-run
     # resume path (check-results success), on both platforms: a failing block already ran
-    # 3 times inside the first attempt on Linux (playwright.config.js retries: 2) and once
-    # on Windows (BI_E2E_RETRIES: 0), so without this, no step ever fails on a genuine
+    # 3 times inside the first attempt (playwright.config.js retries: 2) on both platforms,
+    # so without this, no step ever fails on a genuine
     # first-attempt failure and the job-level continue-on-error never fires. Re-asserting
     # the outcome here keeps the reversions listed in the README's "Windows runs but does
     # not gate" section order-independent. Remove this together with the re-run guard below.
@@ -98,8 +97,8 @@ runs:
 
     # Not run automatically on either platform: replaying a whole failed
     # test.describe.serial() block (see extract-failed-serial-groups.js) on top of the
-    # retries the first attempt already spent on it — 3 total tries on Linux
-    # (playwright.config.js retries: 2), 1 on Windows (BI_E2E_RETRIES: 0) — would spend
+    # retries the first attempt already spent on it — 3 total tries on both platforms
+    # (playwright.config.js retries: 2) — would spend
     # what's left of the 60-minute job budget on failures retries already covered, and a
     # leg killed by that timeout uploads no artifact at all. The re-run still happens on a
     # manual "Re-run failed jobs" (check-results success), which is the resume path it

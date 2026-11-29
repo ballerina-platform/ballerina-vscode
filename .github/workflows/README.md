@@ -262,26 +262,19 @@ the `windows` branch in `Report`'s aggregation loop. (`run-e2e-group`'s re-run s
 `Surface first-attempt failure` guard are no longer Windows-specific — see below — so they don't need
 reverting to gate on Windows specifically.)
 
-**The Windows legs run with `BI_E2E_RETRIES: 0`.** `playwright.config.js` otherwise retries a failed
-test twice, and the suite is serial (`workers: 1`) with a 20-minute per-test timeout — so while the
-blockers above are still open, retries burn the 60-minute job budget re-running tests that fail for a
-platform reason rather than a flaky one. A leg killed by that timeout uploads no artifact, and the
-run records nothing. Zero retries reaches more distinct tests per run, which is the pass rate this
-phase exists to measure; the cost is that Windows flakiness is not distinguishable from Windows
-failure until retries are turned back on. `maxFailures: 10` is deliberately left alone: it truncates
-a badly-failing group early, which is what keeps a leg inside the job timeout and producing an
-artifact at all.
-
-One thing follows from zero retries specifically: `trace: 'on-first-retry'` captures nothing when
-nothing is retried, so the Windows legs set `BI_E2E_TRACE: retain-on-first-failure`; the trace is the
-only one of the three diagnostics that depends on a retry, since the screenshots and video are the
-suite's own.
+**The Windows legs retry like Linux.** `playwright.config.js` retries a failed test twice on both
+platforms. With no retries, a test that failed once on the slower Windows runner failed the leg, and the
+set of failing tests changed from run to run; with them, a test that fails and then passes is reported
+as flaky, as on Linux. The suite is serial (`workers: 1`) and each Windows test starts a new VS Code
+(about 2 minutes), so a retry, which re-runs the whole serial block, costs more there: the Windows legs
+have a 90-minute job timeout instead of 60. A leg killed by the timeout uploads no artifact.
+`maxFailures: 10` still ends a badly failing group early.
 
 `run-e2e-group`'s re-run step (replaying any failing `test.describe.serial()` block — see
 `extract-failed-serial-groups.js`) is a second whole invocation that is *not* run automatically on
-either platform, independent of the retry count: a failing block already spent 3 tries on Linux
-(`playwright.config.js` `retries: 2`) and 1 on Windows (`BI_E2E_RETRIES: 0`) inside the first attempt,
-so an automatic re-run would spend what's left of the 60-minute budget re-covering ground retries
+either platform, independent of the retry count: a failing block already spent 3 tries on both platforms
+(`playwright.config.js` `retries: 2`) inside the first attempt, so an automatic re-run would spend
+what's left of the job budget re-covering ground retries
 already covered, for up to ten failing blocks under `maxFailures: 10`. It only runs on a manual
 "Re-run failed jobs" (`check-results` success), the resume path it exists for and where there is no
 in-run retry history to lean on instead. The `Surface first-attempt failure` step just above it exists

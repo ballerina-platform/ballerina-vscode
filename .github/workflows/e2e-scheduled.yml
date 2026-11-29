@@ -65,7 +65,10 @@ jobs:
   E2E:
     name: Run Ballerina e2e Test (${{ matrix.os }} ${{ matrix.group }})
     needs: Prepare
-    timeout-minutes: 60
+    # Windows gets 90: it retries failed tests like Linux, each test there starts a new VS Code
+    # (about 2 minutes), and a retry re-runs the whole serial block. A leg killed by the timeout
+    # uploads no artifact.
+    timeout-minutes: ${{ matrix.os == 'windows' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,20 +81,6 @@ jobs:
     # whose Windows pass rate is still unknown cannot redden every scheduled run. Flip this
     # to a plain `false` (or delete it) once that pass rate justifies gating on it.
     continue-on-error: ${{ matrix.os == 'windows' }}
-    env:
-      # Windows only: playwright.config.js retries a failed test twice by default, and the
-      # suite is serial (workers: 1) with a 20-minute per-test timeout. Until the known
-      # Windows blockers are fixed, those retries spend the 60-minute job budget re-running
-      # tests that are failing for a platform reason rather than a flaky one, and a leg
-      # killed by the timeout uploads no artifact at all — so the rollout collects nothing.
-      # Zero retries covers more distinct tests per run, which is the pass rate this phase
-      # is here to measure. Empty on Linux, which leaves the config default of 2 in place.
-      BI_E2E_RETRIES: ${{ matrix.os == 'windows' && '0' || '' }}
-      # playwright.config.js defaults to 'on-first-retry', which captures nothing once
-      # retries are 0. The suite writes its own failure screenshots and session video on
-      # both platforms, but the trace is the one artifact that depends on a retry, so
-      # Windows needs a mode that does not. Empty on Linux, keeping 'on-first-retry'.
-      BI_E2E_TRACE: ${{ matrix.os == 'windows' && 'retain-on-first-failure' || '' }}
     steps:
       # Only affects git's own file operations — here, the recursive submodule checkout,
       # whose nested paths run past the 260-character legacy limit.
