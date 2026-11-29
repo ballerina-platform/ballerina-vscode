@@ -121,8 +121,10 @@ import projectExplorer from './project-explorer/project-explorer.spec';
 
 test.describe.configure({ mode: 'default' });
 
-test.beforeAll(async () => {
-    if (fs.existsSync(videosFolder)) {
+test.beforeAll(async ({ }, testInfo) => {
+    // Playwright starts a new worker after a failure and runs this hook again, so clear the videos only
+    // in the run's first worker. CI runners start empty, and CI's re-run step must keep the first run's videos.
+    if (!process.env.CI && testInfo.workerIndex === 0 && fs.existsSync(videosFolder)) {
         fs.rmSync(videosFolder, { recursive: true, force: true });
     }
     console.log('\n' + '='.repeat(80));
