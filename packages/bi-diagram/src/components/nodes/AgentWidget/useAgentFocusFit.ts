@@ -16,25 +16,33 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { DiagramEngine, NodeModel } from "@projectstorm/react-diagrams";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DiagramEngine, DiagramModel, NodeModel } from "@projectstorm/react-diagrams";
 import { animateAgentFocusFit, computeAgentFocusFit, findAgentFocusNode, positionAgentFocusNode } from "./agentFocusFit";
 
 /** Owns the agent-focus-view's center-and-fit behavior: initial placement, manual fit-to-screen, and resize. */
-export function useAgentFocusFit(diagramEngine: DiagramEngine, isAgentFocusView: boolean, embedded: boolean) {
+export function useAgentFocusFit(
+    diagramEngine: DiagramEngine,
+    isAgentFocusView: boolean,
+    embedded: boolean,
+    diagramModel: DiagramModel | null
+) {
     const [canvasVisible, setCanvasVisible] = useState(!isAgentFocusView);
     const cancelAnimationRef = useRef<() => void>();
     const fittedAgentRef = useRef<string>();
+    const recentreRef = useRef(false);
 
     const fitToContainer = useCallback(
-        (animate: boolean) => {
+        (animate: boolean, keepZoom = false) => {
             const canvas = diagramEngine.getCanvas();
             if (!canvas) {
                 return false;
             }
             cancelAnimationRef.current?.();
             cancelAnimationRef.current = undefined;
-            const target = computeAgentFocusFit(canvas, diagramEngine, diagramEngine.getModel().getNodes(), embedded);
+            const target = computeAgentFocusFit(
+                canvas, diagramEngine, diagramEngine.getModel().getNodes(), embedded, keepZoom
+            );
             if (!target) {
                 return false;
             }
@@ -43,6 +51,8 @@ export function useAgentFocusFit(diagramEngine: DiagramEngine, isAgentFocusView:
                     canvas, diagramEngine.getModel(), diagramEngine, target
                 );
             } else {
+                // Clears the canvas widget's click flag, which would otherwise ease this move over 0.5s.
+                canvas.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
                 diagramEngine.getModel().setZoomLevel(target.targetZoomPct);
                 diagramEngine.getModel().setOffset(target.targetOffsetX, target.targetOffsetY);
                 diagramEngine.repaintCanvas();
@@ -65,20 +75,29 @@ export function useAgentFocusFit(diagramEngine: DiagramEngine, isAgentFocusView:
             if (nodes.length === 1) {
                 positionAgentFocusNode(agentNode);
             }
-            // Only the first placement per agent fits; a save must not move the card.
             const agentKey = String(agentNode.node?.properties?.variable?.value ?? agentNode.getID());
             const firstPlacement = fittedAgentRef.current !== agentKey;
             fittedAgentRef.current = agentKey;
+            if (!firstPlacement) {
+                recentreRef.current = true;
+                return;
+            }
             requestAnimationFrame(() => requestAnimationFrame(() => {
-                if (firstPlacement) {
-                    fitToContainer(false);
-                }
+                fitToContainer(false);
                 diagramEngine.repaintCanvas();
                 setCanvasVisible(true);
             }));
         },
         [isAgentFocusView, fitToContainer, diagramEngine]
     );
+
+    // Re-centres before the refreshed model paints, at the current zoom so an edit never rescales the view.
+    useLayoutEffect(() => {
+        if (recentreRef.current) {
+            recentreRef.current = false;
+            fitToContainer(false, true);
+        }
+    }, [diagramModel, fitToContainer]);
 
     // Re-fits when its container is resized (e.g. Copilot panel opening).
     useEffect(() => {
