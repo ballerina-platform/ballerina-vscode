@@ -66,6 +66,7 @@ import {
     ExpressionEditorDevantProps,
     getTypeCompletionSearchText,
     getInputModeFromTypes,
+    InjectedComponent,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -204,11 +205,7 @@ interface FlowNodeFormProps {
     isInModal?: boolean;
     scopeFieldAddon?: React.ReactNode;
     onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
-    injectedComponents?: {
-        component: React.ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     navigateToPanel?: (panel: SidePanelView, connectionKind?: ConnectionKind) => void;
     fieldPriority?: Record<string, number>; // Map of field keys to priority numbers (lower = rendered first)
     fieldOverrides?: Record<string, Partial<FormField>>;

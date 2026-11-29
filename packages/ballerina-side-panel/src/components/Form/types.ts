@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { RefObject } from "react";
+import { ReactNode, RefObject } from "react";
 import { DiagnosticMessage, FormDiagnostics, TextEdit, PropertyModel, LinePosition, LineRange, ExpressionProperty, Metadata, RecordTypeField, Imports, ConfigProperties, ELineRange, ExpressionAssistRequest, ExpressionAssistResponse } from "@wso2/ballerina-core";
 import { ParamConfig } from "../ParamManager/ParamManager";
 import { CompletionItem, FormExpressionEditorRef, HelperPaneHeight, HelperPaneOrigin, OptionProps } from "@wso2/ui-toolkit";
@@ -73,6 +73,15 @@ export type ApprovalFieldConfig = {
         nameLineRange?: ELineRange;
     } | null>;
 };
+
+/** A part the form shows among its fields, e.g. a custom toggle. */
+export interface InjectedComponent {
+    component: ReactNode;
+    index: number;
+    advanced?: boolean;
+    // The form Copilot parts it holds, so a closed Advanced section shows their changes.
+    assistKeys?: string[];
+}
 
 export type FormField = {
     key: string;

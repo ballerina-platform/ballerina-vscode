@@ -81,7 +81,10 @@ export function isRewrite(parts: DiffPart[]): boolean {
     return longest > 0 && same / longest < REWRITE_SHARE;
 }
 
-const shownKeys = () => [...document.querySelectorAll(`[${CHANGED_FIELD}]`)].map((field) => field.getAttribute(CHANGED_FIELD));
+// A field in a closed group stays in the page, hidden.
+const shownKeys = () => [...document.querySelectorAll(`[${CHANGED_FIELD}]`)]
+    .filter((field) => field.checkVisibility?.() ?? true)
+    .map((field) => field.getAttribute(CHANGED_FIELD));
 
 // A change in a closed section takes the place of the section's header.
 export function reviewOrder(host: AssistHostValue): string[] {

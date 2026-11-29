@@ -34,7 +34,7 @@ import {
 import styled from "@emotion/styled";
 import { indentedFieldStyles } from "./styles";
 
-import { ExpressionFormField, FieldDerivation, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues } from "./types";
+import { ExpressionFormField, FieldDerivation, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues, InjectedComponent } from "./types";
 import { FieldFactory } from "../editors/FieldFactory";
 import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { assistProperty, getValueForDropdown, isDropdownField } from "../editors/utils";
@@ -502,11 +502,7 @@ export interface FormProps {
     handleSelectedTypeChange?: (type: string | CompletionItem) => void;
     scopeFieldAddon?: React.ReactNode;
     onChange?: (fieldKey: string, value: any, allValues: FormValues, isFieldDirty?: boolean) => void;
-    injectedComponents?: {
-        component: React.ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     hideSaveButton?: boolean; // Option to hide the save button
     footerActionButton?: boolean; // Render save button as footer action button
     footerCancelButton?: boolean; // Pair the footer action button with a secondary onCancelForm button
@@ -671,7 +667,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
 
     // A form rebuilt after a Copilot change or revert in an advanced field keeps that section open.
     const advancedFields = formFields.filter((field) => field.advanced);
-    const copilotChanged = useCopilotChanged(keysWithin(advancedFields));
+    const advancedKeys = [...keysWithin(advancedFields), ...(injectedComponents ?? []).filter((part) => part.advanced).flatMap((part) => part.assistKeys ?? [])];
+    const copilotChanged = useCopilotChanged(advancedKeys);
     const [showAdvancedOptions, setShowAdvancedOptions] = useState(props.defaultExpandAdvanced ?? copilotChanged);
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const toggleGroup = (groupId: string) =>
@@ -1603,7 +1600,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
                     <S.Row>
                         <S.SectionTitle>
                             {optionalFieldsTitle}
-                            <SectionChanges fields={advancedFields} onReveal={handleOnShowAdvancedOptions} />
+                            <SectionChanges keys={advancedKeys} onReveal={handleOnShowAdvancedOptions} />
                         </S.SectionTitle>
                         <S.ButtonContainer>
                             {!showAdvancedOptions && (
@@ -1748,6 +1745,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
                                 onClick={() => toggleGroup(group.id)}
                             >
                                 <S.GroupTitle>{group.label}</S.GroupTitle>
+                                <SectionChanges fields={groupFields}
+                                    onReveal={() => setExpandedGroups((prev) => ({ ...prev, [group.id]: true }))} />
                                 {showIssueIcon && (
                                     <S.GroupIssueIcon
                                         title="This section has a required or invalid field"

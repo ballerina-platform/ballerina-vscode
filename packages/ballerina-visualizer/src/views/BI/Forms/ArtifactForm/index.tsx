@@ -53,7 +53,8 @@ import {
     HelperpaneOnChangeOptions,
     InputMode,
     getTypeCompletionSearchText,
-    isNodeTypeField
+    isNodeTypeField,
+    InjectedComponent
 } from "@wso2/ballerina-side-panel";
 import { isTypedescField } from "../../../../utils/type-constraint";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -124,11 +125,7 @@ interface ArtifactFormProps {
     hideInfoBanner?: boolean;
     preserveFieldOrder?: boolean;
     bottomFields?: string[];
-    injectedComponents?: {
-        component: ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     changeOptionalFieldTitle?: string;
     onChange?: (fieldKey: string, value: any, allValues: FormValues, formImports: FormImports) => void;
     hideSaveButton?: boolean;

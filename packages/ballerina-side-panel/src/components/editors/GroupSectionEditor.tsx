@@ -57,7 +57,7 @@ export function GroupSectionEditor(props: FormFieldEditorProps) {
         : nestedGroupChildren[0]?.label;
 
     return (
-        <FormSectionGroup title={field.label} defaultExpanded={fieldInputType.selected !== false}>
+        <FormSectionGroup title={field.label} defaultExpanded={fieldInputType.selected !== false} fields={[...visibleChildren, ...collapsedFields]}>
             {visibleChildren.map((childField) => (
                 <FieldFactory
                     key={childField.key}

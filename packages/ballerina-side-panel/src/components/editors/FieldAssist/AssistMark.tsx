@@ -37,6 +37,7 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
         }
         field.setAttribute(CHANGED_FIELD, fieldKey);
         host?.markShown();
+        const stopWatching = watchVisibility(field, () => host?.markShown());
         const stopReveal = host?.reveal.current?.includes(fieldKey) ? revealField(field, host.reveal) : undefined;
         // The field's own Copilot and its review card open inside the field; typing a request there is not an edit.
         const inCopilot = (event: Event) => !!(event.target as Element).closest?.(".copilot-panel, [data-copilot-card]");
@@ -57,6 +58,7 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
         listeners.forEach(([type, listener, capture]) => field.addEventListener(type, listener, capture));
         return () => {
             stopReveal?.();
+            stopWatching();
             field.removeAttribute(CHANGED_FIELD);
             host?.markShown();
             listeners.forEach(([type, listener, capture]) => field.removeEventListener(type, listener, capture));
@@ -71,6 +73,20 @@ export function AssistMark({ fieldKey, expanded = false }: { fieldKey: string; e
             {field && currentReview(host) === fieldKey && (host.expandedKey === fieldKey) === expanded && <ChangeCard host={host} fieldKey={fieldKey} mark={mark} field={field} inline={expanded} />}
         </>
     );
+}
+
+// A group that closes hides its fields without removing them, so the review card moves on only when told.
+function watchVisibility(field: HTMLElement, onChange: () => void): () => void {
+    const visible = () => field.checkVisibility?.() ?? true;
+    let shown = visible();
+    const observer = new ResizeObserver(() => {
+        if (visible() !== shown) {
+            shown = !shown;
+            onChange();
+        }
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
 }
 
 const USER_INPUT = ["wheel", "pointerdown", "keydown", "touchstart"];
