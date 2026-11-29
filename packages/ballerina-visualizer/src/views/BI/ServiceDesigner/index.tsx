@@ -1384,6 +1384,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <AiResourceForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         isSaving={isSaving}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
@@ -1402,6 +1403,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <DatabindForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         isSaving={isSaving}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
@@ -1429,6 +1431,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <FunctionForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
                                     />
@@ -1500,6 +1503,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                             >
                                 <FunctionForm
                                     model={initFunction}
+                                    filePath={filePath}
                                     onSave={handleInitFunctionSave}
                                     onClose={handleCloseInitFunction}
                                 />

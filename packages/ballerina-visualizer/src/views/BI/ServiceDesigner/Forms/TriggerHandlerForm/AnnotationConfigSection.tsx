@@ -23,8 +23,7 @@ import { Diagnostic, DropdownType, Imports, LineRange, PropertyModel } from "@ws
 
 import { AssistMark, useAssistSource } from "@wso2/ballerina-side-panel";
 import { AnnotationExpressionField, AnnotationExpressionFieldHandle } from "./AnnotationExpressionField";
-import { annotationPath, applyAnnotation, describeAnnotation } from "./annotationAssist";
-import { CODEDATA_FIELD_VALUE_CHOICE } from "./payloadComposer";
+import { annotationPath, applyAnnotation, choicesOf, describeAnnotation } from "./annotationAssist";
 
 const SectionHeader = styled.div`
     display: flex;
@@ -219,6 +218,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         const selectedIndex = (choice.choices ?? []).findIndex((c) => c.enabled);
         const activeBranch = selectedIndex >= 0 ? choice.choices?.[selectedIndex] : undefined;
         const nestedEntries = Object.entries(activeBranch?.properties ?? {}) as [string, PropertyModel][];
+        const choicePath = annotationPath(annotationKey, fieldKey, valueKey);
 
         const selectBranch = (value: string) => {
             const updatedChoices = (choice.choices ?? []).map((c) => ({ ...c, enabled: c.value === value }));
@@ -250,6 +250,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         return (
             <React.Fragment key={valueKey}>
                 <ChoiceContainer>
+                    <AssistMark fieldKey={choicePath} />
                     <RadioButtonGroup
                         id={`trigger-annotation-choice-${annotationKey}-${fieldKey}-${valueKey}`}
                         label=""
@@ -267,9 +268,13 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                     <NestedFields>
                         {nestedEntries
                             .filter(([, prop]) => isLeafField(prop))
-                            .map(([propKey, prop]) =>
-                                renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
-                                    (value) => updateNestedLeaf(propKey, value)))}
+                            .map(([propKey, prop]) => (
+                                <div key={propKey}>
+                                    {renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
+                                        (value) => updateNestedLeaf(propKey, value))}
+                                    <AssistMark fieldKey={annotationPath(choicePath, String(activeBranch?.value ?? ""), propKey)} />
+                                </div>
+                            ))}
                     </NestedFields>
                 )}
             </React.Fragment>
@@ -322,7 +327,6 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                             </div>
                         );
                     }
-                    const valueNodes = Object.entries(field.properties ?? {}) as [string, PropertyModel][];
                     return (
                         <div key={fieldKey}>
                             <AssistMark fieldKey={annotationPath(annotationKey, fieldKey)} />
@@ -350,9 +354,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                                 </NestedFields>
                             )}
                             {included && !isLeafField(field) &&
-                                valueNodes
-                                    .filter(([, node]) => node.codedata?.type === CODEDATA_FIELD_VALUE_CHOICE)
-                                    .map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
+                                choicesOf(field).map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
                         </div>
                     );
                 })}

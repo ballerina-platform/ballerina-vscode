@@ -33,10 +33,26 @@ import {
     Typography,
 } from "@wso2/ui-toolkit";
 import { useEffect, useState } from "react";
+import { upperFirst } from "lodash";
+import { AssistMark, SectionChanges, useAssistSource } from "@wso2/ballerina-side-panel";
 import { ParamEditor } from "./Parameters/ParamEditor";
 import { Parameters } from "./Parameters/Parameters";
 import { EntryPointTypeCreator } from "../../../../../components/EntryPointTypeCreator";
 import { getDefaultTab, hasEditableParameters } from "../../utils";
+import { AssistedField, PartsFormAssist, useEndOfFileLocation } from "../../../Forms/form-assist/PartsFormAssist";
+import { paramPath } from "../TriggerHandlerForm/annotationAssist";
+import {
+    advancedParams,
+    applyDatabind,
+    bindingParams,
+    bindingPath,
+    bindType,
+    databindSubject,
+    describeDatabind,
+    isCustomized,
+    toggleAdvanced,
+    unbindType,
+} from "./databindAssist";
 
 const OptionalConfigRow = styled.div`
     display: flex;
@@ -100,6 +116,7 @@ export const EditorContentColumn = styled.div`
 
 export interface DatabindFormProps {
     model: FunctionModel;
+    filePath: string;
     isSaving?: boolean;
     onSave: (functionModel: FunctionModel, openDiagram?: boolean) => void;
     onClose: () => void;
@@ -111,10 +128,11 @@ export interface DatabindFormProps {
 }
 
 export function DatabindForm(props: DatabindFormProps) {
-    const { model, isSaving = false, onSave, onClose, isNew = false, payloadContext, serviceProperties, serviceModuleName, useInlineDataBinding = false } = props;
+    const { model, filePath, isSaving = false, onSave, onClose, isNew = false, payloadContext, serviceProperties, serviceModuleName, useInlineDataBinding = false } = props;
 
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [functionModel, setFunctionModel] = useState<FunctionModel>(model);
+    const assistLocation = useEndOfFileLocation(filePath);
     const [showAdvancedParameters, setShowAdvancedParameters] = useState<boolean>(false);
     const [showMessageTypeConfig, setShowMessageTypeConfig] = useState<boolean>(false);
 
@@ -172,26 +190,6 @@ export function DatabindForm(props: DatabindFormProps) {
         return "";
     };
 
-    /**
-     * Determines if a DATA_BINDING parameter is customized
-     * In inline mode, customized means type.value differs from placeholder
-     * Always returns false in legacy mode or for non-DATA_BINDING parameters
-     */
-    const isParameterCustomized = (param: ParameterModel): boolean => {
-        if (!useInlineDataBinding || param.kind !== "DATA_BINDING") {
-            return false;
-        }
-
-        const hasValue = param.type?.value && param.type.value.trim() !== "";
-        const placeholder = param.type?.placeholder || "";
-
-        if (!placeholder) {
-            return hasValue;  // No placeholder = customized if has value
-        }
-
-        return hasValue && param.type.value !== placeholder;
-    };
-
     const handleParamChange = (params: ParameterModel[]) => {
         const updatedFunctionModel = {
             ...functionModel,
@@ -208,17 +206,7 @@ export function DatabindForm(props: DatabindFormProps) {
 
             if (dataBindingParam && !isInNewParams) {
                 // Instead of deleting, disable the DATA_BINDING parameter and enable the first parameter
-                const updatedParams = functionModel.parameters.map((p) => {
-                    if (p.kind === "DATA_BINDING") {
-                        return { ...p, enabled: false };
-                    }
-                    if (p.kind === "REQUIRED" && !isInNewParams) {
-                        return { ...p, enabled: true };
-                    }
-                    return p;
-                });
-
-                handleParamChange(updatedParams);
+                handleParamChange(unbindType(functionModel.parameters, dataBindingParam, false));
             } else {
                 handleParamChange(params);
             }
@@ -239,19 +227,7 @@ export function DatabindForm(props: DatabindFormProps) {
         );
 
         if (removedParam) {
-            const updatedParams = functionModel.parameters.map((p) => {
-                if (p.kind === "DATA_BINDING" && p.name?.value === removedParam.name?.value) {
-                    return {
-                        ...p,
-                        type: {
-                            ...p.type,
-                            value: p.type?.placeholder || p.type?.value || ""
-                        }
-                    };
-                }
-                return p;
-            });
-            handleParamChange(updatedParams);
+            handleParamChange(unbindType(functionModel.parameters, removedParam, true));
         } else {
             handleParamChange(params);
         }
@@ -315,58 +291,12 @@ export function DatabindForm(props: DatabindFormProps) {
     };
 
     const handleTypeCreated = (type: Type | string, imports?: Imports) => {
-        if (!useInlineDataBinding) {
-            // LEGACY MODE: Keep existing logic
-            const payloadParam = functionModel.parameters?.find(param => param.kind === "DATA_BINDING");
-            if (payloadParam) {
-                const updatedPayloadModel = { ...payloadParam };
-                updatedPayloadModel.name.value = "payload";
-                updatedPayloadModel.type.value = typeof type === 'string' ? type : (type as Type).name;
-                updatedPayloadModel.enabled = true;
-                if (imports) {
-                    updatedPayloadModel.type.imports = imports;
-                }
-
-                const index = functionModel.parameters.findIndex(param => param.kind === "DATA_BINDING");
-                if (index >= 0) {
-                    const updatedParameters = [...functionModel.parameters];
-                    updatedParameters[index] = updatedPayloadModel;
-                    handleParamChange(updatedParameters);
-                }
-            }
-            setIsTypeEditorOpen(false);
-            return;
+        const target = useInlineDataBinding ? editModel : bindingParams(functionModel.parameters, false)[0];
+        if (target?.kind === "DATA_BINDING") {
+            const typeName = typeof type === 'string' ? type : type.name;
+            handleParamChange(bindType(functionModel.parameters, target, typeName, useInlineDataBinding, imports));
         }
-
-        // INLINE MODE: Update specific parameter being edited
-        if (editModel && editModel.kind === "DATA_BINDING") {
-            const updatedParam = { ...editModel };
-            const typeValue = typeof type === 'string' ? type : (type as Type).name;
-
-            updatedParam.type = {
-                ...updatedParam.type,
-                value: typeValue
-                // placeholder remains unchanged
-            };
-            if (imports) {
-                updatedParam.type.imports = imports;
-            }
-
-            const index = functionModel.parameters.findIndex(
-                (param) => param.kind === "DATA_BINDING" &&
-                    param.name?.value === editModel.name?.value
-            );
-
-            if (index >= 0) {
-                const updatedParameters = [...functionModel.parameters];
-                updatedParameters[index] = updatedParam;
-                handleParamChange(updatedParameters);
-            }
-        }
-
-        setIsTypeEditorOpen(false);
-        setEditModel(undefined);
-        setEditingIndex(-1);
+        handleTypeEditorClose();
     };
 
     const handleTypeEditorClose = () => {
@@ -453,7 +383,7 @@ export function DatabindForm(props: DatabindFormProps) {
         ? functionModel.parameters?.find((param) => param.kind === "DATA_BINDING" && param.enabled)
         : null;
 
-    const advancedParameters = functionModel.parameters?.filter((param) => param.kind !== "DATA_BINDING" && param.optional) || [];
+    const advancedParameters = advancedParams(functionModel.parameters);
 
     // Get payload field name from properties, default to "Payload", and capitalize it
     const rawPayloadFieldName = functionModel.properties?.payloadFieldName?.value || "Payload";
@@ -462,10 +392,17 @@ export function DatabindForm(props: DatabindFormProps) {
     // Get message type name value from properties
     const messageTypeNameValue = functionModel.properties?.wrapperTypeName?.value || "";
 
+    const bindingLabel = (param: ParameterModel) => (useInlineDataBinding ? getCapitalizedParameterName(param) : payloadFieldName);
+    useAssistSource({
+        describe: () => ({ slots: describeDatabind(functionModel.parameters, useInlineDataBinding, bindingLabel), groups: [] }),
+        apply: ({ values = {} }) => handleParamChange(applyDatabind(functionModel.parameters, values, useInlineDataBinding)),
+    });
+
     return (
         <>
             {(isLoading || isSaving) && <ProgressIndicator id="remote-loading-bar" />}
             <SidePanelBody>
+                <PartsFormAssist location={assistLocation} {...databindSubject(model, isNew, serviceModuleName)} />
                 <EditorContentColumn>
                     {/* Message Configuration Section */}
                     <MessageConfigContainer>
@@ -481,6 +418,7 @@ export function DatabindForm(props: DatabindFormProps) {
                                     {/* LEGACY MODE: Show single "+ Define" button or payload parameter */}
                                     {!useInlineDataBinding && (
                                         <>
+                                            <AssistMark fieldKey={bindingPath(0)} />
                                             {!payloadParameter && !editModel && (
                                                 <AddButtonWrapper>
                                                     <Tooltip
@@ -514,16 +452,16 @@ export function DatabindForm(props: DatabindFormProps) {
                                     {/* INLINE MODE: Show each parameter with its "+ Define" button OR parameter row */}
                                     {useInlineDataBinding && functionModel.parameters && (
                                         <>
-                                            {functionModel.parameters
-                                                .filter((param) => param.kind === "DATA_BINDING" && param.enabled !== false)
+                                            {bindingParams(functionModel.parameters, true)
                                                 .map((param, index) => {
                                                     const capitalizedName = getCapitalizedParameterName(param);
-                                                    const isCustomized = isParameterCustomized(param);
+                                                    const customized = isCustomized(param);
 
                                                     return (
                                                         <div key={param.name?.value || index} style={{ marginBottom: 12 }}>
+                                                            <AssistMark fieldKey={bindingPath(index)} />
                                                             {/* Show "+ Define" button if parameter is NOT customized */}
-                                                            {!isCustomized && (!editModel || isTypeEditorOpen) && (
+                                                            {!customized && (!editModel || isTypeEditorOpen) && (
                                                                 <AddButtonWrapper>
                                                                     <Tooltip
                                                                         content={`Define ${capitalizedName} type for easier access in the flow diagram`}
@@ -538,7 +476,7 @@ export function DatabindForm(props: DatabindFormProps) {
                                                             )}
 
                                                             {/* Show parameter row if customized */}
-                                                            {isCustomized && (
+                                                            {customized && (
                                                                 <>
                                                                     <Typography sx={{ marginBlockEnd: 8 }} variant="body2">
                                                                         {capitalizedName}
@@ -641,6 +579,7 @@ export function DatabindForm(props: DatabindFormProps) {
                             <Divider sx={{ margin: 0 }} />
                             <OptionalConfigRow>
                                 Advanced Parameters
+                                <SectionChanges keys={advancedParameters.map((param) => paramPath(param.metadata.label))} onReveal={handleShowAdvancedParameters} />
                                 <OptionalConfigButtonContainer>
                                     {!showAdvancedParameters && (
                                         <LinkButton
@@ -686,34 +625,14 @@ export function DatabindForm(props: DatabindFormProps) {
                                 <OptionalConfigContent>
                                     <CheckBoxGroup direction="vertical">
                                         {advancedParameters.map((param: ParameterModel, index) => (
-                                            <CheckBox
-                                                key={index}
-                                                label={
-                                                    param.metadata.label.charAt(0).toUpperCase() +
-                                                    param.metadata.label.slice(1)
-                                                }
-                                                checked={param.enabled}
-                                                onChange={(checked) => {
-                                                    // Create a new array with updated parameters to avoid mutating parent state
-                                                    const updatedParameters = functionModel.parameters.map((p) => {
-                                                        if (p.metadata.label === param.metadata.label && p.name.value === param.name.value) {
-                                                            return {
-                                                                ...p,
-                                                                enabled: checked,
-                                                                name: {
-                                                                    ...p.name,
-                                                                    value: param.metadata.label
-                                                                        .toLowerCase()
-                                                                        .replace(/ /g, "_")
-                                                                }
-                                                            };
-                                                        }
-                                                        return p;
-                                                    });
-                                                    handleParamChange(updatedParameters);
-                                                }}
-                                                sx={{ description: getParameterDescription(param.name.value), marginTop: 0 }}
-                                            />
+                                            <AssistedField key={index} path={paramPath(param.metadata.label)}>
+                                                <CheckBox
+                                                    label={upperFirst(param.metadata.label)}
+                                                    checked={param.enabled}
+                                                    onChange={(checked) => handleParamChange(toggleAdvanced(functionModel.parameters, param, checked))}
+                                                    sx={{ description: getParameterDescription(param.name.value), marginTop: 0 }}
+                                                />
+                                            </AssistedField>
                                         ))}
                                     </CheckBoxGroup>
                                 </OptionalConfigContent>
