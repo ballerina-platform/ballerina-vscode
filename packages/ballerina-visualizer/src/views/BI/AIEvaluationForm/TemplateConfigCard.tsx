@@ -19,7 +19,7 @@
 import styled from "@emotion/styled";
 import { useState } from "react";
 import { Codicon, Icon, LinkButton, ProgressRing, RadioButtonGroup, ThemeColors } from "@wso2/ui-toolkit";
-import { FieldFactory, FormField, useFormContext } from "@wso2/ballerina-side-panel";
+import { AssistFieldTree, FieldFactory, FormField, SectionChanges, useFormContext } from "@wso2/ballerina-side-panel";
 import { AvailableNode, EvaluationTemplateOption, unwrapBallerinaString } from "@wso2/ballerina-core";
 import { Badge, HintText, SectionLabel, TemplateIconTile, TitleRow } from "./styles";
 import {
@@ -104,6 +104,12 @@ const OptionalSettingsHeader = styled.div`
     gap: 12px;
 `;
 
+const OptionalSettingsActions = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 8px;
+`;
+
 interface TemplateConfigCardProps {
     template: AvailableNode;
     templateFields: FormField[];
@@ -162,6 +168,7 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                 </LinkButton>
             </Header>}
             <Body>
+                <AssistFieldTree fields={cardFields(dataSourceMode, queriesField, optionFields)} form={form} />
                 {agentField && !embedded && (
                     <FirstFieldRow>
                         <FieldFactory field={{ ...agentField, hidden: false }} />
@@ -232,15 +239,18 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                     <OptionalSettings>
                         <OptionalSettingsHeader>
                             <SectionLabel>Optional settings</SectionLabel>
-                            <LinkButton
-                                aria-expanded={showOptionalSettings}
-                                onClick={() => setShowOptionalSettings(!showOptionalSettings)}
-                                sx={{ fontSize: 12, padding: 8, gap: 4 }}
-                            >
-                                <Codicon name={showOptionalSettings ? "chevron-up" : "chevron-down"}
-                                    iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                                {showOptionalSettings ? 'Collapse' : 'Expand'}
-                            </LinkButton>
+                            <OptionalSettingsActions>
+                                <SectionChanges fields={optionalTemplateFields} onReveal={() => setShowOptionalSettings(true)} />
+                                <LinkButton
+                                    aria-expanded={showOptionalSettings}
+                                    onClick={() => setShowOptionalSettings(!showOptionalSettings)}
+                                    sx={{ fontSize: 12, padding: 8, gap: 4 }}
+                                >
+                                    <Codicon name={showOptionalSettings ? "chevron-up" : "chevron-down"}
+                                        iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                                    {showOptionalSettings ? 'Collapse' : 'Expand'}
+                                </LinkButton>
+                            </OptionalSettingsActions>
                         </OptionalSettingsHeader>
                         {showOptionalSettings && optionalTemplateFields.map(field => (
                             <FieldRow key={field.key}>
@@ -266,6 +276,10 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
         </>
     ) : card;
 }
+
+// The form hides these fields and the card shows them, so the card offers them to the form Copilot.
+const cardFields = (mode: DataSourceMode, queriesField: FormField | undefined, optionFields: FormField[]): FormField[] =>
+    [...(mode === 'queries' && queriesField ? [queriesField] : []), ...optionFields].map(field => ({ ...field, hidden: false }));
 
 // Current values, so edits made before generating are included.
 const readTemplateOptions = (getValues: (key: string) => unknown, fields: FormField[]): EvaluationTemplateOption[] =>

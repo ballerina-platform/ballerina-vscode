@@ -24,7 +24,7 @@ import type { AgentEditorView } from "./useAgentEditorController";
 import { findFlowNodeByModuleVarName } from "./utils";
 
 /** Which part of the agent the open form sets; NESTED is a form opened from one of them. */
-export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED";
+export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED" | "EVALUATION";
 
 /** The agent an agent screen's forms belong to, so their Copilot fills them for that agent. */
 interface AgentScope {
@@ -52,6 +52,7 @@ const PARTS: Record<AgentPart, string> = {
     ADD_MCP: "a new MCP server for",
     EDIT_MCP: "an MCP server of",
     NESTED: "for",
+    EVALUATION: "an evaluation of",
 };
 
 const AgentScopeContext = createContext<AgentScope | undefined>(undefined);

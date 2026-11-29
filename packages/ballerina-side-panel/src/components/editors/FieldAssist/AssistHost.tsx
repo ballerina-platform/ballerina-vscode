@@ -25,6 +25,7 @@ import type { FormField } from "../../Form/types";
 import type { FormAssistDescription } from "./FormAssist";
 import type { FieldThread } from "./FieldAssist";
 import { FormWriter, describeForm, treeFields, writeFields } from "./formFields";
+import { assistProperty } from "../utils";
 import { S } from "./styles";
 import { UNDONE } from "./Handoff";
 
@@ -786,7 +787,7 @@ export function AssistActionEntry({ id, label, description, open }: AssistAction
 interface AssistFieldTreeProps {
     fields: FormField[];
     form: FormWriter;
-    toProperty: (field: FormField) => ExpressionProperty;
+    toProperty?: (field: FormField) => ExpressionProperty;
     updateImports?: (key: string, imports: Imports) => void;
 }
 
@@ -800,7 +801,7 @@ export function useAssistSource(source: AssistFieldSource) {
     }), [host?.registerFieldSource]);
 }
 
-export function AssistFieldTree({ fields, form, toProperty, updateImports }: AssistFieldTreeProps) {
+export function AssistFieldTree({ fields, form, toProperty = assistProperty, updateImports }: AssistFieldTreeProps) {
     useAssistSource({
         describe: () => describeForm(treeFields(fields), form.getValues(), toProperty),
         apply: ({ values = {}, groups = {}, imports }) => {
