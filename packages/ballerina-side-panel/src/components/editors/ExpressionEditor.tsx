@@ -598,7 +598,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
         }
         // The record form reloads its fields from a value set from outside.
         if (recordMode || CHOICE_MODES.includes(inputMode)) {
-            form?.setValue(key, proposal.expression, { shouldDirty: true });
+            form?.setValue(key, proposal.expression, { shouldDirty: true, shouldValidate: true });
             if (!recordMode) {
                 props.clearDiagnostics();
             }
