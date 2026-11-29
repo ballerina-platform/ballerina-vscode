@@ -523,6 +523,8 @@ export class TypeEditorUtils {
 
         const saveButton = await this.waitForButton('Save');
         await saveButton.click();
+        // Wait for the saved variable's card, as a user would, before opening another form.
+        await this.webView.getByTestId(`delete-variable-button-${name}`).waitFor({ state: 'visible', timeout: 30000 });
     }
 
     /**

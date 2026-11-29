@@ -257,7 +257,9 @@ export default function createTests() {
             await fillExEditor(webview, 'data', 'true');
             const saveButton = panel.getByRole('button', { name: 'Save' }).first();
             await waitForEnabled(saveButton);
-            await saveButton.click({ force: true });
+            // Both fields' helper popups stay open; in the 1024x720 Windows window the lower one covers Save, so a
+            // coordinate click lands on the popup. A DOM click reaches the button itself.
+            await domClick(saveButton);
             await expect.poll(projectSource, { timeout: 90000 }).toMatch(/sendData\(orderWorkflow, "wf-1", "payment", true\)/);
             await saveButton.waitFor({ state: 'hidden', timeout: 60000 });
 
