@@ -911,6 +911,7 @@ export namespace S {
 
 // Set on a field the form's Copilot changed, so the reveal and the edit check can find it.
 export const CHANGED_FIELD = "data-copilot-changed";
+export const CHANGED_SECTION = "data-copilot-changed-section";
 
 // Inputs inside a changed field read these; the field's toolkit inputs take them through their parts.
 export const changedFieldStyles = css`

@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clamp } from "lodash";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
@@ -200,6 +200,12 @@ export interface AssistHostValue {
     reveal: React.MutableRefObject<string[] | undefined>;
     // The change the review card sits under, and whether the card takes the focus when it moves there.
     reviewKey?: string;
+    // Changes as a mark shows or hides, so the review card follows a step into a section that just opened.
+    marksShown: number;
+    markShown: () => void;
+    // Counts the review card's steps, so a section opens for a step to a change it hides, even the change already stepped to.
+    reviewSteps: number;
+    stepReview: () => void;
     setReviewKey: (key?: string) => void;
     // The field whose expanded editor is open; its review card shows in that editor instead of under the field.
     expandedKey?: string;
@@ -306,6 +312,8 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
     const reveal = useRef<string[]>();
     const [orb, setOrb] = useState<HTMLElement | null>(null);
     const [reviewKey, setReviewKey] = useState<string>();
+    const [marksShown, markShown] = useReducer((count: number) => count + 1, 0);
+    const [reviewSteps, stepReview] = useReducer((count: number) => count + 1, 0);
     const [expandedKey, setExpandedKey] = useState<string>();
     const reviewFocus = useRef<ReviewFocus>();
     const [revising, setRevising] = useState<string>();
@@ -421,6 +429,10 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
         reveal,
         reviewKey,
         setReviewKey,
+        marksShown,
+        markShown,
+        reviewSteps,
+        stepReview,
         expandedKey,
         setExpandedKey,
         reviewFocus,
@@ -432,7 +444,7 @@ export function AssistHostProvider({ children, review }: AssistHostProviderProps
         dropMark,
         formErrors,
         setFormErrors,
-    }), [scope, cardScope, closing, open, close, release, registerForm, handOff, formReady, docked, fields.register, fields.all, fields.count, fieldThreads.register, reviseInField, stopFieldThread, fieldRunning, fieldThread, registerFieldSource, fieldSources, sources.count, dockOwner, claimDock, actions.register, actions.all, body, draft, orb, orbState, reviewKey, expandedKey, revising, review, applied, dropMark, formErrors]);
+    }), [scope, cardScope, closing, open, close, release, registerForm, handOff, formReady, docked, fields.register, fields.all, fields.count, fieldThreads.register, reviseInField, stopFieldThread, fieldRunning, fieldThread, registerFieldSource, fieldSources, sources.count, dockOwner, claimDock, actions.register, actions.all, body, draft, orb, orbState, reviewKey, marksShown, reviewSteps, expandedKey, revising, review, applied, dropMark, formErrors]);
 
     return <AssistHostContext.Provider value={value}>{children}</AssistHostContext.Provider>;
 }
