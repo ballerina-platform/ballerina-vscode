@@ -131,10 +131,6 @@ export default function createTests() {
     }, async () => {
         // Loads a fixture with getFullName(string, string) returns string
         // already defined — see PARAM_CHIP_PROJECT_TEMPLATE above.
-        // Skipped on Windows: clicking the empty Expression field does not open the helper pane, so its
-        // Functions section is never shown. The click follows an Escape that closes the previous helper pane.
-        // Cause unknown. Tracked in wso2-enterprise/integration-engineering#2634.
-        test.skip(process.platform === 'win32', 'Expression helper pane does not open on Windows; cause unknown');
         initTest(true, true, undefined, undefined, PARAM_CHIP_PROJECT_TEMPLATE);
 
         test('Type the arguments of a function call inserted from the helper pane', async ({ }, testInfo) => {

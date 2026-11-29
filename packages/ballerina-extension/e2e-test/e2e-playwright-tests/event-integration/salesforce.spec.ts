@@ -26,11 +26,6 @@ export default function createTests() {
     test.describe.serial('Salesforce Integration Tests', {
     }, async () => {
         let listenerName: string;
-        // Skipped on Windows: the "Username & Password (SOAP API)" radio is not found within 15 s, although
-        // the form loads. Pre-pulling ballerinax/salesforce did not change it; cause unknown. Linux fails
-        // the first attempt too and passes on retry. Edit and Delete need the artifact Create makes.
-        // Tracked in wso2-enterprise/integration-engineering#2634.
-        test.skip(process.platform === 'win32', 'Salesforce auth radio not found on Windows; cause unknown');
         initTest();
         test('Create Salesforce Integration', async ({ }, testInfo) => {
             const testAttempt = testInfo.retry + 1;

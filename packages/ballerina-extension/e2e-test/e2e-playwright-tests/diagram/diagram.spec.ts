@@ -31,10 +31,6 @@ const AUTOMATION_PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'automati
 export default function createTests() {
     test.describe.serial('Diagram Tests', {
     }, async () => {
-        // Skipped on Windows: fails at a different step in each run (an add button or link not visible, or
-        // Save left disabled) while the diagram re-fetches its flow model after each save. Retrying the
-        // add-button clicks did not fix it. Tracked in wso2-enterprise/integration-engineering#2634.
-        test.skip(process.platform === 'win32', 'Fails at a different step in each Windows run; cause unknown');
         initTest(true, true, undefined, undefined, AUTOMATION_PROJECT_TEMPLATE);
         test('Add variables and if-else logic to diagram', async () => {
             // Open the pre-baked automation via the Entry Points tree item

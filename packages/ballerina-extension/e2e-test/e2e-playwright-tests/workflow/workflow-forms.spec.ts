@@ -160,10 +160,6 @@ export default function createTests() {
         });
 
         test('Open the activity list from the palette search and keep a typed activity name', async () => {
-            // Skipped on Windows: after the previous test's save, clicks on the + do not reach the extension
-            // (no node palette request in the log) for 60 s. Cause unknown; it passes locally on macOS and
-            // failed on Linux in one CI run as well. Tracked in wso2-enterprise/integration-engineering#2634.
-            test.skip(process.platform === 'win32', 'Node palette does not open after a save on Windows; cause unknown');
             const webview = await getWebview();
             logStep('Search the palette for Call Activity and pick the result');
             const sidePanel = await openPaletteBelow(webview, 'Start');
