@@ -394,6 +394,8 @@ export function getContainerTitle(view: SidePanelView, activeNode: FlowNode, cli
             return `Select ${getConnectionKindDisplayName(connectionKind)}`;
         case SidePanelView.CONNECTION_CREATE:
             return `Create ${getConnectionKindDisplayName(connectionKind)}`;
+        case SidePanelView.ACTIVITY_FROM_CONNECTION:
+            return "Create Activity from a Connection";
         case SidePanelView.ERROR:
             return "Error";
         case SidePanelView.LOADING:

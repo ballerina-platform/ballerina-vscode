@@ -503,7 +503,7 @@ const SUBJECT_CODE_RULE = "The code above is what this form edits, and its Value
 export function buildFormPrompt(req: FormAssistRequest, scope: string, enclosing: Enclosing, records: Record<string, string> = {}): string {
     const context = [
         `Node: ${req.node}`,
-        agentContext(req.agent, "Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool, its memory, its model provider, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win."),
+        agentContext(req.agent, "Node says which part of the agent this form sets: a request about that part fills this form; a request about another part (another tool or activity, its memory, its model provider, a human task, a data event, a trigger) is a flow change on this agent. The agent below is as saved; where this form's values differ, they are newer and win."),
         req.focus ? `Asked from the field: ${req.focus.label} (${req.focus.key}). It tells you what "this" refers to; it does not need to change. Change only what the request asks for and keep every other value as it is.` : "",
         askedLine(req.asked),
         req.errors?.length ? `Current errors:\n${req.errors.map((error) => `- ${error}`).join("\n")}` : "",

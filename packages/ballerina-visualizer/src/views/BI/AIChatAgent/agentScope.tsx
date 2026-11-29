@@ -20,11 +20,13 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { FlowNode, NodeMetadata } from "@wso2/ballerina-core";
 import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { HandedOffContext } from "@wso2/ballerina-side-panel";
+import { capabilityValueText } from "../FlowDiagram/capabilityFieldValues";
 import type { AgentEditorView } from "./useAgentEditorController";
-import { findFlowNodeByModuleVarName } from "./utils";
+import { findDurableAgent, findFlowNodeByModuleVarName } from "./utils";
 
 /** Which part of the agent the open form sets; NESTED is a form opened from one of them. */
-export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED" | "EVALUATION" | "TRIGGER";
+export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED" | "EVALUATION" | "TRIGGER"
+    | "ACTIVITY" | "HUMAN_TASK" | "EVENT" | "PEER";
 
 /** The agent an agent screen's forms belong to, so their Copilot fills them for that agent. */
 interface AgentScope {
@@ -54,6 +56,10 @@ const PARTS: Record<AgentPart, string> = {
     NESTED: "for",
     EVALUATION: "an evaluation of",
     TRIGGER: "a trigger for",
+    ACTIVITY: "an activity of",
+    HUMAN_TASK: "a human task of",
+    EVENT: "a data event of",
+    PEER: "a peer agent of",
 };
 
 const AgentScopeContext = createContext<AgentScope | undefined>(undefined);
@@ -69,16 +75,17 @@ export const scopeOf = (agent: FlowNode | undefined, part: AgentPart | "NONE", c
     agent && part !== "NONE" ? { agent, part, close } : undefined;
 
 /** The module-level agent of that name, for a form opened outside the agent's diagram, e.g. its evaluations. */
-export function useModuleAgent(name: string): FlowNode | undefined {
+export function useModuleAgent(name: string, durable = false): FlowNode | undefined {
     const { rpcClient } = useRpcContext();
     const [agent, setAgent] = useState<FlowNode>();
     useEffect(() => {
         let active = true;
-        findFlowNodeByModuleVarName(name, rpcClient).then((node) => active && setAgent(node ?? undefined));
+        const find = durable ? findDurableAgent : findFlowNodeByModuleVarName;
+        find(name, rpcClient).then((node) => active && setAgent(node ?? undefined));
         return () => {
             active = false;
         };
-    }, [rpcClient, name]);
+    }, [rpcClient, name, durable]);
     return agent;
 }
 
@@ -86,32 +93,79 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const clip = (value = "", max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);
 const infoOf = (agent: FlowNode) => (agent.metadata?.data as NodeMetadata | undefined)?.agentInfo;
 
+/** The agent box of a durable agent's declaration canvas. */
+const isDurable = (agent: FlowNode) => agent.codedata?.node === "DURABLE_AGENT_RUN";
+
+type Capability = { name: string; values?: Record<string, string> };
+const DURABLE_LISTS = [["Tools", "tools"], ["Activities", "activities"], ["Human tasks", "humanTasks"], ["Data events", "events"], ["Peer agents", "peers"]] as const;
+type DurableData = { agentName?: string; agent?: { role?: string; instructions?: string }; model?: { name?: string } }
+    & Partial<Record<(typeof DURABLE_LISTS)[number][1], Capability[]>>;
+const durableData = (agent: FlowNode) => (agent.metadata?.data ?? {}) as DurableData;
+
 // An agent call node names its agent in `connection`; the declaration in `variable`.
-const agentName = (agent: FlowNode) => text(agent.properties?.connection?.value) || text(agent.properties?.variable?.value);
+const agentName = (agent: FlowNode) => isDurable(agent)
+    ? text(durableData(agent).agentName)
+    : text(agent.properties?.connection?.value) || text(agent.properties?.variable?.value);
 
-const agentTitle = (agent: FlowNode) => [agent.metadata?.label ?? "AI Agent", agentName(agent)].filter(Boolean).join(" ");
+const agentLabel = (agent: FlowNode) => (isDurable(agent) ? "Durable Agent" : agent.metadata?.label ?? "AI Agent");
 
-// The saved agent, clipped; the agent's own form leaves out the Role and Instructions it holds newer values for.
-function agentSummary(agent: FlowNode, part: AgentPart): string {
+const agentTitle = (agent: FlowNode) => [agentLabel(agent), agentName(agent)].filter(Boolean).join(" ");
+
+type Item = { name: string; description?: string };
+interface AgentFacts {
+    role?: string;
+    instructions?: string;
+    model?: string;
+    memory?: string;
+    lists: (readonly [string, Item[]])[];
+}
+
+function aiAgentFacts(agent: FlowNode): AgentFacts {
     const info = infoOf(agent);
     const memory = info?.memory?.presentation;
-    const tools = info?.tools ?? [];
+    const provider = info?.modelProvider?.presentation;
+    return {
+        role: info?.systemPrompt?.role,
+        instructions: info?.systemPrompt?.instructions,
+        model: provider && (provider.label ?? provider.name),
+        memory: memory && [memory.type, memory.size].filter(Boolean).join(", "),
+        lists: [["Tools", (info?.tools ?? []).map((tool) => ({ name: tool.label ?? tool.name, description: tool.description }))]],
+    };
+}
+
+function durableFacts(agent: FlowNode): AgentFacts {
+    const data = durableData(agent);
+    const items = (key: (typeof DURABLE_LISTS)[number][1]): Item[] =>
+        (data[key] ?? []).map((item) => ({ name: item.name, description: capabilityValueText(item.values?.description) }));
+    return {
+        role: data.agent?.role,
+        instructions: data.agent?.instructions,
+        model: data.model?.name,
+        lists: DURABLE_LISTS.map(([title, key]) => [title, items(key)] as const),
+    };
+}
+
+const listLines = ([title, items]: readonly [string, Item[]]) => items.length > 0
+    && `${title}:\n${items.map((item) => `- ${item.name}${item.description ? `: ${clip(item.description, 150)}` : ""}`).join("\n")}`;
+
+// The saved agent, clipped; the agent's own form leaves out the Role and Instructions it holds newer values for.
+export function agentSummary(agent: FlowNode, part: AgentPart): string {
+    const facts = isDurable(agent) ? durableFacts(agent) : aiAgentFacts(agent);
     const own = part === "AGENT";
-    const prompt = own ? undefined : info?.systemPrompt;
     return [
         own && "This form is the agent's own: its Role and Instructions are in this form, and the user's requests define them. How the agent answers and works (its output format, tone, language, steps) is set in its Instructions: change it there. Never steer them back to what the agent did before.",
         `Name: ${agentTitle(agent)}`,
-        prompt?.role && `Role: ${clip(prompt.role, 300)}`,
-        prompt?.instructions && `Instructions: ${clip(prompt.instructions, 800)}`,
-        info?.modelProvider?.presentation && `Model provider: ${info.modelProvider.presentation.label ?? info.modelProvider.presentation.name}`,
-        memory && `Memory: ${[memory.type, memory.size].filter(Boolean).join(", ")}`,
-        tools.length && `Tools:\n${tools.map((tool) => `- ${tool.label ?? tool.name}${tool.description ? `: ${clip(tool.description, 150)}` : ""}`).join("\n")}`,
+        !own && facts.role && `Role: ${clip(facts.role, 300)}`,
+        !own && facts.instructions && `Instructions: ${clip(facts.instructions, 800)}`,
+        facts.model && `Model provider: ${facts.model}`,
+        facts.memory && `Memory: ${facts.memory}`,
+        ...facts.lists.map(listLines),
     ].filter(Boolean).join("\n");
 }
 
-// The flow page holds an agent call, so its declaration is read from the module.
+// The flow page holds an agent call, so its declaration is read from the module; a durable agent box spans its declaration.
 async function declarationLine(agent: FlowNode, rpcClient: BallerinaRpcClient): Promise<string | undefined> {
-    const declaration = agent.codedata?.node === "AGENT" ? agent : await findFlowNodeByModuleVarName(agentName(agent), rpcClient);
+    const declaration = agent.codedata?.node === "AGENT" || isDurable(agent) ? agent : await findFlowNodeByModuleVarName(agentName(agent), rpcClient);
     const range = declaration?.codedata?.lineRange;
     return range?.fileName ? `${agentTitle(agent)} is declared in ${range.fileName} at line ${range.startLine.line + 1}.` : undefined;
 }

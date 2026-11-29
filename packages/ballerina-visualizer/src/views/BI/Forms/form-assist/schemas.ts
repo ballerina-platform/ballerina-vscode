@@ -17,7 +17,7 @@
  */
 
 import { cloneDeep } from "lodash";
-import type { Branch, DropdownType, FlowNode, FormAssistGroup, FormAssistResponse, FormAssistSlot, InputType, Property } from "@wso2/ballerina-core";
+import type { Branch, DropdownType, FlowNode, FormAssistCondition, FormAssistGroup, FormAssistResponse, FormAssistSlot, InputType, Property } from "@wso2/ballerina-core";
 import { alignRows } from "@wso2/ballerina-core";
 import { BRANCH_MARKS, MATCH_DEFAULT_PATTERN, newElseBranch, newForkWorker, newIfBranch, newMatchCase, newMatchDefault } from "./branches";
 
@@ -38,6 +38,8 @@ const NUMBER_LITERAL = /^-?\d+(\.\d+)?[dDfF]?$/;
 // A list or map that also takes an expression can be set whole, e.g. matches, instead of row by row.
 const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP", "TEXT_SET", "EXPRESSION_SET"]);
 const CHOICE_TYPES = new Set(["SINGLE_SELECT", "FLAG"]);
+// Documentation fields hold plain text, not an expression.
+const PLAIN_TEXT_TYPES = new Set(["DOC_TEXT", "TEXTAREA"]);
 const REPEATABLE_TYPES = new Set(["REPEATABLE_LIST", "REPEATABLE_MAP", "REPEATABLE_PROPERTY"]);
 const ENTRY_KEY = "key";
 const ENTRY_VALUE = "value";
@@ -88,11 +90,21 @@ const selectingExpression = (property: Property): Property => ({
     types: property.types?.map((type) => ({ ...type, selected: type.fieldType === "EXPRESSION" })),
 });
 
+// A listed value the check quoted, e.g. "SINGLE_EVENT", is still that option of the select.
+function listedOption(property: Property, value: string): string | undefined {
+    const select = property.types?.find((type) => type.fieldType === "SINGLE_SELECT") as DropdownType | undefined;
+    const bare = STRING_LITERAL.test(value) ? value.slice(1, -1) : value;
+    return select?.options?.find((option) => option.value === value || option.value === bare)?.value;
+}
+
 const setValue = (property: Property, value: string) => {
-    property.value = (typeof property.value === "boolean" ? value === "true" : value) as Property["value"];
+    const option = listedOption(property, value);
+    property.value = (typeof property.value === "boolean" ? value === "true" : option ?? value) as Property["value"];
     property.modified = true;
-    // Anything the field's own mode can't show switches it to its expression mode.
-    if (!fitsMode(selectedType(property), value)) {
+    if (option !== undefined) {
+        property.types = property.types?.map((type) => ({ ...type, selected: type.fieldType === "SINGLE_SELECT" }));
+    } else if (!fitsMode(selectedType(property), value)) {
+        // Anything the field's own mode can't show switches it to its expression mode.
         property.types = selectingExpression(property).types;
     }
 };
@@ -101,6 +113,12 @@ const setValue = (property: Property, value: string) => {
 function slotProperty(property: Property, type: InputType): Property | undefined {
     if (VALUE_TYPES.has(type.fieldType)) {
         return property;
+    }
+    if (PLAIN_TEXT_TYPES.has(type.fieldType)) {
+        return typed(property, "STRING");
+    }
+    if (type.fieldType === "DROPDOWN_CHOICE") {
+        return { ...property, types: [{ ...type, fieldType: "SINGLE_SELECT", selected: true } as InputType] };
     }
     const expressible = EXPRESSION_BACKED.has(type.fieldType) && property.types?.some((option) => option.fieldType === "EXPRESSION");
     if (expressible) {
@@ -342,23 +360,38 @@ function applyValues(node: FlowNode, { values = {}, imports }: FormAssistRespons
     });
 }
 
+function propertySlots(node: FlowNode, key: string, property: Property, when?: FormAssistCondition[]): FormAssistSlot[] {
+    const type = selectedType(property);
+    const asSlot = type && property.editable && slotProperty(property, type);
+    return asSlot ? [{
+        path: `properties.${key}`,
+        label: property.metadata?.label ?? key,
+        description: property.metadata?.description,
+        property: asSlot,
+        value: text(property.value),
+        optional: property.optional,
+        // A variable's value takes the form's Type, as its own editor does.
+        typeFrom: node.codedata?.node === "VARIABLE" && key === "expression" ? "properties.type" : undefined,
+        when,
+    }, ...revealedSlots(node, key, property)] : [];
+}
+
+// A dropdown's options reveal fields of their own, e.g. a retry policy's attempts; each holds its value in the node's hidden property of the same key.
+function revealedSlots(node: FlowNode, key: string, property: Property): FormAssistSlot[] {
+    const revealedBy = new Map<string, string[]>();
+    Object.entries(property.dynamicFormFields ?? {}).forEach(([option, fields]) =>
+        Object.keys(fields ?? {}).forEach((field) => revealedBy.set(field, [...(revealedBy.get(field) ?? []), option])));
+    return [...revealedBy].flatMap(([field, options]) => {
+        const held = node.properties?.[field as keyof typeof node.properties] as Property | undefined;
+        return held ? propertySlots(node, field, held, [{ path: `properties.${key}`, values: options }]) : [];
+    });
+}
+
 const propertySchema: NodeAssistSchema = {
     describe: (node) => {
         const properties = visibleProperties(node);
         return {
-            slots: properties
-                .map(([key, property, type]) => [key, property, property.editable && slotProperty(property, type)] as const)
-                .filter((entry): entry is readonly [string, Property, Property] => !!entry[2])
-                .map(([key, property, asSlot]) => ({
-                    path: `properties.${key}`,
-                    label: property.metadata?.label ?? key,
-                    description: property.metadata?.description,
-                    property: asSlot,
-                    value: text(property.value),
-                    optional: property.optional,
-                    // A variable's value takes the form's Type, as its own editor does.
-                    typeFrom: node.codedata?.node === "VARIABLE" && key === "expression" ? "properties.type" : undefined,
-                })),
+            slots: properties.flatMap(([key, property]) => propertySlots(node, key, property)),
             groups: properties.filter(([, , type]) => REPEATABLE_TYPES.has(type.fieldType))
                 .map(([key, property, type]) => propertyGroup(key, property, type)),
         };

@@ -443,8 +443,6 @@ export function PanelManager(props: PanelManagerProps) {
                         fileName={fileName}
                         onActivityCreated={onActivityFromConnectionCreated}
                         onActivityCreatedReturnToList={onActivityFromConnectionCreatedReturnToList}
-                        onBack={canGoBack ? onBack : undefined}
-                        onClose={onClose}
                     />
                 );
 
@@ -861,6 +859,8 @@ export function PanelManager(props: PanelManagerProps) {
             case SidePanelView.CONNECTION_SELECT:
             case SidePanelView.CONNECTION_CREATE:
                 return onBack;
+            case SidePanelView.ACTIVITY_FROM_CONNECTION:
+                return canGoBack ? onBack : undefined;
             case SidePanelView.FORM:
                 return formBackAvailable(showEditForm, canGoBack, selectedNode) ? onBack : undefined;
             default:
