@@ -69,7 +69,7 @@ describe("Form — unsaved changes", () => {
 
     it("stays dirty when the host refreshes the fields with the edited value", async () => {
         const report = jest.fn();
-        const changes = { report, confirmDiscard: (action: () => void) => action() };
+        const changes = { report, confirmDiscard: (action: () => void) => action(), ask: (action: () => void) => action() };
         const ref = React.createRef<FormHandle>();
         const renderForm = (value: string) => (
             <UnsavedChangesContext.Provider value={changes}>
@@ -91,7 +91,7 @@ describe("Form — unsaved changes", () => {
     // The flag editor turns "true" into true on load; that must not count once the user undoes an edit elsewhere.
     it("is clean again after an edit is undone, even when an editor normalized a value on load", async () => {
         const report = jest.fn();
-        const changes = { report, confirmDiscard: (action: () => void) => action() };
+        const changes = { report, confirmDiscard: (action: () => void) => action(), ask: (action: () => void) => action() };
         const ref = React.createRef<FormHandle>();
         render(
             <UnsavedChangesContext.Provider value={changes}>

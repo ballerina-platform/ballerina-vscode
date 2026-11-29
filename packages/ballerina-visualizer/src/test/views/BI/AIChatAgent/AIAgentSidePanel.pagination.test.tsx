@@ -43,7 +43,7 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         get: (_target, key) => key === "__esModule" ? true
             : key === "NodeList" ? (props: Record<string, any>): null => { nodeListProps = props; return null; }
                 : key === "UnsavedChangesContext" ? unsavedChangesContext
-                    : key === "useUnsavedChangesScope" ? () => ({ scope: undefined, confirmDiscard: (action: () => void) => action() })
+                    : key === "useUnsavedChangesScope" ? () => ({ scope: undefined as undefined, confirmDiscard: (action: () => void) => action() })
                         : (): null => null,
     });
 });

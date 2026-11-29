@@ -42,7 +42,7 @@ function EditedForm({ dirty, onClose }: { dirty: boolean; onClose: () => void })
     return <button id="close" onClick={() => confirmDiscard(onClose)}>Close</button>;
 }
 
-function Edits({ dirty }: { dirty: boolean }) {
+function Edits({ dirty }: { dirty: boolean }): null {
     useReportUnsavedChanges(dirty);
     return null;
 }
