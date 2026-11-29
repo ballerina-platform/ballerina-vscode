@@ -43,7 +43,9 @@ const marketplaceExtensionsFolder = path.join(extensionsWorkRoot, 'marketplace-c
 const preExtensionId = 'WSO2.wso2-integrator';
 export const newProjectPath = path.join(dataFolder, DEFAULT_PROJECT_FOLDER_NAME);
 const snapshotsFolder = path.join(resourcesFolder, 'snapshots');
-const screenshotsFolder = path.join(resourcesFolder, 'screenshots');
+// Not `screenshots`: the VS Code launcher in @wso2/playwright-vscode-tester deletes
+// <resources>/screenshots on every launch, so each new VS Code deleted the earlier failures' screenshots.
+const screenshotsFolder = path.join(resourcesFolder, 'failure-screenshots');
 export let vscode: any;
 export let page: ExtendedPage;
 
