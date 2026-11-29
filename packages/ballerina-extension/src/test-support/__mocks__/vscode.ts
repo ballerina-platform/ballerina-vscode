@@ -48,6 +48,11 @@ export const window = {
     },
 };
 
+export const debug = {
+    // Tests spy on this to end a session.
+    onDidTerminateDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+};
+
 export const workspace = {
     getConfiguration: () => ({
         // Real `get` falls back to the caller's default, and code that reads settings relies on it.
