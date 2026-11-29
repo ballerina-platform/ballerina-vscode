@@ -134,11 +134,6 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
         }
     }, [type.members?.length]);
 
-    // Validate that there is at least one member
-    const validateMemberCount = (count: number) => {
-        setNotEnoughMembers(count < 1);
-    };
-
     const onFieldValidation = (key: string, hasError: boolean) => {
         setFieldValidationErrors(prev => (!!prev[key] === hasError ? prev : { ...prev, [key]: hasError }));
     };
@@ -162,7 +157,7 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
             members: updatedMembers
         });
 
-        validateMemberCount(updatedMembers.length);
+        setNotEnoughMembers(updatedMembers.length < 1);
     };
 
     const updateMember = (index: number, name: string) => {
@@ -188,7 +183,7 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
             members: updatedMembers
         });
 
-        validateMemberCount(updatedMembers.length);
+        setNotEnoughMembers(updatedMembers.length < 1);
     };
 
     const handleMemberDefaultValueChange = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {

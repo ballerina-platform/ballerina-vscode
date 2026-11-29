@@ -122,56 +122,43 @@ describe("form Copilot hand-off request", () => {
     });
 });
 
+const slot = (path: string, label: string, optional: boolean) => ({ path, label, value: "", optional, property: { types: [] } });
+const errorsOf = async (slots: object[], values: Record<string, string>, focus?: { key: string; label: string }) => {
+    const req = { slots, groups: [], ...(focus ? { focus } : {}) } as unknown as Parameters<typeof checkForm>[0];
+    const candidate = { values, groups: {}, imports: {}, actions: [], errors: [] } as unknown as Parameters<typeof checkForm>[1];
+    await checkForm(req, candidate, [], { searches: 0, modules: new Map(), seen: [] }, []);
+    return candidate.errors;
+};
+const quiet = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+afterAll(() => quiet.mockRestore());
+
 describe("form Copilot focused on one field", () => {
-    const slot = (path: string, label: string) => ({ path, label, value: "", optional: false, property: { types: [] } });
-    const req = (focused: boolean) => ({
-        slots: [slot("properties.expression", "Expression"), slot("properties.variable", "Name")],
-        groups: [],
-        ...(focused ? { focus: { key: "expression", label: "Expression" } } : {}),
-    }) as unknown as Parameters<typeof checkForm>[0];
-    const errorsOf = async (focused: boolean) => {
-        const candidate = { values: { "properties.expression": "1" }, groups: {}, imports: {}, actions: [], errors: [] } as unknown as Parameters<typeof checkForm>[1];
-        await checkForm(req(focused), candidate, [], { searches: 0, modules: new Map(), seen: [] }, []);
-        return candidate.errors;
-    };
-    const quiet = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    afterAll(() => quiet.mockRestore());
+    const slots = [slot("properties.expression", "Expression", false), slot("properties.variable", "Name", false)];
 
     it("leaves another empty required field alone", async () => {
-        expect((await errorsOf(true)).some((error) => error.startsWith("properties.variable"))).toBe(false);
+        const errors = await errorsOf(slots, { "properties.expression": "1" }, { key: "expression", label: "Expression" });
+        expect(errors.some((error) => error.startsWith("properties.variable"))).toBe(false);
     });
 
     it("still asks for every empty required field when the whole form is filled", async () => {
-        expect(await errorsOf(false)).toContain("properties.variable (Name): needs a value");
+        expect(await errorsOf(slots, { "properties.expression": "1" })).toContain("properties.variable (Name): needs a value");
     });
 });
 
 describe("form Copilot describing a value it leaves empty", () => {
-    const slot = (path: string, label: string) => ({ path, label, value: "", optional: true, property: { types: [] } });
-    const errorsOf = async (values: Record<string, string>, focused = false) => {
-        const req = {
-            slots: [slot("type", "Return Type"), slot("typeDescription", "Description")],
-            groups: [],
-            ...(focused ? { focus: { key: "typeDescription", label: "Description" } } : {}),
-        } as unknown as Parameters<typeof checkForm>[0];
-        const candidate = { values, groups: {}, imports: {}, actions: [], errors: [] } as unknown as Parameters<typeof checkForm>[1];
-        await checkForm(req, candidate, [], { searches: 0, modules: new Map(), seen: [] }, []);
-        return candidate.errors;
-    };
+    const slots = [slot("type", "Return Type", true), slot("typeDescription", "Description", true)];
     const missingType = "type (Return Type): needs a value, since typeDescription describes it";
-    const quiet = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    afterAll(() => quiet.mockRestore());
 
     it("asks for the value its description is set for", async () => {
-        expect(await errorsOf({ typeDescription: "The quotient" })).toContain(missingType);
+        expect(await errorsOf(slots, { typeDescription: "The quotient" })).toContain(missingType);
     });
 
     it("accepts the value and its description together", async () => {
-        expect(await errorsOf({ type: "float", typeDescription: "The quotient" })).not.toContain(missingType);
+        expect(await errorsOf(slots, { type: "float", typeDescription: "The quotient" })).not.toContain(missingType);
     });
 
     it("leaves the value alone for a request asked from the description field", async () => {
-        expect(await errorsOf({ typeDescription: "The quotient" }, true)).not.toContain(missingType);
+        expect(await errorsOf(slots, { typeDescription: "The quotient" }, { key: "typeDescription", label: "Description" })).not.toContain(missingType);
     });
 });
 

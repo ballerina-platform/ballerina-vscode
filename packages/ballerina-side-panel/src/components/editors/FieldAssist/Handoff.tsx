@@ -39,9 +39,7 @@ function OutsideFormCard({ title, reason, note, focusApply, onApply, onCancel }:
     const apply = useRef<HTMLButtonElement>(null);
     // The confirmation takes the focus, so Enter carries on and Tab reaches Cancel.
     useEffect(() => {
-        if (focusApply) {
-            apply.current?.focus({ preventScroll: true });
-        }
+        focusApply && apply.current?.focus({ preventScroll: true });
     }, []);
     return (
         <S.Handoff role="status">
@@ -67,7 +65,6 @@ export function DeclinedCard({ reason, onContinue, onDismiss }: { reason: string
     );
 }
 
-// A question Copilot asked; a click on an answer sends it as the next message.
 export function QuestionCard({ question, onAnswer }: { question: FormAssistQuestion; onAnswer: (answer: string) => void }) {
     return (
         <S.Question>
@@ -87,9 +84,6 @@ export interface Declined {
     reason: string;
     why: string;
 }
-
-export const NO_VALID_VALUE = "Copilot found no valid value for this field.";
-export const NO_VALID_VALUES = "Copilot found no valid values for this form.";
 
 export const compileFailure = (errors: string[]) => `No value compiled. The closest attempt failed with: ${errors.join("; ")}`;
 

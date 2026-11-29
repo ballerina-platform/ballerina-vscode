@@ -632,9 +632,7 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
 
     // From the latest model, so an annotation change made in the same tick (e.g. by the form Copilot) is kept.
     const handleAdvancedParamToggle = (param: ParameterModel, checked: boolean) => {
-        setFunctionModel((prev) => prev
-            ? { ...prev, parameters: prev.parameters.map((p) => (p === param ? { ...p, enabled: checked } : p)) }
-            : prev);
+        setFunctionModel((prev) => prev && { ...prev, parameters: prev.parameters.map((p) => (p === param ? { ...p, enabled: checked } : p)) });
     };
 
     // ----- individually bound HTTP headers -----

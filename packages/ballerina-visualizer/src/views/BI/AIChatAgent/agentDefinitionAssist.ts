@@ -37,7 +37,6 @@ const DESTINATIONS = choiceSlot([{ value: "library", label: "New Library Package
 const IN_LIBRARY = [{ path: DESTINATION_SLOT, values: ["library"] }];
 
 export const LIBRARY_PATHS: Record<keyof LibraryFormData, string> = { name: "libraryName", packageName: "packageName", orgName: "orgName", version: "version" };
-export const LIBRARY_SLOTS = Object.values(LIBRARY_PATHS);
 
 const LIBRARY_FIELDS: { key: keyof LibraryFormData; label: string; description: string }[] = [
     { key: "name", label: "Library Name", description: "The library package created in this workspace; follows Name until set." },

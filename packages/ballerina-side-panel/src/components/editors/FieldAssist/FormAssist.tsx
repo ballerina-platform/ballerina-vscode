@@ -19,7 +19,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FormAssistAction, AssistFlowChange, FormAssistGroup, FormAssistQuestion, FormAssistResponse, FormAssistSlot, alignRows, isSensitiveField, isWithheldCell, looksLikeCredential, shouldWithhold, withheldCell } from "@wso2/ballerina-core";
 import { AssistShell } from "./AssistShell";
-import { DeclinedCard, Declined, EXPLAINED, HandoffCard, NOT_DONE, NO_VALID_VALUES, compileFailure, handOffNote, markedTurns, questionReply, threadRequest, QuestionCard, STOPPED } from "./Handoff";
+import { DeclinedCard, Declined, EXPLAINED, HandoffCard, NOT_DONE, compileFailure, handOffNote, markedTurns, questionReply, threadRequest, QuestionCard, STOPPED } from "./Handoff";
 import { Icon } from "@wso2/ui-toolkit";
 import { AppliedChanges, AppliedMark, AssistDock, AssistHostValue, liveChangeCount, undoAll, AssistFocus, AssistHostContent, FORM_SCOPE, FormController, FormThread, ValueDisplay, errorLines, useAssistHost } from "./AssistHost";
 import { RunAssistActions, SECRET_IN_PROMPT, configLiteral, noChange, runValueActions, usePendingRequest, withReply } from "./FieldAssist";
@@ -33,7 +33,6 @@ export interface FormAssistDescription {
     actions?: FormAssistAction[];
 }
 
-// What a request carries besides the form: where it was asked from, the earlier messages, and an unapplied suggestion.
 export interface FormAssistContext {
     focus?: AssistFocus;
     earlier?: string[];
@@ -123,7 +122,6 @@ function useFormThread(formId: string) {
 // Takes over a field's request when it reaches other fields, and shows the whole form's changes in the panel's popover.
 export function FormAssist({ describe, run, abort, onApply, formId = "", intro = NODE_INTRO, onContinueInChat, runAssistActions, savedValue }: FormAssistProps) {
     const host = useAssistHost();
-    const open = host?.scope === FORM_SCOPE;
     const { history, setHistory, marksRef, replies, setReplies, setReplyAt, reply, setReply, changed, setChanged, handoff, setHandoff } = useFormThread(formId);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string>();
@@ -146,9 +144,7 @@ export function FormAssist({ describe, run, abort, onApply, formId = "", intro =
     const removeCreated = (names: string[]) => names.forEach((name) => {
         const remove = createdRef.current.get(name);
         createdRef.current.delete(name);
-        if (remove) {
-            queueRemoval(remove);
-        }
+        remove && queueRemoval(remove);
     });
     // What a turn created stays only when a change it applied names it.
     const keepClaimed = (made: Map<string, () => Promise<void>>, claimed: Set<string>) => made.forEach((remove, name) => {
@@ -449,7 +445,6 @@ function hostDescription(host: AssistHostValue): FormAssistDescription {
 type FieldSources = ReturnType<AssistHostValue["fieldSources"]>;
 type PartChange = Pick<FormAssistResponse, "values" | "groups" | "imports">;
 
-// The first source wins a shared key.
 function describeSources(sources: FieldSources) {
     const slots = new Map<string, FormAssistSlot>();
     const groups = new Map<string, FormAssistGroup>();
@@ -465,8 +460,7 @@ const pick = <T,>(entries: Record<string, T>, keys: Set<string>) =>
     Object.fromEntries(Object.entries(entries).filter(([key]) => keys.has(key)));
 
 // Each source gets the values and groups it describes; what no source took is returned.
-function applyToSources(sources: FieldSources, { values: given = {}, groups: givenGroups = {}, imports: givenImports }: PartChange): PartChange {
-    let imports = givenImports;
+function applyToSources(sources: FieldSources, { values: given = {}, groups: givenGroups = {}, imports }: PartChange): PartChange {
     const values = { ...given };
     const groups = { ...givenGroups };
     sources.forEach((source) => {
@@ -477,7 +471,6 @@ function applyToSources(sources: FieldSources, { values: given = {}, groups: giv
         };
         if (Object.keys(change.values).length || Object.keys(change.groups).length) {
             source.apply({ ...change, imports });
-            imports = undefined;
             Object.keys(change.values).forEach((path) => delete values[path]);
             Object.keys(change.groups).forEach((id) => delete groups[id]);
         }
@@ -499,19 +492,17 @@ export function useAssistParts() {
 }
 
 // An editor on screen writes its own value, keeping its quoting and mode; the rest goes to the first source that describes it.
-function applyToHost(host: AssistHostValue, response: FormAssistResponse) {
-    let imports = response.imports;
+function applyToHost(host: AssistHostValue, { values: given = {}, groups, imports }: FormAssistResponse) {
     const values: Record<string, string> = {};
-    Object.entries(response.values ?? {}).forEach(([path, value]) => {
+    Object.entries(given).forEach(([path, value]) => {
         const field = host.assistFields().get(path);
         if (field) {
             field.apply(value, imports);
-            imports = undefined;
         } else {
             values[path] = value;
         }
     });
-    applyToSources(host.fieldSources(), { values, groups: response.groups, imports });
+    applyToSources(host.fieldSources(), { values, groups, imports });
 }
 
 // What the values name outside the form, e.g. a new configurable, exists before they land; a value moved into one is read here, so a secret stays in the editor.
@@ -538,7 +529,6 @@ function describeParts({ slots, groups }: FormAssistDescription): string[] {
     ];
 }
 
-// The form's values as the chat reads them, one "Label: value" line each.
 function describeValues({ slots, groups }: FormAssistDescription): string[] {
     return [
         ...slots.filter((slot) => slot.value.trim() || slot.withheld)
@@ -604,7 +594,6 @@ export function withSecretCells(response: FormAssistResponse, cells: Map<string,
 export interface Change {
     // A slot path, a group id, or `action:<id>`.
     id: string;
-    // The field it marks.
     field?: string;
     label: string;
     mark?: "+" | "−";
@@ -787,6 +776,11 @@ function changedSummary(changes: Change[]): string | undefined {
     return `Changed ${labels.length ? `${labels.join(", ")} and ${last}` : last}.`;
 }
 
+const revertLive = (live: () => FormController | undefined, revertIn: (form: FormAssistDescription) => FormAssistResponse) => () => {
+    const form = live();
+    form?.apply(revertIn(form.describe()));
+};
+
 // Undo puts back every value the turn set; a form another action opened keeps what it created.
 export function appliedChanges(changes: Change[], request: string, formId: string, live: () => FormController | undefined,
     remove?: (names: string[]) => void): AppliedChanges | undefined {
@@ -803,10 +797,7 @@ export function appliedChanges(changes: Change[], request: string, formId: strin
     };
     const mark = (change: Change, revertIn: (form: FormAssistDescription) => FormAssistResponse, covers = [change]): AppliedMark => ({
         before: change.before, display: change.display, added: change.mark === "+", request, revertIn,
-        revert: () => {
-            const form = live();
-            form?.apply(revertIn(form.describe()));
-        },
+        revert: revertLive(live, revertIn),
         undone: () => undo(covers),
         label: change.label, after: change.after, values: change.values, note: change.note,
     });
@@ -888,11 +879,7 @@ function olderBefore(older: AppliedMark | undefined, latest: AppliedMark, live: 
         const later = latest.revertIn!(form);
         return mergeReverts([later, older.revertIn!(afterRevert(form, later))]);
     };
-    const revert = () => {
-        const form = live();
-        form?.apply(revertIn(form.describe()));
-    };
-    return { ...merged, revertIn, revert };
+    return { ...merged, revertIn, revert: revertLive(live, revertIn) };
 }
 
 // A request the form could not carry out that the main Copilot can still take: a refusal, or values that never compiled.
@@ -900,5 +887,5 @@ function declineOf(response: FormAssistResponse, canContinue: boolean): Declined
     if (response.declined) {
         return { reason: response.error ?? "", why: `The form could not do this because: ${response.error}` };
     }
-    return response.errors?.length && canContinue ? { reason: NO_VALID_VALUES, why: compileFailure(response.errors) } : undefined;
+    return response.errors?.length && canContinue ? { reason: "Copilot found no valid values for this form.", why: compileFailure(response.errors) } : undefined;
 }

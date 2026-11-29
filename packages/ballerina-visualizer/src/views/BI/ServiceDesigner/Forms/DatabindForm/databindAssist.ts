@@ -35,7 +35,6 @@ export const bindingParams = (params: ParameterModel[] = [], inline: boolean) =>
 
 export const advancedParams = (params: ParameterModel[] = []) => params.filter((param) => !isBinding(param) && param.optional);
 
-/** An inline binding set to a type other than its default. */
 export const isCustomized = (param: ParameterModel) => !!param.type?.value?.trim() && param.type.value !== param.type.placeholder;
 
 const boundType = (param: ParameterModel, inline: boolean) => ((inline ? isCustomized(param) : param.enabled) ? param.type?.value ?? "" : "");

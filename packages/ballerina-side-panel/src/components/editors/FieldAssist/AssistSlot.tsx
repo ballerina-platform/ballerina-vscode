@@ -26,9 +26,9 @@ import { SlotKind, slotType } from "./fieldKinds";
 
 export function AssistSlot({ field, kind, onApply }: { field: FormField; kind: SlotKind; onApply?: (value: string) => void }) {
     const host = useAssistHost();
-    const { form, partOfParentForm } = useFormContext();
-    const latest = useRef({ field, onApply });
-    latest.current = { field, onApply };
+    const { form, partOfParentForm, updateImports } = useFormContext();
+    const latest = useRef({ field, onApply, updateImports });
+    latest.current = { field, onApply, updateImports };
     useEffect(() => {
         // A field of a nested form (a row's editor) is part of the field that holds it, which the form offers whole.
         if (!host || partOfParentForm || (field.editable === false && !onApply)) {
@@ -41,7 +41,9 @@ export function AssistSlot({ field, kind, onApply }: { field: FormField; kind: S
                 ? getPropertyFromFormField(latest.current.field)
                 : { ...getPropertyFromFormField(latest.current.field), types: [slotType(latest.current.field, kind)] },
             value: () => String(form.getValues(field.key) ?? ""),
-            apply: (value) => {
+            apply: (value, imports) => {
+                // Every value a reply writes carries its imports, since the form checks each field with its own.
+                imports && latest.current.updateImports?.(field.key, imports);
                 if (latest.current.onApply) {
                     latest.current.onApply(value);
                     return;

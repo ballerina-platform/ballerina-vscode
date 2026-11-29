@@ -1551,9 +1551,7 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
                     ? { ...(existingImports || {}), ...newImports }
                     : existingImports;
                 const types = withVariableType(property.types, shouldUpdateNode ? variableType : undefined);
-                const updatedProperty = mergedImports !== undefined
-                    ? { ...property, imports: mergedImports, types }
-                    : { ...property, types };
+                const updatedProperty = { ...property, ...(mergedImports !== undefined && { imports: mergedImports }), types };
 
                 try {
                     const response = await rpcClient.getBIDiagramRpcClient().getExpressionDiagnostics({

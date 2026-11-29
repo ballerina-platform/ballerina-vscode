@@ -90,12 +90,13 @@ describe("form assist node schemas", () => {
         expect(slots.find((slot) => slot.path === "properties.expression")?.typeFrom).toBe("properties.type");
     });
 
-    it("keeps the proposal's imports on the filled property", () => {
-        const { applied } = roundTrip(logNode, {
-            values: { "properties.msg": "time:utcToString(time:utcNow())" },
+    it("keeps the proposal's imports on every filled property", () => {
+        const { applied } = roundTrip(variableNode, {
+            values: { "properties.variable": "now", "properties.expression": "time:utcToString(time:utcNow())" },
             imports: { time: "ballerina/time" },
         });
-        expect((applied.properties.msg as Property).imports).toEqual({ time: "ballerina/time" });
+        expect((applied.properties.variable as Property).imports).toEqual({ time: "ballerina/time" });
+        expect((applied.properties.expression as Property).imports).toEqual({ time: "ballerina/time" });
     });
 
     it("fills a call's message and its key-value map, keeping a string or a string template in text mode", () => {

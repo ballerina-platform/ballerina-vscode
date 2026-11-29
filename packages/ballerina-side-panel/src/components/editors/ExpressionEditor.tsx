@@ -55,7 +55,6 @@ import {
     SubPanelView,
     Type
 } from '@wso2/ballerina-core';
-import ReactMarkdown from 'react-markdown';
 import { FieldProvider } from "./FieldContext";
 import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import ModeSwitcher from '../ModeSwitcher';
@@ -605,8 +604,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             }
             return;
         }
-        // A template field edits the text inside the backticks; a text field, the text inside the quotes.
-        // The expanded editor's code editor when the helper was opened over it; a prompt there has none, so the field's own is used.
+        // The expanded editor's code editor when the helper opened over it (a prompt there has none), else the field's; text and template fields take only the text inside the quotes or backticks.
         const target = assistTarget.current?.closest("[data-expanded-editor]")?.querySelector<HTMLElement>(".cm-editor");
         replaceEditorText(target ?? fieldRef.current?.querySelector(".cm-editor"), display(proposal.expression), focus);
         if (expanded && !target) {
@@ -1117,9 +1115,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                     ) : (
                                         <S.EditorMdContainer>
                                             {documentation && (
-                                                <CollapsibleDescription>
-                                                    <ReactMarkdown>{documentation}</ReactMarkdown>
-                                                </CollapsibleDescription>
+                                                <CollapsibleDescription text={documentation} />
                                             )}
                                         </S.EditorMdContainer>
                                     )}

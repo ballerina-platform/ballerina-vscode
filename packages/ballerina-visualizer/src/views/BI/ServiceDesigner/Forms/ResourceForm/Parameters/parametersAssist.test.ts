@@ -24,7 +24,6 @@ import type { ConfigProperties, ParameterModel } from "@wso2/ballerina-core";
 jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"));
 jest.mock("../../../utils", () => ({ HTTP_ENUM_TYPES: ["string", "int", "boolean"] }));
 import { applyParameters, describeParameters } from "./parametersAssist";
-import { headerVariable } from "../../TriggerHandlerForm/annotationAssist";
 
 // The templates the language server sends with every HTTP resource model.
 const schemas: ConfigProperties = JSON.parse(fs.readFileSync(path.resolve(__dirname,
@@ -72,7 +71,6 @@ describe("HTTP parameters for the Copilot", () => {
     it("names a new header's variable from the header name, as the header editor does", () => {
         const [header] = applyParameters([], schemas, { headers: [{ headerName: "X-Api-Key", type: "string" }] });
         expect(header).toMatchObject({ httpParamType: "HEADER", headerName: { value: "\"X-Api-Key\"" }, name: { value: "xApiKey" } });
-        expect(headerVariable("Content-Type")).toBe("contentType");
     });
 
     it("keeps a header Copilot wrote in quotes as the same header", () => {

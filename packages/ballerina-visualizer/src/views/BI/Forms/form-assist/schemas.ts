@@ -123,8 +123,6 @@ function matchBranches(branches: Branch[], valueOf: (branch: Branch) => string, 
 const toggle = (id: string, label: string, on: boolean, description?: string): FormAssistGroup =>
     ({ id, label, description, item: [], rows: on ? [{}] : [], min: 0, max: 1 });
 
-// ---- If ----
-
 const isElse = (branch: Branch) => branch.label === "Else";
 const IF_LABEL = "Then";
 // A new If node carries a placeholder Else whose only child is a draft; the form treats that as no else.
@@ -175,8 +173,6 @@ const ifSchema: NodeAssistSchema = {
         return next;
     },
 };
-
-// ---- Match ----
 
 const patternsOf = (branch: Branch) => (branch.properties?.patterns?.value as unknown as Property[] | undefined) ?? [];
 // A new Match node's first case has no pattern entry yet.
@@ -236,8 +232,6 @@ const matchSchema: NodeAssistSchema = {
     },
 };
 
-// ---- Fork ----
-
 const forkSchema: NodeAssistSchema = {
     describe: (node) => ({
         slots: [],
@@ -265,8 +259,6 @@ const forkSchema: NodeAssistSchema = {
         return next;
     },
 };
-
-// ---- Any node built from its properties: variables, foreach, calls, wait, data mapper creation ----
 
 // Row templates arrive without the list's imports, so a row's ai:ChatMessage would not resolve.
 function rowTemplate(property: Property, type: InputType): Property | undefined {
@@ -339,17 +331,13 @@ function visibleProperties(node: FlowNode): [string, Property, InputType][] {
         .filter(([, property, type]) => property && !property.hidden && type);
 }
 
-// Imports ride on the first filled property; the form collects every property's imports on save.
-function applyValues(node: FlowNode, patch: FormAssistResponse) {
-    let imports = patch.imports;
-    Object.entries(patch.values ?? {}).forEach(([path, value]) => {
+// Every filled property carries the reply's imports, since the form checks each property with its own.
+function applyValues(node: FlowNode, { values = {}, imports }: FormAssistResponse) {
+    Object.entries(values).forEach(([path, value]) => {
         const property = node.properties?.[path.replace(/^properties\./, "") as keyof typeof node.properties];
         if (property) {
             setValue(property, value);
-            if (imports) {
-                property.imports = { ...property.imports, ...imports };
-                imports = undefined;
-            }
+            property.imports = imports ? { ...property.imports, ...imports } : property.imports;
         }
     });
 }

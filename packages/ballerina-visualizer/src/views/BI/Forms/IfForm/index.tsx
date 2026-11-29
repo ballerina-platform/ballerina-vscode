@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button, Codicon, FormExpressionEditorRef, LinkButton, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
@@ -27,21 +27,19 @@ import {
     SubPanel,
     SubPanelView,
     FormDiagnostics,
-    Diagnostic,
     ExpressionProperty
 } from "@wso2/ballerina-core";
 import { BRANCH_MARKS, newElseBranch, newIfBranch } from "../form-assist/branches";
 import {
     FormValues,
     ExpressionEditor,
-    AssistMark,
     ExpressionFormField,
     FormExpressionEditorProps,
-    isSaveShortcut,
-    useFocusOnOpen,
     SAVE_SHORTCUT_LABEL
 } from "@wso2/ballerina-side-panel";
 import { FormStyles } from "../styles";
+import { createNodeWithUpdatedLineRange, useDiagnosticErrors, useFormContainer } from "../form-utils";
+import { AssistedField } from "../form-assist/PartsFormAssist";
 import { convertNodePropertyToFormField, removeDuplicateDiagnostics } from "../../../../utils/bi";
 import { cloneDeep, debounce } from "lodash";
 import { RemoveEmptyNodesVisitor, traverseNode } from "@wso2/bi-diagram";
@@ -163,27 +161,16 @@ export function IfForm(props: IfFormProps) {
 
     // The node with the form's values, as Save sends it and the form assist reads it.
     const buildNode = (data: FormValues): FlowNode => {
-        const updatedNode = cloneDeep(node);
+        const updatedNode = cloneDeep(node.codedata.lineRange ? node : createNodeWithUpdatedLineRange(node, targetLineRange));
 
-        if (!updatedNode.codedata.lineRange) {
-            updatedNode.codedata.lineRange = {
-                ...node.codedata.lineRange,
-                startLine: targetLineRange.startLine,
-                endLine: targetLineRange.endLine,
-            };
-        }
-
-        // Update branches with form values and filter out draft else branches
         const updatedBranches = branches.map((branch, index) => {
-            // Skip draft else branches
             if (isElseBranch(branch) &&
                 branch.children?.length > 0 &&
                 branch.children[0].codedata.node === "EMPTY" &&
                 branch.children[0].metadata.draft) {
-                return null; // Will be filtered out
+                return null;
             }
 
-            // For non-Else branches, update with form values
             if (branch.label !== "Else") {
                 const conditionValue = data[`branch-${index}`]?.trim();
                 if (conditionValue) {
@@ -292,60 +279,20 @@ export function IfForm(props: IfFormProps) {
         setActiveEditor(currentActive);
     };
 
-    const isValid = useMemo(() => {
-        if (!diagnosticsInfo) {
-            return true;
-        }
-
-        let hasDiagnostics: boolean = true;
-        for (const diagnosticsInfoItem of diagnosticsInfo) {
-            const key = diagnosticsInfoItem.key;
-            if (!key) {
-                continue;
-            }
-
-            const diagnostics: Diagnostic[] = diagnosticsInfoItem.diagnostics || [];
-            if (diagnostics.length === 0) {
-                clearErrors(key);
-                continue;
-            } else {
-                const diagnosticsMessage = diagnostics.map(d => d.message).join('\n');
-                setError(key, { type: "validate", message: diagnosticsMessage });
-
-                // If the severity is not ERROR, don't invalidate
-                const hasErrorDiagnostics = diagnostics.some(d => d.severity === 1);
-                if (hasErrorDiagnostics) {
-                    hasDiagnostics = false;
-                } else {
-                    continue;
-                }
-            }
-        }
-
-        return hasDiagnostics;
-    }, [diagnosticsInfo])
+    const isValid = useDiagnosticErrors(diagnosticsInfo, setError, clearErrors);
 
     const disableSaveButton = !isValid || isValidating || showProgressIndicator;
-    const containerRef = useFocusOnOpen(!!onSubmit);
+    const containerProps = useFormContainer(!!onSubmit, disableSaveButton, () => handleSubmit(handleOnSave)());
 
     // TODO: support multiple type fields
     return (
-        <FormStyles.Container
-            ref={containerRef}
-            tabIndex={-1}
-            onKeyDown={(event: React.KeyboardEvent) => {
-                if (onSubmit && isSaveShortcut(event) && !disableSaveButton) {
-                    event.preventDefault();
-                    handleSubmit(handleOnSave)();
-                }
-            }}
-        >
+        <FormStyles.Container {...containerProps}>
             {assist?.(() => buildNode(getValues()))}
             {branches.map((branch, index) => {
                 if (branch.properties?.condition && branch.label !== "Else") {
                     const field = convertNodePropertyToFormField(`branch-${index}`, branch.properties.condition);
                     return (
-                        <div key={field.key}>
+                        <AssistedField key={field.key} path={field.key}>
                             <FormStyles.Row>
                                 <ExpressionEditor
                                     {...expressionEditor}
@@ -370,21 +317,19 @@ export function IfForm(props: IfFormProps) {
                                     onBlur={expressionEditor.onBlur}
                                 />
                             </FormStyles.Row>
-                            <AssistMark fieldKey={field.key} />
-                        </div>
+                        </AssistedField>
                     );
                 }
             })}
 
-            <div>
+            <AssistedField path={BRANCH_MARKS.conditions}>
                 <LinkButton onClick={addNewCondition} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
                     <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
                     Add Else IF Block
                 </LinkButton>
-                <AssistMark fieldKey={BRANCH_MARKS.conditions} />
-            </div>
+            </AssistedField>
 
-            <div>
+            <AssistedField path={BRANCH_MARKS.else}>
             {!hasElseBranch && (
                 <LinkButton onClick={addElseBlock} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
                     <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
@@ -398,8 +343,7 @@ export function IfForm(props: IfFormProps) {
                     Remove Else Block
                 </LinkButton>
             )}
-            <AssistMark fieldKey={BRANCH_MARKS.else} />
-            </div>
+            </AssistedField>
 
             {onSubmit && (
                 <FormStyles.Footer>

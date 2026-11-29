@@ -43,7 +43,6 @@ import {
     DESTINATION_SLOT,
     DefinitionDestination,
     LIBRARY_PATHS,
-    LIBRARY_SLOTS,
     LibraryFormData,
     NAME_SLOT,
     applyDefinition,
@@ -147,7 +146,7 @@ function LibraryDetailsForm({
             <FormStyles.Row>
                 <span>
                     Advanced Configurations
-                    <SectionChanges keys={LIBRARY_SLOTS} onReveal={() => setShowAdvancedOptions(true)} />
+                    <SectionChanges keys={Object.values(LIBRARY_PATHS)} onReveal={() => setShowAdvancedOptions(true)} />
                 </span>
                 <LinkButton
                     onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}

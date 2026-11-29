@@ -38,7 +38,6 @@ jest.mock("../../../../../../views/BI/Forms/form-assist/PartsFormAssist", () => 
     AssistedField: ({ children }: any) => <>{children}</>,
     useEndOfFileLocation: (): undefined => undefined,
 }));
-jest.mock("@wso2/ballerina-side-panel", () => ({ useAssistSource: jest.fn() }));
 
 import { FunctionForm } from "../../../../../../views/BI/ServiceDesigner/Forms/FunctionForm/index";
 

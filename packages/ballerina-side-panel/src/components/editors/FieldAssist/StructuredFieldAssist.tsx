@@ -27,7 +27,7 @@ import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/typ
 import { assistProperty, getPropertyFromFormField } from "../utils";
 import { AssistCard, AssistHostContent, AssistHostProvider, AssistHostValue, reviewFieldChange, reviseInCard, useAssistHost } from "./AssistHost";
 import { AssistMark } from "./AssistMark";
-import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, hasAnswer, reviewNote, runValueActions, useFieldAssist } from "./FieldAssist";
+import { AssistButton, FieldAssistContext, FieldAssistPanel, FieldAssistPanelProps, Proposal, hasAnswer, reviewNote, runValueActions, useFieldAssist } from "./FieldAssist";
 import { stringLiteral, templateBody } from "./fieldKinds";
 
 export const switchesToExpression = (modeSwitcher: ReturnType<typeof useModeSwitcherContext>) =>
@@ -159,12 +159,7 @@ export function usePlainTextFieldAssist(field: FormField) {
     return useHostedFieldAssist(field, markKey, assist, { value: asExpression(), onApply: apply, display: (expression) => plainText(expression) ?? expression });
 }
 
-interface HostedPanel {
-    value: string;
-    onApply: (proposal: Proposal) => void | Promise<void>;
-    display?: (expression: string) => string;
-    currentErrors?: () => string[];
-}
+type HostedPanel = Omit<FieldAssistPanelProps, "assist">;
 
 // A field's thread in the form's Copilot host.
 export function HostedFieldPanel({ scope, assist, ...panel }: HostedPanel & { scope: string; assist: ReturnType<typeof useFieldAssist> }) {

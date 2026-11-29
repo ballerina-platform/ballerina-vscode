@@ -87,11 +87,8 @@ interface AssistRun<T> {
     timeoutMs: number;
     // Gathers the context; runs alongside the model client's setup.
     prepare: () => Promise<AssistTurn>;
-    // Reads what the tools recorded once the loop stops.
     finish: () => T;
-    // Log line: what ran and how it ended.
     describe: () => string;
-    // Haiku unless the caller escalates.
     model?: AnthropicModel;
 }
 

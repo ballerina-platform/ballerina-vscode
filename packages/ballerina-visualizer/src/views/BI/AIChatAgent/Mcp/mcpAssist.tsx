@@ -18,7 +18,7 @@
 
 import { FormAssistGroup, FormAssistResponse, FormAssistSlot } from "@wso2/ballerina-core";
 import { useAssistSource } from "@wso2/ballerina-side-panel";
-import { FLAG_SLOT, choiceSlot, flagValue, slotProperty } from "../../Forms/form-assist/slots";
+import { FLAG_SLOT, applyFlag, choiceSlot, slotProperty } from "../../Forms/form-assist/slots";
 
 export const REQUIRES_AUTH_SLOT = "requiresAuth";
 export const TOOLS_INCLUDE_SLOT = "toolsInclude";
@@ -60,7 +60,6 @@ export function describeMcp(state: McpAssistState): { slots: FormAssistSlot[]; g
     return { slots, groups: [toolsGroup(state)] };
 }
 
-// Scopes show once the server's tools load.
 const withScopes = ({ scopes, tools }: McpAssistState) => !!scopes && tools.length > 0;
 
 // Until Selected loads the server's tools, a pick is a name from the request, matched when the list arrives.
@@ -96,14 +95,8 @@ function applyScopes(state: McpAssistState, rows: Record<string, string>[]) {
 }
 
 export function applyMcp(state: McpAssistState, { values = {}, groups = {} }: Pick<FormAssistResponse, "values" | "groups">) {
-    const requiresAuth = flagValue(values[REQUIRES_AUTH_SLOT]);
-    if (requiresAuth !== undefined) {
-        state.setRequiresAuth(requiresAuth);
-    }
-    const context = flagValue(values[INCLUDE_CONTEXT_SLOT]);
-    if (context !== undefined) {
-        state.setIncludeContext(context);
-    }
+    applyFlag(values[REQUIRES_AUTH_SLOT], state.setRequiresAuth);
+    applyFlag(values[INCLUDE_CONTEXT_SLOT], state.setIncludeContext);
     if (values[TOOLS_INCLUDE_SLOT]) {
         state.setToolsInclude(values[TOOLS_INCLUDE_SLOT]);
     }

@@ -27,3 +27,10 @@ export const choiceSlot = (options: { value: string; label: string }[]) => slotP
 
 // A flag the Copilot left out stays as it is.
 export const flagValue = (value?: string) => (value === undefined ? undefined : value.trim() === "true");
+
+export const applyFlag = (value: string | undefined, set: (on: boolean) => void) => {
+    const on = flagValue(value);
+    if (on !== undefined) {
+        set(on);
+    }
+};

@@ -21,7 +21,7 @@ import { useAssistSource } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
 import type { HandlerUnit } from "./handlerLayout";
 import { HTTP_ENUM_TYPES } from "../../utils";
-import { FLAG_SLOT, choiceSlot, flagValue, slotProperty } from "../../../Forms/form-assist/slots";
+import { FLAG_SLOT, applyFlag, choiceSlot, flagValue, slotProperty } from "../../../Forms/form-assist/slots";
 
 // A handler's annotation, opt-in parameters, modifier toggles and bound headers as the form Copilot reads and sets them; they are not form fields.
 
@@ -30,17 +30,16 @@ type Entry = [string, PropertyModel];
 const CODEDATA_FIELD_VALUE_CHOICE = "FIELD_VALUE_CHOICE";
 
 const entriesOf = (model: PropertyModel) => Object.entries(model.properties ?? {}) as Entry[];
-const isLeaf = (field: PropertyModel) => !field.properties || Object.keys(field.properties).length === 0;
+export const isLeafField = (field: PropertyModel) => !field.properties || Object.keys(field.properties).length === 0;
 // A group or modifier flag is stored in `value`, as "true"/"false" or a boolean.
 const isOn = (model: PropertyModel) => String(model.value) === "true";
-const isIncluded = (field: PropertyModel) => isLeaf(field) ? field.enabled !== false : isOn(field);
-const selectOptions = (field: PropertyModel) => {
+const isIncluded = (field: PropertyModel) => isLeafField(field) ? field.enabled !== false : isOn(field);
+export const selectOptionsOf = (field: PropertyModel) => {
     const type = field.types?.find((option) => option.selected) ?? field.types?.[0];
     return type?.fieldType === "SINGLE_SELECT" ? (type as DropdownType).options : undefined;
 };
-/** A group's choice nodes, each a radio of branches. */
 export const choicesOf = (field: PropertyModel) => entriesOf(field).filter(([, node]) => node.codedata?.type === CODEDATA_FIELD_VALUE_CHOICE);
-const leavesOf = (branch: PropertyModel) => entriesOf(branch).filter(([, leaf]) => isLeaf(leaf));
+const leavesOf = (branch: PropertyModel) => entriesOf(branch).filter(([, leaf]) => isLeafField(leaf));
 const branchValue = (branch?: PropertyModel) => String(branch?.value ?? "");
 
 export const annotationPath = (...keys: string[]) => keys.join(".");
@@ -72,10 +71,10 @@ export function describeAnnotation(annotationKey: string, annotation: PropertyMo
             property: annotation as unknown as ExpressionProperty, value: String(annotation.value ?? ""), optional: annotation.optional }];
     }
     return entries.filter(([fieldKey]) => shown(fieldKey)).flatMap(([fieldKey, field]): FormAssistSlot[] => {
-        const options = isLeaf(field) ? selectOptions(field) : undefined;
+        const options = isLeafField(field) ? selectOptionsOf(field) : undefined;
         const unset = field.placeholder ? ` Empty means ${field.placeholder}.` : "";
         const base = { path: annotationPath(annotationKey, fieldKey), label: field.metadata?.label || fieldKey, optional: true };
-        if (!isLeaf(field)) {
+        if (!isLeafField(field)) {
             return [{ ...base, description: field.metadata?.description, property: FLAG_SLOT, value: String(isIncluded(field)) }, ...describeChoices(base.path, field)];
         }
         return [{
@@ -141,7 +140,7 @@ export function applyAnnotation(annotationKey: string, annotation: PropertyModel
     }
     const changed = updatedEntries(entriesOf(annotation), (fieldKey, field) => {
         const path = annotationPath(annotationKey, fieldKey);
-        return isLeaf(field) ? applyLeaf(field, values[path]) : applyGroup(path, field, values);
+        return isLeafField(field) ? applyLeaf(field, values[path]) : applyGroup(path, field, values);
     });
     return changed.length ? withProperties(annotation, changed) : undefined;
 }
@@ -213,7 +212,6 @@ const togglesOf = ({ units, onParamToggle, onModifierToggle }: HandlerUnitsAssis
     return [];
 });
 
-/** Registers the opt-in parameters, modifier toggles and bound headers among these units with the form Copilot. */
 export function useHandlerUnitsAssist(assist: HandlerUnitsAssist) {
     const { units, headerTemplate, headers, onHeadersApply } = assist;
     const toggles = togglesOf(assist);
@@ -222,12 +220,7 @@ export function useHandlerUnitsAssist(assist: HandlerUnitsAssist) {
     useAssistSource({
         describe: () => ({ slots: toggles.map(([slot]) => slot), groups: headerGroup ? [headerGroup] : [] }),
         apply: ({ values = {}, groups = {} }) => {
-            toggles.forEach(([slot, toggle]) => {
-                const on = flagValue(values[slot.path]);
-                if (on !== undefined) {
-                    toggle(on);
-                }
-            });
+            toggles.forEach(([slot, toggle]) => applyFlag(values[slot.path], toggle));
             if (headerGroup && groups[HEADERS_GROUP]) {
                 onHeadersApply(groups[HEADERS_GROUP]);
             }

@@ -21,7 +21,6 @@ import { slotProperty } from "../../../Forms/form-assist/slots";
 
 export const FUNCTION_SLOT = { name: "function.name", returnType: "function.returnType" };
 
-/** The function's name and return type, where the form lets them change. */
 export function describeFunction({ name, returnType }: FunctionModel): FormAssistSlot[] {
     const slots: (FormAssistSlot | false)[] = [
         !!name?.editable && { path: FUNCTION_SLOT.name, label: "Function Name", value: name.value ?? "", property: slotProperty({ fieldType: "IDENTIFIER" }) },

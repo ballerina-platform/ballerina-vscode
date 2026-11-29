@@ -396,7 +396,6 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                     .map(tool => tool.name);
                 setSelectedMcpTools(new Set(toolsToSelect));
             } else {
-                // Tools the form Copilot named, else every tool
                 const named = response.tools.filter(tool => pendingToolsRef.current?.includes(tool.name)).map(tool => tool.name);
                 pendingToolsRef.current = undefined;
                 setSelectedMcpTools(new Set(named.length ? named : response.tools.map(tool => tool.name)));

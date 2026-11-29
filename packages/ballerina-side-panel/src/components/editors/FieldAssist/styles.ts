@@ -24,9 +24,7 @@ import type { ReviewSide } from "./AssistHost";
 
 // Copilot's accent and input look, so the helper reads as the same assistant as the orb chat.
 const COPILOT_ACCENT = "var(--vscode-button-background)";
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
-// Suggested answers and starters: an accent edge so they read as buttons.
-const CHOICE_BORDER = `color-mix(in srgb, ${COPILOT_ACCENT} 50%, transparent)`;
+export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 const ADDED = "var(--vscode-gitDecoration-addedResourceForeground, #81b88b)";
 const REMOVED = "var(--vscode-gitDecoration-deletedResourceForeground, #c74e39)";
 
@@ -34,7 +32,7 @@ const rise = keyframes`
     from { opacity: 0; transform: translateY(-4px); }
 `;
 
-const fade = keyframes`
+export const fade = keyframes`
     from { opacity: 0; }
 `;
 
@@ -42,7 +40,7 @@ const bubbleIn = keyframes`
     from { opacity: 0; transform: translateY(4px) scale(0.97); }
 `;
 
-const fadeOut = keyframes`
+export const fadeOut = keyframes`
     to { opacity: 0; }
 `;
 
@@ -815,9 +813,10 @@ export namespace S {
         padding: 0 ${({ afterHint }) => (afterHint ? "2px" : "0")};
     `;
 
+    // Suggested answers and starters: an accent edge so they read as buttons.
     export const Pill = styled.button`
         padding: 2px 10px;
-        border: 1px solid ${CHOICE_BORDER};
+        border: 1px solid color-mix(in srgb, ${COPILOT_ACCENT} 50%, transparent);
         border-radius: var(--vscode-cornerRadius-medium, 6px);
         background-color: var(--vscode-input-background);
         color: var(--vscode-foreground);

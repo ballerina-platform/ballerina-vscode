@@ -36,6 +36,7 @@ import { SimpleStringMode } from "./modes/SimpleStringMode";
 import { FieldAssistContext } from "../FieldAssist/FieldAssist";
 import { useAssistHost } from "../FieldAssist/AssistHost";
 import { AssistMark } from "../FieldAssist/AssistMark";
+import { EASE_OUT, fade, fadeOut } from "../FieldAssist/styles";
 
 interface ExpandedPromptEditorProps {
     isOpen: boolean;
@@ -79,14 +80,11 @@ interface ExpandedPromptEditorProps {
     assistKey?: string;
 }
 
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
-const fadeIn = keyframes`from { opacity: 0; }`;
-const fadeOut = keyframes`to { opacity: 0; }`;
 const boxIn = keyframes`from { opacity: 0; transform: scale(0.97); }`;
 const boxOut = keyframes`to { opacity: 0; transform: scale(0.98); }`;
 
 const ModalContainer = styled.div<{ closing: boolean }>`
-    animation: ${({ closing }) => closing ? fadeOut : fadeIn} ${({ closing }) => closing ? 120 : 160}ms ${EASE_OUT} forwards;
+    animation: ${({ closing }) => closing ? fadeOut : fade} ${({ closing }) => closing ? 120 : 160}ms ${EASE_OUT} forwards;
     position: fixed;
     top: 0;
     left: 0;
@@ -103,7 +101,7 @@ const ModalContainer = styled.div<{ closing: boolean }>`
 const ModalBox = styled.div<{ closing: boolean }>`
     animation: ${({ closing }) => closing ? boxOut : boxIn} ${({ closing }) => closing ? 120 : 180}ms ${EASE_OUT} forwards;
     @media (prefers-reduced-motion: reduce) {
-        animation-name: ${({ closing }) => closing ? fadeOut : fadeIn};
+        animation-name: ${({ closing }) => closing ? fadeOut : fade};
     }
     width: 1000px;
     max-width: 95vw;

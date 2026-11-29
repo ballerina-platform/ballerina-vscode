@@ -17,7 +17,7 @@
  */
 
 import { tool } from "ai";
-import type { FormAssistQuestion } from "@wso2/ballerina-core";
+import type { CreateConfigurableAction, FormAssistQuestion } from "@wso2/ballerina-core";
 import { z } from "zod";
 import { AssistSite, Diagnosed, checkExpression, diagnoseExpression } from "./context";
 import { ERROR_HINTS, PARSE_ERROR, isGrounded, keywordHints, looksLikePlainText } from "./prompts";
@@ -41,10 +41,16 @@ export interface AttemptState<T extends Attempt> extends LookupState {
     errorsSeen: string[];
     // Boundary tools already called once, so their question is asked only once.
     called?: Set<string>;
+    question?: FormAssistQuestion;
+    explanation?: string;
+    // The loop ran to its end, so it was neither stopped nor timed out.
+    finished?: boolean;
+    // Configurables proposed in this run; a submit uses the ones it names.
+    configurables: CreateConfigurableAction[];
 }
 
 export function newAttemptState<T extends Attempt>(): AttemptState<T> {
-    return { verified: false, stalled: false, failedSubmits: 0, errorsSeen: [], ...newLookupState() };
+    return { verified: false, stalled: false, failedSubmits: 0, errorsSeen: [], configurables: [], ...newLookupState() };
 }
 
 // Keeps the attempt with the fewest errors and decides whether the run is done; true on a clean compile.

@@ -529,6 +529,9 @@ const toDiagnosticList = (fieldDiagnostics: FormField["diagnostics"]): FormDiagn
     return Array.isArray(raw) ? raw : (raw?.diagnostics ?? []);
 };
 
+const shownDiagnostics = (diagnostics: Diagnostic[]) =>
+    diagnostics.filter((d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'");
+
 /** What a parent can do to a mounted form through its ref. */
 export interface FormHandle {
     /** Sets a field the way an edit would, so watchers and derived fields follow it. */
@@ -1201,56 +1204,31 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     const containerRef = useFocusOnOpen(!!onSubmit && !hideSaveButton);
     const saveTooltip = `${submitText || "Save"} (${SAVE_SHORTCUT_LABEL})`;
 
+    // Errors follow the diagnostics after render; setting them while rendering updates the fields' controllers mid-render.
+    useEffect(() => {
+        diagnosticsInfo?.forEach(({ key, diagnostics }) => {
+            if (!key) {
+                return;
+            }
+            if (!Array.isArray(diagnostics) || diagnostics.length === 0) {
+                // Only the expression diagnostics' own errors; other validators (e.g. PathEditor) keep theirs.
+                if (errors[key]?.type === "expression_diagnostic") {
+                    clearErrors(key);
+                    // clearErrors does not refresh formState.isValid, so Save re-enables only after a revalidation.
+                    trigger(key);
+                }
+                return;
+            }
+            setError(key, { type: "expression_diagnostic", message: shownDiagnostics(diagnostics).map((d) => d.message).join("\n") });
+        });
+    }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
+
     const isValid = useMemo(() => {
-        let hasDiagnostics: boolean = false;
-
-        // Check diagnostics from diagnosticsInfo state
-        if (diagnosticsInfo) {
-            for (const diagnosticsInfoItem of diagnosticsInfo) {
-                const key = diagnosticsInfoItem.key;
-                if (!key) {
-                    continue;
-                }
-
-                let diagnostics: Diagnostic[] = Array.isArray(diagnosticsInfoItem.diagnostics) ? diagnosticsInfoItem.diagnostics : [];
-                if (diagnostics.length === 0) {
-                    // Only clear errors that were set by the expression diagnostics system,
-                    // not errors set by other validators (e.g., PathEditor)
-                    if (errors[key]?.type === "expression_diagnostic") {
-                        clearErrors(key);
-                        // clearErrors removes the entry but does not refresh formState.isValid;
-                        // trigger a revalidation so Save re-enables once diagnostics go clean.
-                        trigger(key);
-                    }
-                    continue;
-                } else {
-                    // Filter the BCE2066 diagnostics
-                    diagnostics = diagnostics.filter(
-                        (d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'"
-                    );
-
-                    const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                    setError(key, { type: "expression_diagnostic", message: diagnosticsMessage });
-
-                    // If the severity is not ERROR, don't invalidate
-                    const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                    if (hasErrorDiagnostics) {
-                        hasDiagnostics = true;
-                    } else {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        // Check diagnostics directly from formFields
-        for (const field of formFields) {
-            if (field.diagnostics && field.diagnostics.length > 0 && droppedFieldDiagnostics[field.key] !== field.diagnostics) {
-                hasDiagnostics = true;
-            }
-        }
-
-        return !hasDiagnostics;
+        const diagnosticsBlock = diagnosticsInfo?.some(({ key, diagnostics }) =>
+            key && Array.isArray(diagnostics) && shownDiagnostics(diagnostics).some((d) => d.severity === 1));
+        const fieldsBlock = formFields.some((field) =>
+            !!field.diagnostics?.length && droppedFieldDiagnostics[field.key] !== field.diagnostics);
+        return !diagnosticsBlock && !fieldsBlock;
     }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
 
     const prevValuesRef = useRef<FormValues>({});

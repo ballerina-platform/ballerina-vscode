@@ -119,7 +119,6 @@ export interface FormErrors {
     outside: string[];
 }
 
-
 // One field's error has that field's own Fix; the form's Copilot is for several, or one no field holds.
 export const offersFix = (errors?: FormErrors) => !!errors && (errors.fields.length > 1 || errors.outside.length > 0);
 
@@ -559,9 +558,7 @@ export function withFieldChange(current: AppliedChanges | undefined, key: string
     const putBack = older?.revert ?? mark.revert;
     const revert = () => {
         putBack();
-        if (removeCreated) {
-            void removeCreated();
-        }
+        removeCreated && void removeCreated();
     };
     const merged = older ? { ...mark, before: older.before, display: older.display, values: older.values && mark.values && { before: older.values.before, after: mark.values.after } } : mark;
     return {
@@ -615,7 +612,6 @@ interface Anchored {
 
 const maxHeight = (view: Window, top: number) => ({ ["--popover-max-height" as string]: `${view.innerHeight - top - POPOVER_MARGIN}px` });
 
-// Runs `update` as the window resizes or anything in it scrolls; returns the remover.
 export function onViewChange(view: Window, update: () => void): () => void {
     view.addEventListener("resize", update);
     view.addEventListener("scroll", update, true);
@@ -714,14 +710,10 @@ function useFormHint(ready: boolean, used: boolean) {
         setShown(false);
     }, []);
     useEffect(() => {
-        if (ready && !hintUsed()) {
-            setShown(true);
-        }
+        ready && !hintUsed() && setShown(true);
     }, [ready]);
     useEffect(() => {
-        if (used) {
-            dismiss();
-        }
+        used && dismiss();
     }, [used]);
     return { shown, dismiss };
 }
@@ -820,10 +812,8 @@ export function AssistFieldTree({ fields, form, toProperty = assistProperty, upd
     useAssistSource({
         describe: () => describeForm(treeFields(fields, when), form.getValues(), toProperty),
         apply: ({ values = {}, groups = {}, imports }) => {
-            const [first] = writeFields(treeFields(fields, when), { ...groups, ...values }, form);
-            if (first && imports) {
-                updateImports?.(first, imports);
-            }
+            const written = writeFields(treeFields(fields, when), { ...groups, ...values }, form);
+            imports && written.forEach((key) => updateImports?.(key, imports));
             onApply?.();
         },
     });

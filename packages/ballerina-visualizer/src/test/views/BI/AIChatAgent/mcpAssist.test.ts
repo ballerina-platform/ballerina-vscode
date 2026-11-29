@@ -16,8 +16,6 @@
  * under the License.
  */
 
-jest.mock("@wso2/ballerina-side-panel", () => ({ useAssistSource: jest.fn() }));
-
 import { McpAssistState, applyMcp, describeMcp } from "../../../../views/BI/AIChatAgent/Mcp/mcpAssist";
 
 const state = (overrides: Partial<McpAssistState> = {}): McpAssistState => ({

@@ -213,7 +213,6 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     const { rpcClient } = useRpcContext();
     const target = useAssistTarget(rpcClient);
-    const close = target.close;
     // Hosts (e.g. the pre-project Add Integration wizard) can restrict what forms
     // mounted beneath them may offer; unrestricted when no provider is present.
     const hostCapabilities = useContext(FormHostCapabilitiesContext);
@@ -1147,8 +1146,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 ...description,
             }),
             runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
-            continueFormInChat: close && (async (request, values, context) =>
-                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], close)),
+            continueFormInChat: target.close && (async (request, values, context) =>
+                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], target.close)),
             onCompletionItemSelect: handleCompletionItemSelect,
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,

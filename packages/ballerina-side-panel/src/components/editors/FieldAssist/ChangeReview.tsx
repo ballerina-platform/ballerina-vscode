@@ -255,7 +255,7 @@ export function ChangeCard({ host, fieldKey, mark, field, inline }: ChangeCardPr
     const side = mark.inField || inline ? undefined : host.reviewSide;
     const beside = useBeside(field, side, card);
     const keys = reviewOrder(host);
-    const added = changeKind(mark.added ? "" : mark.before, mark.after ?? "", mark.display) === "added";
+    const added = mark.added || !mark.before.trim();
     const changeCard = (
         <S.ChangeCard
             ref={setCard}
@@ -297,9 +297,7 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
         host.reviewFocus.current = focus;
         host.setReviewKey(key);
         host.stepReview();
-        if (key) {
-            reveal(key);
-        }
+        key && reveal(key);
     };
     // A decision ends a revision still running; the value the user decided on stays. After the last one, the field takes the focus back.
     const decide = (apply: () => void, next?: string) => {
@@ -316,8 +314,6 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
         }
     };
     const nextChange = keys.length > 1 ? step(1) : undefined;
-    const before = mark.added ? "" : mark.before;
-    const after = mark.after ?? "";
     const closePrompt = () => {
         host.setRevising(undefined);
         reviseRef.current?.focus({ preventScroll: true });
@@ -344,7 +340,7 @@ function ChangeCardContent({ host, fieldKey, mark, field, hidden, keys, added }:
             </S.ChangeCardHead>
             {!added && (
                 <S.Diff prose={!mark.display}>
-                    <ReviewDiff before={before} after={after} display={mark.display} />
+                    <ReviewDiff before={mark.before} after={mark.after ?? ""} display={mark.display} />
                 </S.Diff>
             )}
             {mark.note && <S.Note>{mark.note}</S.Note>}

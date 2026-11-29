@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button, Codicon, FormExpressionEditorRef, LinkButton, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
@@ -28,7 +28,6 @@ import {
     SubPanel,
     SubPanelView,
     FormDiagnostics,
-    Diagnostic,
     ExpressionProperty,
     Property,
     NodeProperties
@@ -47,6 +46,8 @@ import {
     FormField,
 } from "@wso2/ballerina-side-panel";
 import { FormStyles } from "../styles";
+import { createNodeWithUpdatedLineRange, useDiagnosticErrors } from "../form-utils";
+import { AssistedField } from "../form-assist/PartsFormAssist";
 
 const Worker = styled.div`
     display: flex;
@@ -185,15 +186,7 @@ export function ForkForm(props: ForkFormProps) {
 
     // The node with the form's values, as Save sends it and the form assist reads it.
     const buildNode = (data: FormValues): FlowNode => {
-        const updatedNode = cloneDeep(node);
-
-        if (!updatedNode.codedata.lineRange) {
-            updatedNode.codedata.lineRange = {
-                ...node.codedata.lineRange,
-                startLine: targetLineRange.startLine,
-                endLine: targetLineRange.endLine,
-            };
-        }
+        const updatedNode = cloneDeep(node.codedata.lineRange ? node : createNodeWithUpdatedLineRange(node, targetLineRange));
 
         const workers = cloneDeep(branches);
         workers.forEach((branch, index) => {
@@ -290,38 +283,7 @@ export function ForkForm(props: ForkFormProps) {
         setActiveEditor(currentActive);
     };
 
-    const isValid = useMemo(() => {
-        if (!diagnosticsInfo) {
-            return true;
-        }
-
-        let hasDiagnostics: boolean = true;
-        for (const diagnosticsInfoItem of diagnosticsInfo) {
-            const key = diagnosticsInfoItem.key;
-            if (!key) {
-                continue;
-            }
-
-            const diagnostics: Diagnostic[] = diagnosticsInfoItem.diagnostics || [];
-            if (diagnostics.length === 0) {
-                clearErrors(key);
-                continue;
-            } else {
-                const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                setError(key, { type: "validate", message: diagnosticsMessage });
-
-                // If the severity is not ERROR, don't invalidate
-                const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                if (hasErrorDiagnostics) {
-                    hasDiagnostics = false;
-                } else {
-                    continue;
-                }
-            }
-        }
-
-        return hasDiagnostics;
-    }, [diagnosticsInfo]);
+    const isValid = useDiagnosticErrors(diagnosticsInfo, setError, clearErrors);
 
     const handleGetExpressionDiagnostics = async (
         showDiagnostics: boolean,
@@ -408,13 +370,12 @@ export function ForkForm(props: ForkFormProps) {
                     }
                 })}
 
-                <div>
+                <AssistedField path={BRANCH_MARKS.workers}>
                     <LinkButton onClick={addNewWorker} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
                         <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
                         Add Worker
                     </LinkButton>
-                    <AssistMark fieldKey={BRANCH_MARKS.workers} />
-                </div>
+                </AssistedField>
 
                 {onSubmit && (
                     <FormStyles.Footer>

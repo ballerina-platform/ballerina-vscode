@@ -27,7 +27,6 @@ import {
     SubPanel,
     SubPanelView,
     FormDiagnostics,
-    Diagnostic,
     ExpressionProperty,
     Property,
 } from "@wso2/ballerina-core";
@@ -35,14 +34,13 @@ import { BRANCH_MARKS, newMatchCase, newMatchDefault } from "../form-assist/bran
 import {
     FormValues,
     ExpressionEditor,
-    AssistMark,
     ExpressionFormField,
     FormExpressionEditorProps,
-    isSaveShortcut,
-    useFocusOnOpen,
     SAVE_SHORTCUT_LABEL,
 } from "@wso2/ballerina-side-panel";
 import { FormStyles } from "../styles";
+import { createNodeWithUpdatedLineRange, useDiagnosticErrors, useFormContainer } from "../form-utils";
+import { AssistedField } from "../form-assist/PartsFormAssist";
 import { convertNodePropertyToFormField, removeDuplicateDiagnostics } from "../../../../utils/bi";
 import { cloneDeep, debounce } from "lodash";
 import { RemoveEmptyNodesVisitor, traverseNode } from "@wso2/bi-diagram";
@@ -200,20 +198,10 @@ export function MatchForm(props: MatchFormProps) {
 
     // The node with the form's values, as Save sends it and the form assist reads it.
     const buildNode = (data: FormValues): FlowNode => {
-        const updatedNode = cloneDeep(node);
+        const updatedNode = cloneDeep(node.codedata.lineRange ? node : createNodeWithUpdatedLineRange(node, targetLineRange));
 
-        if (!updatedNode.codedata.lineRange) {
-            updatedNode.codedata.lineRange = {
-                ...node.codedata.lineRange,
-                startLine: targetLineRange.startLine,
-                endLine: targetLineRange.endLine,
-            };
-        }
-
-        // update target value
         updatedNode.properties.matchTarget.value = data[`branch-${TARGET_FIELD_INDEX}`]?.trim();
 
-        // Update branches with form values
         const updatedBranches = branches.map((branch, index) => {
             if (isDefaultBranch(branch) && branch.children?.at(0)?.metadata.draft === true) {
                 return null;
@@ -418,59 +406,19 @@ export function MatchForm(props: MatchFormProps) {
         setActiveEditor(currentActive);
     };
 
-    const isValid = useMemo(() => {
-        if (!diagnosticsInfo) {
-            return true;
-        }
-
-        let hasDiagnostics: boolean = true;
-        for (const diagnosticsInfoItem of diagnosticsInfo) {
-            const key = diagnosticsInfoItem.key;
-            if (!key) {
-                continue;
-            }
-
-            const diagnostics: Diagnostic[] = diagnosticsInfoItem.diagnostics || [];
-            if (diagnostics.length === 0) {
-                clearErrors(key);
-                continue;
-            } else {
-                const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                setError(key, { type: "validate", message: diagnosticsMessage });
-
-                // If the severity is not ERROR, don't invalidate
-                const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                if (hasErrorDiagnostics) {
-                    hasDiagnostics = false;
-                } else {
-                    continue;
-                }
-            }
-        }
-
-        return hasDiagnostics;
-    }, [diagnosticsInfo]);
+    const isValid = useDiagnosticErrors(diagnosticsInfo, setError, clearErrors);
 
     console.log(">>> Match node", node);
 
     const disableSaveButton = !isValid || isValidating || showProgressIndicator;
-    const containerRef = useFocusOnOpen(!!onSubmit);
+    const containerProps = useFormContainer(!!onSubmit, disableSaveButton, () => handleSubmit(handleOnSave)());
     const targetField = convertNodePropertyToFormField(`branch-${TARGET_FIELD_INDEX}`, node.properties.matchTarget);
     targetField.label = "Target";
 
     return (
-        <FormStyles.Container
-            ref={containerRef}
-            tabIndex={-1}
-            onKeyDown={(event: React.KeyboardEvent) => {
-                if (onSubmit && isSaveShortcut(event) && !disableSaveButton) {
-                    event.preventDefault();
-                    handleSubmit(handleOnSave)();
-                }
-            }}
-        >
+        <FormStyles.Container {...containerProps}>
             {assist?.(() => buildNode(getValues()))}
-            <div>
+            <AssistedField path={BRANCH_MARKS.target}>
             <FormStyles.Row>
                 <ExpressionEditor
                     {...expressionEditor}
@@ -493,8 +441,7 @@ export function MatchForm(props: MatchFormProps) {
                     onBlur={expressionEditor.onBlur}
                 />
             </FormStyles.Row>
-            <AssistMark fieldKey={BRANCH_MARKS.target} />
-            </div>
+            </AssistedField>
             <br />
             {branches.map((branch, index) => {
                 const branchValue = (branch.properties?.patterns?.value as Property[])?.at(0);
@@ -503,7 +450,7 @@ export function MatchForm(props: MatchFormProps) {
                     field.label = `${field.label} ${index + 1}`;
                     console.log(`>>> match pattern ${index}`, field);
                     return (
-                        <div key={field.key}>
+                        <AssistedField key={field.key} path={field.key}>
                             <FormStyles.Row>
                                 <ExpressionEditor
                                     {...expressionEditor}
@@ -527,21 +474,19 @@ export function MatchForm(props: MatchFormProps) {
                                     onBlur={expressionEditor.onBlur}
                                 />
                             </FormStyles.Row>
-                            <AssistMark fieldKey={field.key} />
-                        </div>
+                        </AssistedField>
                     );
                 }
             })}
 
-            <div>
+            <AssistedField path={BRANCH_MARKS.cases}>
                 <LinkButton onClick={addNewCase} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
                     <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
                     Add Case Block
                 </LinkButton>
-                <AssistMark fieldKey={BRANCH_MARKS.cases} />
-            </div>
+            </AssistedField>
 
-            <div>
+            <AssistedField path={BRANCH_MARKS.default}>
             {!hasDefaultBranch && (
                 <LinkButton
                     onClick={addDefaultBlock}
@@ -561,8 +506,7 @@ export function MatchForm(props: MatchFormProps) {
                     Remove Default Case Block
                 </LinkButton>
             )}
-            <AssistMark fieldKey={BRANCH_MARKS.default} />
-            </div>
+            </AssistedField>
 
             {onSubmit && (
                 <FormStyles.Footer>
