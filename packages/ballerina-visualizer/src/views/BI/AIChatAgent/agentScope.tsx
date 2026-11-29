@@ -16,15 +16,15 @@
  * under the License.
  */
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { FlowNode, NodeMetadata } from "@wso2/ballerina-core";
-import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
+import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { HandedOffContext } from "@wso2/ballerina-side-panel";
 import type { AgentEditorView } from "./useAgentEditorController";
 import { findFlowNodeByModuleVarName } from "./utils";
 
 /** Which part of the agent the open form sets; NESTED is a form opened from one of them. */
-export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED" | "EVALUATION";
+export type AgentPart = Exclude<AgentEditorView, "NONE"> | "AGENT" | "MODEL_PROVIDER" | "NEW_MODEL_PROVIDER" | "TOOL" | "NESTED" | "EVALUATION" | "TRIGGER";
 
 /** The agent an agent screen's forms belong to, so their Copilot fills them for that agent. */
 interface AgentScope {
@@ -53,6 +53,7 @@ const PARTS: Record<AgentPart, string> = {
     EDIT_MCP: "an MCP server of",
     NESTED: "for",
     EVALUATION: "an evaluation of",
+    TRIGGER: "a trigger for",
 };
 
 const AgentScopeContext = createContext<AgentScope | undefined>(undefined);
@@ -66,6 +67,20 @@ export const nestedScope = (scope?: AgentScope): AgentScope | undefined => scope
 
 export const scopeOf = (agent: FlowNode | undefined, part: AgentPart | "NONE", close?: () => void): AgentScope | undefined =>
     agent && part !== "NONE" ? { agent, part, close } : undefined;
+
+/** The module-level agent of that name, for a form opened outside the agent's diagram, e.g. its evaluations. */
+export function useModuleAgent(name: string): FlowNode | undefined {
+    const { rpcClient } = useRpcContext();
+    const [agent, setAgent] = useState<FlowNode>();
+    useEffect(() => {
+        let active = true;
+        findFlowNodeByModuleVarName(name, rpcClient).then((node) => active && setAgent(node ?? undefined));
+        return () => {
+            active = false;
+        };
+    }, [rpcClient, name]);
+    return agent;
+}
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const clip = (value = "", max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);

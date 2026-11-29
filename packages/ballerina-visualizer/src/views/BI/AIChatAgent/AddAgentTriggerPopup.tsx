@@ -42,6 +42,7 @@ import {
 import { PopupModal, PopupModalStep, PopupModalStepDirection } from '../../../components/PopupModal';
 import { ServiceCreationView } from '../ServiceDesigner/ServiceCreationView';
 import { A2aServerForm } from './A2aServerForm';
+import { AgentScopeProvider, scopeOf, useModuleAgent } from "./agentScope";
 import { AgentEventChannel, AgentKind } from "@wso2/ballerina-core";
 
 const subtitleFor = (agentName: string, channel: CentralChannel | null, agentEvent?: AgentEventChannel) => {
@@ -152,6 +153,7 @@ const channelIcon = (channel: ServiceModel) =>
 export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     const { agentName, agentOrgName, agentKind, agentEvent, projectPath, onClose } = props;
     const { rpcClient } = useRpcContext();
+    const agent = useModuleAgent(agentName);
     const { cacheTriggers, setCacheTriggers } = useVisualizerContext();
     const [triggers, setTriggers] = useState<TriggerModelsResponse>(cacheTriggers);
     const [isLoading, setIsLoading] = useState(cacheTriggers.local.length === 0);
@@ -232,6 +234,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                         </CloseButton>
                     </PopupHeader>
                     <PopupContent>
+                        <AgentScopeProvider value={scopeOf(agent, "TRIGGER", close)}>
                         {channel && isA2aChannel(channel) ? (
                             <A2aServerForm
                                 onCreated={close}
@@ -313,6 +316,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                 )}
                             </>
                         )}
+                        </AgentScopeProvider>
                     </PopupContent>
                 </PopupModalStep>
             )}

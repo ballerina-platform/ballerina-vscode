@@ -26,6 +26,7 @@ import {
     DataSourceMode, DataSourceParam, getTemplateIcon, getTemplateKind, partitionTemplateFields, templateArgumentSource
 } from "./templateUtils";
 import { EvalsetFileControl } from "./EvalsetFileControl";
+import { AssistedChoice, ChoiceOption } from "../Forms/form-assist/AssistedChoice";
 
 const Card = styled.div`
     width: 100%;
@@ -90,6 +91,13 @@ const GenerateQueriesAction = styled.div`
     top: 0;
     right: 0;
 `;
+
+const TEST_INPUT_SLOT = 'testInput';
+const TEST_INPUT_OPTIONS: ChoiceOption[] = [
+    { value: 'evalset', label: 'From an evalset' },
+    { value: 'queries', label: 'Enter queries manually' },
+];
+const toDataSourceMode = (value: string): DataSourceMode => value === 'queries' ? 'queries' : 'evalset';
 
 const OptionalSettings = styled.div`
     margin-top: 24px;
@@ -168,7 +176,8 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                 </LinkButton>
             </Header>}
             <Body>
-                <AssistFieldTree fields={cardFields(dataSourceMode, queriesField, optionFields)} form={form} />
+                {/* The form hides the template's fields and the card draws them. */}
+                <AssistFieldTree fields={optionFields.map(field => ({ ...field, hidden: false }))} form={form} />
                 {agentField && !embedded && (
                     <FirstFieldRow>
                         <FieldFactory field={{ ...agentField, hidden: false }} />
@@ -185,16 +194,16 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                         )}
                         <TestInputControls>
                             {dataSourceParam.kind === 'union' && (
-                                <RadioButtonGroup
-                                    orientation="horizontal"
-                                    value={dataSourceMode}
-                                    options={[
-                                        { id: 'ds-evalset', value: 'evalset', content: 'From an evalset' },
-                                        { id: 'ds-queries', value: 'queries', content: 'Enter queries manually' }
-                                    ]}
-                                    onChange={(e) => onDataSourceModeChange(
-                                        e.target.value === 'queries' ? 'queries' : 'evalset')}
-                                />
+                                <AssistedChoice path={TEST_INPUT_SLOT} label="Test Input" options={TEST_INPUT_OPTIONS}
+                                    value={dataSourceMode} onChange={(value) => onDataSourceModeChange(toDataSourceMode(value))}
+                                    shows={{ evalset: evalsetField, queries: queriesField }}>
+                                    <RadioButtonGroup
+                                        orientation="horizontal"
+                                        value={dataSourceMode}
+                                        options={TEST_INPUT_OPTIONS.map(({ value, label }) => ({ id: `ds-${value}`, value, content: label }))}
+                                        onChange={(e) => onDataSourceModeChange(toDataSourceMode(e.target.value))}
+                                    />
+                                </AssistedChoice>
                             )}
                             {dataSourceMode === 'evalset' ? (
                                 <EvalsetFileControl
@@ -276,10 +285,6 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
         </>
     ) : card;
 }
-
-// The form hides these fields and the card shows them, so the card offers them to the form Copilot.
-const cardFields = (mode: DataSourceMode, queriesField: FormField | undefined, optionFields: FormField[]): FormField[] =>
-    [...(mode === 'queries' && queriesField ? [queriesField] : []), ...optionFields].map(field => ({ ...field, hidden: false }));
 
 // Current values, so edits made before generating are included.
 const readTemplateOptions = (getValues: (key: string) => unknown, fields: FormField[]): EvaluationTemplateOption[] =>

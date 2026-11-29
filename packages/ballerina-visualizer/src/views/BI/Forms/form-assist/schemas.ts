@@ -36,7 +36,7 @@ const STRING_TEMPLATE = /^string\s*`[\s\S]*`$/;
 const NUMBER_LITERAL = /^-?\d+(\.\d+)?[dDfF]?$/;
 // A select, a toggle or a number box that also takes an expression; the helper fills it through that expression.
 // A list or map that also takes an expression can be set whole, e.g. matches, instead of row by row.
-const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP"]);
+const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP", "TEXT_SET", "EXPRESSION_SET"]);
 const CHOICE_TYPES = new Set(["SINGLE_SELECT", "FLAG"]);
 const REPEATABLE_TYPES = new Set(["REPEATABLE_LIST", "REPEATABLE_MAP", "REPEATABLE_PROPERTY"]);
 const ENTRY_KEY = "key";
@@ -75,6 +75,8 @@ function fitsMode(type: InputType | undefined, value: string): boolean {
         // A single value for a list or map is the whole thing, which only the expression editor holds.
         case "REPEATABLE_LIST":
         case "REPEATABLE_MAP":
+        case "TEXT_SET":
+        case "EXPRESSION_SET":
             return false;
         default:
             return true;

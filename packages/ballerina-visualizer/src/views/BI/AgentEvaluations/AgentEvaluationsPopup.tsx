@@ -19,7 +19,7 @@
 import { lazy, MouseEvent, Suspense, useEffect, useState } from "react";
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import styled from "@emotion/styled";
-import { EVENT_TYPE, EvalsetItem, Evaluation, EvaluationFileResponse, FlowNode, MACHINE_VIEW } from "@wso2/ballerina-core";
+import { EVENT_TYPE, EvalsetItem, Evaluation, EvaluationFileResponse, MACHINE_VIEW } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Button, Codicon, Menu, MenuItem, Popover, ProgressRing, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { PopupModal, PopupModalStep, PopupModalStepDirection } from "../../../components/PopupModal";
@@ -38,8 +38,7 @@ import { EvaluationRunStatus, useAgentEvaluations } from "./useAgentEvaluations"
 import { Badge, TemplateSearch } from "../AIEvaluationForm/styles";
 import { formatTemplateKind, templateIconFor } from "../AIEvaluationForm/templateUtils";
 import { resolveEvalsetPath } from "../AIEvaluationForm/evalsetUtils";
-import { AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
-import { findFlowNodeByModuleVarName } from "../AIChatAgent/utils";
+import { AgentScopeProvider, scopeOf, useModuleAgent } from "../AIChatAgent/agentScope";
 
 const AIEvaluationFormBody = lazy(() =>
     import("../AIEvaluationForm").then((module) => ({ default: module.AIEvaluationFormBody })));
@@ -382,19 +381,11 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
     const [editing, setEditing] = useState<Evaluation>();
     const [query, setQuery] = useState("");
     const [menu, setMenu] = useState<{ anchor: HTMLElement; actions: MenuAction[] }>();
-    const [agent, setAgent] = useState<FlowNode>();
+    const agent = useModuleAgent(agentName);
     const text = query.trim().toLowerCase();
     const isEmpty = !error && evaluations?.length === 0;
     const visibleEvaluations = evaluations?.filter((evaluation) =>
         searchText(evaluation, evalsetOf(evaluation)).includes(text));
-
-    useEffect(() => {
-        let active = true;
-        findFlowNodeByModuleVarName(agentName, rpcClient).then((node) => active && setAgent(node ?? undefined));
-        return () => {
-            active = false;
-        };
-    }, [rpcClient, agentName]);
 
     const goTo = (next: Step, to: PopupModalStepDirection) => {
         setDirection(to);

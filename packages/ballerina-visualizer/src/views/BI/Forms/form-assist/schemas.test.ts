@@ -167,6 +167,7 @@ describe("form assist node schemas", () => {
         ["a prompt", { fieldType: "PROMPT" }, "PROMPT",
             { "`Summarize ${order}`": "PROMPT", "string `Math Tutor`": "PROMPT", query: "EXPRESSION" }],
         ["a list", { fieldType: "REPEATABLE_LIST" }, "EXPRESSION", { matches: "EXPRESSION" }],
+        ["a text list", { fieldType: "TEXT_SET" }, "EXPRESSION", { "[\"read\", \"write\"]": "EXPRESSION" }],
         ["a SQL query", { fieldType: "SQL_QUERY" }, "SQL_QUERY", { "`SELECT * FROM orders WHERE id = ${id}`": "SQL_QUERY", ordersQuery: "EXPRESSION" }],
     ])("fills %s that also takes an expression, switching it to its expression mode when the value needs it", (_, type, offered, modes) => {
         const withInput = node(variableNode);

@@ -939,6 +939,8 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                             selected={selectedMcpTools}
                             setSelected={setSelectedMcpTools}
                             pickLater={(tools) => { pendingToolsRef.current = tools; }}
+                            scopes={showScopes ? toolScopes : undefined}
+                            setScopes={setToolScopes}
                         />
                         <RequiresAuthCheckbox
                             checked={requiresAuth}
@@ -990,6 +992,7 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
                 ),
                 index: 0,
                 advanced: true,
+                assistKeys: [INCLUDE_CONTEXT_SLOT],
             }];
     }, [availableMcpTools, selectedMcpTools, loadingMcpTools, mcpToolsError, serverUrl, handleToolSelectionChange, handleSelectAllTools, isSaveDisabled, requiresAuth, toolsInclude, editMode, toolSource, resolutionError, handleRetryFetch, toolScopes, handleToolScopesChange, showScopes, includeContext, mcpV2, httpConfigExpression]);
 

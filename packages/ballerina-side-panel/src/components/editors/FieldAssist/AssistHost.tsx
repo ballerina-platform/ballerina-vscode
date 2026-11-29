@@ -20,7 +20,7 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import { createPortal } from "react-dom";
 import { clamp } from "lodash";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
-import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
+import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistCondition, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
 import type { FormField } from "../../Form/types";
 import type { FormAssistDescription } from "./FormAssist";
 import type { FieldThread } from "./FieldAssist";
@@ -801,6 +801,9 @@ interface AssistFieldTreeProps {
     form: FormWriter;
     toProperty?: (field: FormField) => ExpressionProperty;
     updateImports?: (key: string, imports: Imports) => void;
+    when?: FormAssistCondition[];
+    // After the fields are written, e.g. to show the part that holds them.
+    onApply?: () => void;
 }
 
 export function useAssistSource(source: AssistFieldSource) {
@@ -813,14 +816,15 @@ export function useAssistSource(source: AssistFieldSource) {
     }), [host?.registerFieldSource]);
 }
 
-export function AssistFieldTree({ fields, form, toProperty = assistProperty, updateImports }: AssistFieldTreeProps) {
+export function AssistFieldTree({ fields, form, toProperty = assistProperty, updateImports, when, onApply }: AssistFieldTreeProps) {
     useAssistSource({
-        describe: () => describeForm(treeFields(fields), form.getValues(), toProperty),
+        describe: () => describeForm(treeFields(fields, when), form.getValues(), toProperty),
         apply: ({ values = {}, groups = {}, imports }) => {
-            const [first] = writeFields(treeFields(fields), { ...groups, ...values }, form);
+            const [first] = writeFields(treeFields(fields, when), { ...groups, ...values }, form);
             if (first && imports) {
                 updateImports?.(first, imports);
             }
+            onApply?.();
         },
     });
     return null;
