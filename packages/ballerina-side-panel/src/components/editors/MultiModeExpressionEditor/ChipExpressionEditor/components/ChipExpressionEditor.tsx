@@ -390,7 +390,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                 handleChangeListner,
                 handleFocusInListner,
                 handleFocusOutListner,
-                signatureHint((value, cursorPosition) => latestProps.current.extractArgsFromFunction?.(value, cursorPosition), () => fieldContainerRef.current),
+                signatureHint(async (value, cursorPosition) => latestProps.current.extractArgsFromFunction?.(value, cursorPosition), () => fieldContainerRef.current),
                 ...(props.isInExpandedMode || props.hideFxButton
                     ? [EditorView.theme({
                         "&": { height: "100%" },
