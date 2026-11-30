@@ -750,7 +750,7 @@ export function AssistHeaderButton() {
                 <S.OrbTip aria-hidden="true" hidden={hint.shown}>Fill this form with Copilot</S.OrbTip>
             </S.HeaderOrb>
             {hint.shown && (
-                <S.OrbBubble role="note" onClick={() => host.open(FORM_SCOPE)}>
+                <S.OrbBubble role="note">
                     Use Copilot to fill this form
                     <S.HeaderButton type="button" aria-label="Dismiss" title="Dismiss" onClick={(event) => { event.stopPropagation(); hint.dismiss(); }}>
                         <Codicon name="close" sx={{ display: "flex", alignItems: "center", fontSize: "14px" }} iconSx={{ fontSize: "14px" }} />
