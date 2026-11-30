@@ -131,6 +131,20 @@ jobs:
         with:
           gradlePropertiesRef: nightly
 
+      # The MSI installs to C:\Program Files\Ballerina, and Run Integration cannot start bal from a path
+      # with a space in PowerShell, the default task shell (wso2/product-integrator#2767). The VS Code
+      # extension and the Integrator IDE install Ballerina to a path without one, so move it to
+      # C:\Ballerina, a folder the extension searches. Nothing is left under Program Files to be found.
+      - name: Move Ballerina out of Program Files
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Move-Item -Path 'C:\Program Files\Ballerina' -Destination 'C:\Ballerina'
+          'C:\Ballerina\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          'BALLERINA_HOME=C:\Ballerina\' | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & 'C:\Ballerina\bin\bal.bat' version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run e2e test group
         uses: ./.github/actions/run-e2e-group
         with:
