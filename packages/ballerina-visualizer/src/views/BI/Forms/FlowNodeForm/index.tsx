@@ -715,12 +715,18 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
     // The form assist rebuilds the form from the node it filled; a new node from outside starts over.
     const formValuesRef = useRef<FormValues>({});
     const [assistSeed, setAssistSeed] = useState<{ node: FlowNode; key: number }>();
+    // The form Copilot rebuilds the form under a new key; the replaced form still reports a blur as it goes.
+    const reseedsRef = useRef(0);
+    const formReseeds = reseedsRef.current;
     useEffect(() => {
         setAssistSeed(undefined);
         formValuesRef.current = {};
     }, [node]);
     const trackFormValues = (_key: string, _value: unknown, allValues: FormValues) => { formValuesRef.current = allValues; };
     const reseedForm = (patched: FlowNode) => {
+        // A check still running reads the values from before.
+        diagnosticsRequestRef.current++;
+        reseedsRef.current++;
         if (!CUSTOM_FORM_NODES.has(patched.codedata.node)) {
             initForm(patched);
         }
@@ -1016,6 +1022,9 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
     };
 
     const handleOnBlur = async (data: FormValues, dirtyFields: any) => {
+        if (formReseeds !== reseedsRef.current) {
+            return;
+        }
         if (node && targetLineRange && !skipFormValidation) {
             const validationData = buildValidationData(data);
 

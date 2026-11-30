@@ -395,6 +395,9 @@ export const DataMapperJoinClauseRhsEditor = (props: ContextAwareExpressionEdito
 
 // A prompt holds text: a template keeps its text, a string literal becomes text, and any other value an interpolation.
 const promptText = (expression: string): string => {
+    if (!expression.trim()) {
+        return "";
+    }
     const body = templateBody(expression);
     const text = stringLiteral(expression.trim());
     return body ?? (text === undefined ? `\${${expression.trim()}}` : text.replace(/\$\{/g, "${\"${\"}").replace(/`/g, "${\"`\"}"));
