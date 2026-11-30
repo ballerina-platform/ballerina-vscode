@@ -59,9 +59,12 @@ function OutsideFormCard({ title, reason, note, focusApply, onApply, onCancel }:
     );
 }
 
+// Nothing in the form changed; Apply hands the request on to Copilot, which makes the change in the project.
 export function DeclinedCard({ reason, onContinue, onDismiss }: { reason: string; onContinue?: () => void; onDismiss: () => void }) {
+    const applying = useContext(HandedOffContext) ? "Applying makes the change in the project." : "Applying closes this form and makes the change in the project.";
     return (
-        <OutsideFormCard title="Request Not Applied" reason={reason} note="No fields changed." onApply={onContinue} onCancel={onDismiss} />
+        <OutsideFormCard title="Request Not Applied" reason={reason} note={onContinue ? `No fields changed. ${applying}` : "No fields changed."}
+            onApply={onContinue} onCancel={onDismiss} />
     );
 }
 

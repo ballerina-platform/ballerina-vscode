@@ -30,7 +30,7 @@ import {
     ThemeColors
 } from '@wso2/ui-toolkit';
 import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButton";
-import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode } from './utils';
+import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
 import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
 import { getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
@@ -406,12 +406,23 @@ const assistableMode = (inputMode: InputMode, canSwitchToExpression: boolean) =>
     || ([InputMode.TEXT, InputMode.NUMBER, ...STRUCTURED_MODES].includes(inputMode) && canSwitchToExpression);
 
 function HeaderAssistButton({ inputMode, disabled }: { inputMode: InputMode; disabled?: boolean }) {
-    return STRUCTURED_MODES.includes(inputMode) ? <AssistButton disabled={disabled} /> : null;
+    return [...STRUCTURED_MODES, ...CHOICE_MODES].includes(inputMode) ? <AssistButton disabled={disabled} /> : null;
 }
 
 const choiceValues = (inputMode: InputMode, field: FormField): string[] => inputMode === InputMode.BOOLEAN
     ? ["true", "false"]
     : field.types?.filter(isDropDownType).flatMap((type) => type.options.map((option) => option.value)) ?? [];
+
+const NODE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// A node reference select shows any node of its kind by name, including one its list has not loaded, and its own options, e.g. the default model provider.
+const isChoice = (inputMode: InputMode, expression: string, field: FormField): boolean =>
+    inputMode === InputMode.SELECT && field.codedata?.searchNodesKind
+        ? NODE_NAME.test(expression) || nodeOptions(field).includes(expression)
+        : choiceValues(inputMode, field).includes(expression);
+
+const nodeOptions = (field: FormField): string[] =>
+    [...(field.codedata?.staticItems ?? []), ...(field.codedata?.initialItems ?? [])].map((item: { value: string }) => item.value);
 
 // Whether a proposal has to land in the expression editor because this mode can't show it, e.g. orders[0] for a record.
 function needsExpressionEditor(inputMode: InputMode, expression: string, field: FormField): boolean {
@@ -420,7 +431,7 @@ function needsExpressionEditor(inputMode: InputMode, expression: string, field: 
         return false;
     }
     if (CHOICE_MODES.includes(inputMode)) {
-        return !choiceValues(inputMode, field).includes(expression);
+        return !isChoice(inputMode, expression, field);
     }
     if (inputMode === InputMode.RECORD) {
         return !expression.trim().startsWith("{");
@@ -509,6 +520,8 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const { field, fieldKey: key, inputMode, readOnly, watch, fieldRef, sanitizedExpression, expanded } = props;
     const markKey = useAssistKey(key);
     const { updateImports, form, nodeInfo, fields } = useFormContext();
+    // A list or map mode holds its items, not text; the helper reads and compares the expression they make.
+    const fieldText = (): string => String(toExpressionText(watch(key)) ?? "");
     const modeSwitcherContext = useModeSwitcherContext();
     // A text or number field can still take a computed value: it switches to Expression mode when one is applied.
     const canSwitchToExpression = switchesToExpression(modeSwitcherContext);
@@ -532,7 +545,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             })
             : undefined,
         abort: props.abortExpressionAssist,
-        getValue: () => watch(key) ?? "",
+        getValue: fieldText,
         sensitive: isSensitiveField(field.label, key),
         handOff: inPopover ? (messages, pending) => host.handOff(messages, { key, label: field.label }, pending) : undefined,
         review: host ? (proposal, request) => writeForReview(proposal, request) : undefined,
@@ -586,7 +599,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const display = (expression: string) => proposalText(inputMode, expression, sanitizedExpression);
     // Applied as an edit in the editor, so the value goes through the same change path as typing.
     const applyProposal = async (proposal: Proposal, focus = true) => {
-        await runValueActions(props.runAssistActions, proposal.actions, watch(key) ?? "");
+        await runValueActions(props.runAssistActions, proposal.actions, fieldText());
         if (proposal.imports) {
             updateImports?.(key, proposal.imports);
         }
@@ -611,10 +624,10 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             setExpandedRevision((revision) => revision + 1);
         }
     };
-    useAssistField(hosted, key, field, () => watch(key) ?? "", applyProposal);
+    useAssistField(hosted, key, field, fieldText, applyProposal);
     // The suggestion lands in the field at once; the card under it keeps, undoes or revises it, as for a form change.
     const writeForReview = async (proposal: Proposal, request: string) => {
-        const before = watch(key) ?? "";
+        const before = fieldText();
         // A configurable the value names is declared as it lands; Undo removes it with the value.
         const removeCreated = await runValueActions(props.runAssistActions, proposal.actions, before);
         await applyProposal({ ...proposal, actions: undefined }, false);
@@ -641,11 +654,11 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     };
     const presence = usePresence(!hosted && assist.open);
     const assistPanel = hosted ? (
-        <HostedFieldPanel scope={scope} assist={assist} value={watch(key) ?? ""} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+        <HostedFieldPanel scope={scope} assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
     ) : presence.shown && (
         // Only the expanded editor has no host; its card sits under the editor, as in the panel.
         <AssistCardFrame closing={presence.closing} gap headless onClose={assist.close}>
-            <FieldAssistPanel assist={assist} value={watch(key) ?? ""} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+            <FieldAssistPanel assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
         </AssistCardFrame>
     );
     const fix = (errorMessages: string[]) => {

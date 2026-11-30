@@ -19,6 +19,10 @@
 import { FormFieldInputType, InputType } from "@wso2/ballerina-core";
 import { FormField } from "../../Form/types";
 import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/types";
+import { getInputModeFromTypes } from "../MultiModeExpressionEditor/ChipExpressionEditor/utils";
+
+/** A mode the field's expression editor shows, e.g. EXPRESSION or a variable's ACTION_OR_EXPRESSION. */
+export const isExpressionType = (type?: InputType): boolean => !!type && getInputModeFromTypes(type) === InputMode.EXP;
 
 // How the form Copilot fills a value: STRING is plain text kept as typed, VALUE keeps the field's own property.
 export type SlotKind = "STRING" | "SINGLE_SELECT" | "FLAG" | "TYPE" | "IDENTIFIER" | "NUMBER" | "VALUE";
@@ -87,7 +91,7 @@ const FIELD_KINDS: Record<FormFieldInputType, FieldKind> = {
 export const selectedType = (field: { types?: InputType[] }): InputType | undefined =>
     field.types?.find((type) => type.selected) ?? field.types?.[0];
 
-const takesExpression = (field: FormField) => field.types?.some((type) => type.fieldType === "EXPRESSION");
+const takesExpression = (field: FormField) => field.types?.some(isExpressionType);
 
 export function kindOf(field: FormField): FieldKind {
     const kind = FIELD_KINDS[selectedType(field)?.fieldType as FormFieldInputType] ?? "LATER";
@@ -151,14 +155,14 @@ const LITERAL_MODES: Partial<Record<string, InputMode>> = { TEXT: InputMode.TEXT
 // The mode switcher offers a field's first and last types; the last is the expression mode when it takes an expression.
 const expressionMode = (field: FormField): InputType | undefined => {
     const last = field.types?.length > 1 ? field.types[field.types.length - 1] : undefined;
-    return last?.fieldType === "EXPRESSION" ? last : undefined;
+    return isExpressionType(last) ? last : undefined;
 };
 
 const literalMode = (field: FormField) => (expressionMode(field) ? LITERAL_MODES[selectedType(field)?.fieldType ?? ""] : undefined);
 
 /** A field in a text or number mode takes any value of its expression mode's type, e.g. a list where the text holds one name; the mode stays, so its value still reads as text. */
 export const assistTypes = (field: FormField): InputType[] =>
-    literalMode(field) ? field.types.map((type) => (type.selected ? { ...type, ballerinaType: expressionMode(field)!.ballerinaType } : type)) : field.types;
+    literalMode(field) ? field.types.map((type) => (type.selected ? { ...type, ballerinaType: expressionMode(field)!.ballerinaType ?? type.ballerinaType } : type)) : field.types;
 
 /** Selects the field's expression mode for a value its text or number mode can't show, as its editor does when the value lands there. */
 export function selectModeFor(field: FormField, value: string): void {
