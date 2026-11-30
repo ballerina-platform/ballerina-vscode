@@ -16,11 +16,11 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import styled from "@emotion/styled";
 import { ConfigProperties, ConfigVariable, DIRECTORY_MAP, getPrimaryInputType, isSamePath, LineRange, ListenerModel, ModelResolutionError, NodePosition, ProjectStructureArtifactResponse, PropertyModel, ServiceModel } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { AssistActionEntry, AssistAsk } from "@wso2/ballerina-side-panel";
+import { AssistActionEntry, AssistAsk, UnsavedChangesContext, useReportUnsavedChanges } from "@wso2/ballerina-side-panel";
 import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography, ViewContent } from "@wso2/ui-toolkit";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { AssistView, TitleBar } from "../../../components/TitleBar";
@@ -276,6 +276,10 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     const [formValidityMap, setFormValidityMap] = useState<{ [key: string]: boolean }>({});
     const hasDiagnostics = Object.values(formValidityMap).some(isValid => !isValid);
     const hasDirtyChanges = Object.values(dirtyFormMap).some(isDirty => isDirty);
+    // Save Changes writes the source without submitting the forms, so the page reports its edits and the forms do not.
+    useReportUnsavedChanges(hasDirtyChanges);
+    const unsavedChanges = useContext(UnsavedChangesContext);
+    const formsScope = useMemo(() => unsavedChanges && { ...unsavedChanges, report: (): void => undefined }, [unsavedChanges]);
 
     const handleFormValidityChange = useCallback((formKey: string, isValid: boolean) => {
         setFormValidityMap(prev => {
@@ -811,6 +815,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
 
     return (
         <AssistView onHandedOff={() => { handedOffRef.current = true; }}>
+            <UnsavedChangesContext.Provider value={formsScope}>
             <TopNavigationBar projectPath={props.projectPath} />
             {!serviceModel && isServiceLoading && (
                 <LoadingContainer>
@@ -1026,6 +1031,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                         </ViewContent >
                     </>
                 )}
+            </UnsavedChangesContext.Provider>
         </AssistView >
     );
 }
