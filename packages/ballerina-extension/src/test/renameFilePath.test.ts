@@ -25,6 +25,7 @@
  */
 
 import * as path from "path";
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { renamedFileEdits, renameFilePath, RenameTextEdit, textEditsBetween } from "../rpc-managers/bi-diagram/rename-path";
 
 const PROJECT = path.resolve("/work/kafka_app");
@@ -70,69 +71,57 @@ describe("renamedFileEdits", () => {
 });
 
 // Saving a rename also formats the document, so its edits are read off the file before and after.
+// Corpus: fixtures/rename-edits/issue-*.json, files before a rename and after it was saved.
+interface RenameEditsCase { name: string; before: string; after: string; keep: string[]; }
+const corpus: RenameEditsCase[] = loadFixtures<{ cases: RenameEditsCase[] }>(__dirname, "fixtures", "rename-edits")
+    .flatMap((fixture) => fixture.data.cases);
+
+/** The character offset of a position in `text`. */
+const offsetOf = (text: string, line: number, character: number): number =>
+    text.split("\n").slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
+
+/** Applies edits, given in the coordinates of `text`, to it. */
+const apply = (text: string, edits: RenameTextEdit[]): string =>
+    edits
+        .map((e) => ({ from: offsetOf(text, e.range.start.line, e.range.start.character),
+            to: offsetOf(text, e.range.end.line, e.range.end.character), newText: e.newText }))
+        .sort((a, b) => b.from - a.from || b.to - a.to)
+        .reduce((result, e) => result.slice(0, e.from) + e.newText + result.slice(e.to), text);
+
 describe("textEditsBetween", () => {
-    /** Applies one-line edits, given in the old coordinates, to the old text. */
-    const apply = (before: string, edits: RenameTextEdit[]): string => {
-        const lines = before.split("\n");
-        const byLine = new Map<number, RenameTextEdit[]>();
-        edits.forEach((e) => byLine.set(e.range.start.line, [...(byLine.get(e.range.start.line) ?? []), e]));
-        byLine.forEach((lineEdits, line) => {
-            let text = lines[line];
-            [...lineEdits].sort((a, b) => b.range.start.character - a.range.start.character).forEach((e) => {
-                text = text.slice(0, e.range.start.character) + e.newText + text.slice(e.range.end.character);
-            });
-            lines[line] = text;
+    it("has a corpus", () => {
+        expect(corpus.length).toBeGreaterThan(0);
+    });
+
+    describe.each(corpus.map((c) => [c.name, c] as const))("INVARIANT over the corpus: %s", (_name, c) => {
+        const edits = textEditsBetween(c.before, c.after)!;
+
+        it("gives edits that turn the file before into the file after", () => {
+            expect(edits).toBeDefined();
+            expect(apply(c.before, edits)).toBe(c.after);
         });
-        return lines.join("\n");
-    };
 
-    it("describes a rename as one edit at the identifier", () => {
-        const before = 'import ballerina/http;\n\nfinal http:Client httpClient = check new ("u"); // keep';
-        const after = 'import ballerina/http;\n\nfinal http:Client pc = check new ("u"); // keep';
-        const edits = textEditsBetween(before, after)!;
-        expect(edits).toEqual([{ range: { start: { line: 2, character: 18 }, end: { line: 2, character: 28 } }, newText: "pc" }]);
-        expect(apply(before, edits)).toBe(after);
-    });
-
-    // An unformatted line: the formatter also tightens the spaces after the renamed name, on the same line.
-    it("INVARIANT: also describes what the formatting changed on the line", () => {
-        const before = "final http:Client httpClient   =   check new (\"u\");\nint x = 1;";
-        const after = "final http:Client pc = check new (\"u\");\nint x = 1;";
-        const edits = textEditsBetween(before, after)!;
-        expect(apply(before, edits)).toBe(after);
-        const delta = edits.reduce((sum, e) => sum + e.newText.length - (e.range.end.character - e.range.start.character), 0);
-        expect(delta).toBe(after.split("\n")[0].length - before.split("\n")[0].length);
-        expect(edits.every((e) => e.range.start.line === 0 && e.range.end.line === 0)).toBe(true);
-    });
-
-    // A declaration with a long comment after it on the same line: the change is only the name, so the edit
-    // must cover only the name, or the declaration's end (before the comment) would not move.
-    it("INVARIANT: keeps a rename on a long line to the renamed name", () => {
-        const comment = "// " + Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
-        const before = `final http:Client httpClient = check new ("u"); ${comment}`;
-        const after = `final http:Client pc = check new ("u"); ${comment}`;
-        expect(textEditsBetween(before, after)).toEqual([
-            { range: { start: { line: 0, character: 18 }, end: { line: 0, character: 28 } }, newText: "pc" },
-        ]);
-    });
-
-    // Too many changed tokens to diff: the one replacement still leaves out what the lines share at both ends.
-    it("keeps the one-replacement fallback to the changed middle of the line", () => {
-        const middle = (tag: string) => Array.from({ length: 600 }, (_, i) => `${tag}${i}`).join(" ");
-        const before = `final x = [${middle("a")}]; // end`;
-        const after = `final x = [${middle("b")}]; // end`;
-        const edits = textEditsBetween(before, after)!;
-        expect(edits).toHaveLength(1);
-        expect(edits[0].range.start.character).toBe("final x = [".length);
-        expect(edits[0].range.end.character).toBe(before.length - "]; // end".length);
-        expect(apply(before, edits)).toBe(after);
+        it("leaves the text the two share untouched", () => {
+            for (const kept of c.keep) {
+                const from = c.before.indexOf(kept);
+                expect(from).toBeGreaterThanOrEqual(0);
+                const to = from + kept.length;
+                for (const e of edits) {
+                    const start = offsetOf(c.before, e.range.start.line, e.range.start.character);
+                    const end = offsetOf(c.before, e.range.end.line, e.range.end.character);
+                    // An edit may sit at either end of the kept text, but not inside it.
+                    expect(end <= from || start >= to).toBe(true);
+                }
+            }
+        });
     });
 
     it("returns no edits for an unchanged file", () => {
         expect(textEditsBetween("a\nb", "a\nb")).toEqual([]);
     });
 
-    it("returns undefined when the formatting changed the number of lines", () => {
-        expect(textEditsBetween("int x = 1; int y = 2;", "int x = 1;\nint y = 2;")).toBeUndefined();
+    it("returns undefined when the changed part of the file is too large to diff", () => {
+        const lines = (tag: string) => Array.from({ length: 1001 }, (_, i) => `${tag}${i}`).join("\n");
+        expect(textEditsBetween(lines("a"), lines("b"))).toBeUndefined();
     });
 });

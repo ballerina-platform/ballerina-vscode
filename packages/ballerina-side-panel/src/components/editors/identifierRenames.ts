@@ -29,15 +29,21 @@ export function isRenamedInPlace(field: FormField, inputType: InputType | undefi
 }
 
 /**
- * One edit of a rename: the text at `line`:`offset` (up to `endOffset`) changed length by `delta`.
- * Without `endOffset`, the edit is taken to end just after `offset`.
+ * One edit of a rename, in the coordinates of the source before it: the text from `line`:`offset` to
+ * `endLine`:`endOffset` was replaced. On one line, `delta` is the change in length. An edit that adds or
+ * removes line breaks (the formatting after a rename can) also gives `newLines`, the line breaks in the new
+ * text, and `lastLineLength`, the length of the new text after its last one. Without `endLine` the edit
+ * stays on `line`; without `endOffset` it ends just after `offset`.
  */
 export interface AppliedRename {
     fileName?: string;
     line: number;
     offset: number;
+    endLine?: number;
     endOffset?: number;
     delta: number;
+    newLines?: number;
+    lastLineLength?: number;
 }
 
 /**
@@ -72,23 +78,50 @@ export function sameFile(a: string | undefined, b: string | undefined): boolean 
     return absolute.endsWith("/" + relative.replace(/^\.\//, ""));
 }
 
-/** A position moves by every edit of the rename that ends at or before it on its line. */
+/**
+ * Where a position is after one edit. A position before the edit's end (or inside what it replaced) stays.
+ * One on the edit's last line, after it, follows the new text; one on a later line moves by the lines the
+ * edit added or removed.
+ */
+const mapThroughEdit = (position: LinePosition, edit: AppliedRename): LinePosition => {
+    const endLine = edit.endLine ?? edit.line;
+    const endOffset = edit.endOffset ?? edit.offset + 1;
+    if (position.line < endLine || (position.line === endLine && position.offset < endOffset)) {
+        return position;
+    }
+    const newLines = edit.newLines ?? 0;
+    if (position.line > endLine) {
+        const lines = newLines - (endLine - edit.line);
+        return lines === 0 ? position : { ...position, line: position.line + lines };
+    }
+    // The length of the new text's last line; for a one-line edit, the replaced length plus the change.
+    const lastLineLength = edit.lastLineLength ?? (endOffset - edit.offset) + edit.delta;
+    const line = edit.line + newLines;
+    const offset = (newLines === 0 ? edit.offset : 0) + lastLineLength + (position.offset - endOffset);
+    return line === position.line && offset === position.offset ? position : { ...position, line, offset };
+};
+
+/**
+ * Where a position is after a rename's edits, all in the coordinates before it. They are applied from the end
+ * of the file back, so each edit's coordinates still hold when it is applied.
+ */
 const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosition => {
     if (!position) {
         return position;
     }
-    const delta = edits
-        .filter((edit) => edit.line === position.line && position.offset >= (edit.endOffset ?? edit.offset + 1))
-        .reduce((sum, edit) => sum + edit.delta, 0);
-    return delta === 0 ? position : { ...position, offset: position.offset + delta };
+    return [...edits]
+        // At one start, the edit that reaches further first: a replacement there, then a line inserted before it.
+        .sort((a, b) => b.line - a.line || b.offset - a.offset
+            || (b.endLine ?? b.line) - (a.endLine ?? a.line) || (b.endOffset ?? b.offset + 1) - (a.endOffset ?? a.offset + 1))
+        .reduce(mapThroughEdit, position);
 };
 
 /**
- * Moves a range through renames applied after it was read, in the order they were applied. A rename
- * changes only the length of the lines it edits, so it shifts what follows an edit on that line and
- * nothing else: renaming a function moves its parameters, renaming a parameter moves the ones after
- * it, and a reference on the same line (a default such as `f(int a, int b = a, string c)`) moves
- * what follows it too. Each rename's edits are in the coordinates the previous rename left.
+ * Moves a range through renames applied after it was read, in the order they were applied. Renaming a
+ * function moves its parameters, renaming a parameter moves the ones after it, a reference on the same line
+ * (a default such as `f(int a, int b = a, string c)`) moves what follows it too, and lines the formatting
+ * added or removed move what comes after them. Each rename's edits are in the coordinates the previous
+ * rename left.
  */
 export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): LineRange {
     return renames.reduce((current, rename) => {
@@ -104,21 +137,24 @@ export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdi
     }, range);
 }
 
-/**
- * The LS's edits for a rename as the log keeps them. A rename edits identifiers only, so each edit
- * sits on one line; an edit that spans lines or writes one is left out, as the log cannot place it.
- */
+/** A rename's text edits (what it changed in the file) as the log keeps them. */
 export function renameEditsFromTextEdits(fileName: string | undefined, textEdits: TextEdit[] | undefined): AppliedRename[] {
     return (textEdits ?? [])
-        .filter((edit) => edit?.range?.start && edit.range.end
-            && edit.range.start.line === edit.range.end.line && !edit.newText.includes("\n"))
-        .map((edit) => ({
-            fileName,
-            line: edit.range.start.line,
-            offset: edit.range.start.character,
-            endOffset: edit.range.end.character,
-            delta: edit.newText.length - (edit.range.end.character - edit.range.start.character),
-        }));
+        .filter((edit) => edit?.range?.start && edit.range.end)
+        .map((edit) => {
+            const text = edit.newText ?? "";
+            const lastBreak = text.lastIndexOf("\n");
+            return {
+                fileName,
+                line: edit.range.start.line,
+                offset: edit.range.start.character,
+                endLine: edit.range.end.line,
+                endOffset: edit.range.end.character,
+                delta: text.length - (edit.range.end.character - edit.range.start.character),
+                newLines: text.split("\n").length - 1,
+                lastLineLength: lastBreak < 0 ? text.length : text.length - lastBreak - 1,
+            };
+        });
 }
 
 const samePosition = (a: LinePosition | undefined, b: LinePosition | undefined): boolean =>

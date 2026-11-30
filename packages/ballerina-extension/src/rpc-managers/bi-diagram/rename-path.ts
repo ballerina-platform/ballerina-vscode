@@ -140,17 +140,128 @@ function lineEdits(line: number, before: string, after: string): RenameTextEdit[
     return edits;
 }
 
+/** Above this many cells, a file's change is not diffed by lines; the LS's rename edits stand in. */
+const MAX_FILE_DIFF_CELLS = 1_000_000;
+
+/** The length of a line without the line break, for edits that remove whole lines at the end of the file. */
+const lineEnd = (lines: string[], index: number) => ({ line: index, character: lines[index].length });
+
 /**
  * The edits that turn a file's text before a rename into its text after the rename was saved, which also formats
- * the whole document. Each edit is in the coordinates before the rename and stays on its line. Undefined when the
- * two differ in their number of lines: such a change (the formatter joining or splitting lines) moves positions
- * from one line to another, which these one-line edits cannot describe.
+ * the whole document. Each edit is in the coordinates before the rename. Lines are matched first (a longest common
+ * subsequence of whole lines), so lines the formatter added or removed are edits of their own and the lines around
+ * them keep their place; a changed line is then diffed by tokens, so its edits keep to what changed on it.
+ * Undefined when the changed part of the file is too large to diff.
  */
 export function textEditsBetween(before: string, after: string): RenameTextEdit[] | undefined {
     const oldLines = before.split(/\r?\n/);
     const newLines = after.split(/\r?\n/);
-    if (oldLines.length !== newLines.length) {
+    let head = 0;
+    while (head < oldLines.length && head < newLines.length && oldLines[head] === newLines[head]) {
+        head++;
+    }
+    let tail = 0;
+    while (tail < oldLines.length - head && tail < newLines.length - head
+        && oldLines[oldLines.length - 1 - tail] === newLines[newLines.length - 1 - tail]) {
+        tail++;
+    }
+    const n = oldLines.length - head - tail;
+    const m = newLines.length - head - tail;
+    if ((n + 1) * (m + 1) > MAX_FILE_DIFF_CELLS) {
         return undefined;
     }
-    return oldLines.flatMap((line, index) => (line === newLines[index] ? [] : lineEdits(index, line, newLines[index])));
+    // lcs[i * (m + 1) + j]: the longest common subsequence of the changed old lines from i and new lines from j.
+    const lcs = new Uint32Array((n + 1) * (m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            lcs[i * (m + 1) + j] = oldLines[head + i] === newLines[head + j]
+                ? lcs[(i + 1) * (m + 1) + j + 1] + 1
+                : Math.max(lcs[(i + 1) * (m + 1) + j], lcs[i * (m + 1) + j + 1]);
+        }
+    }
+    const edits: RenameTextEdit[] = [];
+    /** New lines inserted before old line `at` (the end of the file when `at` is past it). */
+    const insertLines = (at: number, lines: string[]) => {
+        edits.push(at < oldLines.length
+            ? { range: { start: { line: at, character: 0 }, end: { line: at, character: 0 } }, newText: lines.join("\n") + "\n" }
+            : { range: { start: lineEnd(oldLines, at - 1), end: lineEnd(oldLines, at - 1) }, newText: "\n" + lines.join("\n") });
+    };
+    /** Old lines [from, to) removed. */
+    const removeLines = (from: number, to: number) => {
+        edits.push(to < oldLines.length
+            ? { range: { start: { line: from, character: 0 }, end: { line: to, character: 0 } }, newText: "" }
+            : { range: { start: from > 0 ? lineEnd(oldLines, from - 1) : { line: 0, character: 0 }, end: lineEnd(oldLines, to - 1) }, newText: "" });
+    };
+    /**
+     * A run of old lines [oldFrom, oldTo) replaced by new lines [newFrom, newTo), absolute line numbers. Blank lines
+     * pair with blank lines and the others with the others (a longest common subsequence of the two kinds), so a
+     * blank line the formatter added or removed is a line of its own, and a changed line is diffed against the line
+     * it became; what is left over is inserted or removed.
+     */
+    const emitRun = (oldFrom: number, oldTo: number, newFrom: number, newTo: number) => {
+        const kind = (line: string) => (line.trim() === "" ? 0 : 1);
+        const p = oldTo - oldFrom;
+        const q = newTo - newFrom;
+        const pairs = Array.from({ length: p + 1 }, () => new Array<number>(q + 1).fill(0));
+        for (let x = p - 1; x >= 0; x--) {
+            for (let y = q - 1; y >= 0; y--) {
+                pairs[x][y] = kind(oldLines[oldFrom + x]) === kind(newLines[newFrom + y])
+                    ? pairs[x + 1][y + 1] + 1
+                    : Math.max(pairs[x + 1][y], pairs[x][y + 1]);
+            }
+        }
+        let x = 0;
+        let y = 0;
+        let removedFrom = -1;
+        let inserted: string[] = [];
+        const flush = () => {
+            if (removedFrom >= 0) {
+                removeLines(oldFrom + removedFrom, oldFrom + x);
+                removedFrom = -1;
+            }
+            if (inserted.length > 0) {
+                insertLines(oldFrom + x, inserted);
+                inserted = [];
+            }
+        };
+        while (x < p || y < q) {
+            if (x < p && y < q && kind(oldLines[oldFrom + x]) === kind(newLines[newFrom + y])) {
+                flush();
+                edits.push(...lineEdits(oldFrom + x, oldLines[oldFrom + x], newLines[newFrom + y]));
+                x++;
+                y++;
+            } else if (y < q && (x === p || pairs[x][y + 1] >= pairs[x + 1][y])) {
+                inserted.push(newLines[newFrom + y]);
+                y++;
+            } else {
+                if (inserted.length > 0) {
+                    flush();
+                }
+                if (removedFrom < 0) {
+                    removedFrom = x;
+                }
+                x++;
+            }
+        }
+        flush();
+    };
+    let i = 0;
+    let j = 0;
+    let runOld = 0;
+    let runNew = 0;
+    while (i < n || j < m) {
+        if (i < n && j < m && oldLines[head + i] === newLines[head + j]) {
+            emitRun(head + runOld, head + i, head + runNew, head + j);
+            i++;
+            j++;
+            runOld = i;
+            runNew = j;
+        } else if (j < m && (i === n || lcs[i * (m + 1) + j + 1] >= lcs[(i + 1) * (m + 1) + j])) {
+            j++;
+        } else {
+            i++;
+        }
+    }
+    emitRun(head + runOld, head + n, head + runNew, head + m);
+    return edits;
 }

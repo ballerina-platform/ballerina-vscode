@@ -27,6 +27,7 @@ import type { LineRange } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
 import { IdentifierEditor } from "../components/editors/IdentifierEditor";
 import { IdentifierRenameLog, renameEditsFromTextEdits, sameFile, shiftRangeForRenames } from "../components/editors/identifierRenames";
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { renderWithForm } from "./formHarness";
 import { TestRpcContext } from "./rpcHarness";
 
@@ -131,15 +132,108 @@ describe("renameEditsFromTextEdits", () => {
 
     it("turns each one-line LS edit into a change in length at its place", () => {
         expect(renameEditsFromTextEdits("main.bal", [edit(4, 15, 16, "abc"), edit(7, 3, 9, "x")])).toEqual([
-            { fileName: "main.bal", line: 4, offset: 15, endOffset: 16, delta: 2 },
-            { fileName: "main.bal", line: 7, offset: 3, endOffset: 9, delta: -5 },
+            { fileName: "main.bal", line: 4, offset: 15, endLine: 4, endOffset: 16, delta: 2, newLines: 0, lastLineLength: 3 },
+            { fileName: "main.bal", line: 7, offset: 3, endLine: 7, endOffset: 9, delta: -5, newLines: 0, lastLineLength: 1 },
         ]);
     });
 
-    it("leaves out edits it cannot place on one line", () => {
-        expect(renameEditsFromTextEdits("main.bal", [edit(4, 15, 2, "abc", 5), edit(4, 1, 2, "a\nb")])).toEqual([]);
+    // The formatting after a rename can add or remove lines; those edits are kept with what they do to lines.
+    it("keeps an edit that adds or removes lines, with the line breaks it writes", () => {
+        expect(renameEditsFromTextEdits("main.bal", [edit(4, 0, 0, "\n", 4), edit(6, 0, 0, "", 8)])).toEqual([
+            { fileName: "main.bal", line: 4, offset: 0, endLine: 4, endOffset: 0, delta: 1, newLines: 1, lastLineLength: 0 },
+            { fileName: "main.bal", line: 6, offset: 0, endLine: 8, endOffset: 0, delta: 0, newLines: 0, lastLineLength: 0 },
+        ]);
         expect(renameEditsFromTextEdits("main.bal", undefined)).toEqual([]);
     });
+});
+
+// Corpus: fixtures/renames/issue-*.json. Each case is a source file, the text of a form's node in it, and what
+// happens while the form is open: renames made in the form, renames the log does not see, and the host passing
+// its range again (rebuilt from what it read, re-read from the source, or refreshed while a rename is in flight).
+type RenameStep =
+    | { rename: [string, string] }
+    | { renameOutside: [string, string] }
+    | { rebuild: true }
+    | { reread: true }
+    | { refreshInFlight: [string, string] };
+interface RenameScenario {
+    name: string;
+    file: string;
+    hostFile?: string;
+    source: string;
+    node: string;
+    steps: RenameStep[];
+    expect: string;
+}
+const scenarios: RenameScenario[] = loadFixtures<{ cases: RenameScenario[] }>(__dirname, "fixtures", "renames")
+    .flatMap((fixture) => fixture.data.cases);
+
+/** The LS's edits for renaming every whole-word `from` in `text` to `to`. */
+const renameEdits = (text: string, from: string, to: string) => {
+    const lines = text.split("\n");
+    const pattern = new RegExp(`(?<![\\w$])${from.replace(/[$]/g, "\\$")}(?![\\w$])`, "g");
+    return lines.flatMap((line, index) => [...line.matchAll(pattern)].map((m) => ({
+        newText: to,
+        range: { start: { line: index, character: m.index! }, end: { line: index, character: m.index! + from.length } },
+    })));
+};
+const applyRename = (text: string, from: string, to: string) =>
+    text.split("\n").map((line) => line.replace(new RegExp(`(?<![\\w$])${from}(?![\\w$])`, "g"), to)).join("\n");
+
+/** Where `snippet` is in `text`: its first occurrence, on one line. */
+const locate = (text: string, snippet: string, fileName: string): LineRange => {
+    const lines = text.split("\n");
+    const line = lines.findIndex((l) => l.includes(snippet));
+    if (line < 0) {
+        throw new Error(`"${snippet}" is not in the source:\n${text}`);
+    }
+    const offset = lines[line].indexOf(snippet);
+    return { fileName, startLine: { line, offset }, endLine: { line, offset: offset + snippet.length } };
+};
+
+describe("IdentifierRenameLog over the rename corpus", () => {
+    it("has scenarios", () => {
+        expect(scenarios.length).toBeGreaterThan(0);
+    });
+
+    it.each(scenarios.map((s) => [s.name, s] as const))(
+        "INVARIANT: the host's range covers the node where the source now has it: %s",
+        (_name, s) => {
+            const hostFile = s.hostFile ?? s.file;
+            const log = new IdentifierRenameLog();
+            let text = s.source;
+            let nodeText = s.node;
+            const read = locate(text, nodeText, hostFile);
+            let host = log.trackHostRange(read)!;
+            const renameInForm = ([from, to]: [string, string], refresh: boolean) => {
+                const slot = log.begin();
+                const edits = renameEdits(text, from, to);
+                text = applyRename(text, from, to);
+                nodeText = applyRename(nodeText, from, to);
+                if (refresh) {
+                    host = log.trackHostRange(locate(text, nodeText, hostFile))!;
+                }
+                log.complete(slot, renameEditsFromTextEdits(s.file, edits));
+            };
+            for (const step of s.steps) {
+                if ("rename" in step) {
+                    renameInForm(step.rename, false);
+                } else if ("refreshInFlight" in step) {
+                    renameInForm(step.refreshInFlight, true);
+                } else if ("renameOutside" in step) {
+                    const [from, to] = step.renameOutside;
+                    text = applyRename(text, from, to);
+                    nodeText = applyRename(nodeText, from, to);
+                } else if ("rebuild" in step) {
+                    host = log.trackHostRange({ ...read, startLine: { ...read.startLine }, endLine: { ...read.endLine } })!;
+                } else {
+                    host = log.trackHostRange(locate(text, nodeText, hostFile), true)!;
+                }
+            }
+            expect(nodeText).toBe(s.expect);
+            expect(log.current(host)).toEqual(locate(text, nodeText, hostFile));
+        }
+    );
 });
 
 describe("IdentifierRenameLog", () => {
