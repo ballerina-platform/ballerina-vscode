@@ -16,16 +16,14 @@
  * under the License.
  */
 
-jest.mock("../rpc-managers/bi-diagram/rpc-manager", () => ({ BiDiagramRpcManager: class {} }));
-jest.mock("../utils/config", () => ({ getProjectTomlValues: jest.fn() }));
+import { addToolToList, toolNames } from "../rpc-managers/ai-agent/tool-list";
 
-import { addToolToList, toolNames } from "../rpc-managers/ai-agent/a2a-toolkit";
-
-describe("a2a toolkit helpers", () => {
+describe("the agent's tools list", () => {
     it("reads the entries of a list's source text", () => {
         expect(toolNames("[a, b ,c]")).toEqual(["a", "b", "c"]);
         expect(toolNames("[]")).toEqual([]);
         expect(toolNames("")).toEqual([]);
+        expect(toolNames("tools")).toEqual([]);
     });
 
     it("adds a toolkit to a list given as source text, once", () => {
@@ -33,6 +31,8 @@ describe("a2a toolkit helpers", () => {
         expect(addToolToList("[sumTool, weatherAgent]", "weatherAgent")).toBe("[sumTool, weatherAgent]");
         expect(addToolToList("", "weatherAgent")).toBe("[weatherAgent]");
         expect(addToolToList(undefined, "weatherAgent")).toBe("[weatherAgent]");
+        // A name already there keeps its place
+        expect(addToolToList("[weatherAgent, sumTool]", "weatherAgent")).toBe("[weatherAgent, sumTool]");
     });
 
     it("adds a toolkit to a list given as form entries, once", () => {

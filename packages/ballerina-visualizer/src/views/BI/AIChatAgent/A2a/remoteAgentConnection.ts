@@ -115,12 +115,6 @@ export function credentialCheck(card: A2aAgentCardInfo, values: CredentialValues
     };
 }
 
-/** The identifiers an expression reads, so the configurables behind a toolkit can be found. */
-export function identifiersIn(expression: string | undefined): string[] {
-    const withoutStrings = (expression ?? "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
-    return Array.from(new Set(withoutStrings.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []));
-}
-
 /**
  * The Agent URL field takes an expression, so a URL typed without quotes would be written into the code as is and not
  * compile. A bare http(s) URL is quoted; a string, a configurable or any other expression is kept as typed.
@@ -128,6 +122,12 @@ export function identifiersIn(expression: string | undefined): string[] {
 export function quoteBareUrl(value: string): string {
     const trimmed = value.trim();
     return /^https?:\/\/[^\s"]+$/i.test(trimmed) ? `"${trimmed}"` : value;
+}
+
+/** Whether an expression is a string: a quoted literal, or a URL typed without quotes, which is quoted on save. */
+export function isStringLiteral(expression: string): boolean {
+    const trimmed = expression.trim();
+    return trimmed.startsWith("\"") || trimmed.startsWith("string `") || quoteBareUrl(trimmed) !== trimmed;
 }
 
 /** An empty record (`{}`, with or without blank lines) adds nothing to the toolkit's init, so it is left out. */

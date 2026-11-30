@@ -125,36 +125,37 @@ describe("a2a remote agent helpers", () => {
     describe("fetching a card", () => {
         it("fetches the card from the well-known path and suggests a variable name", async () => {
             const fetchImpl = jest.fn().mockResolvedValue(response(200, weatherCard));
-            const result = await fetchAgentCard("http://localhost:9092/", {}, fetchImpl);
+            const result = await fetchAgentCard("http://localhost:9092/", fetchImpl);
             expect(fetchImpl.mock.calls[0][0]).toBe("http://localhost:9092/.well-known/agent-card.json");
-            expect(result).toMatchObject({ agentUrl: "http://localhost:9092", toolkitName: "weatherAgent", fromJson: false });
+            expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Accept: "application/json" });
+            expect(result).toMatchObject({ toolkitName: "weatherAgent" });
             expect(result.unsupported).toBeUndefined();
-        });
-
-        it("sends the given headers with the request", async () => {
-            const fetchImpl = jest.fn().mockResolvedValue(response(200, weatherCard));
-            await fetchAgentCard("http://gw/agents/weather", { "X-API-Key": "k" }, fetchImpl);
-            expect(fetchImpl.mock.calls[0][1].headers).toMatchObject({ "X-API-Key": "k", Accept: "application/json" });
         });
 
         it("reports a card behind credentials on 401 and 403, which the toolkit can still read with headers", async () => {
             for (const status of [401, 403]) {
-                const result = await fetchAgentCard("http://gw/a", {}, jest.fn().mockResolvedValue(response(status, {})));
-                expect(result).toEqual({ agentUrl: "http://gw/a", credentialsRequired: true });
+                const result = await fetchAgentCard("http://gw/a", jest.fn().mockResolvedValue(response(status, {})));
+                expect(result).toEqual({ credentialsRequired: true });
             }
         });
 
         it("reports other statuses and an unreachable agent", async () => {
-            expect((await fetchAgentCard("http://h", {}, jest.fn().mockResolvedValue(response(404, {})))).error)
+            expect((await fetchAgentCard("http://h", jest.fn().mockResolvedValue(response(404, {})))).error)
                 .toContain("answered 404");
-            expect((await fetchAgentCard("http://h", {}, jest.fn().mockRejectedValue(new Error("down")))).error)
+            expect((await fetchAgentCard("http://h", jest.fn().mockRejectedValue(new Error("down")))).error)
                 .toContain("couldn't be reached");
+        });
+
+        it("says the agent was reached when its card isn't JSON", async () => {
+            const html = { ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected token <"); } } as unknown as Response;
+            const { error } = await fetchAgentCard("http://h", jest.fn().mockResolvedValue(html));
+            expect(error).toBe("The response from /.well-known/agent-card.json is not JSON. Check the URL.");
         });
 
         it("reads a pasted card without a URL", async () => {
             const result = await fetchAgentCard(JSON.stringify(weatherCard));
-            expect(result).toMatchObject({ fromJson: true, toolkitName: "weatherAgent" });
-            expect(result.agentUrl).toBeUndefined();
+            expect(result).toMatchObject({ toolkitName: "weatherAgent" });
+            expect(result.card?.name).toBe("Weather Agent");
         });
 
         it("refuses text that is not a URL or a card", async () => {
@@ -165,7 +166,7 @@ describe("a2a remote agent helpers", () => {
         });
 
         const fetched = async (supportedInterfaces: unknown[]) =>
-            fetchAgentCard("http://h", {}, jest.fn().mockResolvedValue(response(200, { ...weatherCard, supportedInterfaces })));
+            fetchAgentCard("http://h", jest.fn().mockResolvedValue(response(200, { ...weatherCard, supportedInterfaces })));
 
         it("accepts a card that offers only JSON-RPC", async () => {
             const result = await fetched([{ protocolBinding: "JSONRPC", url: "http://h/rpc", protocolVersion: "1.0" }]);
@@ -204,7 +205,7 @@ describe("a2a remote agent helpers", () => {
         ])("refuses a card from before A2A 1.0 (%s)", async (_label, legacy) => {
             const { supportedInterfaces: _s, ...rest } = weatherCard;
             const card = { ...rest, ...legacy };
-            const result = await fetchAgentCard("http://h", {}, jest.fn().mockResolvedValue(response(200, card)));
+            const result = await fetchAgentCard("http://h", jest.fn().mockResolvedValue(response(200, card)));
             expect(result.unsupported).toContain("before A2A 1.0");
         });
     });

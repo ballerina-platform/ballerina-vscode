@@ -18,7 +18,7 @@
 
 import type { A2aAgentCardInfo } from "@wso2/ballerina-core";
 import {
-    credentialCheck, identifiersIn, isEmptyRecord, quoteBareUrl,
+    credentialCheck, isEmptyRecord, isStringLiteral, quoteBareUrl,
 } from "../../../../../views/BI/AIChatAgent/A2a/remoteAgentConnection";
 
 const card = (requiredSchemes: string[], kind = "Bearer", acceptsSecret = true, anonymousAllowed = false): A2aAgentCardInfo => ({
@@ -90,14 +90,6 @@ describe("an API key, which Client Config can't send", () => {
         (code) => expect(credentialCheck(apiKey, { clientConfig: "", ...code }).notice).toBeUndefined());
 });
 
-describe("the configurables a toolkit reads", () => {
-    it("finds the identifiers an expression reads, ignoring strings", () => {
-        expect(identifiersIn('{"X-API-Key": weatherAgentApiKey}')).toEqual(["weatherAgentApiKey"]);
-        expect(identifiersIn("{auth: {token: aToken}}")).toEqual(["auth", "token", "aToken"]);
-        expect(identifiersIn(undefined)).toEqual([]);
-    });
-});
-
 describe("quoteBareUrl", () => {
     it.each([
         ["http://localhost:9201/", "\"http://localhost:9201/\""],
@@ -111,4 +103,12 @@ describe("quoteBareUrl", () => {
 describe("isEmptyRecord", () => {
     it.each(["{}", "{\n\n}", " { } "])("treats %j as empty", (value) => expect(isEmptyRecord(value)).toBe(true));
     it.each(["", "{auth: {token: t}}", "()"])("treats %j as set", (value) => expect(isEmptyRecord(value)).toBe(false));
+});
+
+describe("telling a URL from a card given in code", () => {
+    it.each(['"http://localhost:9302"', "http://localhost:9302", '"localhost:9302"', "string `http://${host}`"])(
+        "reads %s as a string, so the form fetches it", (expression) => expect(isStringLiteral(expression)).toBe(true));
+
+    it.each(["weatherAgentUrl", "{name: \"Weather\", skills: []}", "cards[0]"])(
+        "leaves %s to the toolkit", (expression) => expect(isStringLiteral(expression)).toBe(false));
 });

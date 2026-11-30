@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
  *
  * WSO2 LLC. licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
@@ -67,7 +67,7 @@ export function UseAgentOptions({ onUseIntegrationAgent, onUseA2aAgent }: UseAge
                     </OptionHeader>
                     <OptionDescription>
                         Call an agent that runs anywhere, built with any framework, over the A2A protocol.
-                        It is added as one tool, and the conversation is kept for you.
+                        It is added as one tool. The conversation context is kept across calls.
                     </OptionDescription>
                 </OptionCard>
             </Column>

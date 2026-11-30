@@ -121,7 +121,6 @@ export interface A2aSkillInfo {
     id: string;
     name: string;
     description: string;
-    tags: string[];
     examples: string[];
 }
 
@@ -140,13 +139,12 @@ export interface A2aSecuritySchemeInfo {
     location?: string;
 }
 
-/** The parts of an Agent Card the "Use Remote Agent (A2A)" form shows. */
+/** The parts of an Agent Card the "A2A Agent" form shows. */
 export interface A2aAgentCardInfo {
     name: string;
     description: string;
     version: string;
     provider?: string;
-    documentationUrl?: string;
     /** The interface `a2a:Client` takes: the first in card order that is JSON-RPC or HTTP+JSON for A2A 1.0. */
     endpointUrl?: string;
     protocolBinding?: string;
@@ -179,16 +177,10 @@ export interface A2aAgentCardInfo {
 export interface A2aCardFetchRequest {
     /** An agent URL, an Agent Card URL, or the card's JSON text. */
     source: string;
-    /** Headers to send when fetching the card, for an agent behind a gateway that protects it. Never stored. */
-    headers?: Record<string, string>;
 }
 
 export interface A2aCardFetchResponse {
     card?: A2aAgentCardInfo;
-    /** The agent's base URL, with any `/.well-known/agent-card.json` suffix removed. */
-    agentUrl?: string;
-    /** Set when the source was pasted JSON rather than a URL, so no URL is known. */
-    fromJson?: boolean;
     /** A suggested name for the toolkit variable, derived from the card name. */
     toolkitName?: string;
     /** Set when the toolkit cannot call the agent, such as a card with no JSON-RPC or HTTP+JSON interface for A2A 1.0. */
@@ -201,18 +193,8 @@ export interface A2aCardFetchResponse {
     error?: string;
 }
 
-/** A configurable the remote agent's connection reads, declared with the toolkit. */
-export interface A2aConfigurable {
-    name: string;
-    /** The Ballerina expression it defaults to, such as `"http://localhost:9092"`. Empty for a required one. */
-    defaultValue?: string;
-    /** The value written to Config.toml, as plain text. Never written into the code. */
-    configValue?: string;
-}
-
 export interface A2aToolKitUpdateRequest {
     agentFlowNode: FlowNode;
     /** The `A2A_TOOL_KIT` node: a new one from the template, or an existing one being edited. */
     updatedNode: FlowNode;
-    configurables: A2aConfigurable[];
 }

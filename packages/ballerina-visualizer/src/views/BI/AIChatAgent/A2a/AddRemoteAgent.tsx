@@ -28,10 +28,10 @@ import {
     withCurrentAgentTools,
 } from "../utils";
 import { AgentCardView } from "./AgentCardView";
-import { credentialCheck, isEmptyRecord, quoteBareUrl } from "./remoteAgentConnection";
+import { credentialCheck, isEmptyRecord, isStringLiteral, quoteBareUrl } from "./remoteAgentConnection";
 
 /**
- * "Use Remote Agent (A2A)": the `ai:A2aToolKit` form the language server describes (`A2A_TOOL_KIT`), shown with
+ * "A2A Agent": the `ai:A2aToolKit` form the language server describes (`A2A_TOOL_KIT`), shown with
  * FlowNodeForm like the MCP server form. The remote agent's Agent Card is read from the Agent Card field when Fetch Card is clicked and
  * shown under it, and it decides whether the toolkit's secret is required.
  */
@@ -53,7 +53,12 @@ const FORM_DESCRIPTION = "Call an agent that runs anywhere, over the A2A protoco
 // Shown when the agent asks for credentials to serve its card
 const PROTECTED_CARD_NOTICE = "The agent asks for credentials to show its Agent Card, so it can't be shown here. "
     + "Set them in Client Config (its auth field) under Advanced Configurations: the toolkit sends them when it reads "
-    + "the card. A header such as a gateway key goes in code, as the toolkit's headers";
+    + "the card. A header such as a gateway key goes in code, as the toolkit's headers.";
+// Shown when the Agent Card field holds the card itself, or a variable that isn't a URL the form can read
+const CARD_IN_CODE_NOTICE = "The Agent Card is given in code, so it isn't shown here. The toolkit reads it when the "
+    + "agent starts.";
+// Shown when the project's ai package has no ai:A2aToolKit, so the language server's template has no init parameters
+const NO_TOOLKIT_ERROR = "This project's ballerina/ai package has no A2aToolKit. Update ballerina/ai to add A2A agents.";
 // A new toolkit's variable until the card names it
 const DEFAULT_VARIABLE_NAME = "remoteAgent";
 
@@ -148,6 +153,8 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
     const [unsupported, setUnsupported] = useState<string>();
     // The agent asks for credentials to serve its card, so it can't be shown; the toolkit can still read it
     const [cardProtected, setCardProtected] = useState(false);
+    // The Agent Card field holds an a2a:AgentCard value, or a name the form can't resolve to a URL
+    const [cardInCode, setCardInCode] = useState(false);
     const [agentValue, setAgentValue] = useState("");
     const [secretValue, setSecretValue] = useState("");
     const [clientConfigValue, setClientConfigValue] = useState("");
@@ -183,8 +190,9 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
                     filePath: agentFile.filePath,
                     id: { node: A2A_TOOL_KIT },
                 });
-                if (!response.flowNode) {
-                    throw new Error("The language server returned no A2A toolkit template.");
+                // An ai package without ai:A2aToolKit gives a template with none of its init parameters
+                if (!(response.flowNode?.properties as Record<string, unknown> | undefined)?.[AGENT_FIELD_KEY]) {
+                    throw new Error(NO_TOOLKIT_ERROR);
                 }
                 selectInputs(response.flowNode);
                 if (response.flowNode.metadata) {
@@ -234,8 +242,9 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
             } catch (e) {
                 console.error("Error loading the A2A toolkit form:", e);
                 if (!cancelled) {
-                    setLoadFailed((e as Error)?.message?.startsWith("Couldn't find")
-                        ? (e as Error).message
+                    const message = (e as Error)?.message;
+                    setLoadFailed(message?.startsWith("Couldn't find") || message === NO_TOOLKIT_ERROR
+                        ? message
                         : "The remote agent form could not be loaded. Close this panel and try again.");
                 }
             }
@@ -261,8 +270,16 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
         setCard(undefined);
         setUnsupported(undefined);
         setCardProtected(false);
+        setCardInCode(false);
         if (!source) {
             setCardError(undefined);
+            return;
+        }
+        // A string is read as the card's URL, and anything else (a card record, or a name the form can't resolve to a
+        // URL) is left for the toolkit to read when the agent starts
+        if (!isStringLiteral(expression) && !/^https?:\/\//i.test(source)) {
+            setCardError(undefined);
+            setCardInCode(true);
             return;
         }
         setCardLoading(true);
@@ -309,6 +326,7 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
         setCard(undefined);
         setUnsupported(undefined);
         setCardProtected(false);
+        setCardInCode(false);
         setCardError(undefined);
         setCardLoading(false);
     }, []);
@@ -335,13 +353,13 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
         if (!latest.current) {
             await refreshAgentNodeLineRange(latest.node, rpcClient);
         }
-        await rpcClient.getAIAgentRpcClient().updateA2aToolKit({ agentFlowNode: latest.node, updatedNode: node, configurables: [] });
+        await rpcClient.getAIAgentRpcClient().updateA2aToolKit({ agentFlowNode: latest.node, updatedNode: node });
         await rpcClient.getAIAgentRpcClient().fixMissingImports().catch((): undefined => undefined);
         return await resolveAgentNodePosition(latest.node, rpcClient);
     };
 
     const handleSave = async (node?: FlowNode) => {
-        if (!node || (!card && !cardProtected) || unsupported || secretError) {
+        if (!node || (!card && !cardProtected && !cardInCode) || unsupported || secretError) {
             return;
         }
         const properties = node.properties as Record<string, { value?: unknown }> | undefined;
@@ -383,15 +401,15 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
                 error={cardError}
                 unsupported={unsupported}
                 problem={urlHint ?? secretError}
-                notice={cardProtected ? PROTECTED_CARD_NOTICE : credentials?.notice}
+                notice={cardProtected ? PROTECTED_CARD_NOTICE : cardInCode ? CARD_IN_CODE_NOTICE : credentials?.notice}
                 canFetch={Boolean(removeQuotes(agentValue).trim())}
                 // A URL typed without quotes is read as the URL, and quoted when the toolkit is saved
                 onFetch={() => fetchCard(quoteBareUrl(agentValue))}
             />
         ),
         index: 1,
-    }], [card, cardLoading, cardError, unsupported, secretError, urlHint, cardProtected, agentValue, fetchCard,
-        credentials?.notice]);
+    }], [card, cardLoading, cardError, unsupported, secretError, urlHint, cardProtected, cardInCode, agentValue,
+        fetchCard, credentials?.notice]);
 
     // The card decides the credential, and Client Config is where the form takes it
     const clientConfigNeeded = credentials?.needsClientConfig ?? false;
@@ -411,15 +429,15 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
     // A new card changes the secret's rules, so the secret is checked again against them
     useEffect(() => {
         formRef.current?.revalidate([CLIENT_CONFIG_FIELD_KEY]);
-    }, [card, cardProtected, cardError]);
+    }, [card, cardProtected, cardInCode, cardError]);
 
     const customValidator = useCallback((fieldKey: string, value: unknown) =>
         fieldKey === CLIENT_CONFIG_FIELD_KEY && card
             ? credentialCheck(card, { clientConfig: stringOf(value), secret: secretValue, headers: headersValue }).problem
             : undefined, [card, secretValue, headersValue]);
 
-    const disableSave = isSaving || cardLoading || (!card && !cardProtected) || Boolean(cardError) || Boolean(unsupported)
-        || Boolean(secretError);
+    const disableSave = isSaving || cardLoading || (!card && !cardProtected && !cardInCode) || Boolean(cardError)
+        || Boolean(unsupported) || Boolean(secretError);
 
     if (loadFailed) {
         return <Container><LoadError>{loadFailed}</LoadError></Container>;
