@@ -160,7 +160,16 @@ export namespace FileUtils {
         const sourcePath = path.join(dmDataDir, sourceFile);
         const targetPath = path.join(newProjectPath, targetFile);
         // Keep VS Code working copies synced before external disk write to avoid save/unsavable prompts.
-        await page.executePaletteCommand('File: Save All');
+        // executePaletteCommand types without waiting for the palette to open; when it opens after the keys
+        // (seen on the Windows runner) it stays open and empty over the data mapper, so close it and retry.
+        const quickInput = page.page.locator('.quick-input-widget');
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await page.executePaletteCommand('File: Save All');
+            if (await quickInput.waitFor({ state: 'hidden', timeout: 3000 }).then(() => true, () => false)) {
+                break;
+            }
+            await page.page.keyboard.press('Escape');
+        }
         fs.writeFileSync(targetPath, fs.readFileSync(sourcePath, 'utf8'), { flag: 'w' });
         // Explicitly touch only the updated file so file watchers get a path-specific change signal.
         const now = new Date();
