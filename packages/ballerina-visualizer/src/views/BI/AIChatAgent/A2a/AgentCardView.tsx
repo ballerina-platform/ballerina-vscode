@@ -70,14 +70,6 @@ const CapabilityItem = styled.li<{ on: boolean }>`
     color: ${(p: { on: boolean }) => (p.on ? ThemeColors.ON_SURFACE : ThemeColors.ON_SURFACE_VARIANT)};
 `;
 
-const ModeItem = styled.li`
-    &::before {
-        content: "\2022";
-        margin-right: 6px;
-        color: ${ThemeColors.ON_SURFACE_VARIANT};
-    }
-`;
-
 const Skill = styled.div`
     padding: 4px 0;
     border-top: 1px solid ${ThemeColors.OUTLINE_VARIANT};
@@ -133,7 +125,7 @@ function Modes({ label, modes }: { label: string; modes: string[] }) {
         <Row>
             <Label>{label}</Label>
             <Value>
-                <List>{modes.map((mode) => <ModeItem key={mode}>{mode}</ModeItem>)}</List>
+                <List>{modes.map((mode) => <li key={mode}>{mode}</li>)}</List>
             </Value>
         </Row>
     );
