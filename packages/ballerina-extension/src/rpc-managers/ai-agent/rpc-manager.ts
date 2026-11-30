@@ -16,6 +16,9 @@
  * under the License.
  */
 import {
+    A2aCardFetchRequest,
+    A2aCardFetchResponse,
+    A2aToolKitUpdateRequest,
     AIAgentAPI,
     AiModuleOrgRequest,
     AiModuleOrgResponse,
@@ -55,6 +58,8 @@ import { addMissingImports, checkProjectDiagnostics, removeUnusedImports } from 
 import { CONFIGURE_DEFAULT_MODEL_COMMAND } from "../../features/ai/constants";
 import { mcpAccessToken } from "../../features/agent-manager/mcp";
 import { generateAgentSkills as generateAgentSkillsService } from "../../features/ai/service/agent-skills/agentSkills";
+import { fetchAgentCard } from "./a2a-remote-agent";
+import { addToolToList } from "./tool-list";
 
 const FIX_MISSING_IMPORTS_TIMEOUT_MS = 20000;
 
@@ -140,6 +145,42 @@ export class AiAgentRpcManager implements AIAgentAPI {
                 console.log(error);
             }
         });
+    }
+
+    /**
+     * Writes a remote agent connection: the `ai:A2aToolKit` variable in `connections.bal`, and the variable in the
+     * agent's `tools`.
+     */
+    async updateA2aToolKit(params: A2aToolKitUpdateRequest): Promise<void> {
+        await this.writeToolKit(params.agentFlowNode, params.updatedNode);
+    }
+
+    /**
+     * Writes a toolkit variable in `connections.bal` and adds it to the agent's `tools`. The agent and the toolkit are
+     * generated together, so both files change in one formatted edit.
+     */
+    private async writeToolKit(agentFlowNode: FlowNode, toolKitNode: FlowNode): Promise<void> {
+        const projectPath = StateMachine.context().projectPath;
+        const agentsFilePath = Utils.joinPath(URI.file(projectPath), agentFlowNode.codedata.lineRange.fileName).fsPath;
+        const connectionsFilePath = Utils.joinPath(URI.file(projectPath), "connections.bal").fsPath;
+        if (!existsSync(connectionsFilePath)) {
+            await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
+        }
+        const toolKitName = String(toolKitNode.properties["variable"].value);
+        agentFlowNode.properties["tools"].value = addToolToList(agentFlowNode.properties["tools"].value, toolKitName);
+
+        const nodes = [
+            { filePath: agentsFilePath, flowNode: agentFlowNode },
+            { filePath: connectionsFilePath, flowNode: toolKitNode },
+        ];
+        const source = await StateMachine.langClient().getSourceCode(
+            { filePath: agentsFilePath, flowNode: agentFlowNode, nodes }
+        );
+        await updateSourceCode({ textEdits: textEditsOrThrow(source), preformatted: source.formatted });
+    }
+
+    async fetchA2aAgentCard(params: A2aCardFetchRequest): Promise<A2aCardFetchResponse> {
+        return fetchAgentCard(params.source);
     }
 
     async getMcpTools(params: McpToolsRequest): Promise<McpToolsResponse> {
@@ -238,14 +279,6 @@ export class AiAgentRpcManager implements AIAgentAPI {
     }
 
     async updateMCPToolKit(params: McpToolUpdateRequest): Promise<void> {
-        const projectPath = StateMachine.context().projectPath;
-        const agentsFilePath = Utils.joinPath(URI.file(projectPath), params.agentFlowNode.codedata.lineRange.fileName).fsPath;
-        const connectionsFilePath = Utils.joinPath(URI.file(projectPath), "connections.bal").fsPath;
-        if (!existsSync(connectionsFilePath)) {
-            await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
-        }
-        const mcpToolKitVarName = params.updatedNode.properties["variable"].value;
-
         // 1. Use the updatedNode from params for the MCP ToolKit edits
         if (params.updatedNode) {
             if (params.selectedTools.length === 0) {
@@ -288,67 +321,7 @@ export class AiAgentRpcManager implements AIAgentAPI {
 
         }
 
-        // Update the agent's tools array with the toolkit variable name.
-        const agentFlowNode = params.agentFlowNode;
-        let toolsValue = agentFlowNode.properties["tools"].value;
-
-        // Parse existing tools and add the variable name
-        if (typeof toolsValue === "string" && typeof mcpToolKitVarName === "string") {
-            const toolsArray = this.parseToolsString(toolsValue);
-            if (toolsArray.length > 0) {
-                // Add the variable name if not exists
-                if (!toolsArray.includes(mcpToolKitVarName)) {
-                    toolsArray.push(mcpToolKitVarName);
-                }
-                // Update the tools value
-                toolsValue = `[${toolsArray.join(", ")}]`;
-            } else {
-                toolsValue = `[${mcpToolKitVarName}]`;
-            }
-        } else if (Array.isArray(toolsValue) && typeof mcpToolKitVarName === "string") {
-            const toolExists = toolsValue.some((tool: any) => tool.value === mcpToolKitVarName);
-            if (!toolExists) {
-                (toolsValue as any[]).push({
-                    metadata: {
-                        label: mcpToolKitVarName,
-                        description: "",
-                    },
-                    value: mcpToolKitVarName,
-                    optional: false,
-                    editable: false,
-                });
-            }
-        } else {
-            toolsValue = `[${mcpToolKitVarName}]`;
-        }
-
-        // Set the updated tools value
-        agentFlowNode.properties["tools"].value = toolsValue;
-
-        // 3. Generate the agent and the toolkit together, so both files change in one formatted edit
-        const nodes = [
-            { filePath: agentsFilePath, flowNode: agentFlowNode },
-            { filePath: connectionsFilePath, flowNode: params.updatedNode },
-        ];
-        const source = await StateMachine.langClient().getSourceCode(
-            { filePath: agentsFilePath, flowNode: agentFlowNode, nodes }
-        );
-        await updateSourceCode({ textEdits: textEditsOrThrow(source), preformatted: source.formatted });
-    }
-
-    private parseToolsString(toolsStr: string): string[] {
-        // Remove brackets and split by comma
-        const trimmed = toolsStr.trim();
-        if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-            return [];
-        }
-        const inner = trimmed.substring(1, trimmed.length - 1);
-        // Handle empty array case
-        if (!inner.trim()) {
-            return [];
-        }
-        // Split by comma and trim each element
-        return inner.split(",").map((tool) => tool.trim());
+        await this.writeToolKit(params.agentFlowNode, params.updatedNode);
     }
 
     private toCamelCase(str: string): string {
