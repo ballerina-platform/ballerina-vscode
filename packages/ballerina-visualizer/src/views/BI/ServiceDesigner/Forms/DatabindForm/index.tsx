@@ -26,12 +26,12 @@ import {
     Divider,
     LinkButton,
     ProgressIndicator,
-    SidePanelBody,
     TextField,
     ThemeColors,
     Tooltip,
     Typography,
 } from "@wso2/ui-toolkit";
+import { PanelBody } from "../../styles";
 import { useEffect, useState } from "react";
 import { upperFirst } from "lodash";
 import { AssistMark, SectionChanges, useAssistSource } from "@wso2/ballerina-side-panel";
@@ -401,7 +401,7 @@ export function DatabindForm(props: DatabindFormProps) {
     return (
         <>
             {(isLoading || isSaving) && <ProgressIndicator id="remote-loading-bar" />}
-            <SidePanelBody>
+            <PanelBody>
                 <PartsFormAssist location={assistLocation} {...databindSubject(model, isNew, serviceModuleName)} />
                 <EditorContentColumn>
                     {/* Message Configuration Section */}
@@ -656,7 +656,7 @@ export function DatabindForm(props: DatabindFormProps) {
                     }}
                     sx={{ justifyContent: "flex-end" }}
                 />
-            </SidePanelBody>
+            </PanelBody>
 
             {/* FormTypeEditor Modal for Add Payload */}
             <EntryPointTypeCreator

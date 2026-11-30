@@ -16,12 +16,12 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import styled from "@emotion/styled";
 import { ConfigProperties, ConfigVariable, DIRECTORY_MAP, getPrimaryInputType, isSamePath, LineRange, ListenerModel, ModelResolutionError, NodePosition, ProjectStructureArtifactResponse, PropertyModel, ServiceModel } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { BrowserViewContent } from "../DataBrowser";
-import { AssistActionEntry, AssistAsk } from "@wso2/ballerina-side-panel";
+import { AssistActionEntry, AssistAsk, UnsavedChangesContext, useReportUnsavedChanges } from "@wso2/ballerina-side-panel";
 import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography } from "@wso2/ui-toolkit";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { AssistView, TitleBar } from "../../../components/TitleBar";
@@ -277,6 +277,10 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     const [formValidityMap, setFormValidityMap] = useState<{ [key: string]: boolean }>({});
     const hasDiagnostics = Object.values(formValidityMap).some(isValid => !isValid);
     const hasDirtyChanges = Object.values(dirtyFormMap).some(isDirty => isDirty);
+    // Save Changes writes the source without submitting the forms, so the page reports its edits and the forms do not.
+    useReportUnsavedChanges(hasDirtyChanges);
+    const unsavedChanges = useContext(UnsavedChangesContext);
+    const formsScope = useMemo(() => unsavedChanges && { ...unsavedChanges, report: (): void => undefined }, [unsavedChanges]);
 
     const handleFormValidityChange = useCallback((formKey: string, isValid: boolean) => {
         setFormValidityMap(prev => {
@@ -303,14 +307,16 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     }, [position]);
 
     const handedOffRef = useRef(false);
+    const editedHere = () => { handedOffRef.current = false; };
     const dirtyRef = useRef(dirtyFormMap);
     dirtyRef.current = dirtyFormMap;
     const serviceArtifactRef = useRef<ProjectStructureArtifactResponse>();
     const updateRef = useRef(0);
     // A change made elsewhere, e.g. by the Copilot chat, can move the service; unsaved edits stay unless the chat took them over.
+    const keepsEdits = () => Object.values(dirtyRef.current).some(Boolean) && !handedOffRef.current;
     useEffect(() => rpcClient.onProjectContentUpdated(async () => {
         const last = serviceArtifactRef.current;
-        if (!last || (Object.values(dirtyRef.current).some(Boolean) && !handedOffRef.current)) {
+        if (!last || keepsEdits()) {
             return;
         }
         const update = ++updateRef.current;
@@ -324,7 +330,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
         const { startLine, startColumn, endLine, endColumn } = service.position;
         const lineRange = { startLine: { line: startLine, offset: startColumn }, endLine: { line: endLine, offset: endColumn } };
         const found = await rpcClient.getServiceDesignerRpcClient().getServiceModelFromCode({ filePath: props.filePath, codedata: { lineRange } });
-        if (found?.service && update === updateRef.current) {
+        if (found?.service && update === updateRef.current && !keepsEdits()) {
             handedOffRef.current = false;
             setPosition({ ...service.position });
         }
@@ -806,10 +812,11 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
             attachedListeners={getAttachedListenerNames(serviceModel.properties?.listener)}
             assistRequest={assistRequest}
         />
-        , POPUP_IDS.ATTACH_LISTENER, "Attach Listener", 600, 500);
+        , POPUP_IDS.ATTACH_LISTENER, "Attach Listener", undefined, 480);
 
     return (
         <AssistView onHandedOff={() => { handedOffRef.current = true; }}>
+            <UnsavedChangesContext.Provider value={formsScope}>
             <TopNavigationBar projectPath={props.projectPath} />
             {!serviceModel && isServiceLoading && (
                 <LoadingContainer>
@@ -828,7 +835,8 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                         <BrowserViewContent padding>
                             <ConnectorUpgradeBanner orgName={serviceModel.orgName} packageName={serviceModel.packageName} />
                             {/* The negative margin runs the split through ViewContent's bottom padding, so the divider reaches the page bottom. */}
-                            <div style={{ flex: 1, minHeight: 0, marginBottom: -20 }}>
+                            {/* An edit after a hand-off is the user's again, so a later project update must not reload over it. */}
+                            <div style={{ flex: 1, minHeight: 0, marginBottom: -20 }} onKeyDownCapture={editedHere} onPointerDownCapture={editedHere}>
                                 <div style={{ height: '100%' }}>
                                     <SplitView defaultWidths={[20, 80]}>
                                         {/* Left side tree view */}
@@ -1024,6 +1032,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                         </BrowserViewContent>
                     </>
                 )}
+            </UnsavedChangesContext.Provider>
         </AssistView >
     );
 }
@@ -1164,6 +1173,13 @@ namespace S {
         flex-direction: column;
     `;
 
+    export const EmptyText = styled.p`
+        margin: 16px 0 0;
+        font-size: 14px;
+        text-align: center;
+        color: var(--vscode-descriptionForeground);
+    `;
+
     export const LoadingContainer = styled.div`
         display: flex;
         flex-direction: column;
@@ -1203,6 +1219,8 @@ function AttachListenerModal(props: AttachListenerModalProps) {
     const [isLoading, setIsLoading] = useState<boolean>(false);
 
     const [attachingListener, setAttachingListener] = useState<string | undefined>(undefined);
+    // Whether the project has listeners of this kind that are all on this service already.
+    const [allAttached, setAllAttached] = useState(false);
 
 
     const [listenerModel, setListenerModel] = useState<ListenerModel>(undefined);
@@ -1214,7 +1232,14 @@ function AttachListenerModal(props: AttachListenerModalProps) {
             moduleName: props.moduleName,
             removeDeprecated: props.removeDeprecated
         }).then(res => {
-            setExistingListeners(res.listeners.filter(listener => !props.attachedListeners.includes(listener)).filter(listener => !listener.includes("+")));
+            const listeners = res.listeners.filter(listener => !listener.includes("+"));
+            const available = listeners.filter(listener => !props.attachedListeners.includes(listener));
+            setExistingListeners(available);
+            setAllAttached(listeners.length > 0);
+            // Nothing to pick, so the form opens on creating one.
+            if (available.length === 0) {
+                handleTabChange("new");
+            }
         }).finally(() => {
             setIsLoading(false);
         });
@@ -1314,8 +1339,12 @@ function AttachListenerModal(props: AttachListenerModalProps) {
 
                     {!isLoading && existingListeners.length === 0 && (
                         <S.LoadingContainer>
-                            <Typography variant="h4" sx={{ marginTop: '16px', textAlign: 'center' }}>No existing listeners found</Typography>
-                            <LinkButton sx={{ marginTop: '10px' }} onClick={() => {
+                            <S.EmptyText>
+                                {allAttached
+                                    ? `All ${props.moduleName} listeners are already attached to this service.`
+                                    : `No ${props.moduleName} listeners in this project yet.`}
+                            </S.EmptyText>
+                            <LinkButton sx={{ marginTop: '4px' }} onClick={() => {
                                 handleTabChange("new");
                             }}> <Codicon name="add" /> Create New Listener</LinkButton>
                         </S.LoadingContainer>
@@ -1364,6 +1393,7 @@ function AttachListenerModal(props: AttachListenerModalProps) {
                             onSubmit={onCreateNewListener}
                             formSubmitText={attachingListener ? "Saving..." : "Save"}
                             isSaving={!!attachingListener}
+                            inModal
                         />
                     )}
                 </S.TabContainer>

@@ -1,6 +1,9 @@
-final int count = 0;
+string counter = "";
+final string region = "eu";
+string total = "";
 
-function update() {
-    int count = 1;
+function handle() {
+    string counter = "";
+    string region = "";
     
 }

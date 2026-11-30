@@ -21,7 +21,7 @@ import { z } from "zod";
 import { AssistFlowChange, ExpressionAssistAction, ExpressionAssistRequest, ExpressionAssistResponse } from "@wso2/ballerina-core";
 import { SYSTEM_PROMPT, buildUserPrompt, fixedChoices, scopeNames } from "./prompts";
 import { asDeclared, createConfigurableTool, namedIn } from "./configurable";
-import { checkExpression, describeEnclosing, describeExpectedType, stripSemicolon } from "./context";
+import { checkExpression, describeEnclosing, describeExpectedType, stripSemicolon, withReferencedNodes } from "./context";
 import { candidateImports, describeInScope, lookupTools } from "./tools";
 import { AttemptState, FLOW_CHANGE_INPUT, IMPORTS, askUserTool, attemptFeedback, cannotDoTool, checkSlot, explainTool, failureOf, firstCall, handOffRequestErrors, newAttemptState, recordAttempt, secretInValue } from "./attempt";
 import { runAssist, withEscalation } from "./run";
@@ -66,15 +66,16 @@ function runField(req: ExpressionAssistRequest, run: RunState, model: AnthropicM
         model,
         prepare: async () => {
             const value = req.context.expression.trim();
+            const site = { ...req, context: { ...req.context, property: await withReferencedNodes(req, req.context.property) } };
             const [scope, type, errors, enclosing] = await Promise.all([
                 describeInScope(req),
-                describeExpectedType(req),
+                describeExpectedType(site),
                 req.diagnostics ?? (req.mode === "fix" && value ? checkExpression(req, value, {}).catch((): string[] => []) : Promise.resolve([])),
                 describeEnclosing(req),
             ]);
             return {
                 system: SYSTEM_PROMPT,
-                prompt: buildUserPrompt(req, scope, type, errors, enclosing) + earlierTry,
+                prompt: buildUserPrompt(site, scope, type, errors, enclosing) + earlierTry,
                 tools: buildTools(req, run, type, scopeNames(scope)),
                 maxSteps: MAX_STEPS,
                 done: () => run.verified || run.stalled || answered(run),

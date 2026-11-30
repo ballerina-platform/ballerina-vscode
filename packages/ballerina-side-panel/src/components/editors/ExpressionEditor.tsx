@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue, UseFormTrigger } from 'react-hook-form';
+import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue, UseFormTrigger, UseFormResetField } from 'react-hook-form';
 import styled from '@emotion/styled';
 import {
     Button,
@@ -30,7 +30,7 @@ import {
     ThemeColors
 } from '@wso2/ui-toolkit';
 import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButton";
-import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode } from './utils';
+import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
 import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
 import { getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
@@ -108,6 +108,7 @@ type ExpressionEditorProps = ContextAwareExpressionEditorProps &
         watch: UseFormWatch<any>;
         setValue: UseFormSetValue<FieldValues>;
         trigger?: UseFormTrigger<FieldValues>;
+        resetField?: UseFormResetField<FieldValues>;
         targetLineRange?: LineRange;
         fileName: string;
     };
@@ -120,6 +121,12 @@ export namespace S {
         gap: '4px',
         fontFamily: 'var(--font-family)',
         position: 'relative',
+    });
+
+    export const InputHint = styled.div({
+        marginTop: '4px',
+        fontSize: '12px',
+        color: 'var(--vscode-descriptionForeground)'
     });
 
     export const Ribbon = styled.div({
@@ -406,12 +413,23 @@ const assistableMode = (inputMode: InputMode, canSwitchToExpression: boolean) =>
     || ([InputMode.TEXT, InputMode.NUMBER, ...STRUCTURED_MODES].includes(inputMode) && canSwitchToExpression);
 
 function HeaderAssistButton({ inputMode, disabled }: { inputMode: InputMode; disabled?: boolean }) {
-    return STRUCTURED_MODES.includes(inputMode) ? <AssistButton disabled={disabled} /> : null;
+    return [...STRUCTURED_MODES, ...CHOICE_MODES].includes(inputMode) ? <AssistButton disabled={disabled} /> : null;
 }
 
 const choiceValues = (inputMode: InputMode, field: FormField): string[] => inputMode === InputMode.BOOLEAN
     ? ["true", "false"]
     : field.types?.filter(isDropDownType).flatMap((type) => type.options.map((option) => option.value)) ?? [];
+
+const NODE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// A node reference select shows any node of its kind by name, including one its list has not loaded, and its own options, e.g. the default model provider.
+const isChoice = (inputMode: InputMode, expression: string, field: FormField): boolean =>
+    inputMode === InputMode.SELECT && field.codedata?.searchNodesKind
+        ? NODE_NAME.test(expression) || nodeOptions(field).includes(expression)
+        : choiceValues(inputMode, field).includes(expression);
+
+const nodeOptions = (field: FormField): string[] =>
+    [...(field.codedata?.staticItems ?? []), ...(field.codedata?.initialItems ?? [])].map((item: { value: string }) => item.value);
 
 // Whether a proposal has to land in the expression editor because this mode can't show it, e.g. orders[0] for a record.
 function needsExpressionEditor(inputMode: InputMode, expression: string, field: FormField): boolean {
@@ -420,7 +438,7 @@ function needsExpressionEditor(inputMode: InputMode, expression: string, field: 
         return false;
     }
     if (CHOICE_MODES.includes(inputMode)) {
-        return !choiceValues(inputMode, field).includes(expression);
+        return !isChoice(inputMode, expression, field);
     }
     if (inputMode === InputMode.RECORD) {
         return !expression.trim().startsWith("{");
@@ -509,6 +527,8 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const { field, fieldKey: key, inputMode, readOnly, watch, fieldRef, sanitizedExpression, expanded } = props;
     const markKey = useAssistKey(key);
     const { updateImports, form, nodeInfo, fields } = useFormContext();
+    // A list or map mode holds its items, not text; the helper reads and compares the expression they make.
+    const fieldText = (): string => String(toExpressionText(watch(key)) ?? "");
     const modeSwitcherContext = useModeSwitcherContext();
     // A text or number field can still take a computed value: it switches to Expression mode when one is applied.
     const canSwitchToExpression = switchesToExpression(modeSwitcherContext);
@@ -532,7 +552,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             })
             : undefined,
         abort: props.abortExpressionAssist,
-        getValue: () => watch(key) ?? "",
+        getValue: fieldText,
         sensitive: isSensitiveField(field.label, key),
         handOff: inPopover ? (messages, pending) => host.handOff(messages, { key, label: field.label }, pending) : undefined,
         review: host ? (proposal, request) => writeForReview(proposal, request) : undefined,
@@ -589,7 +609,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const display = (expression: string) => proposalText(inputMode, expression, sanitizedExpression);
     // Applied as an edit in the editor, so the value goes through the same change path as typing.
     const applyProposal = async (proposal: Proposal, focus = true) => {
-        await runValueActions(props.runAssistActions, proposal.actions, watch(key) ?? "");
+        await runValueActions(props.runAssistActions, proposal.actions, fieldText());
         if (proposal.imports) {
             updateImports?.(key, proposal.imports);
         }
@@ -614,10 +634,10 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             setExpandedRevision((revision) => revision + 1);
         }
     };
-    useAssistField(hosted, key, field, () => watch(key) ?? "", applyProposal);
+    useAssistField(hosted, key, field, fieldText, applyProposal);
     // The suggestion lands in the field at once; the card under it keeps, undoes or revises it, as for a form change.
     const writeForReview = async (proposal: Proposal, request: string) => {
-        const before = watch(key) ?? "";
+        const before = fieldText();
         // A configurable the value names is declared as it lands; Undo removes it with the value.
         const removeCreated = await runValueActions(props.runAssistActions, proposal.actions, before);
         await applyProposal({ ...proposal, actions: undefined }, false);
@@ -644,11 +664,11 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     };
     const presence = usePresence(!hosted && assist.open);
     const assistPanel = hosted ? (
-        <HostedFieldPanel scope={scope} assist={assist} value={watch(key) ?? ""} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+        <HostedFieldPanel scope={scope} assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
     ) : presence.shown && (
         // Only the expanded editor has no host; its card sits under the editor, as in the panel.
         <AssistCardFrame closing={presence.closing} gap headless onClose={assist.close}>
-            <FieldAssistPanel assist={assist} value={watch(key) ?? ""} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+            <FieldAssistPanel assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
         </AssistCardFrame>
     );
     const fix = (errorMessages: string[]) => {
@@ -682,6 +702,10 @@ export const FieldActionLink = ({ field, inputMode, onOpenExpandedMode }: { fiel
     );
 };
 
+// Only a field that can switch to Expression points there for a variable or a calculation.
+const numbersOnlyHint = (canSwitchToExpression: boolean) =>
+    canSwitchToExpression ? "Numbers only. Switch to Expression for a variable or a calculation." : "Numbers only.";
+
 export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const {
         autoFocus,
@@ -696,6 +720,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         watch,
         setValue,
         trigger,
+        resetField,
         fieldKey,
         completions,
         triggerCharacters,
@@ -899,6 +924,8 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         diagnosticsFetchedTargetLineRange: undefined
     });
     const fieldValue = (inputMode === InputMode.PROMPT || inputMode === InputMode.TEMPLATE) && rawExpression ? rawExpression(watch(key)) : watch(key);
+    const [numbersOnly, setNumbersOnly] = useState(false);
+    useEffect(() => setNumbersOnly(false), [fieldValue, inputMode]);
 
     // Initial render
     useEffect(() => {
@@ -929,7 +956,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         if (inputMode === InputMode.RECORD && recordTypeField && onOpenRecordConfigPage) {
             const currentValue = watch(key) || '';
             // Create onChange callback that updates the form value
-            const onChangeCallback = (value: string, imports?: Imports) => {
+            const onChangeCallback = (value: string, isUserEdit?: boolean, imports?: Imports) => {
                 if (imports) {
                     updateImports?.(key, imports);
                 }
@@ -937,6 +964,10 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                     controllerOnChange(value);
                 } else {
                     setValue(key, value);
+                }
+                // A value the record page generated on opening is where the field starts, not an edit.
+                if (isUserEdit === false) {
+                    resetField?.(key, { defaultValue: value, keepError: true });
                 }
                 setFormDiagnostics([]);
                 revalidateShownError();
@@ -1031,7 +1062,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     };
 
     const handleSaveExpandedMode = (value: string) => {
-        setValue(key, value);
+        setValue(key, value, { shouldDirty: true });
         revalidateShownError();
         if (field.onValueChange) {
             field.onValueChange(value);
@@ -1136,7 +1167,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                     render={({ field: { name, value, onChange }, fieldState: { error } }) => {
                         return (
                             <div>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                     <div style={{ flex: 1, minWidth: 0, position: 'relative', cursor: readOnly ? 'not-allowed' : undefined }}>
                                         {isLoading && <SkeletonBase height="28px" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, borderRadius: '2px' }} />}
                                         <div style={{ visibility: isLoading ? 'hidden' : 'visible', opacity: readOnly ? 0.7 : 1 }}>
@@ -1168,7 +1199,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                     // Run the connector-shipped rules on this edit (sync client rules
                                                     // now, ls.* debounced) so their messages render live.
                                                     liveDiagnostics.onValueChange(rawValue);
-                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
+                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || currentMode === InputMode.NUMBER || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
                                                         getExpressionEditorDiagnostics(
                                                             (required ?? !field.optional) || updatedValue !== '',
                                                             typeof rawValue === 'string' ? rawValue : JSON.stringify(rawValue),
@@ -1220,6 +1251,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 onNormalizeValue={(normalizedValue: string) => {
                                                     setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
                                                 }}
+                                                onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
                                             />
                                         </div>
@@ -1229,7 +1261,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             appearance="icon"
                                             onClick={onRemove}
                                             tooltip="Remove"
-                                            sx={{ marginTop: '2px', flexShrink: 0 }}
+                                            sx={{ flexShrink: 0 }}
                                         >
                                             <Codicon name="trash" sx={{ color: ThemeColors.ERROR }} />
                                         </Button>
@@ -1258,6 +1290,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             {warningMessages.length > 0 && (
                                                 <WarningBanner warningMsg={warningMessages.join('\n')} />
                                             )}
+                                            {numbersOnly && inputMode === InputMode.NUMBER && <S.InputHint role="status">{numbersOnlyHint(switchesToExpression(modeSwitcherContext))}</S.InputHint>}
                                         </>
                                     );
                                 })()}
@@ -1272,6 +1305,9 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                         errorAction={fixAction}
                                         field={field}
                                         value={watch(key)}
+                                        onNormalizeValue={(normalizedValue: string) => {
+                                            setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
+                                        }}
                                         onChange={async (updatedValue: string, updatedCursorPosition: number) => {
 
                                             // clear field diagnostics

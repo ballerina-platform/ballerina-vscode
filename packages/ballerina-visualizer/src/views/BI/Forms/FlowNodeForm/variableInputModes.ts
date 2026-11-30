@@ -230,6 +230,9 @@ export const getVariableExpressionTypes = (typeModes: InputType[], serverExpress
     return [...typeModes, { fieldType: serverExpressionType ?? "EXPRESSION", selected: false }];
 };
 
-// The expression mode has no type of its own, so its check would compile `any|error x = <expr>;` instead of the variable's statement.
-export const withVariableType = (types: InputType[], variableType?: string): InputType[] =>
-    types.map((type) => (variableType?.trim() && !type.ballerinaType ? { ...type, ballerinaType: variableType.trim() } : { ...type }));
+// The LS checks `<ballerinaType> __reserved__ = <expression>`, so a variable's initializer needs its declared type there.
+export const withDeclaredType = (types: InputType[], isInitializer: boolean | undefined, declaredType?: string): InputType[] => {
+    const ballerinaType = isInitializer ? declaredType?.trim() : undefined;
+    return types.map((type) => (ballerinaType ? { ...type, ballerinaType } : { ...type }));
+};
+

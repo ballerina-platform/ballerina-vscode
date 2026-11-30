@@ -201,6 +201,19 @@ describe("form fields for the Copilot", () => {
         expect(topics.types.map((type) => type.selected)).toEqual([false, false, true]);
     });
 
+    it("treats a variable's action-or-expression mode as its expression mode and keeps the text mode's type when that mode has none", () => {
+        const note = field("expression", "TEXT", {
+            types: [
+                { fieldType: "TEXT", ballerinaType: "string", selected: true },
+                { fieldType: "ACTION_OR_EXPRESSION", selected: false },
+            ] as FormField["types"],
+        });
+        expect(assistTypes(note).find((type) => type.selected)).toMatchObject({ fieldType: "TEXT", ballerinaType: "string" });
+
+        writeFields(treeFields([note]), { expression: "order.note" }, writer({}));
+        expect(note.types.map((type) => type.selected)).toEqual([false, true]);
+    });
+
     it("keeps a field's types when it has no expression mode to switch to", () => {
         const name = field("name", "TEXT", { types: [{ fieldType: "TEXT", ballerinaType: "string", selected: true }] as FormField["types"] });
         expect(assistTypes(name)).toBe(name.types);

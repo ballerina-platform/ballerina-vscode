@@ -182,6 +182,12 @@ const PopupFormContent = styled.div`
 `;
 
 
+// Forms place their scrollbar 14px to their right; this gutter holds it without a horizontal scroll.
+const PopupFormScroll = styled(ScrollableContainer)`
+    margin-right: -14px;
+    padding-right: 14px;
+`;
+
 export const PopupForm = (props: PopupFormProps) => (
     <AssistHostProvider>
         <PopupFormBody {...props} />
@@ -269,7 +275,7 @@ const PopupFormBody = (props: PopupFormProps) => {
                     <Codicon name="close" onClick={onClose} />
                 </PopupFormHeader>
                 <PopupFormContent ref={contentRef}>
-                    <ScrollableContainer>{children}</ScrollableContainer>
+                    <PopupFormScroll>{children}</PopupFormScroll>
                 </PopupFormContent>
             </PopupFormBox>
         </PopupFormContainer>

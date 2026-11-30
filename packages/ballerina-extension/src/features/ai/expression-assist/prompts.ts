@@ -279,6 +279,7 @@ export function buildUserPrompt(req: ExpressionAssistRequest, scope: string, exp
         namesVariable(req.context.property) ? VARIABLE_TARGET_RULE : "",
         selectedKind(req.context.property) === "PROMPT" ? promptFieldRule(req) : "",
         listed.length ? `Allowed values, written exactly so; any other is rejected: ${listed.join(" | ")}` : "",
+        projectValuesLine(req.context.property),
         `Current value: ${req.valueWithheld ? "(withheld: it looks like a secret, so it is not shown)" : value || "(empty)"}`,
         errors.length ? `Current errors:\n${errors.map((e) => `- ${e}`).join("\n")}` : "",
         `In scope:\n${scope || "(nothing)"}`,
@@ -307,6 +308,11 @@ export function scopeNames(scope: string): string[] {
 // Plain text the model forgot to quote (0.0.0.0, localhost); never code, nor text that starts with a value in scope.
 export function looksLikePlainText(text: string, names: string[]): boolean {
     return !/["`(){}[\]+=?]/.test(text) && !names.some((name) => text.startsWith(`${name.replace(/^'/, "")}.`));
+}
+
+// Only a field that holds text gets the quote; for `any|error` a quoted missing variable would compile as a string.
+export function takesText(types: { fieldType?: string; ballerinaType?: string }[]): boolean {
+    return types.some(({ fieldType, ballerinaType = "" }) => fieldType === "TEXT" || fieldType === "STRING" || /\bstring\b|"/.test(ballerinaType));
 }
 
 // `order` is a keyword, so a parameter named 'order keeps its quote wherever it is used.
@@ -601,9 +607,12 @@ export function choices(property: FormAssistSlot["property"]): string[] {
     return (type as { options?: { value: string }[] } | undefined)?.options?.map((option) => option.value) ?? [];
 }
 
+// The modes a field's expression editor shows, e.g. a variable's ACTION_OR_EXPRESSION.
+const EXPRESSION_KINDS = new Set(["EXPRESSION", "ACTION_OR_EXPRESSION"]);
+
 // A select or a toggle with no expression mode takes nothing but its listed values.
 export const fixedChoices = (property: FormAssistSlot["property"]): string[] =>
-    property.types?.some((type) => type.fieldType === "EXPRESSION") ? [] : choices(property);
+    property.types?.some((type) => EXPRESSION_KINDS.has(type.fieldType)) ? [] : choices(property);
 
 const KIND_NAMES: Record<string, string> = {
     IDENTIFIER: "name",
@@ -619,13 +628,29 @@ export function listedValues(property: FormAssistSlot["property"]): string[] {
     return [...new Set((property.types ?? []).flatMap((type) => (type as { options?: { value: string }[] }).options?.map((option) => option.value) ?? []))];
 }
 
+type NodeItem = { value?: string; label?: string };
+
+// The options a node-reference select lists, e.g. its model providers, each with its label where that differs; object-typed values are not in the scope list.
+export function referencedNodes(property: FormAssistSlot["property"]): string[] {
+    const codedata = property.codedata as { staticItems?: NodeItem[]; initialItems?: NodeItem[] } | undefined;
+    const items = [...(codedata?.staticItems ?? []), ...(codedata?.initialItems ?? [])];
+    return [...new Set(items.flatMap((item) => (item.value ? [item.label && item.label !== item.value ? `${item.value} (${item.label})` : item.value] : [])))];
+}
+
+function projectValuesLine(property: FormAssistSlot["property"]): string {
+    const nodes = referencedNodes(property);
+    return nodes.length ? `The select lists: ${nodes.join(" | ")}. Pick one of these where one fits; write another expression only when none does.` : "";
+}
+
 export function declaredType(property: FormAssistSlot["property"]): string {
     const type = selectedType(property);
-    const allowed = choices(property);
+    const allowed = fixedChoices(property);
     if (allowed.length) {
         return `one of ${allowed.map((value) => JSON.stringify(value)).join(" | ")}, written bare`;
     }
     const base = (isStringPrompt(type) ? STRING_PROMPT : KIND_NAMES[type?.fieldType ?? ""]) ?? (type?.ballerinaType || "any");
     const listed = listedValues(property);
-    return listed.length ? `${base}, one of ${listed.join(" | ")} written exactly so` : base;
+    const nodes = referencedNodes(property);
+    const typed = listed.length ? `${base}, one of ${listed.join(" | ")} written exactly so` : base;
+    return nodes.length ? `${typed}; the select lists ${nodes.join(" | ")}, so pick one of these where one fits` : typed;
 }

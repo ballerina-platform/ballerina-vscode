@@ -788,17 +788,21 @@ export function appliedChanges(changes: Change[], request: string, formId: strin
     if (!undoable.length) {
         return undefined;
     }
-    // A configurable a change added goes once every change that names it is undone; a kept one still names it.
+    // A configurable a change added goes once every change that names it is undone and no value on the form, e.g. one a later turn set, names it.
     const undone = new Set<Change>();
-    const undo = (reverted: Change[]) => {
+    const undo = (reverted: Change[], form: FormAssistDescription | undefined) => {
         reverted.forEach((change) => undone.add(change));
         const names = [...new Set(reverted.flatMap((change) => change.creates ?? []))];
-        remove?.(names.filter((name) => undoable.every((change) => undone.has(change) || !change.creates?.includes(name))));
+        remove?.(names.filter((name) => !namedOn(form, name) && undoable.every((change) => undone.has(change) || !change.creates?.includes(name))));
     };
     const mark = (change: Change, revertIn: (form: FormAssistDescription) => FormAssistResponse, covers = [change]): AppliedMark => ({
         before: change.before, display: change.display, added: change.mark === "+", request, revertIn,
         revert: revertLive(live, revertIn),
-        undone: () => undo(covers),
+        // The field's editor may not hold the old value yet, so the check reads the form with this change put back.
+        undone: () => {
+            const form = live()?.describe();
+            undo(covers, form && afterRevert(form, revertIn(form)));
+        },
         label: change.label, after: change.after, values: change.values, note: change.note,
     });
     // A group's removed rows share its mark; each goes back under the row it followed, the lowest first so they keep their order.
@@ -818,20 +822,27 @@ export function appliedChanges(changes: Change[], request: string, formId: strin
     const revert = (keys: string[], form?: FormAssistDescription) => {
         const picked = undoable.filter(({ field, row }) => keys.includes(row?.field ?? field ?? ""))
             .sort((a, b) => rank(a) - rank(b) || (b.removed?.index ?? 0) - (a.removed?.index ?? 0));
-        undo(picked);
-        return picked.reduce<FormAssistResponse>((all, change) => {
+        const back = picked.reduce<FormAssistResponse>((all, change) => {
             const current = form && afterRevert(form, all);
             const back = change.row && current ? revertRow(change.id, change.row, current)
                 : change.removed && current ? restoreRow(change.id, change.removed, current) : change.revert!;
             return mergeReverts([all, back]);
         }, {});
+        undo(picked, form && afterRevert(form, back));
+        return back;
     };
     const rowMoves = Object.fromEntries(changes.flatMap(({ moves }) => moves ? [[moves.rowField, moves.to]] : []));
     return { formId, changes: changeKeys, marks, revert, rowMoves };
 }
 
-const afterRevert = (form: FormAssistDescription, revert: FormAssistResponse): FormAssistDescription =>
-    ({ ...form, groups: form.groups.map((group) => revert.groups?.[group.id] ? { ...group, rows: revert.groups[group.id] } : group) });
+const namedOn = (form: FormAssistDescription | undefined, name: string) => !!form && new RegExp(`\\b${name}\\b`)
+    .test([...form.slots.map((slot) => slot.value), ...form.groups.flatMap((group) => group.rows.flatMap(Object.values))].join("\n"));
+
+const afterRevert = (form: FormAssistDescription, { values = {}, groups = {} }: FormAssistResponse): FormAssistDescription => ({
+    ...form,
+    slots: form.slots.map((slot) => slot.path in values ? { ...slot, value: values[slot.path] } : slot),
+    groups: form.groups.map((group) => groups[group.id] ? { ...group, rows: groups[group.id] } : group),
+});
 
 // Later values win, so the oldest turn goes last.
 function mergeReverts(reverts: FormAssistResponse[]): FormAssistResponse {

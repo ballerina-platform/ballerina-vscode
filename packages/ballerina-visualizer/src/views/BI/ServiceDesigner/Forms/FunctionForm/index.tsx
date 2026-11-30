@@ -18,14 +18,14 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActionButtons, Divider, SidePanelBody, Typography, ProgressIndicator } from '@wso2/ui-toolkit';
+import { ActionButtons, Divider, Typography, ProgressIndicator } from '@wso2/ui-toolkit';
 import { FunctionName } from './FunctionName/FunctionName';
 import { FunctionReturn } from './Return/FunctionReturn';
 import styled from '@emotion/styled';
 import { FunctionModel, ParameterModel, PropertyModel, ReturnTypeModel } from '@wso2/ballerina-core';
 import { useAssistSource } from '@wso2/ballerina-side-panel';
 import { Parameters } from './Parameters/Parameters';
-import { EditorContentColumn } from '../../styles';
+import { EditorContentColumn, PanelBody } from '../../styles';
 import { AssistedField, PartsFormAssist, useEndOfFileLocation } from '../../../Forms/form-assist/PartsFormAssist';
 import { applyFunction, describeFunction, FUNCTION_SLOT } from './functionAssist';
 
@@ -86,7 +86,7 @@ export function FunctionForm(props: ResourceFormProps) {
 	return (
 		<>
 			{isLoading && <ProgressIndicator id="resource-loading-bar" />}
-			<SidePanelBody>
+			<PanelBody>
 				<PartsFormAssist location={assistLocation} node={`the ${model.name.value || "new"} function of a service`} subjectRange={model.codedata?.lineRange} />
 				<EditorContentColumn>
 					<AssistedField path={FUNCTION_SLOT.name}>
@@ -104,7 +104,7 @@ export function FunctionForm(props: ResourceFormProps) {
 					secondaryButton={{ text: "Cancel", onClick: onClose, tooltip: "Cancel" }}
 					sx={{ justifyContent: "flex-end" }}
 				/>
-			</SidePanelBody>
+			</PanelBody>
 		</>
 	);
 }

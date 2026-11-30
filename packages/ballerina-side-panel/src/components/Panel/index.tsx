@@ -23,6 +23,7 @@ import { BackIcon, CloseIcon } from "../../resources";
 import { AssistHeaderButton, AssistHostProvider } from "../editors/FieldAssist/AssistHost";
 import { BrowserSlotContext, useBrowserSlotHost, useDataBrowserWidth } from "../../context/insertTarget";
 import { DataBrowserResizeHandle } from "../DataBrowserResizeHandle";
+import { UnsavedChangesContext, useUnsavedChangesScope } from "../../context/unsavedChanges";
 
 // Matches the sub panel's outer corners, so whichever panel faces the canvas is rounded.
 const OUTER_RADIUS = "var(--vscode-cornerRadius-large, 8px)";
@@ -121,37 +122,41 @@ export function PanelContainer(props: PanelContainerProps) {
     ) : props.subPanel;
     const subPanelWidth = claimed ? browserWidth : props.subPanelWidth;
 
+    const { scope, confirmDiscard } = useUnsavedChangesScope();
+
     return (
-        <SidePanel
-            isOpen={show}
-            alignment="right"
-            overlay={overlay}
-            width={width || 400}
-            sx={{
-                fontFamily: "GilmerRegular",
-                backgroundColor: ThemeColors.SURFACE_DIM,
-                display: "flex",
-                flexDirection: "column",
-                // Side by side, a shadow would fall across the sub panel; a hairline border separates them.
-                ...(subPanel
-                    ? { boxShadow: "none", borderLeft: "1px solid var(--vscode-panel-border)" }
-                    : {
-                        boxShadow: "0 0 10px 0 rgba(0, 0, 0, 0.1)",
-                        borderTopLeftRadius: OUTER_RADIUS,
-                        borderBottomLeftRadius: OUTER_RADIUS,
-                    }),
-            }}
-            subPanel={subPanel}
-            subPanelWidth={subPanelWidth}
-        >
-            <AssistHostProvider review="start">
-                {title && <PanelHeader title={title} titleIcon={titleIcon} onBack={onBack} onClose={onClose} />}
-                {/* The body takes the height left under the title, so a form's 100% height ends at the panel's bottom. */}
-                <div style={{ flex: 1, minHeight: 0 }}>
-                    <BrowserSlotContext.Provider value={browserSlot}>{children}</BrowserSlotContext.Provider>
-                </div>
-            </AssistHostProvider>
-        </SidePanel>
+        <UnsavedChangesContext.Provider value={scope}>
+            <SidePanel
+                isOpen={show}
+                alignment="right"
+                overlay={overlay}
+                width={width || 400}
+                sx={{
+                    fontFamily: "GilmerRegular",
+                    backgroundColor: ThemeColors.SURFACE_DIM,
+                    display: "flex",
+                    flexDirection: "column",
+                    // Side by side, a shadow would fall across the sub panel; a hairline border separates them.
+                    ...(subPanel
+                        ? { boxShadow: "none", borderLeft: "1px solid var(--vscode-panel-border)" }
+                        : {
+                            boxShadow: "0 0 10px 0 rgba(0, 0, 0, 0.1)",
+                            borderTopLeftRadius: OUTER_RADIUS,
+                            borderBottomLeftRadius: OUTER_RADIUS,
+                        }),
+                }}
+                subPanel={subPanel}
+                subPanelWidth={subPanelWidth}
+            >
+                <AssistHostProvider review="start">
+                    {title && <PanelHeader title={title} titleIcon={titleIcon} onBack={onBack && (() => confirmDiscard(onBack))} onClose={() => confirmDiscard(onClose)} />}
+                    {/* The body takes the height left under the title, so a form's 100% height ends at the panel's bottom. */}
+                    <div style={{ flex: 1, minHeight: 0 }}>
+                        <BrowserSlotContext.Provider value={browserSlot}>{children}</BrowserSlotContext.Provider>
+                    </div>
+                </AssistHostProvider>
+            </SidePanel>
+        </UnsavedChangesContext.Provider>
     );
 }
 

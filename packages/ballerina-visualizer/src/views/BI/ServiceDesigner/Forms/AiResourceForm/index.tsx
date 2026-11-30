@@ -18,7 +18,8 @@
 
 import React, { useState } from 'react';
 import styled from '@emotion/styled';
-import { ActionButtons, CheckBox, Divider, ProgressIndicator, SidePanelBody } from '@wso2/ui-toolkit';
+import { ActionButtons, CheckBox, Divider, ProgressIndicator } from '@wso2/ui-toolkit';
+import { PanelBody } from '../../styles';
 import { FunctionModel, ParameterModel } from '@wso2/ballerina-core';
 import { useAssistSource } from '@wso2/ballerina-side-panel';
 import { ResourcePath } from '../ResourceForm/ResourcePath/ResourcePath';
@@ -77,7 +78,7 @@ export function AiResourceForm(props: AiResourceFormProps) {
     return (
         <>
             {isSaving && <ProgressIndicator id="resource-loading-bar" />}
-            <SidePanelBody>
+            <PanelBody>
                 <PartsFormAssist location={assistLocation} node={`the ${model.accessor.value} /${model.name.value} resource of a chat agent service`}
                     subjectRange={model.codedata?.lineRange} />
                 {/* Read-only, the way the HTTP form shows a resource that can't be edited. */}
@@ -107,7 +108,7 @@ export function AiResourceForm(props: AiResourceFormProps) {
                     secondaryButton={{ text: "Cancel", onClick: onClose, tooltip: "Cancel", disabled: isSaving }}
                     sx={{ justifyContent: "flex-end", marginTop: 16 }}
                 />
-            </SidePanelBody>
+            </PanelBody>
         </>
     );
 }

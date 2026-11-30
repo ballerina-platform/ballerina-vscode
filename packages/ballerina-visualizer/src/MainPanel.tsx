@@ -39,6 +39,7 @@ import { BiWsClientProvider } from "./views/BI/wsManager/WsClientContext";
 import { Global, css } from "@emotion/react";
 import styled from "@emotion/styled";
 import { LoadingRing } from "./components/Loader";
+import { UnsavedChangesGuard } from "./components/UnsavedChangesGuard";
 import { WebviewErrorState } from "./components/WebviewErrorState";
 import { useSuppressAgentStatusOrb, viewHidesAgentStatusOrb } from "./components/AgentStatusOrb/shared";
 import { FormCopilotOrb } from "./components/AgentStatusOrb/CopilotOrb";
@@ -1130,6 +1131,7 @@ const MainPanel = () => {
     };
 
     return (
+        <UnsavedChangesGuard>
         <AssistOrbProvider value={renderFormOrb}>
             <Global styles={globalStyles} />
             <VisualizerContainer id="visualizer-container">
@@ -1219,6 +1221,7 @@ const MainPanel = () => {
                 </ErrorBoundary>
             </VisualizerContainer>
         </AssistOrbProvider>
+        </UnsavedChangesGuard>
     );
 };
 

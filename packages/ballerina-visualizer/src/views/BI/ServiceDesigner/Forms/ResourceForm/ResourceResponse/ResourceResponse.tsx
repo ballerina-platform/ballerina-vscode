@@ -17,7 +17,7 @@
  */
 // tslint:disable: jsx-no-multiline-js
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import _ from 'lodash';
 import { Codicon, LinkButton, Typography } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
@@ -55,6 +55,8 @@ export function ResourceResponse(props: ResourceParamProps) {
     const [editingSegmentId, setEditingSegmentId] = useState<number>(-1);
 
     const [editModel, setEditModel] = useState<StatusCodeResponse>(undefined);
+    // The editor rebuilds its fields when this object changes, so a re-render must not pass a new one.
+    const editResponse = useMemo(() => editModel && { ...editModel }, [editModel]);
 
     const { rpcClient } = useRpcContext();
     const [responseCodes, setResponseCodes] = useState<VisibleTypesResponse>([]);
@@ -147,7 +149,7 @@ export function ResourceResponse(props: ResourceParamProps) {
                 <ResponseEditor
                     index={editingSegmentId}
                     method={method}
-                    response={{ ...editModel }}
+                    response={editResponse}
                     responseCodes={responseCodes}
                     isEdit={editingSegmentId !== 999}
                     onSave={onSaveParam}

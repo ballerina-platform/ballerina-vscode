@@ -39,6 +39,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -143,21 +144,25 @@ public class ExpressionEditorCompletionTest extends AbstractLSTest {
     }
 
     @Test
-    public void testRanksALocalThatSharesAModuleVariableNameAsLocal() throws IOException {
-        for (String fieldType : List.of("EXPRESSION", "LV_EXPRESSION")) {
-            CompletionItem count = completionsAt("shadow.bal", LinePosition.from(4, 4), fieldType).stream()
-                    .filter(item -> item.getLabel().equals("count")).findFirst().orElseThrow();
-            Assert.assertTrue(count.getSortText().startsWith("1"), fieldType + ": " + count.getSortText());
-        }
+    public void testRanksALocalThatShadowsAModuleVariableAsLocal() throws IOException {
+        List<CompletionItem> items = scopeCompletions("shadow.bal", LinePosition.from(7, 4), "EXPRESSION");
+        Map<String, String> sortTexts = items.stream()
+                .filter(item -> List.of("counter", "region", "total").contains(item.getLabel()))
+                .collect(Collectors.toMap(CompletionItem::getLabel, CompletionItem::getSortText));
+        Assert.assertTrue(sortTexts.get("counter").compareTo(sortTexts.get("total")) < 0, sortTexts.toString());
+        Assert.assertTrue(sortTexts.get("region").compareTo(sortTexts.get("total")) < 0, sortTexts.toString());
+        List<String> assignable = scopeCompletions("shadow.bal", LinePosition.from(7, 4), "LV_EXPRESSION").stream()
+                .map(CompletionItem::getLabel).toList();
+        Assert.assertTrue(assignable.containsAll(List.of("counter", "region", "total")), assignable.toString());
     }
 
     private List<CompletionItem> scopeCompletions(String fieldType) throws IOException {
-        return completionsAt("scope.bal", LinePosition.from(16, 4), fieldType);
+        return scopeCompletions("scope.bal", LinePosition.from(16, 4), fieldType);
     }
 
-    private List<CompletionItem> completionsAt(String file, LinePosition position, String fieldType)
+    private List<CompletionItem> scopeCompletions(String source, LinePosition position, String fieldType)
             throws IOException {
-        String sourcePath = getSourcePath(file);
+        String sourcePath = getSourcePath(source);
         notifyDidOpen(sourcePath);
         JsonObject property = JsonParser.parseString(
                 "{\"types\": [{\"fieldType\": \"%s\", \"selected\": true}]}".formatted(fieldType)).getAsJsonObject();

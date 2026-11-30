@@ -24,14 +24,14 @@ import { FormExpressionEditorProps, FormField } from "../../Form/types";
 import { useModeSwitcherContext } from "../ModeSwitcherContext";
 import { tokensChangeEffect } from "../MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
 import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/types";
-import { assistProperty, getPropertyFromFormField } from "../utils";
+import { assistProperty } from "../utils";
 import { AssistCard, AssistHostContent, AssistHostProvider, AssistHostValue, reviewFieldChange, reviseInCard, useAssistHost } from "./AssistHost";
 import { AssistMark } from "./AssistMark";
 import { AssistButton, FieldAssistContext, FieldAssistPanel, FieldAssistPanelProps, Proposal, hasAnswer, reviewNote, runValueActions, useFieldAssist } from "./FieldAssist";
-import { stringLiteral, templateBody } from "./fieldKinds";
+import { isExpressionType, stringLiteral, templateBody } from "./fieldKinds";
 
 export const switchesToExpression = (modeSwitcher: ReturnType<typeof useModeSwitcherContext>) =>
-    !!modeSwitcher?.isModeSwitcherEnabled && !!modeSwitcher.types?.some((type) => type.fieldType === "EXPRESSION");
+    !!modeSwitcher?.isModeSwitcherEnabled && !!modeSwitcher.types?.some(isExpressionType);
 
 // The Expression editor mounts in place of the text one some frames after a mode switch.
 export const whenEditorReplaced = (key: string, previous: Element | null | undefined, apply: (editor: HTMLElement) => void, triesLeft = 50) => {
@@ -90,7 +90,7 @@ export function useStructuredFieldAssist(field: FormField, beforeSwitch?: () => 
         }, removeCreated);
     };
     const assist = useFieldAssist(formFieldAssist(host, markKey, field, expressionEditor, assistExpression,
-        () => modeSwitcher.types.map((type) => ({ ...type, selected: type.fieldType === "EXPRESSION" })), currentValue, writeForReview));
+        () => modeSwitcher.types.map((type) => ({ ...type, selected: isExpressionType(type) })), currentValue, writeForReview));
     const apply = async (proposal: Proposal) => {
         await runValueActions(expressionEditor?.runAssistActions, proposal.actions, currentValue());
         write(proposal);
@@ -113,7 +113,7 @@ const formFieldAssist = (host: AssistHostValue | undefined, markKey: string, fie
     assistExpression: FormExpressionEditorProps["assistExpression"] | undefined, types: () => InputType[], getValue: () => string,
     review: (proposal: Proposal, request: string) => void | Promise<void>): Parameters<typeof useFieldAssist>[0] => ({
     thread: host?.fieldThread(markKey),
-    assist: assistExpression && ((input) => assistExpression({ ...input, key: field.key, property: { ...getPropertyFromFormField(field), types: types() } })),
+    assist: assistExpression && ((input) => assistExpression({ ...input, key: field.key, property: { ...assistProperty(field), types: types() } })),
     abort: expressionEditor?.abortExpressionAssist,
     getValue,
     sensitive: isSensitiveField(field.label, field.key),

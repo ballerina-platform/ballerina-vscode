@@ -33,6 +33,7 @@ import {
 import { BRANCH_MARKS, newMatchCase, newMatchDefault } from "../form-assist/branches";
 import {
     FormValues,
+    useReportUnsavedChanges,
     ExpressionEditor,
     Provider,
     ExpressionFormField,
@@ -87,7 +88,7 @@ export function MatchForm(props: MatchFormProps) {
         clearErrors,
         register,
         unregister,
-        formState: { isValidating, errors },
+        formState: { isValidating, isDirty, errors },
     } = useForm<FormValues>();
 
     const { rpcClient } = useRpcContext();
@@ -95,6 +96,8 @@ export function MatchForm(props: MatchFormProps) {
     const [branches, setBranches] = useState<Branch[]>(
         cloneDeep(node.branches.filter((branch) => branch.codedata.node === "CONDITIONAL"))
     );
+    const initialBranches = useRef(branches);
+    useReportUnsavedChanges(isDirty || branches !== initialBranches.current);
     const [diagnosticsInfo, setDiagnosticsInfo] = useState<FormDiagnostics[] | undefined>(undefined);
 
     const exprRef = useRef<FormExpressionEditorRef>(null);

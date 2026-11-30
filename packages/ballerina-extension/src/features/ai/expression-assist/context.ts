@@ -17,7 +17,7 @@
  */
 
 import { Range, Uri, workspace } from "vscode";
-import { Diagnostic, ExpressionAssistRequest, ExpressionProperty, LineRange, SyntaxTreeResponse, TypeField, redactSecrets } from "@wso2/ballerina-core";
+import { Diagnostic, ExpressionAssistRequest, ExpressionProperty, LineRange, SearchNodesQuery, SyntaxTreeResponse, TypeField, redactSecrets } from "@wso2/ballerina-core";
 import { StateMachine } from "../../../stateMachine";
 import { Enclosing, declaredType, describeDiagnostic, fitTypeDescription, markNode, selectedType, shortTypeNames, unmatchedBracket, withoutCascades } from "./prompts";
 import { findPackageRoot } from "../../project/dependency-lock";
@@ -167,6 +167,22 @@ export async function subjectCode(site: AssistSite, range: LineRange): Promise<s
     const last = Math.min(range.endLine.line, range.startLine.line + SUBJECT_LINES - 1);
     const code = redactSecrets(document.getText(new Range(range.startLine.line, 0, last + 1, 0)));
     return last < range.endLine.line ? `${code}… (${range.endLine.line - last} more lines)` : code;
+}
+
+type NodeReference = { searchNodesKind?: SearchNodesQuery["kind"]; targetType?: SearchNodesQuery["targetType"]; initialItems?: unknown[] };
+
+// A node reference select loads its nodes itself, so the prompt asks the language server for the same list.
+export async function withReferencedNodes<P extends { codedata?: unknown }>(site: AssistSite, property: P): Promise<P> {
+    const codedata = property.codedata as NodeReference | undefined;
+    if (!codedata?.searchNodesKind || codedata.initialItems) {
+        return property;
+    }
+    const query: SearchNodesQuery = { kind: codedata.searchNodesKind, ...(codedata.targetType && { targetType: codedata.targetType }) };
+    const response = await StateMachine.langClient()
+        .searchNodes({ filePath: site.filePath, position: site.context.startLine, query })
+        .catch((): undefined => undefined);
+    const initialItems = (response?.output ?? []).flatMap((node) => node.properties?.variable?.value ? [{ value: String(node.properties.variable.value) }] : []);
+    return initialItems.length ? { ...property, codedata: { ...codedata, initialItems } } : property;
 }
 
 export async function describeScope(site: AssistSite): Promise<string> {

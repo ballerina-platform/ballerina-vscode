@@ -243,6 +243,7 @@ describe("FieldAssist", () => {
 
         expect(await screen.findByText("Request Not Applied")).toBeTruthy();
         expect(screen.getByText("That is not about this value.")).toBeTruthy();
+        expect(screen.getByText(/^No fields changed\./)).toBeTruthy();
     });
 
     it("withholds a secret from the request and says so", async () => {
