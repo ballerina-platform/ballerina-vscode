@@ -139,6 +139,25 @@ runs:
         cd packages/ballerina-extension
         xvfb-run --server-num 98.0 -s "-ac -screen 0 1920x1080x24" bash -c 'ffmpeg -y -nostdin -f x11grab -r 30 -s 1920x1080 -i :98.0 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart -hide_banner -loglevel error record.mp4 & pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$RERUN_GREP"'
 
+    # Windows only, diagnostic: Windows legs have lost their runner, and one failed every later step with
+    # 0xC0000142 (a process could not start), after integration runs whose bal/java processes the suite's
+    # teardown does not track. Logs what is still running, so a leak shows up by name and count.
+    - name: Log processes left after the tests
+      if: always() && runner.os == 'Windows'
+      continue-on-error: true
+      shell: pwsh
+      run: |
+        $os = Get-CimInstance Win32_OperatingSystem
+        "Free memory: {0:N0} MB of {1:N0} MB" -f ($os.FreePhysicalMemory / 1KB), ($os.TotalVisibleMemorySize / 1KB)
+        $procs = Get-Process
+        "Processes: {0}, handles: {1:N0}" -f $procs.Count, ($procs | Measure-Object Handles -Sum).Sum
+        $procs | Group-Object Name | Sort-Object Count -Descending | Select-Object -First 25 Count, Name,
+          @{ n = 'MB'; e = { [int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB) } },
+          @{ n = 'Handles'; e = { ($_.Group | Measure-Object Handles -Sum).Sum } } | Format-Table -AutoSize | Out-String -Width 200
+        Get-CimInstance Win32_Process -Filter "Name = 'java.exe' OR Name = 'bal.exe' OR Name = 'Code.exe' OR Name = 'node.exe'" |
+          Select-Object ProcessId, ParentProcessId, Name, @{ n = 'CommandLine'; e = { "$($_.CommandLine)".Substring(0, [Math]::Min(160, "$($_.CommandLine)".Length)) } } |
+          Format-Table -AutoSize -Wrap | Out-String -Width 260
+
     - name: Upload Ballerina e2e Test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       if: always()
