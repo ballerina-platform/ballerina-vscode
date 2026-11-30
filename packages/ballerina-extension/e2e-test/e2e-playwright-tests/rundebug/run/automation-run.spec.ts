@@ -15,11 +15,11 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { expect, test } from '@playwright/test';
+import { test } from '@playwright/test';
 import * as path from 'path';
-import { getWebview, initTest, page } from '../../utils/helpers';
+import { initTest, page } from '../../utils/helpers';
 import { ProjectExplorer } from '../../utils/pages';
-import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
+import { DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
 import { FileUtils } from '../../utils/helpers/fileSystem';
 import { waitForBISidebarTreeView } from '../../utils/helpers/sidebar';
 
@@ -79,18 +79,6 @@ export default function createTests() {
             const configContent = 'configurable string url = ?;';
             FileUtils.updateProjectFile('config.bal', configContent);
             await page.page.waitForTimeout(1000);
-            // Run checks for unset configurables by asking the language server, which can pick up a file written
-            // outside the editor later than this (seen on the Windows runner); Run then starts without the dialog.
-            // The Configurations view makes the same request, so wait until it lists `url`. Clicking the tree
-            // row only selects it; its last inline action opens the view.
-            const configurationsRow = page.page.getByRole('treeitem', { name: /^Configurations/ }).first();
-            await expect.poll(async () => {
-                await configurationsRow.hover({ timeout: 10000 }).catch(() => undefined);
-                await configurationsRow.locator('.action-label').last().click({ timeout: 10000 }).catch(() => undefined);
-                const webview = await getWebview(BI_INTEGRATOR_LABEL, page).catch(() => undefined);
-                return !!webview && await webview.getByText('url', { exact: true }).first()
-                    .waitFor({ timeout: 10000 }).then(() => true, () => false);
-            }, { timeout: 90000, intervals: [2000] }).toBe(true);
 
             // 1. Ensure the project has missing required configurations
             // 2. Click on the "Run Integration" button
