@@ -28,6 +28,7 @@ import {
     Form,
     FormField,
     FormImports,
+    IdentifierRenameLog,
 } from "@wso2/ballerina-side-panel";
 import { convertNodePropertiesToFormFields, getFormProperties, getImportsForFormFields } from "../../../../utils/bi";
 import { cloneDeep } from "lodash";
@@ -96,6 +97,8 @@ interface KnowledgeBaseFormProps {
     disableSaveButton?: boolean;
     navigateToPanel?: (panel: SidePanelView, connectionKind?: ConnectionKind) => void;
     footerActionButton?: boolean;
+    /** The host's log of in-place renames: the node is saved with its range moved by them. */
+    renameLog?: IdentifierRenameLog;
 }
 
 export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
@@ -110,7 +113,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         resetUpdatedExpressionField,
         subPanelView,
         showProgressIndicator,
-        footerActionButton
+        footerActionButton,
+        renameLog
     } = props;
 
     const { rpcClient } = useRpcContext();
@@ -244,7 +248,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     const handleSubmit = async () => {
         try {
             setSaving(true);
-            const knowledgeBaseNode = mergeFormDataWithFlowNode(knowledgeBaseFormValues, targetLineRange);
+            const knowledgeBaseNode = mergeFormDataWithFlowNode(knowledgeBaseFormValues,
+                renameLog?.current(targetLineRange) ?? targetLineRange);
             onSubmit(knowledgeBaseNode, undefined, formImports);
         } catch (error) {
             console.error("Error creating vector knowledge base:", error);
@@ -286,6 +291,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                         <S.FormWrapper>
                             <Form
                                 formFields={knowledgeBaseFields}
+                                renameLog={renameLog}
                                 fileName={fileName}
                                 targetLineRange={targetLineRange}
                                 selectedNode={node.codedata.node}

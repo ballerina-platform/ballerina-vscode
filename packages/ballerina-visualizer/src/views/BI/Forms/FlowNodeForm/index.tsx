@@ -402,7 +402,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     if (!renameLogRef.current) {
         renameLogRef.current = new IdentifierRenameLog();
     }
-    renameLogRef.current.track(targetLineRange);
+    // The object the log knows targetLineRange by: a host that rebuilds the range on every render keeps
+    // the first one, so the renames made since still move it.
+    const trackedTargetLineRange = renameLogRef.current.trackHostRange(targetLineRange);
+    /** targetLineRange moved by the in-place renames made in this form since it was read. */
+    const currentTargetLineRange = (): LineRange =>
+        renameLogRef.current.current(trackedTargetLineRange) ?? targetLineRange;
     const [typeEditorState, setTypeEditorState] = useState<FlowNodeTypeEditorState>({ isOpen: false, newTypeValue: "" });
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,
     // also when it sits inside a sub-form (a Data Waits entry) whose values live in a nested form.
@@ -1223,8 +1228,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         }
 
         // Create updated node with new line range, moved by any in-place rename made since it was read
-        const currentLineRange = renameLogRef.current.current(targetLineRange) ?? targetLineRange;
-        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, currentLineRange);
+        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, currentTargetLineRange());
 
         // assign to a existing variable
         // A field showing configurable names is saved with the values they stand for; saving declares the names.
@@ -1672,7 +1676,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         // Update node with new line range only for creation forms (not edit forms)
         const nodeToProcess = props.editForm
             ? node
-            : createNodeWithUpdatedLineRange(node, targetLineRange);
+            : createNodeWithUpdatedLineRange(node, currentTargetLineRange());
 
         const issueRequest = () =>
             rpcClient.getBIDiagramRpcClient().getFormDiagnostics({
@@ -2528,7 +2532,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             <KnowledgeBaseForm
                 fileName={fileName}
                 node={node}
-                targetLineRange={targetLineRange}
+                targetLineRange={trackedTargetLineRange}
+                renameLog={renameLogRef.current}
                 expressionEditor={expressionEditor}
                 showProgressIndicator={showProgressIndicator}
                 onSubmit={onSubmit}
@@ -2577,6 +2582,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
                 <VariableForm
                     formFields={fields}
+                    renameLog={renameLogRef.current}
                     projectPath={projectPath}
                     selectedNode={node.codedata.node}
                     openRecordEditor={handleOpenTypeEditor}

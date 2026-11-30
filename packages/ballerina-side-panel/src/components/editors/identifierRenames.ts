@@ -98,16 +98,32 @@ export function renameEditsFromTextEdits(fileName: string | undefined, textEdits
         }));
 }
 
+const samePosition = (a: LinePosition | undefined, b: LinePosition | undefined): boolean =>
+    a?.line === b?.line && a?.offset === b?.offset;
+
+/** Two ranges over the same span (the file is compared only when both name one). */
+const sameRange = (a: LineRange, b: LineRange): boolean =>
+    samePosition(a.startLine, b.startLine) && samePosition(a.endLine, b.endLine)
+    && (!a.fileName || !b.fileName || a.fileName === b.fileName);
+
 /**
  * The in-place renames (IdentifierEditor) a form has applied. The ranges its fields carry are read
  * once, when the form is given them, and go stale as renames move the source underneath; so a rename
  * at such a range would land on the wrong column and the LS would rename nothing. Each range is
  * tracked from when the form first sees it, and only the renames applied after that move it: a range
  * the form is given again keeps its place, while a freshly read one starts from the source as it is.
+ *
+ * A range is known by its object: a new object counts as read from the source as it is now. So
+ *  - a rename takes its place in the log (begin) before it edits the source, and gets its edits
+ *    (complete) once the LS answers: a host that reads the source again while the rename is in flight
+ *    and passes the fresh range starts after it, and is not moved by it a second time;
+ *  - a host that builds its range afresh on every render, from what it read at load, must go through
+ *    trackHostRange, which keeps the first object while the value stays the same.
  */
 export class IdentifierRenameLog {
     private readonly renames: AppliedRenameEdits[] = [];
     private readonly trackedFrom = new WeakMap<object, number>();
+    private hostRange: LineRange | undefined;
 
     /** Starts tracking a range read from the current source; a range already tracked is left as is. */
     track(range: LineRange | undefined) {
@@ -126,7 +142,41 @@ export class IdentifierRenameLog {
         }
     }
 
-    /** Logs one rename: its LS edits, or a single edit at the identifier when they are not known. */
+    /**
+     * Tracks the range a host saves its node with, and returns the object to ask `current` about. A new
+     * object over the same span as the last one is the same reading (a host that rebuilds its range on
+     * every render), so the first object, and its place in the log, is kept. A different span is a new
+     * reading of the source and is tracked from now.
+     */
+    trackHostRange(range: LineRange | undefined): LineRange | undefined {
+        if (!range) {
+            return range;
+        }
+        if (!this.hostRange || !sameRange(this.hostRange, range)) {
+            this.hostRange = range;
+            this.track(range);
+        }
+        return this.hostRange;
+    }
+
+    /**
+     * Takes a rename's place in the log before it edits the source. Ranges tracked from now on are read
+     * after it, so its edits do not move them. Returns the place to complete once the LS answers; a rename
+     * that never completes moves nothing.
+     */
+    begin(): number {
+        this.renames.push([]);
+        return this.renames.length - 1;
+    }
+
+    /** Gives a rename begun earlier its edits: the LS's, or a single edit at the identifier. */
+    complete(slot: number, rename: AppliedRenameEdits) {
+        if (slot >= 0 && slot < this.renames.length) {
+            this.renames[slot] = rename;
+        }
+    }
+
+    /** Logs one rename made now: its LS edits, or a single edit at the identifier when they are not known. */
     record(rename: AppliedRenameEdits) {
         if (editsOf(rename).length > 0) {
             this.renames.push(rename);

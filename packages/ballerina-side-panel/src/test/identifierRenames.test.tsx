@@ -151,6 +151,50 @@ describe("IdentifierRenameLog", () => {
         expect(log.current(undefined)).toBeUndefined();
     });
 
+    // A rename takes its place before it edits the source: a range read while it is in flight already
+    // reflects it, so the rename must not move it again (the host refreshes on the source change, which
+    // can reach the form before the rename's answer does).
+    it("does not move a range read while the rename is in flight", () => {
+        const log = new IdentifierRenameLog();
+        const stale = personRange();
+        log.track(stale);
+        const slot = log.begin();
+        const fresh = range(22, "person");
+        log.track(fresh);
+        log.complete(slot, rename);
+        expect(log.current(stale)).toEqual(range(22, "person"));
+        expect(log.current(fresh)).toBe(fresh);
+    });
+
+    it("moves nothing for a rename that never completes", () => {
+        const log = new IdentifierRenameLog();
+        const person = personRange();
+        log.track(person);
+        log.begin();
+        expect(log.current(person)).toEqual(person);
+    });
+
+    // A host that builds its range on every render (EditConfigurableVariables) passes a new object with
+    // the values it read at load: it is the same reading, so the renames since still move it.
+    it("keeps a host range rebuilt with the same span as the reading it came from", () => {
+        const log = new IdentifierRenameLog();
+        const first = log.trackHostRange(personRange());
+        log.record(rename);
+        const rebuilt = log.trackHostRange(personRange());
+        expect(rebuilt).toBe(first);
+        expect(log.current(rebuilt)).toEqual(range(22, "person"));
+    });
+
+    // A host that reads the source again passes a different span: it already reflects the renames.
+    it("starts a host range with a new span afresh", () => {
+        const log = new IdentifierRenameLog();
+        log.trackHostRange(personRange());
+        log.record(rename);
+        const reread = range(22, "person");
+        expect(log.trackHostRange(reread)).toBe(reread);
+        expect(log.current(reread)).toBe(reread);
+    });
+
     it("tracks the ranges of the fields and of the parameters they hold", () => {
         const log = new IdentifierRenameLog();
         const name = nameRange();
@@ -356,5 +400,41 @@ describe("IdentifierEditor in-place renames", () => {
             ["abc", { line: 4, character: 15 }],
             ["cee", { line: 4, character: 40 }],
         ]);
+    });
+
+    // The extension host tells the views about the rename before it answers. A host that reads its
+    // node again then passes a range the rename already moved; the rename must not move it twice.
+    it("does not move a range the host read again while the rename was in flight", async () => {
+        const log = new IdentifierRenameLog();
+        const stale = range(0, "function transformPerson(Person person)");
+        log.track(stale);
+        const fresh = range(0, "function toEmp(Person person)");
+        const renameIdentifier = jest.fn(async () => {
+            log.track(fresh);
+            return {
+                renamed: true,
+                textEdits: [{ newText: "toEmp", range: { start: { line: 4, character: 9 }, end: { line: 4, character: 24 } } }],
+            };
+        });
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const field = identifierField("functionName", "transformPerson", nameRange());
+        log.trackFields([field]);
+
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                <IdentifierEditor field={field} />
+            </TestRpcContext.Provider>,
+            { defaultValues: { functionName: "transformPerson" }, renameLog: log }
+        );
+
+        await renameTo("functionName", 0, "toEmp");
+
+        expect(log.current(fresh)).toBe(fresh);
+        expect(log.current(stale)).toEqual(fresh);
     });
 });

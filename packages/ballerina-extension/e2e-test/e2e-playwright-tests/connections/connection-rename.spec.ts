@@ -54,6 +54,32 @@ async function waitForConnections(check: (src: string) => boolean, what: string,
 const declarations = (src: string): string[] =>
     src.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('import '));
 
+/**
+ * Renames the identifier of field `key` in place through its Rename control (IdentifierEditor), and
+ * resolves to whether the rename went through or the editor reported "Could not rename".
+ */
+async function renameField(frame: Frame, key: string, to: string): Promise<'renamed' | 'failed'> {
+    await frame.locator(`[data-testid="${key}-rename"]`).first().click();
+    // The text field keeps its <input> in a shadow root, which Playwright's CSS engine pierces.
+    const input = frame.locator(`[data-testid="${key}-rename-input"] input`).first();
+    await input.waitFor({ timeout: 15000 });
+    // The editor puts the current name in once it has mounted; a fill before that is appended to it.
+    for (let i = 0; i < 20 && !(await input.inputValue().catch(() => '')); i++) {
+        await frame.page().waitForTimeout(250);
+    }
+    for (let attempt = 0; attempt < 3 && (await input.inputValue().catch(() => '')) !== to; attempt++) {
+        await input.fill(to);
+    }
+    if ((await input.inputValue()) !== to) {
+        throw new Error(`The rename box of ${key} shows "${await input.inputValue()}", not "${to}"`);
+    }
+    await frame.locator(`[data-testid="${key}-rename-save"]`).first().click();
+    return Promise.race([
+        input.waitFor({ state: 'detached', timeout: 30000 }).then(() => 'renamed' as const),
+        frame.getByText(/Could not rename/).waitFor({ timeout: 30000 }).then(() => 'failed' as const),
+    ]);
+}
+
 /** Click until `expected` shows: diagram nodes drop a click whose pointer moved (drag tolerance). */
 async function clickUntil(node: Locator, expected: Locator, description: string, attempts = 5): Promise<void> {
     for (let attempt = 0; attempt < attempts; attempt++) {
@@ -92,16 +118,9 @@ export default function createTests() {
 
         /** Renames the connection in place through the name field's Rename control. */
         async function renameInPlace(from: string, to: string): Promise<void> {
-            await artifactWebView.locator('vscode-button[title="Rename"]').first().click();
-            await artifactWebView.getByText('Note: Renaming will update all references across the project')
-                .waitFor({ timeout: 15000 });
-            // While renaming, the name field (key `variable`) is the only text field with that id; its
-            // real <input> sits in the shadow root, which Playwright's CSS engine pierces.
-            const nameBox = artifactWebView.locator('vscode-text-field#variable input').first();
-            await nameBox.waitFor({ timeout: 15000 });
-            await nameBox.fill(to);
-            // The first Save belongs to the rename controls; the form's own button is "Update Connection".
-            await artifactWebView.getByRole('button', { name: 'Save', exact: true }).first().click();
+            if (await renameField(artifactWebView, 'variable', to) === 'failed') {
+                throw new Error(`Renaming ${from} -> ${to} failed in the form: "Could not rename"`);
+            }
             // The rename is written straight to the source, before the form is saved.
             await waitForConnections((src) => src.includes(` ${to} = check new`) && !src.includes(` ${from} = check new`),
                 `the in-place rename ${from} -> ${to}`);
@@ -174,13 +193,11 @@ export default function createTests() {
             artifactWebView = await switchToIFrame(BI_INTEGRATOR_LABEL, page.page, 60000);
             const canvas = artifactWebView.locator('[data-testid="bi-diagram-canvas"]');
             await canvas.waitFor({ state: 'visible', timeout: 60000 });
-            const rename = artifactWebView.locator('vscode-button[title="Rename"]').first();
-            await clickUntil(canvas.getByText('Declare Variable', { exact: true }).first(), rename, 'count variable node');
-            await rename.click();
-            const nameBox = artifactWebView.locator('vscode-text-field#variable input').first();
-            await nameBox.waitFor({ timeout: 15000 });
-            await nameBox.fill('itemCount');
-            await artifactWebView.getByRole('button', { name: 'Save', exact: true }).first().click();
+            await clickUntil(canvas.getByText('Declare Variable', { exact: true }).first(),
+                artifactWebView.locator('[data-testid="variable-rename"]'), 'count variable node');
+            if (await renameField(artifactWebView, 'variable', 'itemCount') === 'failed') {
+                throw new Error('Renaming count -> itemCount failed in the form: "Could not rename"');
+            }
             const file = path.join(newProjectPath, 'automation.bal');
             const waitForAutomation = async (check: (s: string) => boolean, what: string): Promise<string> => {
                 const deadline = Date.now() + 60000;
@@ -252,28 +269,14 @@ export default function createTests() {
             await clickUntil(configure, artifactWebView.locator('[data-testid="a-item"]'), 'Configure button');
 
             const renameParam = async (from: string, to: string) => {
-                await artifactWebView.locator(`[data-testid="${from}-item"] .codicon-edit`).first().click();
-                // The parameter's name field, once its editor is open; its Rename sits in the same row
-                // (the function's own name has a Rename too).
-                const paramName = artifactWebView.locator('vscode-text-field#variable');
-                await paramName.waitFor({ timeout: 15000 });
-                const rename = paramName.locator('xpath=ancestor::*[.//vscode-button[@title="Rename"]][1]')
-                    .locator('vscode-button[title="Rename"]').first();
-                await rename.click();
-                const nameBox = artifactWebView.locator('vscode-text-field#variable:not([readonly]) input').first();
-                await nameBox.waitFor({ timeout: 15000 });
-                await nameBox.fill(to);
-                // The rename's own Save comes first; then the parameter editor's.
-                await artifactWebView.getByRole('button', { name: 'Save', exact: true }).first().click();
-                const failed = artifactWebView.getByText(/Could not rename/);
-                const outcome = await Promise.race([
-                    nameBox.waitFor({ state: 'detached', timeout: 30000 }).then(() => 'renamed'),
-                    failed.waitFor({ timeout: 30000 }).then(() => 'failed'),
-                ]);
-                if (outcome === 'failed') {
+                await artifactWebView.locator(`[data-testid="${from}-edit"]`).first().click();
+                // The parameter's name has key `variable`; the function's own name is `functionName`.
+                await artifactWebView.locator('[data-testid="variable-rename"]').waitFor({ timeout: 15000 });
+                if (await renameField(artifactWebView, 'variable', to) === 'failed') {
                     throw new Error(`Renaming ${from} -> ${to} failed in the form: "Could not rename". ` +
                         `functions.bal:\n${fs.readFileSync(file, 'utf8')}`);
                 }
+                // With the rename controls closed, the first Save is the parameter editor's.
                 await artifactWebView.getByRole('button', { name: 'Save', exact: true }).first().click();
                 await artifactWebView.locator(`[data-testid="${to}-item"]`).waitFor({ timeout: 15000 });
             };
@@ -284,16 +287,17 @@ export default function createTests() {
             await waitForFunctions((s) => s.includes(
                 'public function greet(int abc, int b = abc, string cee = "hi") returns string {'), 'the rename of c');
 
+            // A description only the save writes, so the check below sees the saved source, not the renamed one.
+            await artifactWebView.locator('[data-testid="textarea-functionNameDescription"] textarea').fill('Greets a person.');
             await artifactWebView.getByRole('button', { name: 'Save', exact: true }).last().click({ force: true });
-            await page.page.waitForTimeout(3000);
-            const src = await waitForFunctions((s) => s.includes('return cee'), 'the saved function');
+            const src = await waitForFunctions((s) => s.includes('# Greets a person.'), 'the saved function');
             logStep(`functions.bal after save:\n${src}`);
             // The renamed names and the body must survive the save. The defaults are not checked: the
             // function form drops parameter defaults on any save, rename or not (a separate issue).
             const lines = src.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
             const signature = /^public function greet\(\s*int abc, int b( = abc)?, string cee( = "hi")?\) returns string\s*\{$/;
-            if (lines.length !== 3 || !signature.test(lines[0])
-                || lines[1] !== 'return cee + b.toString();' || lines[2] !== '}') {
+            if (lines.length !== 4 || lines[0] !== '# Greets a person.' || !signature.test(lines[1])
+                || lines[2] !== 'return cee + b.toString();' || lines[3] !== '}') {
                 throw new Error(`Unexpected functions.bal after save:\n${src}`);
             }
         });

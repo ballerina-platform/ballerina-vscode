@@ -185,6 +185,9 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             saveButtonClicked.current = false;
             setIdentifierErrorMsg(`Could not rename ${field.label ?? "the identifier"}.`);
         };
+        // The rename takes its place in the log before the source changes: a host that reads the source
+        // again while it is in flight passes a range the rename has already moved.
+        const slot = renameLog?.begin() ?? -1;
         try {
             const response = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
                 fileName: lineRange?.fileName,
@@ -205,10 +208,10 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             // same line included. Without them, fall back to the one edit at the identifier.
             const edits = renameEditsFromTextEdits(lineRange?.fileName, response.textEdits);
             if (edits.length > 0) {
-                renameLog?.record(edits);
+                renameLog?.complete(slot, edits);
             } else if (lineRange?.startLine && typeof field.value === "string") {
                 // Both names as the source has them (issue\-number), so the shift matches the edit
-                renameLog?.record({
+                renameLog?.complete(slot, {
                     fileName: lineRange.fileName,
                     line: lineRange.startLine.line,
                     offset: lineRange.startLine.offset,
@@ -307,7 +310,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
                             autoFocus={autoFocus}
                         />
                     </TextFieldWrapper>
-                    <EditButton appearance="icon" onClick={startEditing} tooltip="Rename">
+                    <EditButton appearance="icon" onClick={startEditing} tooltip="Rename" data-testid={`${field.key}-rename`}>
                         <Icon name="bi-edit" sx={{ width: 18, height: 18, fontSize: 18 }} />
                     </EditButton>
                 </InputWrapper>
@@ -319,6 +322,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
                             <TextFieldWrapper>
                                 <TextField
                                     id={field.key}
+                                    data-testid={`${field.key}-rename-input`}
                                     label={field.label}
                                     labelAdornment={<FieldTypeChip types={field.types} />}
                                     value={tempValue}
@@ -342,6 +346,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
                                 </StyledButton>
                                 <StyledButton
                                     appearance="primary"
+                                    data-testid={`${field.key}-rename-save`}
                                     onClick={saveEdit}
                                     disabled={!tempValue || !isIdentifierValid || isSaving}
                                 >
