@@ -87,6 +87,7 @@ import {
     opensListFromPalette,
     countSectionLeafNodes,
 } from "./utils";
+import { getSaveArtifactData } from "./artifactData";
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
 import { ExpressionFormField, Category as PanelCategory, S } from "@wso2/ballerina-side-panel";
@@ -2708,44 +2709,12 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
 
     function getArtifactData(editorConfig?: EditorConfig) {
-        const currentArtifactType = visualizerLocationRef.current?.artifactType;
-        if (
-            currentArtifactType === DIRECTORY_MAP.AGENT_DEFINITION ||
-            currentArtifactType === DIRECTORY_MAP.TYPE
-        ) {
-            return { artifactType: currentArtifactType };
-        }
-
-        // When editorConfig is absent, derive the artifact type from the EVENT_START node's metadata.
-        //   kind="Function" + label="main" → AUTOMATION
-        //   kind="Function" + other label  → FUNCTION
-        //   isServiceFunction              → SERVICE
-        if (!editorConfig) {
-            const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
-            const parentData = eventStartNode?.metadata?.data as ParentMetadata;
-            if (parentData) {
-                const { kind, label, isServiceFunction } = parentData;
-                if (!isServiceFunction && kind === "Function") {
-                    if (label?.toLowerCase() === "main") {
-                        return { artifactType: DIRECTORY_MAP.AUTOMATION };
-                    }
-                    return { artifactType: DIRECTORY_MAP.FUNCTION };
-                }
-                if (isServiceFunction) {
-                    return { artifactType: DIRECTORY_MAP.SERVICE };
-                }
-            }
-        } else {
-            if (editorConfig.artifactType) {
-                return { artifactType: editorConfig.artifactType };
-            }
-            if (
-                editorConfig.displayMode !== EditorDisplayMode.NONE &&
-                editorConfig.view === MACHINE_VIEW.DataMapper
-            ) {
-                return { artifactType: DIRECTORY_MAP.DATA_MAPPER };
-            }
-        }
+        const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
+        return getSaveArtifactData(
+            visualizerLocationRef.current?.artifactType,
+            editorConfig,
+            eventStartNode?.metadata?.data as ParentMetadata | undefined
+        );
     }
 
     const handleOnDeleteNode = async (node: FlowNode) => {

@@ -1,0 +1,70 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (http://www.wso2.org)
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import { ArtifactData, DIRECTORY_MAP, EditorConfig, EditorDisplayMode, MACHINE_VIEW, ParentMetadata } from "@wso2/ballerina-core";
+
+/**
+ * The artifact a node save in the flow diagram changes. The extension waits for the Language Server to report an
+ * update to this artifact before it treats the save as done, so naming the wrong one makes the save time out even
+ * though the edit applied. `undefined` waits for any artifact update.
+ *
+ * @param currentArtifactType the artifact type of the view location the diagram was opened at
+ * @param editorConfig the form's editor config, when the save comes from a form shown over another view
+ * @param parentData the metadata of the diagram's EVENT_START node
+ */
+export function getSaveArtifactData(
+    currentArtifactType: DIRECTORY_MAP | undefined,
+    editorConfig: EditorConfig | undefined,
+    parentData: ParentMetadata | undefined
+): ArtifactData | undefined {
+    if (currentArtifactType === DIRECTORY_MAP.AGENT_DEFINITION || currentArtifactType === DIRECTORY_MAP.TYPE) {
+        return { artifactType: currentArtifactType };
+    }
+
+    if (editorConfig) {
+        if (editorConfig.artifactType) {
+            return { artifactType: editorConfig.artifactType };
+        }
+        if (editorConfig.displayMode !== EditorDisplayMode.NONE && editorConfig.view === MACHINE_VIEW.DataMapper) {
+            return { artifactType: DIRECTORY_MAP.DATA_MAPPER };
+        }
+        return undefined;
+    }
+
+    // Without an editorConfig, derive the artifact type from the EVENT_START node's metadata.
+    if (!parentData) {
+        return undefined;
+    }
+    const { kind, label, isServiceFunction, isClassFunction } = parentData;
+    if (isClassFunction) {
+        // A class method also carries isServiceFunction, but the class is listed apart from services: as a type (a
+        // GraphQL object type's resolvers), an agent definition, or under its TCP service. Waiting on any update is
+        // right for all three; waiting on a service update would never see the class's.
+        return undefined;
+    }
+    if (!isServiceFunction && kind === "Function") {
+        if (label?.toLowerCase() === "main") {
+            return { artifactType: DIRECTORY_MAP.AUTOMATION };
+        }
+        return { artifactType: DIRECTORY_MAP.FUNCTION };
+    }
+    if (isServiceFunction) {
+        return { artifactType: DIRECTORY_MAP.SERVICE };
+    }
+    return undefined;
+}
