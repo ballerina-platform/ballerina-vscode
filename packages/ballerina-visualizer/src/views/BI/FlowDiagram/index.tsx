@@ -87,7 +87,7 @@ import {
     opensListFromPalette,
     countSectionLeafNodes,
 } from "./utils";
-import { getSaveArtifactData } from "./artifactData";
+import { getSaveArtifactData, isDurableAgentNode } from "./artifactData";
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
 import { ExpressionFormField, Category as PanelCategory, S } from "@wso2/ballerina-side-panel";
@@ -1282,15 +1282,20 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         );
     };
 
-    const closeSidePanelAndFetchUpdatedFlowModel = () => {
+    /**
+     * @param awaitCapabilityRecompile set for a durable-agent capability write. Those are raw text edits on the agent
+     * declaration with no artifact event, so the first fetch can race the recompile (seconds on projects importing
+     * ai/mcp) and the canvas is refreshed a few more times on a backoff ladder. Every other save refreshes once: each
+     * refresh reloads the diagram, so a ladder on an ordinary save flickers it for no gain.
+     */
+    const closeSidePanelAndFetchUpdatedFlowModel = (awaitCapabilityRecompile = false) => {
         resetNodeSelectionStates();
         clearRefreshTimers();
         // Fetch the updated flow model
         debouncedGetFlowModel();
-        // Capability writes on the agent declaration are raw text edits with no artifact
-        // event: the fetch above can race the recompile (which runs to seconds on projects
-        // importing ai/mcp), so refresh a few more times on a backoff ladder.
-        scheduleFlowModelRefreshes(1500, 4000, 8000);
+        if (awaitCapabilityRecompile) {
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+        }
         if (hasDraft) {
             // completeDraft();
             setSuggestedModel(undefined);
@@ -1316,7 +1321,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 pendingCapabilityCloseRef.current = false;
                 setShowProgressSpinner(false);
                 setProgressMessage(LOADING_MESSAGE);
-                closeSidePanelAndFetchUpdatedFlowModel();
+                closeSidePanelAndFetchUpdatedFlowModel(true);
             }
         }, 10000);
     };
@@ -2634,7 +2639,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     }
                     if (options?.closeSidePanel) {
                         selectedNodeRef.current = undefined;
-                        closeSidePanelAndFetchUpdatedFlowModel();
+                        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(updatedNode));
                     }
                     shouldUpdateLineRangeRef.current = options?.isChangeFromHelperPane;
                     if (options?.isChangeFromHelperPane) {
@@ -2731,7 +2736,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         await updateArtifactLocation(deleteNodeResponse);
 
         selectedNodeRef.current = undefined;
-        closeSidePanelAndFetchUpdatedFlowModel();
+        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(node));
         setShowProgressIndicator(false);
         debouncedGetFlowModel();
     };
@@ -3918,7 +3923,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: model?.fileName, flowNode: node });
             // The entry removal is a raw text edit on the declaration — no artifact event
             // follows, so refresh the canvas explicitly.
-            closeSidePanelAndFetchUpdatedFlowModel();
+            closeSidePanelAndFetchUpdatedFlowModel(true);
         } finally {
             setShowProgressIndicator(false);
             durableAgentObjectVarRef.current = null;

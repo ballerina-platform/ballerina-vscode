@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ArtifactData, DIRECTORY_MAP, EditorConfig, EditorDisplayMode, MACHINE_VIEW, ParentMetadata } from "@wso2/ballerina-core";
+import { ArtifactData, DIRECTORY_MAP, EditorConfig, EditorDisplayMode, FlowNode, MACHINE_VIEW, ParentMetadata } from "@wso2/ballerina-core";
 
 /**
  * The artifact a node save in the flow diagram changes. The extension waits for the Language Server to report an
@@ -67,4 +67,14 @@ export function getSaveArtifactData(
         return { artifactType: DIRECTORY_MAP.SERVICE };
     }
     return undefined;
+}
+
+/**
+ * Whether saving or deleting this node writes a durable agent's capability: a raw text edit on the agent declaration
+ * that no artifact event follows, so the canvas has to keep refreshing until the recompile lands. Matches the
+ * extension's own check in getSourceCode.
+ */
+export function isDurableAgentNode(node: FlowNode | undefined): boolean {
+    const nodeKind = node?.codedata?.node;
+    return typeof nodeKind === "string" && nodeKind.startsWith("DURABLE_AGENT");
 }
