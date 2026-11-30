@@ -67,6 +67,7 @@ import {
     getTypeCompletionSearchText,
     getInputModeFromTypes,
     InjectedComponent,
+    useReportUnsavedChanges,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -367,6 +368,11 @@ export const BreadcrumbSeparator = styled.span`
     color: ${ThemeColors.ON_SURFACE_VARIANT};
     font-size: var(--vscode-font-size);
 `;
+
+// The seeded node holds only the form's properties; an empty value is the same however it is written.
+const changesProperties = (seeded: FlowNode, saved: FlowNode) =>
+    Object.entries(seeded.properties ?? {}).some(([key, property]) =>
+        JSON.stringify(property?.value ?? "") !== JSON.stringify(saved.properties?.[key as keyof typeof saved.properties]?.value ?? ""));
 
 export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeForm(props: FlowNodeFormProps, ref: React.ForwardedRef<FormHandle>) {
     const assistantName = useAssistantName();
@@ -719,6 +725,8 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
         }
         setAssistSeed((seed) => ({ node: patched, key: (seed?.key ?? 0) + 1 }));
     };
+    // The rebuilt form starts from the Copilot's values, so it holds no edits of its own until the user makes some.
+    useReportUnsavedChanges(!!assistSeed && changesProperties(assistSeed.node, node));
 
     const initForm = (node: FlowNode) => {
         const formProperties = getFormProperties(node);
