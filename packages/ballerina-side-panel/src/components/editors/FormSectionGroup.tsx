@@ -19,11 +19,15 @@
 import React, { ReactNode, useState } from "react";
 import styled from "@emotion/styled";
 import { Codicon } from "@wso2/ui-toolkit";
+import type { FormField } from "../Form/types";
+import { SectionChanges } from "./FieldAssist/AssistMark";
 
 interface FormSectionGroupProps {
     title: string;
     children: ReactNode;
     defaultExpanded?: boolean;
+    // The fields inside, so the group opens for a Copilot change to one of them.
+    fields?: FormField[];
 }
 
 const Wrapper = styled.div<{ isExpanded: boolean }>`
@@ -59,6 +63,12 @@ const HeaderLeft = styled.div`
     gap: 8px;
 `;
 
+const HeaderRight = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 8px;
+`;
+
 const HeaderTitle = styled.span`
     font-size: 13px;
     font-weight: 500;
@@ -86,7 +96,7 @@ const Content = styled.div<{ isExpanded: boolean }>`
         props.isExpanded ? "1px solid var(--vscode-panel-border)" : "none"};
 `;
 
-export function FormSectionGroup({ title, children, defaultExpanded = true }: FormSectionGroupProps) {
+export function FormSectionGroup({ title, children, defaultExpanded = true, fields = [] }: FormSectionGroupProps) {
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
     return (
@@ -96,9 +106,12 @@ export function FormSectionGroup({ title, children, defaultExpanded = true }: Fo
                     <Codicon name="settings-gear" iconSx={{ fontSize: 14 }} />
                     <HeaderTitle>{title}</HeaderTitle>
                 </HeaderLeft>
-                <ChevronIcon isExpanded={isExpanded}>
-                    <Codicon name="chevron-down" iconSx={{ fontSize: 14 }} />
-                </ChevronIcon>
+                <HeaderRight>
+                    <SectionChanges fields={fields} onReveal={() => setIsExpanded(true)} />
+                    <ChevronIcon isExpanded={isExpanded}>
+                        <Codicon name="chevron-down" iconSx={{ fontSize: 14 }} />
+                    </ChevronIcon>
+                </HeaderRight>
             </Header>
             <Content isExpanded={isExpanded}>{children}</Content>
         </Wrapper>

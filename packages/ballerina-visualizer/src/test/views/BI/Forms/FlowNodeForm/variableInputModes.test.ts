@@ -205,3 +205,4 @@ describe("withDeclaredType", () => {
         expect(types[0]).not.toBe(TYPES[0]);
     });
 });
+

@@ -19,13 +19,14 @@
 import styled from "@emotion/styled";
 import { useState } from "react";
 import { Codicon, Icon, LinkButton, ProgressRing, RadioButtonGroup, ThemeColors } from "@wso2/ui-toolkit";
-import { FieldFactory, FormField, useFormContext } from "@wso2/ballerina-side-panel";
+import { AssistFieldTree, FieldFactory, FormField, SectionChanges, useFormContext } from "@wso2/ballerina-side-panel";
 import { AvailableNode, EvaluationTemplateOption, unwrapBallerinaString } from "@wso2/ballerina-core";
 import { Badge, HintText, SectionLabel, TemplateIconTile, TitleRow } from "./styles";
 import {
     DataSourceMode, DataSourceParam, getTemplateIcon, getTemplateKind, partitionTemplateFields, templateArgumentSource
 } from "./templateUtils";
 import { EvalsetFileControl } from "./EvalsetFileControl";
+import { AssistedChoice, ChoiceOption } from "../Forms/form-assist/AssistedChoice";
 
 const Card = styled.div`
     width: 100%;
@@ -91,6 +92,13 @@ const GenerateQueriesAction = styled.div`
     right: 0;
 `;
 
+const TEST_INPUT_SLOT = 'testInput';
+const TEST_INPUT_OPTIONS: ChoiceOption[] = [
+    { value: 'evalset', label: 'From an evalset' },
+    { value: 'queries', label: 'Enter queries manually' },
+];
+const toDataSourceMode = (value: string): DataSourceMode => value === 'queries' ? 'queries' : 'evalset';
+
 const OptionalSettings = styled.div`
     margin-top: 24px;
     padding-top: 16px;
@@ -102,6 +110,12 @@ const OptionalSettingsHeader = styled.div`
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+`;
+
+const OptionalSettingsActions = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 8px;
 `;
 
 interface TemplateConfigCardProps {
@@ -162,6 +176,8 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                 </LinkButton>
             </Header>}
             <Body>
+                {/* The form hides the template's fields and the card draws them. */}
+                <AssistFieldTree fields={optionFields.map(field => ({ ...field, hidden: false }))} form={form} />
                 {agentField && !embedded && (
                     <FirstFieldRow>
                         <FieldFactory field={{ ...agentField, hidden: false }} />
@@ -178,16 +194,16 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                         )}
                         <TestInputControls>
                             {dataSourceParam.kind === 'union' && (
-                                <RadioButtonGroup
-                                    orientation="horizontal"
-                                    value={dataSourceMode}
-                                    options={[
-                                        { id: 'ds-evalset', value: 'evalset', content: 'From an evalset' },
-                                        { id: 'ds-queries', value: 'queries', content: 'Enter queries manually' }
-                                    ]}
-                                    onChange={(e) => onDataSourceModeChange(
-                                        e.target.value === 'queries' ? 'queries' : 'evalset')}
-                                />
+                                <AssistedChoice path={TEST_INPUT_SLOT} label="Test Input" options={TEST_INPUT_OPTIONS}
+                                    value={dataSourceMode} onChange={(value) => onDataSourceModeChange(toDataSourceMode(value))}
+                                    shows={{ evalset: evalsetField, queries: queriesField }}>
+                                    <RadioButtonGroup
+                                        orientation="horizontal"
+                                        value={dataSourceMode}
+                                        options={TEST_INPUT_OPTIONS.map(({ value, label }) => ({ id: `ds-${value}`, value, content: label }))}
+                                        onChange={(e) => onDataSourceModeChange(toDataSourceMode(e.target.value))}
+                                    />
+                                </AssistedChoice>
                             )}
                             {dataSourceMode === 'evalset' ? (
                                 <EvalsetFileControl
@@ -232,15 +248,18 @@ export function TemplateConfigCard(props: TemplateConfigCardProps) {
                     <OptionalSettings>
                         <OptionalSettingsHeader>
                             <SectionLabel>Optional settings</SectionLabel>
-                            <LinkButton
-                                aria-expanded={showOptionalSettings}
-                                onClick={() => setShowOptionalSettings(!showOptionalSettings)}
-                                sx={{ fontSize: 12, padding: 8, gap: 4 }}
-                            >
-                                <Codicon name={showOptionalSettings ? "chevron-up" : "chevron-down"}
-                                    iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                                {showOptionalSettings ? 'Collapse' : 'Expand'}
-                            </LinkButton>
+                            <OptionalSettingsActions>
+                                <SectionChanges fields={optionalTemplateFields} onReveal={() => setShowOptionalSettings(true)} />
+                                <LinkButton
+                                    aria-expanded={showOptionalSettings}
+                                    onClick={() => setShowOptionalSettings(!showOptionalSettings)}
+                                    sx={{ fontSize: 12, padding: 8, gap: 4 }}
+                                >
+                                    <Codicon name={showOptionalSettings ? "chevron-up" : "chevron-down"}
+                                        iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                                    {showOptionalSettings ? 'Collapse' : 'Expand'}
+                                </LinkButton>
+                            </OptionalSettingsActions>
                         </OptionalSettingsHeader>
                         {showOptionalSettings && optionalTemplateFields.map(field => (
                             <FieldRow key={field.key}>

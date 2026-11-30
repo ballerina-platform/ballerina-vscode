@@ -23,7 +23,7 @@ import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { FormField, FormImports, FormValues, Parameter } from "@wso2/ballerina-side-panel";
 import { LineRange, FunctionParameter, TestFunction, ValueProperty, Annotation, getPrimaryInputType, EvalsetItem, AvailableNode, FlowNode, Property as FlowProperty, AddOrUpdateTestFunctionRequest, isEvalTemplateCall, unwrapBallerinaString, EvaluationTemplateOption } from "@wso2/ballerina-core";
 import { EVENT_TYPE } from "@wso2/ballerina-core";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { FormHeader } from "../../../components/FormHeader";
 import ArtifactForm from "../Forms/ArtifactForm";
@@ -34,6 +34,7 @@ import { RelativeLoader } from "../../../components/RelativeLoader";
 import { TemplateBrowser, TemplateModal } from "./TemplateModal";
 import { TemplateConfigCard } from "./TemplateConfigCard";
 import { EvalsetFileControl } from "./EvalsetFileControl";
+import { AssistedChoice, ChoiceOption } from "../Forms/form-assist/AssistedChoice";
 import { buildEvalsetPrompt, copilotEvalsetPath, newEvalsetPath, resolveEvalsetPath } from "./evalsetUtils";
 import { submitPromptToCopilot } from "../../../components/AgentStatusOrb/copilotPanel";
 import { suggestEvaluationName } from "./evaluationName";
@@ -49,6 +50,12 @@ import {
     generateTemplateFields, getTemplateKind, isDataSourceSatisfied, isTemplateField, templateArgumentSource,
     templateNeedsEvalset, toQueryExpression, withDefaultAgent
 } from "./templateUtils";
+
+const CUSTOM_EVALSET_SLOT = 'useEvalset';
+const CUSTOM_EVALSET_OPTIONS: ChoiceOption[] = [
+    { value: 'none', label: 'No evalset' },
+    { value: 'evalSet', label: 'Use evalset' },
+];
 
 const FormContainer = styled.div`
     display: flex;
@@ -271,7 +278,7 @@ export function AIEvaluationForm(props: TestFunctionDefProps) {
     }
 
     return (
-        <View>
+        <AssistView>
             <TopNavigationBar projectPath={formProps.projectPath} />
             <TitleBar title="AI Evaluation" subtitle={isEditing
                 ? 'Update an existing AI evaluation'
@@ -282,7 +289,7 @@ export function AIEvaluationForm(props: TestFunctionDefProps) {
                     <AIEvaluationFormBody {...formProps} />
                 </Container>
             </ViewContent>
-        </View>
+        </AssistView>
     );
 }
 
@@ -372,6 +379,7 @@ export function AIEvaluationFormBody(props: AIEvaluationFormBodyProps) {
     const [customName, setCustomName] = useState<string>();
     const isEditing = serviceType === 'UPDATE_TEST';
     const customUsesEvalset = dataProviderMode === 'evalSet';
+    const customEvalsetChoice = customUsesEvalset ? 'evalSet' : 'none';
     const dataSourceParam = useMemo(
         () => (templateNode ? findDataSourceParam(templateNode) : undefined),
         [templateNode]);
@@ -388,6 +396,9 @@ export function AIEvaluationFormBody(props: AIEvaluationFormBodyProps) {
 
     const evalsetField = useMemo(
         () => formFields.find(field => field.key === EVALSET_FIELD_KEY),
+        [formFields]);
+    const dataProviderField = useMemo(
+        () => formFields.find(field => field.key === 'dataProvider'),
         [formFields]);
 
     const handleNameChange = useCallback((next: string | boolean) => {
@@ -1412,16 +1423,18 @@ export function AIEvaluationFormBody(props: AIEvaluationFormBodyProps) {
                                 {!isEditing && !isTemplateMode && (
                                     <CustomEvalsetControls>
                                         <FormSection>
-                                            <RadioButtonGroup
-                                                label="Use an evalset?"
-                                                orientation="horizontal"
-                                                value={customUsesEvalset ? 'evalSet' : 'none'}
-                                                options={[
-                                                    { id: 'evalset-none', value: 'none', content: 'No evalset' },
-                                                    { id: 'evalset-use', value: 'evalSet', content: 'Use evalset' }
-                                                ]}
-                                                onChange={(e) => handleCustomEvalsetChange(e.target.value === 'evalSet')}
-                                            />
+                                            <AssistedChoice path={CUSTOM_EVALSET_SLOT} label="Use an Evalset" options={CUSTOM_EVALSET_OPTIONS}
+                                                value={customEvalsetChoice}
+                                                onChange={(value) => handleCustomEvalsetChange(value === 'evalSet')}
+                                                shows={{ none: dataProviderField, evalSet: evalsetField }}>
+                                                <RadioButtonGroup
+                                                    label="Use an evalset?"
+                                                    orientation="horizontal"
+                                                    value={customEvalsetChoice}
+                                                    options={CUSTOM_EVALSET_OPTIONS.map(({ value, label }) => ({ id: `evalset-${value}`, value, content: label }))}
+                                                    onChange={(e) => handleCustomEvalsetChange(e.target.value === 'evalSet')}
+                                                />
+                                            </AssistedChoice>
                                         </FormSection>
                                         {/* Rendered here rather than as a plain field so the select stays
                                             with the question that asks for it. */}

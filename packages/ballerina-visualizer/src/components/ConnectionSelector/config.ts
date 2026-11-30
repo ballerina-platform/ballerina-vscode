@@ -30,7 +30,7 @@ import {
 export const CONNECTION_TYPE_CONFIGS: Record<ConnectionKind, ConnectionKindConfig> = {
     MODEL_PROVIDER: {
         displayName: "Model Provider",
-        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:ModelProvider", selected: true }, { fieldType: "EXPRESSION", selected: false }],
+        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:ModelProvider", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "ai:ModelProvider", selected: false }],
         nodePropertyKey: ["model", "modelProvider", "judgeModel"],
         categoryConverter: convertModelProviderCategoriesToSidePanelCategories,
         searchConfig: (aiModuleOrg?: string): ConnectionSearchConfig => ({
@@ -40,25 +40,25 @@ export const CONNECTION_TYPE_CONFIGS: Record<ConnectionKind, ConnectionKindConfi
     },
     VECTOR_STORE: {
         displayName: "Vector Store",
-        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:VectorStore", selected: true }, { fieldType: "EXPRESSION", selected: false }],
+        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:VectorStore", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "ai:VectorStore", selected: false }],
         nodePropertyKey: "vectorStore",
         categoryConverter: convertVectorStoreCategoriesToSidePanelCategories,
     },
     EMBEDDING_PROVIDER: {
         displayName: "Embedding Provider",
-        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:EmbeddingProvider", selected: true }, { fieldType: "EXPRESSION", selected: false }],
+        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:EmbeddingProvider", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "ai:EmbeddingProvider", selected: false }],
         nodePropertyKey: "embeddingModel",
         categoryConverter: convertEmbeddingProviderCategoriesToSidePanelCategories,
     },
     CHUNKER: {
         displayName: "Chunker",
-        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:Chunker", selected: true }, { fieldType: "EXPRESSION", selected: false }],
+        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:Chunker", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "ai:Chunker", selected: false }],
         nodePropertyKey: "chunker",
         categoryConverter: convertChunkerCategoriesToSidePanelCategories,
     },
     SHORT_TERM_MEMORY_STORE: {
         displayName: "Memory Store",
-        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:MemoryStore", selected: true }, { fieldType: "EXPRESSION", selected: false }],
+        types: [{ fieldType: "ACTION_EXPRESSION", ballerinaType: "ai:MemoryStore", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "ai:MemoryStore", selected: false }],
         nodePropertyKey: "store",
         categoryConverter: convertMemoryStoreCategoriesToSidePanelCategories,
         searchConfig: (): ConnectionSearchConfig => ({

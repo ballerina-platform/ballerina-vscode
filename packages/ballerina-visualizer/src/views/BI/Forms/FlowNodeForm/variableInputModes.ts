@@ -235,3 +235,4 @@ export const withDeclaredType = (types: InputType[], isInitializer: boolean | un
     const ballerinaType = isInitializer ? declaredType?.trim() : undefined;
     return types.map((type) => (ballerinaType ? { ...type, ballerinaType } : { ...type }));
 };
+

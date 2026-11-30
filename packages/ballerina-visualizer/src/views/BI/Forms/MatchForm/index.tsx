@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button, Codicon, FormExpressionEditorRef, LinkButton, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
@@ -27,18 +27,21 @@ import {
     SubPanel,
     SubPanelView,
     FormDiagnostics,
-    Diagnostic,
     ExpressionProperty,
     Property,
 } from "@wso2/ballerina-core";
+import { BRANCH_MARKS, newMatchCase, newMatchDefault } from "../form-assist/branches";
 import {
     FormValues,
     useReportUnsavedChanges,
     ExpressionEditor,
     ExpressionFormField,
     FormExpressionEditorProps,
+    SAVE_SHORTCUT_LABEL,
 } from "@wso2/ballerina-side-panel";
 import { FormStyles } from "../styles";
+import { createNodeWithUpdatedLineRange, useDiagnosticErrors, useFormContainer } from "../form-utils";
+import { AssistedField } from "../form-assist/PartsFormAssist";
 import { convertNodePropertyToFormField, removeDuplicateDiagnostics } from "../../../../utils/bi";
 import { cloneDeep, debounce } from "lodash";
 import { RemoveEmptyNodesVisitor, traverseNode } from "@wso2/bi-diagram";
@@ -55,6 +58,8 @@ interface MatchFormProps {
     resetUpdatedExpressionField?: () => void;
     subPanelView?: SubPanelView;
     showProgressIndicator?: boolean;
+    // The form's Copilot, given how to read the form's current node.
+    assist?: (toNode: () => FlowNode) => ReactNode;
 }
 
 export function MatchForm(props: MatchFormProps) {
@@ -69,6 +74,7 @@ export function MatchForm(props: MatchFormProps) {
         resetUpdatedExpressionField,
         subPanelView,
         showProgressIndicator,
+        assist,
     } = props;
     const {
         watch,
@@ -193,40 +199,36 @@ export function MatchForm(props: MatchFormProps) {
         setDiagnosticsInfo([...otherDiagnostics, diagnostics]);
     };
 
-    const handleOnSave = (data: FormValues) => {
-        if (node && targetLineRange) {
-            let updatedNode = cloneDeep(node);
+    // The node with the form's values, as Save sends it and the form assist reads it.
+    const buildNode = (data: FormValues): FlowNode => {
+        const updatedNode = cloneDeep(node.codedata.lineRange ? node : createNodeWithUpdatedLineRange(node, targetLineRange));
 
-            if (!updatedNode.codedata.lineRange) {
-                updatedNode.codedata.lineRange = {
-                    ...node.codedata.lineRange,
-                    startLine: targetLineRange.startLine,
-                    endLine: targetLineRange.endLine,
-                };
+        updatedNode.properties.matchTarget.value = data[`branch-${TARGET_FIELD_INDEX}`]?.trim();
+
+        const updatedBranches = branches.map((branch, index) => {
+            if (isDefaultBranch(branch) && branch.children?.at(0)?.metadata.draft === true) {
+                return null;
             }
 
-            // update target value
-            updatedNode.properties.matchTarget.value = data[`branch-${TARGET_FIELD_INDEX}`]?.trim();
-
-            // Update branches with form values
-            const updatedBranches = branches.map((branch, index) => {
-                if (isDefaultBranch(branch) && branch.children?.at(0)?.metadata.draft === true) {
-                    return null;
+            if (!isDefaultBranch(branch)) {
+                const conditionValue = data[`branch-${index}`]?.trim();
+                if (conditionValue) {
+                    const branchCopy = cloneDeep(branch);
+                    (branchCopy.properties.patterns.value as Property[])[0].value = conditionValue;
+                    return branchCopy;
                 }
+            }
 
-                if (!isDefaultBranch(branch)) {
-                    const conditionValue = data[`branch-${index}`]?.trim();
-                    if (conditionValue) {
-                        const branchCopy = cloneDeep(branch);
-                        (branchCopy.properties.patterns.value as Property[])[0].value = conditionValue;
-                        return branchCopy;
-                    }
-                }
+            return branch;
+        }).filter(Boolean) as Branch[];
 
-                return branch;
-            }).filter(Boolean) as Branch[];
+        updatedNode.branches = updatedBranches;
+        return updatedNode;
+    };
 
-            updatedNode.branches = updatedBranches;
+    const handleOnSave = (data: FormValues) => {
+        if (node && targetLineRange) {
+            const updatedNode = buildNode(data);
 
             // check all nodes and remove empty nodes
             const removeEmptyNodeVisitor = new RemoveEmptyNodesVisitor(updatedNode);
@@ -244,43 +246,7 @@ export function MatchForm(props: MatchFormProps) {
         const hasDefaultBranchAtEnd = lastIndex >= 0 && isDefaultBranch(branches[lastIndex]);
         const newBranchIndex = hasDefaultBranchAtEnd ? lastIndex : branches.length;
 
-        const newBranch: Branch = {
-            label: "branch-" + newBranchIndex,
-            kind: "block",
-            codedata: {
-                node: "CONDITIONAL",
-                lineRange: null,
-            },
-            repeatable: "ONE_OR_MORE",
-            properties: {
-                patterns: {
-                    metadata: {
-                        label: "Patterns",
-                        description: "Patterns to match the target against",
-                    },
-                    value: [
-                        {
-                            metadata: {
-                                label: "Pattern",
-                                description: "Pattern or value to match the target against",
-                            },
-                            value: "",
-                            types: [{ fieldType: "EXPRESSION", selected: false }],
-                            optional: false,
-                            editable: true,
-                            advanced: false,
-                            hidden: false,
-                        },
-                    ],
-                    types: [{ fieldType: "SINGLE_SELECT", selected: false }],
-                    optional: false,
-                    editable: true,
-                    advanced: false,
-                    hidden: false,
-                },
-            },
-            children: [],
-        };
+        const newBranch = newMatchCase(newBranchIndex);
 
         let updatedBranches;
         if (hasDefaultBranchAtEnd) {
@@ -375,43 +341,7 @@ export function MatchForm(props: MatchFormProps) {
             setBranches(updatedBranches);
         } else {
             // No draft default branch exists, create a new one
-            const newDefaultBranch: Branch = {
-                label: "_",
-                kind: "block",
-                codedata: {
-                    node: "CONDITIONAL",
-                    lineRange: null,
-                },
-                repeatable: "ONE_OR_MORE",
-                properties: {
-                    patterns: {
-                        metadata: {
-                            label: "Patterns",
-                            description: "Patterns to match the target against",
-                        },
-                        types: [{ fieldType: "SINGLE_SELECT", selected: false }],
-                        value: [
-                            {
-                                metadata: {
-                                    label: "Pattern",
-                                    description: "Pattern or value to match the target against",
-                                },
-                                types: [{ fieldType: "EXPRESSION", selected: false }],
-                                value: "_",
-                                optional: false,
-                                editable: true,
-                                advanced: false,
-                                hidden: false,
-                            },
-                        ],
-                        optional: false,
-                        editable: true,
-                        advanced: false,
-                        hidden: false,
-                    },
-                },
-                children: [],
-            };
+            const newDefaultBranch = newMatchDefault();
 
             const updatedBranches = [...branches, newDefaultBranch];
             setBranches(updatedBranches);
@@ -479,47 +409,19 @@ export function MatchForm(props: MatchFormProps) {
         setActiveEditor(currentActive);
     };
 
-    const isValid = useMemo(() => {
-        if (!diagnosticsInfo) {
-            return true;
-        }
-
-        let hasDiagnostics: boolean = true;
-        for (const diagnosticsInfoItem of diagnosticsInfo) {
-            const key = diagnosticsInfoItem.key;
-            if (!key) {
-                continue;
-            }
-
-            const diagnostics: Diagnostic[] = diagnosticsInfoItem.diagnostics || [];
-            if (diagnostics.length === 0) {
-                clearErrors(key);
-                continue;
-            } else {
-                const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                setError(key, { type: "validate", message: diagnosticsMessage });
-
-                // If the severity is not ERROR, don't invalidate
-                const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                if (hasErrorDiagnostics) {
-                    hasDiagnostics = false;
-                } else {
-                    continue;
-                }
-            }
-        }
-
-        return hasDiagnostics;
-    }, [diagnosticsInfo]);
+    const isValid = useDiagnosticErrors(diagnosticsInfo, setError, clearErrors);
 
     console.log(">>> Match node", node);
 
     const disableSaveButton = !isValid || isValidating || showProgressIndicator;
+    const containerProps = useFormContainer(!!onSubmit, disableSaveButton, () => handleSubmit(handleOnSave)());
     const targetField = convertNodePropertyToFormField(`branch-${TARGET_FIELD_INDEX}`, node.properties.matchTarget);
     targetField.label = "Target";
 
     return (
-        <FormStyles.Container>
+        <FormStyles.Container {...containerProps}>
+            {assist?.(() => buildNode(getValues()))}
+            <AssistedField path={BRANCH_MARKS.target}>
             <FormStyles.Row>
                 <ExpressionEditor
                     {...expressionEditor}
@@ -542,6 +444,7 @@ export function MatchForm(props: MatchFormProps) {
                     onBlur={expressionEditor.onBlur}
                 />
             </FormStyles.Row>
+            </AssistedField>
             <br />
             {branches.map((branch, index) => {
                 const branchValue = (branch.properties?.patterns?.value as Property[])?.at(0);
@@ -550,38 +453,43 @@ export function MatchForm(props: MatchFormProps) {
                     field.label = `${field.label} ${index + 1}`;
                     console.log(`>>> match pattern ${index}`, field);
                     return (
-                        <FormStyles.Row key={field.key}>
-                            <ExpressionEditor
-                                {...expressionEditor}
-                                control={control}
-                                fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
-                                field={field}
-                                setValue={setValue}
-                                watch={watch}
-                                openSubPanel={openSubPanel}
-                                targetLineRange={targetLineRange}
-                                fileName={fileName}
-                                onRemove={index !== 0 ? () => removeCondition(index) : undefined}
-                                completions={activeEditor === index ? expressionEditor.completions : []}
-                                triggerCharacters={expressionEditor.triggerCharacters}
-                                retrieveCompletions={expressionEditor.retrieveCompletions}
-                                extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
-                                getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
-                                onFocus={() => handleEditorFocus(index)}
-                                onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
-                                onCancel={expressionEditor.onCancel}
-                                onBlur={expressionEditor.onBlur}
-                            />
-                        </FormStyles.Row>
+                        <AssistedField key={field.key} path={field.key}>
+                            <FormStyles.Row>
+                                <ExpressionEditor
+                                    {...expressionEditor}
+                                    control={control}
+                                    fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
+                                    field={field}
+                                    setValue={setValue}
+                                    watch={watch}
+                                    openSubPanel={openSubPanel}
+                                    targetLineRange={targetLineRange}
+                                    fileName={fileName}
+                                    onRemove={index !== 0 ? () => removeCondition(index) : undefined}
+                                    completions={activeEditor === index ? expressionEditor.completions : []}
+                                    triggerCharacters={expressionEditor.triggerCharacters}
+                                    retrieveCompletions={expressionEditor.retrieveCompletions}
+                                    extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
+                                    getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
+                                    onFocus={() => handleEditorFocus(index)}
+                                    onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
+                                    onCancel={expressionEditor.onCancel}
+                                    onBlur={expressionEditor.onBlur}
+                                />
+                            </FormStyles.Row>
+                        </AssistedField>
                     );
                 }
             })}
 
-            <LinkButton onClick={addNewCase} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
-                <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                Add Case Block
-            </LinkButton>
+            <AssistedField path={BRANCH_MARKS.cases}>
+                <LinkButton onClick={addNewCase} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
+                    <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                    Add Case Block
+                </LinkButton>
+            </AssistedField>
 
+            <AssistedField path={BRANCH_MARKS.default}>
             {!hasDefaultBranch && (
                 <LinkButton
                     onClick={addDefaultBlock}
@@ -601,10 +509,11 @@ export function MatchForm(props: MatchFormProps) {
                     Remove Default Case Block
                 </LinkButton>
             )}
+            </AssistedField>
 
             {onSubmit && (
                 <FormStyles.Footer>
-                    <Button appearance="primary" onClick={handleSubmit(handleOnSave)} disabled={disableSaveButton}>
+                    <Button appearance="primary" onClick={handleSubmit(handleOnSave)} disabled={disableSaveButton} tooltip={`Save (${SAVE_SHORTCUT_LABEL})`}>
                         {showProgressIndicator ? <Typography variant="progress">Saving...</Typography> : "Save"}
                     </Button>
                 </FormStyles.Footer>

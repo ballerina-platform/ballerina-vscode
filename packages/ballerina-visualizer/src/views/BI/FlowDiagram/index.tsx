@@ -100,11 +100,12 @@ import {
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { HeldViewContext } from "../../../Context";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
+import { AgentPart, AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
 import { ExpressionFormField, Category as PanelCategory, S, useConfirmDiscard } from "@wso2/ballerina-side-panel";
 import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE, PAGINATED_LIBRARY_SECTIONS } from "../../../utils/function-pagination";
 import { useFunctionPaginationController } from "../../../utils/useFunctionPaginationController";
 import { settleLibrarySection, withLibrarySections } from "../../../utils/useFunctionPagination";
-import { cloneDeep, debounce } from "lodash";
+import { cloneDeep, debounce, isEqual } from "lodash";
 import { createFlowModelRefresher } from "./flowModelRefresh";
 import { reanchorInsertion } from "./insertionAnchor";
 import { ConnectionKind } from "../../../components/ConnectionSelector";
@@ -178,6 +179,30 @@ const DURABLE_CAPABILITY_NODE_KINDS: Record<string, string> = {
     humanTask: "DURABLE_AGENT_HUMAN_TASK",
     peer: "DURABLE_AGENT_PEER",
 };
+
+// The agent part a model provider panel sets: the agent's own provider, or one being created for it.
+const MODEL_PROVIDER_PARTS: Partial<Record<SidePanelView, AgentPart>> = {
+    [SidePanelView.CONNECTION_CONFIG]: "MODEL_PROVIDER",
+    [SidePanelView.CONNECTION_CREATE]: "NEW_MODEL_PROVIDER",
+};
+
+// The part each durable agent form sets; other panels on the declaration canvas are opened from one of them.
+const DURABLE_FORM_PARTS: Record<string, AgentPart> = {
+    DURABLE_AGENT_RUN: "AGENT",
+    DURABLE_AGENT_ADD_ACTIVITY: "ACTIVITY",
+    DURABLE_AGENT_REGISTER_TOOL: "TOOL",
+    DURABLE_AGENT_HUMAN_TASK: "HUMAN_TASK",
+    DURABLE_AGENT_REGISTER_EVENT: "EVENT",
+    DURABLE_AGENT_PEER: "PEER",
+};
+
+const durablePart = (view: SidePanelView, node: FlowNode | undefined): AgentPart =>
+    (view === SidePanelView.FORM && DURABLE_FORM_PARTS[node?.codedata?.node ?? ""])
+    || (view === SidePanelView.ACTIVITY_FROM_CONNECTION && "ACTIVITY") || "NESTED";
+
+// On a durable agent's declaration canvas every panel belongs to its agent box.
+const durableScope = (flow: Flow | undefined, providerPart: AgentPart | undefined, view: SidePanelView, node: FlowNode | undefined, close: () => void) =>
+    scopeOf(findDurableAgentBox(flow), providerPart ?? durablePart(view, node), close);
 
 // AI component pickers resolve templates from Central, so selecting one shows a full-panel loader.
 const AI_COMPONENT_PICKER_VIEWS: SidePanelView[] = [
@@ -1118,7 +1143,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                             ) {
                                 const updatedSelectedNode = searchNodesByStartLine(model.flowModel.nodes, currentSelectedNode?.codedata.lineRange.startLine);
                                 if (updatedSelectedNode
-                                        && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node) {
+                                        && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node
+                                        // Kept while its source is unchanged, so a write elsewhere leaves its form's values.
+                                        && !isEqual(updatedSelectedNode.codedata, currentSelectedNode.codedata)) {
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
                                 }
@@ -4458,6 +4485,11 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const displayModel = useStableFlow(shownModel, agentOnlyView);
     displayModelRef.current = displayModel;
 
+    const providerPart = showSidePanel && selectedConnectionKind === "MODEL_PROVIDER" ? MODEL_PROVIDER_PARTS[sidePanelView] : undefined;
+    const agentScope = agentOnlyView
+        ? durableScope(displayModel, providerPart, sidePanelView, selectedNodeRef.current, handleOnCloseSidePanel)
+        : scopeOf(agentEditor.agentNode, providerPart ?? agentEditor.view, handleOnCloseSidePanel);
+
     // The diagram props are memoised without the handlers, so the page's callbacks are read through refs.
     const onFlowSavedRef = useRef(onFlowSaved);
     onFlowSavedRef.current = onFlowSaved;
@@ -4605,6 +4637,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 </Container>
             </View>
 
+            <AgentScopeProvider value={agentScope}>
             <PanelManager
                 showSidePanel={showSidePanel}
                 sidePanelView={sidePanelView}
@@ -4702,6 +4735,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             />
 
             <PanelOverlayRenderer />
+            </AgentScopeProvider>
 
             {showAddAgentPopup && (
                 <AddAgentPopupLayer>

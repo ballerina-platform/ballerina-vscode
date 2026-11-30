@@ -22,30 +22,30 @@ import { useEffect, useState, useRef } from 'react';
 import { Divider, OptionProps, Typography } from '@wso2/ui-toolkit';
 import { EditorContainer, EditorContent } from '../../../styles';
 import { getPrimaryInputType, LineRange, PropertyModel, StatusCodeResponse, VisibleTypeItem, VisibleTypesResponse } from '@wso2/ballerina-core';
-import { TypeHelperContext } from '../../../../../../constants';
 import { getDefaultResponse, getTitleFromStatusCodeAndType, HTTP_ENUM_TYPES, HTTP_METHOD } from '../../../utils';
 import { FormField, FormImports, FormValues } from '@wso2/ballerina-side-panel';
 import ArtifactForm from '../../../../Forms/ArtifactForm';
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
 import { getImportsForProperty } from '../../../../../../utils/bi';
+import { isStandardStatus } from './responsesAssist';
 
 
 export interface ParamProps {
     index: number;
     method: HTTP_METHOD;
     response: StatusCodeResponse;
+    responseCodes: VisibleTypesResponse;
     isEdit: boolean;
     onSave: (param: StatusCodeResponse, index: number) => void;
     onCancel?: (id?: number) => void;
 }
 
 export function ResponseEditor(props: ParamProps) {
-    const { method, index, response, isEdit, onSave, onCancel } = props;
+    const { method, index, response, responseCodes, isEdit, onSave, onCancel } = props;
 
     const { rpcClient } = useRpcContext();
 
     const [filePath, setFilePath] = useState<string>('');
-    const [responseCodes, setResponseCodes] = useState<VisibleTypesResponse>([]);
 
     const [targetLineRange, setTargetLineRange] = useState<LineRange>();
 
@@ -53,11 +53,8 @@ export function ResponseEditor(props: ParamProps) {
     const newFieldsRef = useRef<FormField[]>([]);
 
     useEffect(() => {
-        rpcClient.getServiceDesignerRpcClient().getResourceReturnTypes({ filePath: undefined, context: TypeHelperContext.HTTP_STATUS_CODE }).then((res) => {
-            setResponseCodes(res);
-            rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: ['main.bal'] }).then((response) => {
-                setFilePath(response.filePath);
-            });
+        rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: ['main.bal'] }).then((response) => {
+            setFilePath(response.filePath);
         });
     }, []);
 
@@ -338,9 +335,7 @@ export function ResponseEditor(props: ParamProps) {
         const dynamic = responseCodes.filter(i => i.detail === "http:Response");
         const error = responseCodes.filter(i => i.detail === "error");
         const userDefined = responseCodes.filter(i => i.labelDetails.description === "User-Defined");
-        const preBuilt = responseCodes.filter(i =>
-            ["1XX", "2XX", "3XX", "4XX", "5XX"].includes(i.labelDetails.description)
-        );
+        const preBuilt = responseCodes.filter(isStandardStatus);
         let options: OptionProps[] = [];
 
         if (userDefined.length) {
@@ -384,7 +379,7 @@ export function ResponseEditor(props: ParamProps) {
                 <Typography sx={{ marginBlockEnd: 0, marginTop: 5 }} variant="h4">Response Configuration</Typography>
             </EditorContent>
             <Divider />
-            {filePath && targetLineRange &&
+            {filePath && targetLineRange && newFields.length > 0 &&
                 <ArtifactForm
                     fileName={filePath}
                     targetLineRange={targetLineRange}

@@ -19,10 +19,12 @@
 import React from "react";
 import styled from "@emotion/styled";
 import { CheckBox, CheckBoxGroup, Dropdown, RadioButtonGroup, Typography } from "@wso2/ui-toolkit";
-import { Diagnostic, DropdownType, Imports, LineRange, PropertyModel } from "@wso2/ballerina-core";
+import { Diagnostic, Imports, LineRange, PropertyModel } from "@wso2/ballerina-core";
 
+import { AssistMark, useAssistSource } from "@wso2/ballerina-side-panel";
 import { AnnotationExpressionField, AnnotationExpressionFieldHandle } from "./AnnotationExpressionField";
-import { CODEDATA_FIELD_VALUE_CHOICE } from "./payloadComposer";
+import { annotationPath, applyAnnotation, choicesOf, describeAnnotation, isLeafField, selectOptionsOf } from "./annotationAssist";
+import { AssistedField } from "../../../Forms/form-assist/PartsFormAssist";
 
 const SectionHeader = styled.div`
     display: flex;
@@ -108,21 +110,8 @@ export interface AnnotationConfigSectionProps {
     isFieldShown?: (fieldKey: string, annotation: PropertyModel) => boolean;
 }
 
-/**
- * A mapping field is a plain leaf when it renders its own value — it has no nested value node
- * (mirrors the language server's emitter; the value's rendering derives from its types[]).
- */
-const isLeafField = (field: PropertyModel): boolean =>
-    !field.properties || Object.keys(field.properties).length === 0;
-
 /** The "not set" entry of a plain-mode select: choosing it leaves the field out of the annotation. */
 const UNSET_OPTION = "__unset__";
-
-/** The options of a single-select leaf, or undefined for any other field. */
-const selectOptionsOf = (field: PropertyModel) => {
-    const type = field.types?.find((t) => t.selected) ?? field.types?.[0];
-    return type?.fieldType === "SINGLE_SELECT" ? (type as DropdownType).options : undefined;
-};
 
 /** An optional field's include state: leaves gate on `enabled`, flag-gated containers on `value`. */
 const isFieldIncluded = (field: PropertyModel): boolean => {
@@ -151,6 +140,19 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         onImportsChange, registerFieldRef, onDiagnosticsChange, onValidationStateChange, plain,
         isFieldShown } = props;
 
+    useAssistSource({
+        describe: () => ({
+            slots: disabled ? [] : describeAnnotation(annotationKey, annotation, (fieldKey) => !isFieldShown || isFieldShown(fieldKey, annotation)),
+            groups: [],
+        }),
+        apply: ({ values = {} }) => {
+            const updated = applyAnnotation(annotationKey, annotation, values);
+            if (updated) {
+                onChange(annotationKey, updated);
+            }
+        },
+    });
+
     const renderLeaf = (stateKey: string, field: PropertyModel, onValueChange: (value: string) => void) => (
         <AnnotationExpressionField
             key={stateKey}
@@ -174,8 +176,12 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         // A whole-value ANNOTATION_ATTACHMENT leaf (no granular fields) already renders its own
         // label and description via AnnotationExpressionField -> FieldFactory, so wrapping it in
         // another SectionHeader here would just repeat the same label a second time.
-        return renderLeaf(annotationKey, annotation,
-            (value) => onChange(annotationKey, { ...annotation, value }));
+        return (
+            <div style={{ width: "100%" }}>
+                {renderLeaf(annotationKey, annotation, (value) => onChange(annotationKey, { ...annotation, value }))}
+                <AssistMark fieldKey={annotationPath(annotationKey)} />
+            </div>
+        );
     }
 
     const updateField = (fieldKey: string, updated: PropertyModel) => {
@@ -200,6 +206,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         const selectedIndex = (choice.choices ?? []).findIndex((c) => c.enabled);
         const activeBranch = selectedIndex >= 0 ? choice.choices?.[selectedIndex] : undefined;
         const nestedEntries = Object.entries(activeBranch?.properties ?? {}) as [string, PropertyModel][];
+        const choicePath = annotationPath(annotationKey, fieldKey, valueKey);
 
         const selectBranch = (value: string) => {
             const updatedChoices = (choice.choices ?? []).map((c) => ({ ...c, enabled: c.value === value }));
@@ -231,6 +238,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         return (
             <React.Fragment key={valueKey}>
                 <ChoiceContainer>
+                    <AssistMark fieldKey={choicePath} />
                     <RadioButtonGroup
                         id={`trigger-annotation-choice-${annotationKey}-${fieldKey}-${valueKey}`}
                         label=""
@@ -248,9 +256,12 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                     <NestedFields>
                         {nestedEntries
                             .filter(([, prop]) => isLeafField(prop))
-                            .map(([propKey, prop]) =>
-                                renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
-                                    (value) => updateNestedLeaf(propKey, value)))}
+                            .map(([propKey, prop]) => (
+                                <AssistedField key={propKey} path={annotationPath(choicePath, String(activeBranch?.value ?? ""), propKey)}>
+                                    {renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
+                                        (value) => updateNestedLeaf(propKey, value))}
+                                </AssistedField>
+                            ))}
                     </NestedFields>
                 )}
             </React.Fragment>
@@ -282,6 +293,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                                         {field.metadata.description}
                                     </PlainDescription>
                                 )}
+                                <AssistMark fieldKey={annotationPath(annotationKey, fieldKey)} />
                                 <PlainSelect>
                                     <Dropdown
                                         id={`trigger-annotation-${annotationKey}-${fieldKey}`}
@@ -302,9 +314,9 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                             </div>
                         );
                     }
-                    const valueNodes = Object.entries(field.properties ?? {}) as [string, PropertyModel][];
                     return (
                         <div key={fieldKey}>
+                            <AssistMark fieldKey={annotationPath(annotationKey, fieldKey)} />
                             <CheckBoxGroup direction="vertical">
                                 <CheckBox
                                     label={field.metadata?.label || fieldKey}
@@ -329,9 +341,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                                 </NestedFields>
                             )}
                             {included && !isLeafField(field) &&
-                                valueNodes
-                                    .filter(([, node]) => node.codedata?.type === CODEDATA_FIELD_VALUE_CHOICE)
-                                    .map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
+                                choicesOf(field).map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
                         </div>
                     );
                 })}

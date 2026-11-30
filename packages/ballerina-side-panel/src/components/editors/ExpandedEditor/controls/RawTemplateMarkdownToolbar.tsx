@@ -41,7 +41,7 @@ const ToolbarContainer = styled.div`
     justify-content: space-between;
     gap: 4px;
     padding: 8px 12px;
-    border: 1px solid ${FIELD_BORDER};
+    border: 1px solid var(--field-changed-border, ${FIELD_BORDER});
     border-radius: ${FIELD_RADIUS} ${FIELD_RADIUS} 0 0;
     flex-wrap: wrap;
     font-family: GilmerMedium;
@@ -176,10 +176,6 @@ interface RawTemplateMarkdownToolbarProps {
         isOpen: boolean;
         onClick: () => void;
     };
-    onEnhanceClick: () => void;
-    isEnhancing: boolean;
-    isInPreviewMode?: boolean;
-    isEditorEmpty?: boolean;
 }
 
 export const RawTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, RawTemplateMarkdownToolbarProps>(({
@@ -187,11 +183,7 @@ export const RawTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, RawTe
     isSourceView = false,
     onToggleView,
     hideHelperPaneToggle = false,
-    helperPaneToggle,
-    onEnhanceClick,
-    isEnhancing,
-    isInPreviewMode = false,
-    isEditorEmpty = false
+    helperPaneToggle
 }, ref) => {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
     const [currentHeadingLevel, setCurrentHeadingLevel] = useState(1);
@@ -393,16 +385,6 @@ export const RawTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, RawTe
                     <Icon name="bi-numbered" sx={{ width: "20px", height: "20px", fontSize: "20px" }} />
                 </ToolbarButton>
 
-                <ToolbarDivider />
-
-                <ToolbarButton
-                    title={isEditorEmpty ? "Generate Prompt with AI" : "Enhance Prompt with AI"}
-                    disabled={!editorView || isEnhancing || isInPreviewMode}
-                    onClick={onEnhanceClick}
-                    onMouseDown={handleMouseDown}
-                >
-                    <Icon name="wand-magic-sparkles-solid" sx={{ width: "16px", height: "16px", fontSize: "16px" }} />
-                </ToolbarButton>
             </ToolbarButtonGroup>
 
             {onToggleView && (

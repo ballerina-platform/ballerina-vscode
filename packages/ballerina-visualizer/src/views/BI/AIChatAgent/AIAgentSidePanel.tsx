@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription, isNodeTypeField, UnsavedChangesContext, useUnsavedChangesScope } from "@wso2/ballerina-side-panel";
+import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription, isNodeTypeField, UnsavedChangesContext, useUnsavedChangesScope, AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import {
     BIAvailableNodesRequest,
     Category,
@@ -47,7 +47,7 @@ import {
     getPrimaryInputType,
     FieldType,
 } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, TextField, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
 import {
     convertBICategoriesToSidePanelCategories,
@@ -66,7 +66,8 @@ import { createApprovalFunctionActions } from "./approvalFunctionActions";
 import { ImplementationBadge } from "../../../components/ImplementationBadge";
 import { FUNCTION_CALL, KNOWLEDGE_BASE_CALL, METHOD_CALL, REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
 import { NewToolSelectionMode } from "./NewTool";
-import { buildOAuthFields, fetchOAuthConfigProperties, toAgentToolReference, toAgentToolsCategory, ZERO_LINE_RANGE } from "./utils";
+import { buildOAuthFields, fetchOAuthConfigProperties, toAgentToolReference, toAgentToolsCategory } from "./utils";
+import { useEndOfFile } from "../../../hooks/useEndOfFile";
 import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE, PAGINATED_LIBRARY_SECTIONS } from "../../../utils/function-pagination";
 import { settleLibrarySection, withLibrarySections } from "../../../utils/useFunctionPagination";
 import { useFunctionPaginationController } from "../../../utils/useFunctionPaginationController";
@@ -82,6 +83,7 @@ import {
     displayResourcePath,
 } from "../Connection/ConnectorBrowser";
 import { KnowledgeBaseBrowser } from "./KnowledgeBaseBrowser";
+import { DependencyNameField } from "./DependencyNameField";
 import {
     INCLUDE_CONTEXT_KEY,
     RESULT_TYPE_GROUP,
@@ -468,6 +470,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
     } = useFunctionPaginationController();
     const selectedNodeRef = useRef<AvailableNode>(undefined);
     const agentFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), agentNode?.codedata?.lineRange?.fileName || "agents.bal").fsPath);
+    const agentFileEnd = useEndOfFile(agentFilePath.current);
     const functionFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), "functions.bal").fsPath);
     const parameterFieldsRef = useRef<ToolParameterItem[]>([]);
     const oauthConfigPropertiesRef = useRef<{ key: string; property: Property }[]>([]);
@@ -1630,6 +1633,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                             && "Configure connection settings for this agent."}
                                     </PopupSubtitle>
                                 </HeaderTitleContainer>
+                                <AssistHeaderButton />
                                 <CloseButton
                                     appearance="icon"
                                     onClick={() => confirmConnectionPopupDiscard(() => setSidePanelView(SidePanelView.NODE_LIST))}
@@ -1735,11 +1739,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                                     </Typography>
                                                     <ReadOnlyValue>{depClientType}</ReadOnlyValue>
                                                 </ReadOnlyField>
-                                                <TextField
-                                                    label="Input Name"
+                                                <DependencyNameField
+                                                    location={{ fileName: agentFilePath.current, startLine: targetRef.current.startLine }}
+                                                    clientType={depClientType}
                                                     value={depName}
-                                                    errorMsg={depNameError}
-                                                    onTextChange={(value: string) => { setDepName(value); setDepNameError(""); }}
+                                                    error={depNameError}
+                                                    onChange={(value: string) => { setDepName(value); setDepNameError(""); }}
                                                 />
                                             </DependencyFormContainer>
                                         )}
@@ -1794,7 +1799,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                 <ArtifactForm
                     preserveFieldOrder={false}
                     fileName={agentFilePath.current}
-                    targetLineRange={ZERO_LINE_RANGE}
+                    targetLineRange={agentFileEnd}
                     fields={fields}
                     recordTypeFields={recordTypeFields}
                     onSubmit={handleToolSubmit}

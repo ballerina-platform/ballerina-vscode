@@ -56,6 +56,21 @@ jest.mock("../../../../../../views/BI/ServiceDesigner/Forms/ResourceForm/Resourc
     ),
 }));
 
+jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"));
+jest.mock("../../../../../../views/BI/ServiceDesigner/utils", () => ({ HTTP_ENUM_TYPES: ["string"] }));
+jest.mock("../../../../../../views/BI/Forms/form-assist/PartsFormAssist", () => ({
+    __esModule: true,
+    PartsFormAssist: (): null => null,
+    AssistedField: ({ children }: any) => <>{children}</>,
+    useEndOfFileLocation: (): undefined => undefined,
+}));
+
+// The form's Copilot part, as the host would register it.
+let assistSource: any;
+jest.mock("@wso2/ballerina-side-panel", () => ({
+    useAssistSource: (source: any) => { assistSource = source; },
+}));
+
 import { AiResourceForm, findHeadersOption } from "../../../../../../views/BI/ServiceDesigner/Forms/AiResourceForm/index";
 
 const payload: any = {
@@ -99,7 +114,7 @@ describe("AiResourceForm", () => {
     });
 
     const render = (model: any, onSave = jest.fn(), onClose = jest.fn(), isSaving = false) => {
-        act(() => root.render(<AiResourceForm model={model} isSaving={isSaving} onSave={onSave} onClose={onClose} />));
+        act(() => root.render(<AiResourceForm model={model} filePath="/project/agents.bal" isSaving={isSaving} onSave={onSave} onClose={onClose} />));
         return { onSave, onClose };
     };
     const checkbox = () => container.querySelector<HTMLInputElement>("[data-testid=headers]");
@@ -171,6 +186,17 @@ describe("AiResourceForm", () => {
         expect(save()?.textContent).toBe("Saving...");
         expect(save()?.disabled).toBe(true);
         expect(container.querySelector<HTMLButtonElement>("[data-testid=cancel]")?.disabled).toBe(true);
+    });
+
+    it("lets the form's Copilot read and set the headers option", () => {
+        const { onSave } = render(resource([payload, headersParam(false)]));
+        expect(assistSource.describe().slots).toMatchObject([{ path: "context.headers", label: "Headers", value: "false" }]);
+
+        act(() => assistSource.apply({ values: { "context.headers": "true" } }));
+        click(save()!);
+
+        expect(checkbox()?.checked).toBe(true);
+        expect(onSave.mock.calls[0][0].parameters[1].enabled).toBe(true);
     });
 
     it("offers nothing to save for a resource without the headers option", () => {

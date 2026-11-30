@@ -16,9 +16,9 @@
  * under the License.
  */
 
-import { View, ViewContent } from "@wso2/ui-toolkit";
+import { ViewContent } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { FormHeader } from "../../../components/FormHeader";
 import { AgentDefinitionForm } from "./AgentDefinitionForm";
@@ -44,7 +44,7 @@ interface AddAgentDefinitionProps {
 export function AddAgentDefinition(props: AddAgentDefinitionProps) {
     const { projectPath } = props;
     return (
-        <View>
+        <AssistView>
             <TopNavigationBar projectPath={projectPath} />
             <TitleBar title="Agent Definition" subtitle="Create a reusable agent definition" />
             <ViewContent padding>
@@ -55,7 +55,7 @@ export function AddAgentDefinition(props: AddAgentDefinitionProps) {
                     </FormContainer>
                 </Container>
             </ViewContent>
-        </View>
+        </AssistView>
     );
 }
 

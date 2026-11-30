@@ -38,8 +38,11 @@ import {
     LoginMethod,
     OpenFileDiffRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
+    ExpressionAssistRequest,
+    ExpressionAssistResponse,
+    AbortExpressionAssistRequest,
+    FormAssistRequest,
+    FormAssistResponse,
     RequirementSpecification,
     RestoreCheckpointRequest,
     RevertGenerationRequest,
@@ -137,7 +140,9 @@ import { sendSaveChatNotification, sendSkillEnableNotification } from "../../fea
 import { submitFeedback as submitFeedbackUtil } from "../../features/ai/utils/feedback";
 import { sendGenerationDiscardTelemetry } from "../../features/ai/utils/generation-response";
 import { getLLMDiagnosticArrayAsString } from "../../features/natural-programming/utils";
-import { enhancePrompt as enhancePromptService } from "../../features/ai/service/prompt-enhancement/promptEnhancement";
+import { assistExpression } from "../../features/ai/expression-assist";
+import { abortAssist } from "../../features/ai/expression-assist/run";
+import { assistForm } from "../../features/ai/expression-assist/form";
 import { StateMachine, updateView } from "../../stateMachine";
 import { isInDevant, isInWI } from "../../utils";
 import { getLoginMethod, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
@@ -511,8 +516,16 @@ export class AiPanelRpcManager implements AIPanelAPI {
         }
     }
 
-    async enhancePrompt(params: PromptEnhancementRequest): Promise<PromptEnhancementResponse> {
-        return await enhancePromptService(params);
+    async assistExpression(params: ExpressionAssistRequest): Promise<ExpressionAssistResponse> {
+        return assistExpression(params);
+    }
+
+    abortExpressionAssist(params: AbortExpressionAssistRequest): void {
+        abortAssist(params.requestId);
+    }
+
+    async assistForm(params: FormAssistRequest): Promise<FormAssistResponse> {
+        return assistForm(params);
     }
 
     promptForLogin(): void {

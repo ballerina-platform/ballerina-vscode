@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AvailableNode, CodeData, LineRange, NodeKind } from '@wso2/ballerina-core';
+import { AvailableNode, CodeData, Imports, LineRange, NodeKind } from '@wso2/ballerina-core';
 import React, { createContext, FC, useContext } from 'react';
 import {
     Control,
@@ -34,6 +34,7 @@ import {
 } from 'react-hook-form';
 import { FormExpressionEditorProps, FormField } from '../components/Form/types';
 import type { IdentifierRenameLog } from '../components/editors/identifierRenames';
+import type { AssistHostValue } from '../components/editors/FieldAssist/AssistHost';
 
 export interface FormContext {
     form: {
@@ -50,6 +51,8 @@ export interface FormContext {
         formState: { isValidating: boolean; errors: FieldErrors<FieldValues> };
     };
     expressionEditor?: FormExpressionEditorProps;
+    // Records the imports a value inserted into a field needs, so saving the node adds them.
+    updateImports?: (key: string, imports: Imports) => void;
     /**
      * Drops the diagnostics stored for one field, at once. Unlike a `showDiagnostics=false` call to
      * the host's diagnostics handler, it does not go through that handler's form-wide debounce, so
@@ -70,6 +73,7 @@ export interface FormContext {
     nodeInfo: {
         kind: NodeKind
     },
+    fields?: FormField[];
     onRequestCreateConnection?: (params: {
         selectedConnector: AvailableNode;
         onSaved: (variableName: string) => void;
@@ -81,6 +85,14 @@ export interface FormContext {
     ) => void;
     /** The form's in-place rename log (see IdentifierRenameLog). A nested form shares its parent's. */
     renameLog?: IdentifierRenameLog;
+    /** The Copilot host the form's fields describe themselves to. */
+    assistHost?: AssistHostValue;
+    /** A form inside another form's field under the same host, e.g. one row of a list; that field is the Copilot's part. */
+    partOfParentForm?: boolean;
+    /** Prefixes the form's field keys in the Copilot host, so a nested form's `type` is not the parent form's `type`. */
+    assistPrefix?: string;
+    /** The prefix a form nested in this field takes. */
+    nestedAssistPrefix?: string;
 }
 
 const defaultState: any = {};
@@ -93,3 +105,9 @@ export const Provider: FC<React.PropsWithChildren<FormContext>> = (props) => {
 };
 
 export const useFormContext = () => useContext(Context);
+
+/** A field's key in the Copilot host: its review mark, thread and card. */
+export const useAssistKey = (key: string) => `${useFormContext()?.assistPrefix ?? ""}${key}`;
+
+// A changed value is the user's or Copilot's, so a default never overwrites it.
+export const untouched = (form: FormContext["form"], key: string) => !form.control.getFieldState(key).isDirty;

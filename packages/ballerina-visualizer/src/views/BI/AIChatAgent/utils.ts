@@ -19,6 +19,7 @@
 import { AgentEventChannel, AgentKind, AgentToolData, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import type { TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
+import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
 import { FormField } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
 import { URI, Utils } from "vscode-uri";
@@ -100,8 +101,6 @@ export const fetchAgentNodeTemplate = async (
     }
     return getNodeTemplate(rpcClient, agentNode.codedata, templateFilePath, templatePosition);
 };
-
-export const ZERO_LINE_RANGE: LineRange = { startLine: { line: 0, offset: 0 }, endLine: { line: 0, offset: 0 } };
 
 function refreshNodeLineRangeFromArtifacts(
     node: FlowNode,
@@ -382,6 +381,22 @@ export const getMainFilePath = async (rpcClient: BallerinaRpcClient) => {
     // Create the main file path
     const mainFilePath = Utils.joinPath(URI.file(visualizerContext.projectPath), "main.bal").fsPath;
     return mainFilePath;
+};
+
+// A durable agent's role, model and capabilities are on the agent box of its declaration canvas.
+export const findDurableAgent = async (name: string, rpcClient: BallerinaRpcClient): Promise<FlowNode | undefined> => {
+    const artifact = (await currentPackageAgents(rpcClient))
+        .find((agent) => agent.name === name && agent.kind === DIRECTORY_MAP.DURABLE_AGENT);
+    const position = artifact?.position;
+    if (!position) {
+        return undefined;
+    }
+    const flow = (await rpcClient.getBIDiagramRpcClient().getFlowModel({
+        filePath: artifact.path,
+        startLine: { line: position.startLine, offset: position.startColumn },
+        endLine: { line: position.endLine, offset: position.endColumn },
+    }))?.flowModel;
+    return findDurableAgentBox(flow);
 };
 
 export const findFlowNodeByModuleVarName = async (variableName: string, rpcClient: BallerinaRpcClient, moduleNodes?: Flow) => {

@@ -48,7 +48,7 @@ import {
 } from "@wso2/ballerina-core";
 import { cloneDeep } from "lodash";
 import WarningPopup from "@wso2/ballerina-side-panel/lib/components/WarningPopup";
-import { FormField, FormValues, MarkdownDescription, ParamConfig, Parameter as SidePanelParameter } from "@wso2/ballerina-side-panel";
+import { AssistMark, FormField, FormValues, MarkdownDescription, ParamConfig, SectionChanges, Parameter as SidePanelParameter } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 
 import { EntryPointTypeCreator } from "../../../../../components/EntryPointTypeCreator";
@@ -59,6 +59,7 @@ import ArtifactForm from "../../../Forms/ArtifactForm";
 import { AnnotationExpressionFieldHandle } from "./AnnotationExpressionField";
 import { AnnotationConfigSection } from "./AnnotationConfigSection";
 import { isMcpToolFieldShown, McpAdvancedSection, withMcpToolRules } from "./McpAdvancedSection";
+import { applyHeaders, HEADERS_GROUP, paramPath, unitKeys, useHandlerUnitsAssist } from "./annotationAssist";
 import {
     addedParametersOf,
     CODEDATA_METADATA_FLAG,
@@ -122,6 +123,10 @@ const AddButtonWrapper = styled.div`
     margin: 16px 0 8px;
 `;
 
+const HeaderAddButtonWrapper = styled.div`
+    margin-top: 8px;
+`;
+
 const CollapsibleHeader = styled.div`
     display: flex;
     align-items: center;
@@ -133,9 +138,10 @@ const CollapsibleHeader = styled.div`
     }
 `;
 
+// Inset like the side panel form, so the advanced fields share the fields' left edge.
 const CollapsibleContent = styled.div<{ isExpanded: boolean }>`
     display: ${({ isExpanded }: { isExpanded: boolean }) => (isExpanded ? "block" : "none")};
-    padding-left: 8px;
+    padding-inline-start: 4px;
     margin-top: 8px;
 `;
 
@@ -553,17 +559,14 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
         });
     };
 
+    // From the latest model, so a change the form Copilot makes in the same tick is kept.
     const handleModifierToggle = (key: string, prop: PropertyModel, checked: boolean) => {
-        if (!functionModel) {
-            return;
-        }
         // Modifier flags store their checked state in `value` — "true"/"false" strings, accepted
         // alongside booleans by both this form's composer and the language server's.
-        const updated: FunctionModel = {
-            ...functionModel,
-            properties: { ...functionModel.properties, [key]: { ...prop, value: String(checked) } },
-        };
-        setFunctionModel(withRecomposedPayload(updated));
+        setFunctionModel((prev) => prev && withRecomposedPayload({
+            ...prev,
+            properties: { ...prev.properties, [key]: { ...prop, value: String(checked) } },
+        }));
     };
 
     // ----- payload schema binding -----
@@ -627,12 +630,9 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
 
     // ----- opt-in framework params (advanced) -----
 
+    // From the latest model, so an annotation change made in the same tick (e.g. by the form Copilot) is kept.
     const handleAdvancedParamToggle = (param: ParameterModel, checked: boolean) => {
-        if (!functionModel) {
-            return;
-        }
-        const parameters = functionModel.parameters.map((p) => (p === param ? { ...p, enabled: checked } : p));
-        setFunctionModel({ ...functionModel, parameters });
+        setFunctionModel((prev) => prev && { ...prev, parameters: prev.parameters.map((p) => (p === param ? { ...p, enabled: checked } : p)) });
     };
 
     // ----- individually bound HTTP headers -----
@@ -707,6 +707,13 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
         setFunctionModel(withAddedParameters(functionModel, "header", updated));
         setHeaderEditModel(undefined);
         setEditingHeaderOriginal(undefined);
+    };
+
+    const handleHeadersApply = (rows: Record<string, string>[]) => {
+        if (headerTemplate) {
+            setFunctionModel((prev) => prev && withAddedParameters(prev, "header",
+                applyHeaders(headerTemplate, addedParametersOf(prev, "header"), rows)));
+        }
     };
 
     // ----- annotations -----
@@ -833,6 +840,15 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
         [functionModel, artifactFields]
     );
 
+    useHandlerUnitsAssist({
+        units: sections.flatMap((section) => section.units),
+        headerTemplate,
+        headers: headerParameters,
+        onParamToggle: handleAdvancedParamToggle,
+        onModifierToggle: handleModifierToggle,
+        onHeadersApply: handleHeadersApply,
+    });
+
     if (!functionModel) {
         return null;
     }
@@ -914,15 +930,18 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
                 }
                 const isMetadata = unit.kind === "FLAG";
                 return (
-                    <CheckBoxGroup key={key} direction="vertical">
-                        <CheckBox
-                            label={prop.metadata?.label ?? key}
-                            checked={isMetadata ? true : isModifierActive(prop)}
-                            disabled={isMetadata ? true : prop.editable === false}
-                            onChange={isMetadata ? () => { } : (checked) => handleModifierToggle(key, prop, checked)}
-                            sx={{ description: prop.metadata?.description ?? "" }}
-                        />
-                    </CheckBoxGroup>
+                    <div key={key}>
+                        <AssistMark fieldKey={key} />
+                        <CheckBoxGroup direction="vertical">
+                            <CheckBox
+                                label={prop.metadata?.label ?? key}
+                                checked={isMetadata ? true : isModifierActive(prop)}
+                                disabled={isMetadata ? true : prop.editable === false}
+                                onChange={isMetadata ? () => { } : (checked) => handleModifierToggle(key, prop, checked)}
+                                sx={{ description: prop.metadata?.description ?? "" }}
+                            />
+                        </CheckBoxGroup>
+                    </div>
                 );
             })}
         </FlagsColumn>
@@ -1047,7 +1066,7 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
                 annotationKey={key}
                 annotation={annotation}
                 filePath={props.filePath}
-                targetLineRange={functionModel.codedata?.lineRange}
+                targetLineRange={functionModel.codedata?.lineRange ?? artifactLineRange}
                 disabled={isSaving}
                 onChange={isMcpAdvanced
                     ? (annotationKey, updated) => handleAnnotationChange(annotationKey, withMcpToolRules(updated))
@@ -1064,28 +1083,29 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
 
     /* Opt-in framework params (caller and friends) + individually bound HTTP headers */
     const renderAdvancedBody = (units: HandlerUnit[], inLabeledGroup = false): ReactNode => {
-        const params = units
-            .filter((unit) => unit.kind === "ADVANCED_PARAM")
-            .map((unit) => unit.parameter)
-            .filter((param): param is ParameterModel => !!param);
+        const params = units.flatMap((unit) => unit.kind === "ADVANCED_PARAM" && unit.parameter ? [{ id: unit.id, param: unit.parameter }] : []);
         const withHeaders = units.some((unit) => unit.kind === "HEADERS") && headerTemplate;
         return (
             <>
-                {params.map((param, index) => (
-                    <CheckBoxGroup key={param.name?.value || index} direction="vertical">
-                        <CheckBox
-                            label={param.metadata?.label}
-                            checked={param.enabled}
-                            onChange={(checked) => handleAdvancedParamToggle(param, checked)}
-                            sx={{
-                                marginTop: index === 0 ? 0 : 8,
-                                description: param.metadata?.description,
-                            }}
-                        />
-                    </CheckBoxGroup>
+                {params.map(({ id, param }, index) => (
+                    <div key={id}>
+                        <AssistMark fieldKey={paramPath(id)} />
+                        <CheckBoxGroup direction="vertical">
+                            <CheckBox
+                                label={param.metadata?.label}
+                                checked={param.enabled}
+                                onChange={(checked) => handleAdvancedParamToggle(param, checked)}
+                                sx={{
+                                    marginTop: index === 0 ? 0 : 8,
+                                    description: param.metadata?.description,
+                                }}
+                            />
+                        </CheckBoxGroup>
+                    </div>
                 ))}
                 {withHeaders && (
-                    <>
+                    <div>
+                        <AssistMark fieldKey={HEADERS_GROUP} />
                         <Typography variant="body2" sx={{ marginTop: 12, marginBottom: 0 }}>
                             {headerTemplate.metadata?.label || "HTTP Headers"}
                         </Typography>
@@ -1098,7 +1118,7 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
                             </Typography>
                         )}
                         {renderHeaderControls()}
-                    </>
+                    </div>
                 )}
             </>
         );
@@ -1126,12 +1146,12 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
                 />
             )}
             {!headerEditModel && (
-                <AddButtonWrapper>
+                <HeaderAddButtonWrapper>
                     <LinkButton onClick={handleAddHeaderClick}>
                         <Codicon name="add" />
                         <>Header</>
                     </LinkButton>
-                </AddButtonWrapper>
+                </HeaderAddButtonWrapper>
             )}
         </>
     );
@@ -1266,7 +1286,9 @@ export function TriggerHandlerForm(props: TriggerHandlerFormProps) {
                                     name={isAdvancedExpanded ? "chevron-down" : "chevron-right"}
                                     sx={{ marginRight: 4 }}
                                 />
-                                <Typography variant="body2">Advanced Configurations</Typography>
+                                <Typography variant="body3">Advanced Configurations</Typography>
+                                <SectionChanges keys={unitKeys([...looseAdvancedUnits, ...advancedSections.flatMap((section) => section.units)])}
+                                    onReveal={() => setIsAdvancedExpanded(true)} />
                             </CollapsibleHeader>
                             <CollapsibleContent isExpanded={isAdvancedExpanded}>
                                 {isMcpAdvanced && (
