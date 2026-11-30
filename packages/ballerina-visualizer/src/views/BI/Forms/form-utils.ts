@@ -184,7 +184,7 @@ export async function assistExpressionInForm(
         ...input,
         agent,
         filePath: fileName,
-        field: { label: property.metadata?.label ?? key, description: property.metadata?.description },
+        field: { key, label: property.metadata?.label ?? key, description: property.metadata?.description },
         context: {
             expression: deserializeForDiagnosticsAPI(value),
             startLine,

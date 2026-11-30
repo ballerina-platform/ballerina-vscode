@@ -908,28 +908,6 @@ export interface CompactConversationResponse {
 }
 
 // ==================================
-// Prompt Enhancement Related Interfaces
-// ==================================
-
-export enum PromptMode {
-    ROLE = "role",
-    INSTRUCTIONS = "instructions",
-    QUERY = "query",
-    DEFAULT = "default"
-}
-
-export interface PromptEnhancementRequest {
-    originalPrompt: string;
-    additionalInstructions?: string;
-    mode: PromptMode;
-    isGeneration?: boolean;
-}
-
-export interface PromptEnhancementResponse {
-    enhancedPrompt: string;
-}
-
-// ==================================
 // Expression assist (in-field AI helper)
 // ==================================
 export type ExpressionAssistMode = "generate" | "refine" | "fix";
@@ -950,7 +928,8 @@ export interface ExpressionAssistRequest extends AssistRequestBase {
     /** Where the field sits; `context.expression` is the field's current value. */
     filePath: string;
     context: ExpressionEditorContext;
-    field: { label: string; description?: string };
+    /** `key` is the form's own name for the field, e.g. role, which says what a prompt field is for. */
+    field: { key?: string; label: string; description?: string };
     diagnostics?: string[];
     /** The field held a secret, so `context.expression` is empty and the value never left the editor. */
     valueWithheld?: boolean;
