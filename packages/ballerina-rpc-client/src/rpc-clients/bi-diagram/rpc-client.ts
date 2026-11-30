@@ -44,6 +44,8 @@ import {
     BIFlowModelResponse,
     BIGetEnclosedFunctionRequest,
     BIGetEnclosedFunctionResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     BILibraryActionsRequest,
@@ -236,6 +238,7 @@ import {
     getTypeFromJson,
     getTypes,
     getVisibleTypes,
+    getTypeShape,
     getVisibleVariableTypes,
     getWorkspaces,
     handleReadmeContent,
@@ -379,6 +382,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     getVisibleVariableTypes(params: BIGetVisibleVariableTypesRequest): Promise<BIGetVisibleVariableTypesResponse> {
         return this._messenger.sendRequest(getVisibleVariableTypes, HOST_EXTENSION, params);
+    }
+
+    getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return this._messenger.sendRequest(getTypeShape, HOST_EXTENSION, params);
     }
 
     getExpressionCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {

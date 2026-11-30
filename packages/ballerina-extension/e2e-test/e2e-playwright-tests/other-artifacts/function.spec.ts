@@ -69,7 +69,7 @@ export default function createTests() {
                     'Return Type': {
                         type: 'textarea',
                         value: 'string',
-                        additionalProps: { clickLabel: true }
+                        additionalProps: { clickItem: true }
                     }
                 }
             });

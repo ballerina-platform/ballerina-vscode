@@ -85,7 +85,7 @@ import { getNodeTemplateForConnection } from "../FlowDiagram/utils";
 import { View, ProgressRing, ProgressIndicator, ThemeColors, CompletionItem } from "@wso2/ui-toolkit";
 import { EXPRESSION_EXTRACTION_REGEX } from "../../../constants";
 import { ConnectionKind } from "../../../components/ConnectionSelector";
-import { SidePanelView } from "../FlowDiagram/PanelManager";
+import { SidePanelView, useHeldWhileClosing } from "../FlowDiagram/PanelManager";
 import { PanelOverlayProvider } from "../FlowDiagram/context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "../FlowDiagram/PanelOverlayRenderer";
 import { AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
@@ -1269,6 +1269,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         return agentEditor.view !== "NONE" ? <AgentEditorPanelContent controller={agentEditor} /> : null;
     };
 
+    const heldPanel = useHeldWhileClosing({ title: agentPanelTitle, content: isAgentPanelOpen ? renderAgentPanelContent() : null }, isAgentPanelOpen);
+
     return (
         <PanelOverlayProvider>
             <View>
@@ -1286,17 +1288,15 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             </View>
 
             <AgentScopeProvider value={agentScope}>
-            {isAgentPanelOpen && (
                 <PanelContainer
-                    title={agentPanelTitle}
-                    show={true}
+                    title={heldPanel.title}
+                    show={isAgentPanelOpen}
                     onClose={closeAgentPanel}
                     onBack={agentPanelOnBack}
                 >
-                    {renderAgentPanelContent()}
+                    {heldPanel.content}
                 </PanelContainer>
-            )}
-            <PanelOverlayRenderer />
+                <PanelOverlayRenderer />
             </AgentScopeProvider>
             {agentDeletion.dialog}
         </PanelOverlayProvider>

@@ -736,6 +736,11 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
     }
 
     public FormBuilder<T> expressionOrAction(ExpressionNode expressionNode, String expressionDoc, boolean optional) {
+        return expressionOrAction(expressionNode, expressionDoc, optional, null);
+    }
+
+    public FormBuilder<T> expressionOrAction(ExpressionNode expressionNode, String expressionDoc, boolean optional,
+                                             String typeConstraint) {
         propertyBuilder
                 .metadata()
                     .label(Property.EXPRESSION_DOC)
@@ -744,6 +749,7 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
                 .value(expressionNode == null ? "" : expressionNode.toSourceCode())
                 .type()
                     .fieldType(Property.ValueType.ACTION_OR_EXPRESSION)
+                    .ballerinaType(typeConstraint)
                     .selected(true)
                     .stepOut()
                 .optional(optional)
@@ -881,7 +887,7 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
                     .stepOut()
                 .value(node == null ? "" : node.toSourceCode().strip())
                 .type()
-                    .fieldType(Property.ValueType.TEXT)
+                    .fieldType(Property.ValueType.EXPRESSION)
                     .selected(true)
                     .stepOut()
                 .editable();

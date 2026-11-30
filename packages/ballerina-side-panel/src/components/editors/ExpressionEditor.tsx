@@ -395,6 +395,9 @@ export const DataMapperJoinClauseRhsEditor = (props: ContextAwareExpressionEdito
 
 // A prompt holds text: a template keeps its text, a string literal becomes text, and any other value an interpolation.
 const promptText = (expression: string): string => {
+    if (!expression.trim()) {
+        return "";
+    }
     const body = templateBody(expression);
     const text = stringLiteral(expression.trim());
     return body ?? (text === undefined ? `\${${expression.trim()}}` : text.replace(/\$\{/g, "${\"${\"}").replace(/`/g, "${\"`\"}"));
@@ -586,10 +589,13 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     }, [hosted, host?.shownScope]);
     const assistContext = useMemo(
         () => (assist.available ? {
-            open: (from?: HTMLElement) => {
+            open: (from?: HTMLElement, draft?: string) => {
                 assistTarget.current = from ?? null;
-                if (reviseInCard(host, markKey)) {
+                if (!draft && reviseInCard(host, markKey)) {
                     return;
+                }
+                if (draft) {
+                    host?.setDraft(draft);
                 }
                 if (!hosted) {
                     assist.toggle();

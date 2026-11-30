@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ViewContent } from "@wso2/ui-toolkit";
+import { BrowserViewContent } from "../DataBrowser";
 import styled from "@emotion/styled";
 import { AssistView, TitleBar } from "../../../components/TitleBar";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
@@ -47,14 +47,14 @@ export function AddAgentDefinition(props: AddAgentDefinitionProps) {
         <AssistView>
             <TopNavigationBar projectPath={projectPath} />
             <TitleBar title="Agent Definition" subtitle="Create a reusable agent definition" />
-            <ViewContent padding>
+            <BrowserViewContent padding>
                 <Container>
                     <FormHeader title="Create Agent Definition" subtitle="Define a reusable agent for your library" />
                     <FormContainer>
                         <AgentDefinitionForm projectPath={projectPath} submitText="Create Agent Definition" inModal={false} />
                     </FormContainer>
                 </Container>
-            </ViewContent>
+            </BrowserViewContent>
         </AssistView>
     );
 }

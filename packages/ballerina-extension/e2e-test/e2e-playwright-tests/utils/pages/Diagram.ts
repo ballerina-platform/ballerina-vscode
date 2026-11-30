@@ -82,6 +82,16 @@ export class Diagram {
      * Clicks the + below a node found by its text: on the edge leaving it, or on the empty node drawn under it.
      * @param nth - Picks among several outgoing edges, left to right.
      */
+    // An open side panel can list the same name (the Activities panel's cards); the node is on the canvas.
+    private async canvasNode(matches: Locator): Promise<Locator> {
+        for (const candidate of (await matches.all()).reverse()) {
+            if (await candidate.evaluate((e) => !e.closest('[data-testid="side-panel"]')).catch(() => false)) {
+                return candidate;
+            }
+        }
+        return matches.last();
+    }
+
     public async clickAddButtonBelow(nodeText: string | RegExp, nth = 0): Promise<void> {
         const frame = this.frame();
         // Only the canvas: the breadcrumb names the open diagram too, before that diagram has drawn.
@@ -89,15 +99,14 @@ export class Diagram {
         const matches = (typeof nodeText === 'string' ? canvas.getByText(nodeText, { exact: true }) : canvas.getByText(nodeText))
             .filter({ visible: true });
         await matches.last().waitFor({ state: 'visible', timeout: 60000 });
-        // An open side panel can list the same name (the Activities panel's cards); the node is on the canvas.
-        let node = matches.last();
-        for (const candidate of (await matches.all()).reverse()) {
-            if (await candidate.evaluate((e) => !e.closest('[data-testid="side-panel"]')).catch(() => false)) {
-                node = candidate;
-                break;
+        // The canvas redraws after a save, so a node found a moment ago can have no box yet.
+        let nodeBox: Awaited<ReturnType<Locator['boundingBox']>> = null;
+        for (let attempt = 0; !nodeBox && attempt < 20; attempt++) {
+            if (attempt) {
+                await this._page.waitForTimeout(250);
             }
+            nodeBox = await (await this.canvasNode(matches)).boundingBox({ timeout: 2000 }).catch(() => null);
         }
-        const nodeBox = await node.boundingBox();
         if (!nodeBox) {
             throw new Error(`node '${nodeText}' has no position`);
         }

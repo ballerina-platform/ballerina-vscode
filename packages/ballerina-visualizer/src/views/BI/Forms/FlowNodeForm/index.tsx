@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DataBrowserScope, takesExpressions, takesPrompts } from "../../DataBrowser";
 import { validateWorkflowAudience } from "./workflowAudienceValidation";
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import {
@@ -374,7 +375,7 @@ const changesProperties = (seeded: FlowNode, saved: FlowNode) =>
     Object.entries(seeded.properties ?? {}).some(([key, property]) =>
         JSON.stringify(property?.value ?? "") !== JSON.stringify(saved.properties?.[key as keyof typeof saved.properties]?.value ?? ""));
 
-export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeForm(props: FlowNodeFormProps, ref: React.ForwardedRef<FormHandle>) {
+const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeFormContent(props: FlowNodeFormProps, ref: React.ForwardedRef<FormHandle>) {
     const assistantName = useAssistantName();
     const {
         fileName,
@@ -714,12 +715,18 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
     // The form assist rebuilds the form from the node it filled; a new node from outside starts over.
     const formValuesRef = useRef<FormValues>({});
     const [assistSeed, setAssistSeed] = useState<{ node: FlowNode; key: number }>();
+    // The form Copilot rebuilds the form under a new key; the replaced form still reports a blur as it goes.
+    const reseedsRef = useRef(0);
+    const formReseeds = reseedsRef.current;
     useEffect(() => {
         setAssistSeed(undefined);
         formValuesRef.current = {};
     }, [node]);
     const trackFormValues = (_key: string, _value: unknown, allValues: FormValues) => { formValuesRef.current = allValues; };
     const reseedForm = (patched: FlowNode) => {
+        // A check still running reads the values from before.
+        diagnosticsRequestRef.current++;
+        reseedsRef.current++;
         if (!CUSTOM_FORM_NODES.has(patched.codedata.node)) {
             initForm(patched);
         }
@@ -1015,6 +1022,9 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
     };
 
     const handleOnBlur = async (data: FormValues, dirtyFields: any) => {
+        if (formReseeds !== reseedsRef.current) {
+            return;
+        }
         if (node && targetLineRange && !skipFormValidation) {
             const validationData = buildValidationData(data);
 
@@ -2441,6 +2451,7 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
                     recordTypeFields={recordTypeFields}
                     isInferredReturnType={!!node.codedata?.inferredReturnType}
                     formImports={formImportsRef.current}
+                    updateImports={handleUpdateImports}
                     handleSelectedTypeChange={handleSelectedTypeChange}
                     preserveOrder={
                         node.codedata.node === ("VARIABLE" as NodeKind) ||
@@ -2724,6 +2735,21 @@ export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function F
                     </DynamicModal>
                 )}
         </EditorContext.Provider>
+    );
+});
+
+export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeForm(props, ref) {
+    return (
+        <DataBrowserScope
+            fileName={props.fileName}
+            targetLineRange={props.targetLineRange}
+            codedata={props.node?.codedata}
+            cloud={props.devantExpressionEditor}
+            enabled={takesExpressions(Object.values(props.node?.properties ?? {}))}
+            takesPrompts={takesPrompts(Object.values(props.node?.properties ?? {}))}
+        >
+            <FlowNodeFormContent {...props} ref={ref} />
+        </DataBrowserScope>
     );
 });
 

@@ -184,6 +184,22 @@ describe("form assist node schemas", () => {
         });
     });
 
+    it("writes a quoted string for a string prompt, such as an agent's role, as a string template in Prompt mode", () => {
+        const agent = node(variableNode);
+        agent.properties.role = {
+            metadata: { label: "Role", description: "" }, value: "", optional: false, editable: true,
+            types: [{ fieldType: "PROMPT", ballerinaType: "string", selected: true }, { fieldType: "EXPRESSION", ballerinaType: "string", selected: false }],
+        } as unknown as Property;
+        const apply = (value: string) => nodeAssistSchema(agent).apply(agent, { values: { "properties.role": value } }).properties.role as Property;
+        const role = apply("\"You are a \\\"patient\\\" tutor.\\n1. Answer directly.\"");
+        expect([role.value, selectedMode(role)]).toEqual(["string `You are a \"patient\" tutor.\n1. Answer directly.`", "PROMPT"]);
+        expect(selectedMode(apply("\"Use `code` here.\""))).toBe("EXPRESSION");
+        expect(selectedMode(apply("\"Keep ${x} as text.\""))).toBe("EXPRESSION");
+        expect(selectedMode(apply("\"Smile \\u{1F600}\""))).toBe("EXPRESSION");
+        expect(selectedMode(apply("roleText"))).toBe("EXPRESSION");
+        expect([apply("").value, selectedMode(apply(""))]).toEqual(["", "PROMPT"]);
+    });
+
     it("picks the listed option for a quoted value, also from the expression mode", () => {
         const event = node(variableNode);
         (event.properties as Record<string, Property>).cardinality = {

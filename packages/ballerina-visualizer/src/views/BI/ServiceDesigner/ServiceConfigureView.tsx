@@ -20,8 +20,9 @@ import { useCallback, useContext, useEffect, useMemo, useState, useRef } from "r
 import styled from "@emotion/styled";
 import { ConfigProperties, ConfigVariable, DIRECTORY_MAP, getPrimaryInputType, isSamePath, LineRange, ListenerModel, ModelResolutionError, NodePosition, ProjectStructureArtifactResponse, PropertyModel, ServiceModel } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { BrowserViewContent } from "../DataBrowser";
 import { AssistActionEntry, AssistAsk, UnsavedChangesContext, useReportUnsavedChanges } from "@wso2/ballerina-side-panel";
-import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography, ViewContent } from "@wso2/ui-toolkit";
+import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography } from "@wso2/ui-toolkit";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { AssistView, TitleBar } from "../../../components/TitleBar";
 import ListenerConfigForm from "./Forms/ListenerConfigForm";
@@ -831,7 +832,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                 serviceModel && (
                     <>
                         <TitleBar title={`${getDisplayServiceName(serviceModel)} Configuration`} subtitle="Configure and manage service details" onBack={handleGoBack} />
-                        <ViewContent padding>
+                        <BrowserViewContent padding>
                             <ConnectorUpgradeBanner orgName={serviceModel.orgName} packageName={serviceModel.packageName} />
                             {/* The negative margin runs the split through ViewContent's bottom padding, so the divider reaches the page bottom. */}
                             {/* An edit after a hand-off is the user's again, so a later project update must not reload over it. */}
@@ -1028,7 +1029,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                     </SplitView>
                                 </div>
                             </div>
-                        </ViewContent >
+                        </BrowserViewContent>
                     </>
                 )}
             </UnsavedChangesContext.Provider>
@@ -1054,6 +1055,8 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
     const { filePath, position, onChange, onDirtyChange, setListenerType, onValidityChange, isAttachedListener = false, listenerName } = props;
     const { rpcClient } = useRpcContext();
     const [listenerModel, setListenerModel] = useState<ListenerModel>(undefined);
+    // A model read from source remounts the form, so edits the page saved without submitting stop counting as unsaved.
+    const [loadCount, setLoadCount] = useState(0);
 
     const [saving, setSaving] = useState<boolean>(false);
 
@@ -1068,6 +1071,7 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
                 return;
             }
             setListenerModel(res.listener);
+            setLoadCount((count) => count + 1);
             setListenerTypeFromProperties(res.listener.properties);
         })
     }, [position]);
@@ -1114,6 +1118,7 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
             }
             {listenerModel &&
                 <ListenerConfigForm
+                    key={loadCount}
                     listenerModel={listenerModel}
                     filePath={filePath}
                     onSubmit={onSubmit}

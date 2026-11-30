@@ -25,6 +25,7 @@ import {
     initTest,
     logStep,
     newProjectPath,
+    openDataBrowser,
     page,
     submitArtifactCreation
 } from '../utils/helpers';
@@ -510,10 +511,8 @@ export default function createTests() {
             expect(branchText).toContain('age');
             logStep('Record Configuration modal open with field tree');
 
-            // Helper pane menu from the modal's expression editor
             const modalCm = overlay.locator('.cm-content').last();
             await modalCm.click({ force: true });
-            await frame.getByText('Configurables', { exact: true }).last().waitFor({ timeout: 15000 });
 
             // Position the insertion point precisely: SELECT the current
             // "Anne" value (not the whole field, not left empty) via the CM
@@ -533,9 +532,11 @@ export default function createTests() {
             }, { index: modalCmIndex });
             logStep('Selected "Anne" value in place (structure preserved)');
 
-            await frame.getByText('Configurables', { exact: true }).last().click({ force: true });
+            // The Data Browser keeps that selection and puts the new configurable in its place.
+            await openDataBrowser(frame, modalCm);
+            await frame.locator('[role="treeitem"][data-group="Configurables"]').last().click({ force: true });
             await page.page.waitForTimeout(1500);
-            const newConfig = frame.getByText('New Configurable', { exact: false }).last();
+            const newConfig = frame.getByRole('button', { name: 'New Configurable' }).last();
             await newConfig.waitFor({ state: 'visible', timeout: 15000 });
             await newConfig.click({ force: true });
             await page.page.waitForTimeout(2000);
@@ -544,16 +545,16 @@ export default function createTests() {
             const configNameBox = frame.getByRole('textbox', { name: /Variable Name/i }).last();
             await configNameBox.click({ force: true });
             await page.page.keyboard.type(configName, { delay: 40 });
-            await page.page.keyboard.press('Tab');
-            await page.page.waitForTimeout(400);
-            await page.page.keyboard.type('string', { delay: 40 });
-            await page.page.waitForTimeout(800);
-            await page.page.keyboard.press('Escape');
-            const cms = frame.locator('.cm-content');
-            await cms.nth((await cms.count()) - 2).click({ force: true });
+            const configType = frame.locator('vscode-text-area[arialabel="Variable Type"] textarea').last();
+            await configType.fill('string');
+            const stringType = frame.getByTestId('type-helper-item-string');
+            await stringType.last().click({ force: true });
+            await expect(configType).toHaveValue('string', { timeout: 10000 });
+            // The picker fades out over the Default Value field and still takes clicks until it unmounts.
+            await expect(stringType).toHaveCount(0, { timeout: 10000 });
+            await frame.getByTestId('ex-editor-defaultValue').last().locator('.cm-content').click({ force: true });
             await page.page.keyboard.type('"Anne"', { delay: 40 });
             await page.page.waitForTimeout(800);
-            await page.page.keyboard.press('Escape');
             const saveConfig = frame.getByRole('button', { name: 'Save' }).last();
             await saveConfig.click({ force: true });
             await pollGenerated('config.bal', `configurable string ${configName} = "Anne"`);
@@ -579,7 +580,7 @@ export default function createTests() {
             expect(modalText).toContain('age: 30');
             logStep('Record structure preserved without manual retype');
 
-            await overlay.locator('vscode-button, button').first().click({ force: true });
+            await overlay.locator('vscode-button:has(.fw-bi-minimize-modal)').first().click({ force: true });
             await page.page.waitForTimeout(1000);
             await saveOpenForm(frame);
             await pollGenerated('automation.bal', `${personTypeName} ${recordVarName} = {name: ${configName}, age: 30}`);
@@ -611,7 +612,7 @@ export default function createTests() {
             const declareSave = panel.getByRole('button', { name: 'Save' }).last();
             await expect(declareSave).toBeEnabled({ timeout: 5000 });
 
-            await overlay2.locator('vscode-button, button').first().click({ force: true });
+            await overlay2.locator('vscode-button:has(.fw-bi-minimize-modal)').first().click({ force: true });
             await page.page.waitForTimeout(1000);
             await saveOpenForm(frame);
 
