@@ -24,6 +24,10 @@ import org.testng.SkipException;
 /**
  * The A2A toolkit tests read {@code ai:A2aToolKit}, which is not in a released ai package yet. They run when the
  * package is in the local repository of the test Ballerina home, and are skipped otherwise.
+ * <p>
+ * TODO: once ballerina/ai with A2aToolKit is on Central, set {@link #VERSION} to that release, drop
+ * {@code repository = "local"} from {@code toolkit_manager/source/a2a_ai_local/Ballerina.toml}, and remove this skip so
+ * the tests run in CI.
  *
  * @since 1.4.0
  */

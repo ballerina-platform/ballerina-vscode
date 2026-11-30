@@ -54,7 +54,8 @@ public class A2aToolKitGenerationTest extends AbstractLSTest {
                 {Path.of("a2a_toolkit_generation_plain.json")},
                 {Path.of("a2a_toolkit_generation_api_key.json")},
                 {Path.of("a2a_toolkit_generation_bearer.json")},
-                {Path.of("a2a_toolkit_generation_approval.json")}
+                {Path.of("a2a_toolkit_generation_approval.json")},
+                {Path.of("a2a_toolkit_generation_edit.json")}
         };
     }
 
@@ -70,11 +71,26 @@ public class A2aToolKitGenerationTest extends AbstractLSTest {
         JsonObject textEdits = response.getAsJsonObject("textEdits");
         // The statement goes to connections.bal, with the import of the ai module when the file lacks it
         List<String> edits = new ArrayList<>();
+        JsonObject statement = null;
         for (Map.Entry<String, JsonElement> entry : textEdits.entrySet()) {
             Assert.assertTrue(entry.getKey().endsWith("connections.bal"), "Unexpected file: " + entry.getKey());
             for (JsonElement edit : (JsonArray) entry.getValue()) {
-                edits.add(edit.getAsJsonObject().get("newText").getAsString().strip());
+                String newText = edit.getAsJsonObject().get("newText").getAsString().strip();
+                edits.add(newText);
+                if (!newText.startsWith("import ")) {
+                    statement = edit.getAsJsonObject();
+                }
             }
+        }
+        // An existing toolkit is rewritten over its own line range
+        if (testConfig.has("expectedRange")) {
+            Assert.assertNotNull(statement, "No statement edit: " + edits);
+            JsonObject expected = testConfig.getAsJsonObject("expectedRange");
+            JsonObject range = statement.getAsJsonObject("range");
+            Assert.assertEquals(range.getAsJsonObject("start").get("line").getAsInt(),
+                    expected.get("startLine").getAsInt());
+            Assert.assertEquals(range.getAsJsonObject("end").get("line").getAsInt(),
+                    expected.get("endLine").getAsInt());
         }
         Assert.assertTrue(edits.contains("import ballerina/ai;"), "No import of ai: " + edits);
         edits.remove("import ballerina/ai;");

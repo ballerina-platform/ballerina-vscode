@@ -68,8 +68,6 @@ import static io.ballerina.modelgenerator.commons.ParameterData.Kind;
 public class A2aToolKitBuilder extends NodeBuilder {
 
     public static final String A2A_TOOL_KIT_CLASS = "A2aToolKit";
-    // The first ai version that has ai:A2aToolKit
-    public static final String MINIMUM_A2A_AI_VERSION = "1.18.0";
     // The init parameter that takes the agent's address, shown to the user as "Agent Card"
     public static final String AGENT_PARAMETER = "agent";
     private static final String AGENT_URL_LABEL = "Agent Card";

@@ -8,4 +8,5 @@ distribution = "2201.14.0"
 org = "ballerina"
 name = "ai"
 version = "1.18.0"
+# TODO: drop once ballerina/ai with A2aToolKit is on Central (see A2aAiPackage)
 repository = "local"

@@ -19,7 +19,6 @@
 package io.ballerina.flowmodelgenerator.extension.toolkitmanager;
 
 import com.google.gson.JsonObject;
-import io.ballerina.flowmodelgenerator.extension.chunkermanager.GetNodeTemplateTest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelNodeTemplateRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
 import io.ballerina.tools.text.LinePosition;
@@ -74,7 +73,7 @@ public class A2aToolKitGetTemplateTest extends AbstractLSTest {
 
     @Override
     protected Class<? extends AbstractLSTest> clazz() {
-        return GetNodeTemplateTest.class;
+        return A2aToolKitGetTemplateTest.class;
     }
 
     @Override
