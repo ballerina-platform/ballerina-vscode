@@ -544,6 +544,8 @@ const shownDiagnostics = (diagnostics: Diagnostic[]) =>
 export interface FormHandle {
     /** Sets a field the way an edit would, so watchers and derived fields follow it. */
     setFieldValue: (key: string, value: unknown) => void;
+    /** Checks fields again against their current rules, so an error from rules that have since changed is cleared. */
+    revalidate: (keys: string[]) => void;
 }
 
 const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
@@ -621,7 +623,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
 
     useImperativeHandle(ref, () => ({
         setFieldValue: (key: string, value: unknown) => setValue(key, value, { shouldDirty: true }),
-    }), [setValue]);
+        revalidate: (keys: string[]) => { void trigger(keys); },
+    }), [setValue, trigger]);
 
     // Owned here (not just rendered via DiagnosticsStoreProvider below) so the Save button can read
     // hasBlockingErrors()/isAnyValidating() directly: Form renders the provider as its own
