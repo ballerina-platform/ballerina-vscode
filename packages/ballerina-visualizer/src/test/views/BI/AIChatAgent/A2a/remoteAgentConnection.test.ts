@@ -21,16 +21,16 @@ import {
     credentialCheck, isEmptyRecord, isStringLiteral, quoteBareUrl,
 } from "../../../../../views/BI/AIChatAgent/A2a/remoteAgentConnection";
 
-const card = (requiredSchemes: string[], kind = "Bearer", acceptsSecret = true, anonymousAllowed = false): A2aAgentCardInfo => ({
+const card = (requiredSchemes: string[], kind = "Bearer", anonymousAllowed = false): A2aAgentCardInfo => ({
     name: "Weather Agent", description: "", version: "1.0.0", protocolBindings: ["HTTP+JSON"], legacyCard: false,
     streaming: false, pushNotifications: false, extendedAgentCard: false,
-    securitySchemes: requiredSchemes.map((name) => ({ name, kind, acceptsSecret })),
+    securitySchemes: requiredSchemes.map((name) => ({ name, kind })),
     requiredSchemes, anonymousAllowed, inputModes: [], outputModes: [], skills: [],
 });
 
 describe("the credential a remote agent's card asks for, given in Client Config", () => {
     it("doesn't require a credential when the card also accepts calls without one", () => {
-        const check = credentialCheck(card(["bearer"], "Bearer", true, true), { clientConfig: "" });
+        const check = credentialCheck(card(["bearer"], "Bearer", true), { clientConfig: "" });
         expect(check.problem).toBeUndefined();
         expect(check.notice).toContain("without a credential");
         expect(check.needsClientConfig).toBe(true);
@@ -45,7 +45,7 @@ describe("the credential a remote agent's card asks for, given in Client Config"
         ["OpenID Connect", "{auth: {tokenUrl: url, clientId: id, clientSecret: secret}}"],
         ["Mutual TLS", "{secureSocket: {key: {certFile: c, keyFile: k}}}"],
     ])("accepts %s set in Client Config", (kind, clientConfig) => {
-        const check = credentialCheck(card(["s"], kind, kind === "Bearer" || kind === "Basic"), { clientConfig });
+        const check = credentialCheck(card(["s"], kind), { clientConfig });
         expect(check.problem).toBeUndefined();
         expect(check.needsClientConfig).toBe(true);
     });
@@ -59,20 +59,30 @@ describe("the credential a remote agent's card asks for, given in Client Config"
     });
 
     it("requires secureSocket, not auth, for mutual TLS", () => {
-        expect(credentialCheck(card(["s"], "Mutual TLS", false), { clientConfig: "{auth: {token: t}}" }).problem)
+        expect(credentialCheck(card(["s"], "Mutual TLS"), { clientConfig: "{auth: {token: t}}" }).problem)
             .toContain("secureSocket");
     });
 
-    it("accepts a Bearer or Basic secret already in the code", () => {
-        expect(credentialCheck(card(["s"], "Bearer"), { clientConfig: "", secret: "token" }).problem).toBeUndefined();
+    it.each(["Bearer", "Basic", "OAuth2"])("accepts headers already in the code for %s", (kind) => {
+        const headers = '{"Authorization": authorization}';
+        expect(credentialCheck(card(["s"], kind), { clientConfig: "", headers }).problem).toBeUndefined();
+        expect(credentialCheck(card(["s"], kind), { clientConfig: "", headers: "{}" }).problem).toContain(`requires ${kind}`);
+    });
+
+    it("doesn't take headers for mutual TLS", () => {
+        expect(credentialCheck(card(["s"], "Mutual TLS"), { clientConfig: "", headers: '{"X": x}' }).problem).toContain("secureSocket");
+    });
+
+    it("names schemes that are needed together, without stopping the save", () => {
+        const pair = { ...card(["token", "key"]), securitySchemes: [{ name: "token", kind: "Bearer" }, { name: "key", kind: "API key" }] };
+        const check = credentialCheck(pair, { clientConfig: "" });
+        expect(check.problem).toBeUndefined();
+        expect(check.notice).toContain("Bearer and API key together");
+        expect(check.needsClientConfig).toBe(true);
     });
 
     it("asks for nothing when the card requires no credential", () => {
         expect(credentialCheck(card([]), { clientConfig: "" })).toEqual({ needsClientConfig: false });
-    });
-
-    it("refuses a secret in the code when the card requires no credential", () => {
-        expect(credentialCheck(card([]), { clientConfig: "", secret: '"x"' }).problem).toContain("requires no credential");
     });
 });
 
@@ -82,12 +92,18 @@ describe("an API key, which Client Config can't send", () => {
     it("doesn't stop the save, and points to the code", () => {
         const check = credentialCheck(apiKey, { clientConfig: "" });
         expect(check.problem).toBeUndefined();
-        expect(check.notice).toContain("secret = apiKey");
+        expect(check.notice).toContain('headers = {"X-API-Key": apiKey}');
+        expect(check.notice).not.toContain("secret");
         expect(check.needsClientConfig).toBe(false);
     });
 
-    it.each([{ secret: "apiKey" }, { headers: '{"X-API-Key": apiKey}' }])("is satisfied by code that gives the key (%o)",
-        (code) => expect(credentialCheck(apiKey, { clientConfig: "", ...code }).notice).toBeUndefined());
+    it("names the header the card gives", () => {
+        const named = { ...apiKey, securitySchemes: [{ name: "key", kind: "API key", location: "header", keyName: "X-Agent-Key" }] };
+        expect(credentialCheck(named, { clientConfig: "" }).notice).toContain('headers = {"X-Agent-Key": apiKey}');
+    });
+
+    it("is satisfied by headers in the code", () =>
+        expect(credentialCheck(apiKey, { clientConfig: "", headers: '{"X-API-Key": apiKey}' }).notice).toBeUndefined());
 });
 
 describe("quoteBareUrl", () => {

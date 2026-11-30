@@ -62,7 +62,7 @@ describe("a2a remote agent helpers", () => {
             expect(info.endpointUrl).toBe("http://localhost:9092/rest");
             expect(info.protocolBindings).toEqual(["HTTP+JSON"]);
             expect(info.streaming).toBe(true);
-            expect(info.securitySchemes).toEqual([{ name: "gw", kind: "API key", acceptsSecret: true, location: "header" }]);
+            expect(info.securitySchemes).toEqual([{ name: "gw", kind: "API key", location: "header", keyName: "X-API-Key" }]);
             expect(info.skills[0].id).toBe("forecast");
             expect(info.requiredSchemes).toEqual([]);
         });
@@ -81,16 +81,15 @@ describe("a2a remote agent helpers", () => {
         });
 
         it.each([
-            ["HTTP Bearer", { httpAuthSecurityScheme: { scheme: "Bearer" } }, true],
-            ["HTTP Basic", { httpAuthSecurityScheme: { scheme: "Basic" } }, true],
-            ["an API key in a header", { apiKeySecurityScheme: { name: "X-API-Key", location: "header" } }, true],
-            ["an API key in the query", { apiKeySecurityScheme: { name: "key", location: "query" } }, false],
-            ["an API key in a cookie, v0.3 shape", { type: "apiKey", name: "k", in: "cookie" }, false],
-            ["OAuth2", { oauth2SecurityScheme: { flows: {} } }, false],
-            ["OpenID Connect", { openIdConnectSecurityScheme: { openIdConnectUrl: "x" } }, false],
-            ["mutual TLS", { mtlsSecurityScheme: {} }, false],
-        ])("knows whether the toolkit's secret can carry %s", (_label, scheme, expected) => {
-            expect(toCardInfo({ ...weatherCard, securitySchemes: { s: scheme } }).securitySchemes[0].acceptsSecret).toBe(expected);
+            ["HTTP Bearer", { httpAuthSecurityScheme: { scheme: "Bearer" } }, "Bearer", undefined, undefined],
+            ["HTTP Basic", { httpAuthSecurityScheme: { scheme: "Basic" } }, "Basic", undefined, undefined],
+            ["an API key in a header", { apiKeySecurityScheme: { name: "X-API-Key", location: "header" } }, "API key", "header", "X-API-Key"],
+            ["an API key in a cookie, v0.3 shape", { type: "apiKey", name: "k", in: "cookie" }, "API key", "cookie", "k"],
+            ["OAuth2", { oauth2SecurityScheme: { flows: {} } }, "OAuth2", undefined, undefined],
+            ["OpenID Connect", { openIdConnectSecurityScheme: { openIdConnectUrl: "x" } }, "OpenID Connect", undefined, undefined],
+        ])("reads the kind of %s, and where its key goes", (_label, scheme, kind, location, keyName) => {
+            expect(toCardInfo({ ...weatherCard, securitySchemes: { s: scheme } }).securitySchemes[0])
+                .toEqual({ name: "s", kind, location, keyName });
         });
 
         it.each(["query", "cookie"])("refuses a card whose required API key goes in the %s", (location) => {
@@ -115,10 +114,10 @@ describe("a2a remote agent helpers", () => {
             expect(unsupportedReason(info)).toBeUndefined();
         });
 
-        it("refuses a card that asks for several credentials together, which one secret can't satisfy", () => {
+        it("accepts a card that asks for several credentials together, sent as auth and headers", () => {
             const info = toCardInfo({ ...weatherCard, securityRequirements: [{ schemes: { key: {}, token: {} } }] });
-            expect(unsupportedReason(info)).toContain("2 credentials together");
-            expect(unsupportedReason(toCardInfo(weatherCard))).toBeUndefined();
+            expect(info.requiredSchemes).toEqual(["key", "token"]);
+            expect(unsupportedReason(info)).toBeUndefined();
         });
     });
 

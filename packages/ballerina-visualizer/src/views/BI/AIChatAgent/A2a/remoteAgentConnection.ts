@@ -21,8 +21,8 @@ import { A2aAgentCardInfo } from "@wso2/ballerina-core";
 /**
  * Rules for a remote agent's `ai:A2aToolKit` that the form checks before it saves. The form offers one place for a
  * credential, Client Config: its `auth` carries a Bearer token, Basic credentials or an OAuth2 or OpenID Connect grant,
- * and its `secureSocket` mutual TLS. An API key goes in code (the toolkit's `secret` or `headers`), since Client Config
- * can't send one; a `secret` or `headers` already in the code is kept and counts.
+ * and its `secureSocket` mutual TLS. An API key goes in code, in the toolkit's `headers`, since Client Config can't send
+ * one; `headers` already in the code are kept and count.
  */
 
 /** Whether an expression gives no value: nothing, nil (the parameter's default), or an empty string literal. */
@@ -40,10 +40,9 @@ function requiredScheme(card: A2aAgentCardInfo) {
     return { name, ...card.securitySchemes.find((s) => s.name === name) };
 }
 
-/** The toolkit's credential parameters as the form has them: Client Config, and `secret` and `headers` from the code. */
+/** The toolkit's credential parameters as the form has them: Client Config, and `headers` from the code. */
 export interface CredentialValues {
     clientConfig: string;
-    secret?: string;
     headers?: string;
 }
 
@@ -71,25 +70,29 @@ function sets(record: string, field: string): boolean {
 
 /** Checks the credential against what the card requires. */
 export function credentialCheck(card: A2aAgentCardInfo, values: CredentialValues): CredentialCheck {
-    const secretGiven = !isEmptyExpression(values.secret ?? "");
     const headersGiven = !isEmptyExpression(values.headers ?? "") && !/^\{\s*\}$/.test((values.headers ?? "").trim());
     if (card.requiredSchemes.length === 0) {
-        return secretGiven
-            ? { problem: "This agent's card requires no credential, but the code passes the toolkit a secret, which it "
-                + "can't take. Remove `secret` from the toolkit in the code.", needsClientConfig: false }
-            : { needsClientConfig: false };
+        return { needsClientConfig: false };
     }
     const scheme = requiredScheme(card);
     if (!scheme) {
-        return { needsClientConfig: false };
+        const kinds = card.requiredSchemes.map((name) => card.securitySchemes.find((s) => s.name === name)?.kind ?? name);
+        return {
+            notice: headersGiven && sets(values.clientConfig, "auth")
+                ? undefined
+                : `This agent asks for ${kinds.join(" and ")} together. Client Config carries one of them; give the other, `
+                    + "such as an API key, in code, in the toolkit's `headers`.",
+            needsClientConfig: kinds.some((kind) => kind !== "API key"),
+        };
     }
     const kind = scheme.kind ?? `scheme "${scheme.name}"`;
     if (kind === "API key") {
-        return secretGiven || headersGiven
+        const header = scheme.keyName ?? "X-API-Key";
+        return headersGiven
             ? { needsClientConfig: false }
             : {
                 notice: `This agent takes an API key in a header (scheme "${scheme.name}"), which Client Config can't `
-                    + "send. Add the tool, then give the key in code: `secret = apiKey` on the toolkit.",
+                    + `send. Add the tool, then give the key in code: \`headers = {"${header}": apiKey}\` on the toolkit.`,
                 needsClientConfig: false,
             };
     }
@@ -97,8 +100,8 @@ export function credentialCheck(card: A2aAgentCardInfo, values: CredentialValues
     if (!expected) {
         return { notice: `This agent asks for ${kind}. Set the credential in Client Config.`, needsClientConfig: true };
     }
-    // A Bearer or Basic credential already passed as `secret` in the code works as well
-    if (sets(values.clientConfig, expected.field) || (scheme.acceptsSecret && secretGiven)) {
+    // A credential already in the code's `headers`, such as Authorization, works as well
+    if (sets(values.clientConfig, expected.field) || (expected.field === "auth" && headersGiven)) {
         return { needsClientConfig: true };
     }
     // The card also offers an alternative with no credential, so the toolkit can call the agent without one

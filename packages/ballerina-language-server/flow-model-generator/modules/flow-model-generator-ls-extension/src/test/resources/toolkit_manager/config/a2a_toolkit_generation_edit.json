@@ -4,7 +4,7 @@
     "id": "31",
     "metadata": {
       "label": "ai",
-      "description": "Connects to the remote agent and builds its tool.\n\nThe Agent Card is read once, here. Skills added to the remote agent later are not seen until the toolkit is\ncreated again. A card passed as an `a2a:AgentCard` is used as given and is not fetched again, so a card\nwhose signature you verified stays the card in use. When the card offers an extended Agent Card and a `secret`\nis given, the extended card is read too, and its skills are the ones the tool describes. If it cannot be read,\nthe public card is used.\n",
+      "description": "Connects to the remote agent and builds its tool.\n\nThe Agent Card is read once, here. Skills added to the remote agent later are not seen until the toolkit is\ncreated again. A card passed as an `a2a:AgentCard` is used as given and is not fetched again, so a card\nwhose signature you verified stays the card in use. When the card offers an extended Agent Card and a credential\nis given, the extended card is read too, and its skills are the ones the tool describes. If it cannot be read,\nthe public card is used.\n",
       "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.18.0.png"
     },
     "codedata": {
@@ -81,34 +81,6 @@
         "codedata": {
           "kind": "DEFAULTABLE",
           "originalName": "name"
-        },
-        "defaultValue": "()"
-      },
-      "secret": {
-        "metadata": {
-          "label": "Secret",
-          "description": "Credential for a remote agent whose card declares a security scheme. The card names the scheme the\ncredential is filed under, so only the credential is given. It is not sent when fetching the card;\nfor an agent behind a gateway that protects the card too, use `clientConfig.auth` or `headers`"
-        },
-        "types": [
-          {
-            "fieldType": "TEXT",
-            "ballerinaType": "string",
-            "selected": false
-          },
-          {
-            "fieldType": "EXPRESSION",
-            "ballerinaType": "string?",
-            "selected": false
-          }
-        ],
-        "placeholder": "()",
-        "optional": true,
-        "editable": true,
-        "advanced": true,
-        "hidden": false,
-        "codedata": {
-          "kind": "DEFAULTABLE",
-          "originalName": "secret"
         },
         "defaultValue": "()"
       },

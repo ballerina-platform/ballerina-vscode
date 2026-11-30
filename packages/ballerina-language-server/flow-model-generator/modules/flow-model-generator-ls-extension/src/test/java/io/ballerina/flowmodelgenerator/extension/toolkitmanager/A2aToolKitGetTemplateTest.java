@@ -57,8 +57,7 @@ public class A2aToolKitGetTemplateTest extends AbstractLSTest {
         Assert.assertTrue(response.has("flowNode"), response.toString());
         JsonObject flowNode = response.getAsJsonObject("flowNode");
         JsonObject properties = flowNode.getAsJsonObject("properties");
-        for (String name : new String[]{"agent", "$name", "secret", "clientConfig", "headers", "requiresApproval",
-                "variable"}) {
+        for (String name : new String[]{"agent", "$name", "clientConfig", "headers", "requiresApproval", "variable"}) {
             Assert.assertTrue(properties.has(name), "missing " + name + ": " + properties.keySet());
         }
         Assert.assertEquals(properties.getAsJsonObject("agent").getAsJsonObject("metadata").get("label")

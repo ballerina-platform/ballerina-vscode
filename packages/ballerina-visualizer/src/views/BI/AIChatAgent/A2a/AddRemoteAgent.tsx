@@ -33,7 +33,7 @@ import { credentialCheck, isEmptyRecord, isStringLiteral, quoteBareUrl } from ".
 /**
  * "A2A Agent": the `ai:A2aToolKit` form the language server describes (`A2A_TOOL_KIT`), shown with
  * FlowNodeForm like the MCP server form. The remote agent's Agent Card is read from the Agent Card field when Fetch Card is clicked and
- * shown under it, and it decides whether the toolkit's secret is required.
+ * shown under it, and it decides the credential the form asks for.
  */
 
 const A2A_TOOL_KIT = "A2A_TOOL_KIT";
@@ -42,7 +42,6 @@ export const A2A_AGENT_TOOL_TYPE = "A2A Agent";
 // Properties of the A2A_TOOL_KIT node: the parameters of ai:A2aToolKit's init, and the variable it is assigned to
 const VARIABLE_FIELD_KEY = "variable";
 const AGENT_FIELD_KEY = "agent";
-const SECRET_FIELD_KEY = "secret";
 const REQUIRES_APPROVAL_FIELD_KEY = "requiresApproval";
 const NAME_FIELD_KEY = "$name";
 const CLIENT_CONFIG_FIELD_KEY = "clientConfig";
@@ -111,10 +110,8 @@ function selectExpressionInput(property: TypedProperty | undefined) {
 }
 
 /**
- * Opens the URL and the secret in their expression inputs. `agent` takes an `a2a:AgentCard` or a URL, so the form
- * would open it in the record editor, but the URL is what the form is for; a card record that is already saved keeps
- * the record editor. The secret's text input would write the credential into the code, while an expression can name
- * a configurable that Config.toml fills.
+ * Opens the URL in its expression input. `agent` takes an `a2a:AgentCard` or a URL, so the form would open it in the
+ * record editor, but the URL is what the form is for; a card record that is already saved keeps the record editor.
  */
 function selectInputs(node: FlowNode) {
     const properties = node.properties as Record<string, TypedProperty> | undefined;
@@ -129,7 +126,6 @@ function selectInputs(node: FlowNode) {
         metadata.label = AGENT_FIELD_LABEL;
         metadata.description = AGENT_FIELD_DESCRIPTION;
     }
-    selectExpressionInput(properties?.[SECRET_FIELD_KEY]);
     // A checkbox, as Requires Approval is in the other tool forms; an approval function can still be written in code
     const approval = properties?.[REQUIRES_APPROVAL_FIELD_KEY];
     const flag = approval?.types?.find((t) => t.fieldType === "FLAG");
@@ -156,7 +152,6 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
     // The Agent Card field holds an a2a:AgentCard value, or a name the form can't resolve to a URL
     const [cardInCode, setCardInCode] = useState(false);
     const [agentValue, setAgentValue] = useState("");
-    const [secretValue, setSecretValue] = useState("");
     const [clientConfigValue, setClientConfigValue] = useState("");
     const [headersValue, setHeadersValue] = useState("");
 
@@ -220,16 +215,11 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
                     fileNameRef.current = existing.codedata.lineRange.fileName;
                     targetLineRangeRef.current = existing.codedata.lineRange;
                     const properties = existing.properties as Record<string, { value?: unknown }>;
-                    setSecretValue(stringOf(properties?.[SECRET_FIELD_KEY]?.value));
                     setClientConfigValue(stringOf(properties?.[CLIENT_CONFIG_FIELD_KEY]?.value));
                     setHeadersValue(stringOf(properties?.[HEADERS_FIELD_KEY]?.value));
                     setAgentValue(stringOf(properties?.[AGENT_FIELD_KEY]?.value));
                 } else {
                     const properties = response.flowNode.properties as Record<string, { value?: unknown }>;
-                    // A new toolkit starts with no secret, rather than the parameter's nil default
-                    if (properties?.[SECRET_FIELD_KEY]) {
-                        properties[SECRET_FIELD_KEY].value = "";
-                    }
                     const variable = properties?.[VARIABLE_FIELD_KEY];
                     if (variable) {
                         variable.value = uniqueName(DEFAULT_VARIABLE_NAME, reservedNamesRef.current);
@@ -339,9 +329,9 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
     }, [isLoading]);
 
     const credentials = card
-        ? credentialCheck(card, { clientConfig: clientConfigValue, secret: secretValue, headers: headersValue })
+        ? credentialCheck(card, { clientConfig: clientConfigValue, headers: headersValue })
         : undefined;
-    const secretError = credentials?.problem;
+    const credentialProblem = credentials?.problem;
     // The field takes an expression, so a URL without quotes is not valid code; the editor's own error is cryptic
     const unquotedUrl = quoteBareUrl(agentValue) !== agentValue;
     const urlHint = unquotedUrl
@@ -359,7 +349,7 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
     };
 
     const handleSave = async (node?: FlowNode) => {
-        if (!node || (!card && !cardProtected && !cardInCode) || unsupported || secretError) {
+        if (!node || (!card && !cardProtected && !cardInCode) || unsupported || credentialProblem) {
             return;
         }
         const properties = node.properties as Record<string, { value?: unknown }> | undefined;
@@ -400,7 +390,7 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
                 loading={cardLoading}
                 error={cardError}
                 unsupported={unsupported}
-                problem={urlHint ?? secretError}
+                problem={urlHint ?? credentialProblem}
                 notice={cardProtected ? PROTECTED_CARD_NOTICE : cardInCode ? CARD_IN_CODE_NOTICE : credentials?.notice}
                 canFetch={Boolean(removeQuotes(agentValue).trim())}
                 // A URL typed without quotes is read as the URL, and quoted when the toolkit is saved
@@ -408,36 +398,35 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
             />
         ),
         index: 1,
-    }], [card, cardLoading, cardError, unsupported, secretError, urlHint, cardProtected, cardInCode, agentValue,
+    }], [card, cardLoading, cardError, unsupported, credentialProblem, urlHint, cardProtected, cardInCode, agentValue,
         fetchCard, credentials?.notice]);
 
     // The card decides the credential, and Client Config is where the form takes it
     const clientConfigNeeded = credentials?.needsClientConfig ?? false;
     // The toolkit is named after the card and the tool name keeps its default, so the form asks for the agent's card,
-    // a secret when the card asks for one, and (under Advanced Configurations) whether calls need approval
+    // Client Config when the card's credential goes there, and (under Advanced Configurations) whether calls need approval
     const fieldOverrides = useMemo(() => ({
         [VARIABLE_FIELD_KEY]: { hidden: true },
         [NAME_FIELD_KEY]: { hidden: true },
-        // Secret and Headers are written in code when needed (an API key, a gateway header); Client Config is the one
-        // credential the form asks for. Hidden fields keep the values the code already has.
-        [SECRET_FIELD_KEY]: { hidden: true },
+        // Headers are written in code when needed (an API key, a gateway header); Client Config is the one credential
+        // the form asks for. A hidden field keeps the value the code already has.
         [HEADERS_FIELD_KEY]: { hidden: true },
         // Out of Advanced Configurations when the card's credential goes there
         [CLIENT_CONFIG_FIELD_KEY]: clientConfigNeeded ? { advanced: false } : {},
     }), [clientConfigNeeded]);
 
-    // A new card changes the secret's rules, so the secret is checked again against them
+    // A new card changes the credential's rules, so Client Config is checked again against them
     useEffect(() => {
         formRef.current?.revalidate([CLIENT_CONFIG_FIELD_KEY]);
     }, [card, cardProtected, cardInCode, cardError]);
 
     const customValidator = useCallback((fieldKey: string, value: unknown) =>
         fieldKey === CLIENT_CONFIG_FIELD_KEY && card
-            ? credentialCheck(card, { clientConfig: stringOf(value), secret: secretValue, headers: headersValue }).problem
-            : undefined, [card, secretValue, headersValue]);
+            ? credentialCheck(card, { clientConfig: stringOf(value), headers: headersValue }).problem
+            : undefined, [card, headersValue]);
 
     const disableSave = isSaving || cardLoading || (!card && !cardProtected && !cardInCode) || Boolean(cardError)
-        || Boolean(unsupported) || Boolean(secretError);
+        || Boolean(unsupported) || Boolean(credentialProblem);
 
     if (loadFailed) {
         return <Container><LoadError>{loadFailed}</LoadError></Container>;
@@ -462,8 +451,6 @@ export function AddRemoteAgent({ agentNode, editToolName, onAddTool, onSave }: A
                             setAgentValue(next);
                             clearCard();
                         }
-                    } else if (fieldKey === SECRET_FIELD_KEY) {
-                        setSecretValue(stringOf(value));
                     } else if (fieldKey === CLIENT_CONFIG_FIELD_KEY) {
                         setClientConfigValue(stringOf(value));
                     } else if (fieldKey === VARIABLE_FIELD_KEY && value && value !== autoNameRef.current) {

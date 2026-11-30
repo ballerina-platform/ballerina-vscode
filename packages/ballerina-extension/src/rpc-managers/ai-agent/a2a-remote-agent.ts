@@ -85,19 +85,9 @@ function apiKeyLocation(scheme: { key: string; body: any } | undefined): string 
         : undefined;
 }
 
-/**
- * Whether the A2A client sends a string credential for this scheme: HTTP Bearer, HTTP Basic and an API key in a
- * header. It sends nothing for OAuth2, OpenID Connect, mutual TLS or an API key in a query or cookie.
- */
-function acceptsSecret(scheme: { key: string; body: any } | undefined): boolean {
-    if (!scheme) {
-        return false;
-    }
-    if (scheme.key.includes("http")) {
-        const kind = String(scheme.body.scheme ?? "").toLowerCase();
-        return kind === "bearer" || kind === "basic";
-    }
-    return apiKeyLocation(scheme) === "header";
+/** The name an API key scheme sends its key under, or undefined for any other scheme. */
+function apiKeyName(scheme: { key: string; body: any } | undefined): string | undefined {
+    return scheme?.key.includes("apikey") && scheme.body.name ? String(scheme.body.name) : undefined;
 }
 
 /** Reads the fields the form shows from an Agent Card, v1.0 or earlier. */
@@ -109,7 +99,7 @@ export function toCardInfo(json: any): A2aAgentCardInfo {
     const securitySchemes: A2aSecuritySchemeInfo[] = Object.entries(schemes)
         .map(([name, raw]) => {
             const scheme = normalizeScheme(raw);
-            return { name, kind: schemeKind(name, scheme), acceptsSecret: acceptsSecret(scheme), location: apiKeyLocation(scheme) };
+            return { name, kind: schemeKind(name, scheme), location: apiKeyLocation(scheme), keyName: apiKeyName(scheme) };
         });
     // v1.0 wraps each requirement as {"schemes": {name: {"list": [...]}}}; the flat {name: [...]} form is read too.
     // Only `securityRequirements` is read, as a2a:Client reads it (`parseSecurityRequirements`).
@@ -169,10 +159,10 @@ function isLegacyCard(json: any, interfaces: any[]): boolean {
 }
 
 /**
- * The security alternative `ai:A2aToolKit` takes. The card's requirements are alternatives and the schemes inside one
- * are needed together, so a single credential satisfies the first alternative that names one scheme. An empty
- * alternative lets the agent be called without a credential. When no alternative names one scheme and none is empty,
- * the first that names several is returned, which the toolkit refuses.
+ * The security alternative the form asks for. The card's requirements are alternatives and the schemes inside one are
+ * needed together, so a single credential satisfies the first alternative that names one scheme. An empty alternative
+ * lets the agent be called without a credential. When no alternative names one scheme and none is empty, the first that
+ * names several is returned: the toolkit can send several, as `clientConfig.auth` and `headers`.
  */
 export function chooseSecurityAlternative(requirements: any[]): { requiredSchemes: string[]; anonymousAllowed: boolean } {
     let single: string | undefined;
@@ -216,10 +206,6 @@ export function unsupportedReason(card: A2aAgentCardInfo): string | undefined {
         ? card.securitySchemes.find((s) => s.name === card.requiredSchemes[0]) : undefined;
     if (required?.location && required.location !== "header") {
         return `This agent takes its API key in the ${required.location}. The A2A toolkit sends a key only in a header.`;
-    }
-    if (card.requiredSchemes.length > 1) {
-        return `This agent asks for ${card.requiredSchemes.length} credentials together (${card.requiredSchemes.join(", ")}). `
-            + "The A2A toolkit sends one.";
     }
     return undefined;
 }

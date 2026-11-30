@@ -129,14 +129,10 @@ export interface A2aSecuritySchemeInfo {
     name: string;
     /** A readable kind, such as "Bearer", "Basic", "API key" or "OAuth2". */
     kind: string;
-    /**
-     * Whether `ai:A2aToolKit`'s `secret` can carry this scheme. The A2A client sends a secret only for HTTP Bearer,
-     * HTTP Basic and an API key in a header; OAuth2, OpenID Connect, mutual TLS and an API key in a query or cookie
-     * need `clientConfig` or `headers` instead.
-     */
-    acceptsSecret: boolean;
     /** Where an API key is sent: `header`, `query` or `cookie`. Only set for an API key scheme. */
     location?: string;
+    /** The name an API key is sent under, such as `X-API-Key`. Only set for an API key scheme. */
+    keyName?: string;
 }
 
 /** The parts of an Agent Card the "A2A Agent" form shows. */
@@ -161,10 +157,9 @@ export interface A2aAgentCardInfo {
     extendedAgentCard: boolean;
     securitySchemes: A2aSecuritySchemeInfo[];
     /**
-     * The security alternative `ai:A2aToolKit` takes, as the schemes it names. The card's requirements are alternatives
-     * and the schemes inside one are needed together, so this is the first alternative that names one scheme; when
-     * none does and none is anonymous, the first that names several (which the toolkit refuses). Empty when the card
-     * asks for no credential.
+     * The security alternative the form asks for, as the schemes it names. The card's requirements are alternatives and
+     * the schemes inside one are needed together, so this is the first alternative that names one scheme; when none
+     * does and none is anonymous, the first that names several. Empty when the card asks for no credential.
      */
     requiredSchemes: string[];
     /** Whether one of the card's security alternatives is empty, so the agent can be called without a credential. */
