@@ -302,6 +302,79 @@ jobs:
         with:
           group: ${{ matrix.group }}
 
+  # The same groups on Windows, behind the same label. build.zip holds a Linux workspace, so this
+  # job installs its dependencies on the Windows runner and tests the VSIX this build produced,
+  # as e2e-scheduled.yml's Windows legs do with the nightly VSIX. group5 (the docs journeys) stays
+  # Linux-only and non-blocking.
+  BalE2ETest_Windows:
+    name: Run Ballerina e2e Test (windows ${{ matrix.group }})
+    needs: Build_Stage
+    if: ${{ inputs.runBalE2ETests }}
+    # Each Windows test starts a new VS Code (about 2 minutes), and a retry re-runs the whole serial block.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [group1, group2, group3, group4]
+    runs-on: windows-latest
+    steps:
+      # The recursive submodule checkout has paths past the 260-character legacy limit.
+      - name: Enable long paths for Git
+        shell: bash
+        run: git config --system core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Download VSIX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: VSIX
+          path: ./
+
+      # shell: bash — the default shell on a Windows runner is pwsh.
+      - name: Place VSIX
+        shell: bash
+        run: |
+          mkdir -p packages/ballerina-extension/vsix
+          unzip -o VSIX.zip -d packages/ballerina-extension/vsix
+          rm VSIX.zip
+
+      - name: Setup Rush
+        uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
+        with:
+          pnpm: 10.10.0
+          node: 22.x
+          rush-install: true
+
+      - name: Build playwright-vscode-tester
+        shell: bash
+        run: node common/scripts/install-run-rush.js build --to @wso2/playwright-vscode-tester
+
+      - name: Install Ballerina distribution
+        uses: ./.github/actions/setup-ballerina
+
+      # Same step as in e2e-scheduled.yml: Run Integration cannot start bal from a path with a space
+      # in PowerShell, the default task shell (wso2/product-integrator#2767), so move Ballerina from
+      # C:\Program Files\Ballerina to C:\Ballerina, a folder the extension searches.
+      - name: Move Ballerina out of Program Files
+        shell: pwsh
+        run: |
+          Move-Item -Path 'C:\Program Files\Ballerina' -Destination 'C:\Ballerina'
+          'C:\Ballerina\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          'BALLERINA_HOME=C:\Ballerina\' | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & 'C:\Ballerina\bin\bal.bat' version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run e2e test group
+        uses: ./.github/actions/run-e2e-group
+        with:
+          group: ${{ matrix.group }}
+
   LSTest_Ballerina:
     name: Run Ballerina LS tests (${{ matrix.os }})
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 75 || 60 }}
