@@ -95,6 +95,25 @@ export async function checkExpression(site: AssistSite, expression: string, impo
 
 // The compiler errors of `expression` at the field's position, each with the fix for its code when one is known.
 export async function diagnoseExpression(site: AssistSite, expression: string, imports: Record<string, string>): Promise<Diagnosed[]> {
+    const diagnosed = await diagnoseOnce(site, expression, imports);
+    const prefix = unimportedTypeModule(site, diagnosed);
+    // A value naming the module itself would be saved without its import, so only the field's type gets one.
+    if (!prefix || imports[prefix] || new RegExp(`\\b${prefix}:`).test(expression)) {
+        return diagnosed;
+    }
+    // A type with no module info, such as a listener's `int|websocket:Listener`, is read as a standard library one.
+    const retried = await diagnoseOnce(site, expression, { ...imports, [prefix]: `ballerina/${prefix}` });
+    return retried.some(({ error }) => error.includes(prefix)) ? diagnosed : retried;
+}
+
+// A module the field's own type names that nothing imports, which fails every value checked against that type.
+function unimportedTypeModule(site: AssistSite, diagnosed: Diagnosed[]): string | undefined {
+    const named = (site.context.property.types ?? []).map((type) => type.ballerinaType ?? "").join("|");
+    return diagnosed.map(({ error }) => /undefined module '(\w+)'/.exec(error)?.[1])
+        .find((prefix) => prefix && new RegExp(`\\b${prefix}:`).test(named));
+}
+
+async function diagnoseOnce(site: AssistSite, expression: string, imports: Record<string, string>): Promise<Diagnosed[]> {
     const unmatched = unmatchedBracket(expression);
     if (unmatched) {
         return [{ error: unmatched }];
