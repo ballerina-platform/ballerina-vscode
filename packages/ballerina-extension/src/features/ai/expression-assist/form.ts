@@ -21,7 +21,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
 import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, scopeNames, selectedKind } from "./prompts";
-import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode } from "./context";
+import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode, withReferencedNodes } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
 import { askUserTool, attemptFeedback, AttemptState, cannotDoTool, checkSlot, explainTool, failureOf, FLOW_CHANGE_INPUT, handOffRequestErrors, IMPORTS, newAttemptState, recordAttempt, secretInValue } from "./attempt";
 import { asDeclared, createFormConfigurableTool, namedIn } from "./configurable";
@@ -91,8 +91,9 @@ function runForm(req: FormAssistRequest, run: FormRunState, model: AnthropicMode
         timeoutMs: TIMEOUT_MS,
         model,
         prepare: async () => {
-            const [scope, enclosing, records] = await Promise.all([describeInScope(req), describeSubject(req), recordTypes(req)]);
-            const prompt = buildFormPrompt(req, scope, enclosing, records) + earlierTries;
+            const [scope, enclosing, records, slots] = await Promise.all([describeInScope(req), describeSubject(req), recordTypes(req),
+                Promise.all(req.slots.map(async (slot) => ({ ...slot, property: await withReferencedNodes(req, slot.property) })))]);
+            const prompt = buildFormPrompt({ ...req, slots }, scope, enclosing, records) + earlierTries;
             run.seen.push(prompt);
             return {
                 system: FORM_SYSTEM_PROMPT,

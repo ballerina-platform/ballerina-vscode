@@ -144,6 +144,34 @@ describe("declaredType", () => {
     it("asks for plain text without quotes", () => {
         expect(declaredType(slot({ fieldType: "STRING" }))).toBe("plain text, written as is without quotes");
     });
+
+    it("gives a toggle that can switch to an expression its type, as a variable's ACTION_OR_EXPRESSION mode does", () => {
+        const property = { types: [
+            { fieldType: "FLAG", selected: true, ballerinaType: "boolean" },
+            { fieldType: "ACTION_OR_EXPRESSION", selected: false },
+        ] } as any;
+        expect(declaredType(property)).toBe("boolean");
+    });
+
+    it("names the project's nodes a node reference field picks from", () => {
+        const property = {
+            types: [{ fieldType: "ACTION_EXPRESSION", selected: true, ballerinaType: "ai:ModelProvider" }, { fieldType: "EXPRESSION", ballerinaType: "ai:ModelProvider" }],
+            codedata: { searchNodesKind: "MODEL_PROVIDER", initialItems: [{ value: "anthropicProvider" }, { value: "openaiProvider" }] },
+        } as any;
+        expect(declaredType(property)).toBe("ai:ModelProvider; the select lists anthropicProvider | openaiProvider, so pick one of these where one fits");
+    });
+
+    it("names a select option by its label too, e.g. the default model provider", () => {
+        const property = {
+            types: [{ fieldType: "ACTION_EXPRESSION", selected: true, ballerinaType: "ai:ModelProvider" }],
+            codedata: {
+                searchNodesKind: "MODEL_PROVIDER",
+                staticItems: [{ value: "check ai:getDefaultModelProvider()", label: "Default Choreo Model Provider" }],
+                initialItems: [{ value: "anthropicProvider", label: "anthropicProvider" }],
+            },
+        } as any;
+        expect(declaredType(property)).toBe("ai:ModelProvider; the select lists check ai:getDefaultModelProvider() (Default Choreo Model Provider) | anthropicProvider, so pick one of these where one fits");
+    });
 });
 
 describe("buildFormPrompt", () => {
