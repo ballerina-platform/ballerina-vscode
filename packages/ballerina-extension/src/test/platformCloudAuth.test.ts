@@ -325,9 +325,11 @@ describe("cloud-auth", () => {
         const key = { value: "k" };
         // WSO2 Integrator still says signed out when the change is reported.
         const { gate } = fakeGate(key, false);
-        sessions(key);
+        sessions(key, false);
         const seen: boolean[] = [];
         const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        await settled();
+        sessions(key);
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
         await settled();
         expect(seen).toEqual([true]);
@@ -336,6 +338,24 @@ describe("cloud-auth", () => {
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
         await settled();
         expect(seen).toEqual([true]);
+        watch.dispose();
+    });
+
+    it("sees a sign-out of a session WSO2 Integrator had not restored yet when the watch began", async () => {
+        const key = { value: "k" };
+        // Signed in, but WSO2 Integrator has not read its session yet.
+        const { gate } = fakeGate(key, false);
+        sessions(key);
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        await settled();
+        // Where things stood at the start is not reported.
+        expect(seen).toEqual([]);
+
+        sessions(key, false);
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        expect(seen).toEqual([false]);
         watch.dispose();
     });
 
@@ -366,8 +386,9 @@ describe("cloud-auth", () => {
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
         await settled();
-        // The earlier read answers last: it is not the state now.
-        reads[1](undefined);
+        // The earlier reads answer last: they are not the state now.
+        reads[2](undefined);
+        reads[1]({ accessToken: key.value });
         reads[0]({ accessToken: key.value });
         await settled();
         expect(seen).toEqual([]);
@@ -375,7 +396,7 @@ describe("cloud-auth", () => {
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
         await settled();
         watch.dispose();
-        reads[2]({ accessToken: key.value });
+        reads[3]({ accessToken: key.value });
         await settled();
         expect(seen).toEqual([]);
     });
