@@ -68,8 +68,12 @@ const sharedRules = (submit: string, noteWords: number) => `- Use only the value
 - Use exactly the data the request names. When it gives a fallback for a missing value, use that fallback; never
   another field in its place.
 - Never write a key, password or token into a value or a note.
-- Call create_configurable when the user asks for a configurable, or to move a value out of the code. Set
-  useFieldValue when the value has a current one to keep, including one marked withheld.
+- Call create_configurable when the user asks for a configurable, to move a value out of the code, or for a value only
+  the user knows that the request and scope do not give: a secret (password, client secret, key, token) or a service
+  address (URL, host). A value in scope stands in only when its name says it is that secret or address; never offer
+  others of the same type. Never write a sample or example address in their place. Set useFieldValue when the value
+  has a current one to keep, including one marked withheld.
+- In a record value, set the required fields and those the request names; leave other optional fields out.
 - The note is one short plain-language sentence for a non-programmer (max ${noteWords} words), with no type or code names.`;
 
 // When to ask instead of guessing; `changes` is what a wrong guess would change, e.g. "the value".
@@ -140,13 +144,15 @@ Choose one outcome, and end with exactly one of submit_form, explain, ask_user, 
 
 Filling values:
 - "Fill this form" fills every empty required value, and an optional one the node is pointless without: a value in
-  scope of the right type when one fits, otherwise a realistic sample, listed in samples. In sources, say where each
+  scope of the right type when one fits, otherwise a realistic sample, listed in samples; never a sample secret or
+  service address (URL, host), which take a configurable as below. In sources, say where each
   value taken from the code or scope comes from.
 - A request that says what the node does also asks for the optional values that follow from it, such as what it
   returns; when no type in scope fits, use a basic one that holds it (string, a number type or json).
-- A credential (a key, token or password) never gets a sample or placeholder: use a configurable or variable in scope
-  made for this form's own service, or a new one from create_configurable when the request asks for it; else leave it
-  empty and say in the note that it still needs to be entered. A missing credential is never a flow change.
+- A credential (a key, token or password) or a service address the request does not give never gets a sample or
+  placeholder: use a configurable or variable in scope made for this form's own service, else a new one from
+  create_configurable when it is offered; else leave it empty and say in the note that it still needs to be entered.
+  A missing credential is never a flow change.
 - When a list or map can be set as one value or as a group, and a variable in scope already holds it, set the value to
   that variable and leave the group out.
 - A generated or default name is renamed only when the request says what the node is for; a request that only sets
