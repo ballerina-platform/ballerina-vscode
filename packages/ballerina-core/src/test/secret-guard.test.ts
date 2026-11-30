@@ -48,6 +48,8 @@ describe("secret-guard", () => {
 
     it("withholds literals in sensitive fields but not references to configurables", () => {
         expect(shouldWithhold("\"hunter2\"", true)).toBe(true);
+        expect(shouldWithhold("{username: \"\", password: \"\"}", true)).toBe(false);
+        expect(shouldWithhold("{username: \"\", password: \"hunter2\"}", true)).toBe(true);
         expect(shouldWithhold("anthropicApiKey", true)).toBe(false);
         expect(shouldWithhold("\"localhost\"", false)).toBe(false);
         expect(shouldWithhold("\"sk-abcdefghijklmnopqrstuvwx\"", false)).toBe(true);
