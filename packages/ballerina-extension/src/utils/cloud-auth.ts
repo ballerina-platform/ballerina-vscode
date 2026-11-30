@@ -195,7 +195,7 @@ async function readApiKey(gate: IWso2PlatformExtensionGate, options: CloudSessio
         const granted = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, scopes, {
             silent: options.askAccess || options.silent ? true : undefined,
         });
-        if (granted || !options.askAccess || !gate.isLoggedIn()) {
+        if (granted || !options.askAccess || !(await isCloudSignedIn(gate))) {
             if (granted) {
                 accessDeclined = false;
             }
@@ -296,6 +296,51 @@ export function onDidChangeCloudSessions(listener: () => void): vscode.Disposabl
             listener();
         }
     });
+}
+
+/**
+ * Whether someone is signed in. The `wso2-cloud` provider's accounts say, whether or not this extension may use the
+ * session. WSO2 Integrator's own state can trail them: it restores a session a moment after it starts and follows a
+ * reported change a moment later. It is what answers where the editor cannot list the accounts.
+ */
+export async function isCloudSignedIn(gate: IWso2PlatformExtensionGate | undefined = knownGate): Promise<boolean> {
+    try {
+        return (await vscode.authentication.getAccounts(WSO2_CLOUD_AUTH_PROVIDER_ID)).length > 0;
+    } catch {
+        return !!gate?.isLoggedIn();
+    }
+}
+
+/**
+ * Calls `listener` when someone signs in or out, as the `wso2-cloud` sessions change. Where things stand is read
+ * once at the start, which is not a change to report, and at every change; only the latest read is answered. A
+ * change that comes before the first read has answered is reported as read: what it changed from is not known.
+ */
+export function onDidChangeCloudSignIn(gate: IWso2PlatformExtensionGate, listener: (signedIn: boolean) => void): vscode.Disposable {
+    let signedIn: boolean | undefined;
+    let latest = 0;
+    const read = (report: boolean) => {
+        const change = ++latest;
+        void isCloudSignedIn(gate).then((now) => {
+            if (change !== latest) {
+                return;
+            }
+            const changed = now !== signedIn;
+            signedIn = now;
+            if (report && changed) {
+                listener(now);
+            }
+        });
+    };
+    read(false);
+    const watch = onDidChangeCloudSessions(() => read(true));
+    return {
+        dispose: () => {
+            // A read still under way answers nothing.
+            latest++;
+            watch.dispose();
+        },
+    };
 }
 
 let connected: { key: string; api: IWso2PlatformExtensionAPI } | undefined;
