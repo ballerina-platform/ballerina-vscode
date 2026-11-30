@@ -21,6 +21,7 @@
 // No editor, no network.
 
 import { ENVIRONMENTS, PLATFORM_EXTENSION_API_VERSION, UnauthenticatedError } from "@wso2/wso2-cloud-client";
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { authentication, extensions } from "./__mocks__/vscode";
 import {
     cloudAccessOf,
@@ -318,86 +319,115 @@ describe("cloud-auth", () => {
         expect(describeCloudAccess("connected")).not.toBe("");
     });
 
-    /** Lets the session reads a change started settle. */
+    /** Lets the reads a change started settle. */
     const settled = () => new Promise((resolve) => setImmediate(resolve));
+    const originalGetAccounts = authentication.getAccounts;
+    const account = [{ id: "u", label: "u@example.com" }];
 
-    it("takes a session reported before WSO2 Integrator's own state follows as a sign-in", async () => {
-        const key = { value: "k" };
-        // WSO2 Integrator still says signed out when the change is reported.
-        const { gate } = fakeGate(key, false);
-        sessions(key, false);
-        const seen: boolean[] = [];
-        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
-        await settled();
-        sessions(key);
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
-        expect(seen).toEqual([true]);
+    /** Where things stand: whether the provider holds a session, and what WSO2 Integrator's own state says. */
+    interface SignInState {
+        session: boolean;
+        integrator: boolean;
+    }
 
-        // The same sign-in reported again is no change.
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
-        expect(seen).toEqual([true]);
-        watch.dispose();
-    });
+    interface SignInFixture {
+        description: string;
+        /** False where the editor cannot list the provider's accounts. */
+        accountsListed?: boolean;
+        start: SignInState;
+        changes: SignInState[];
+        expected: boolean[];
+    }
 
-    it("sees a sign-out of a session WSO2 Integrator had not restored yet when the watch began", async () => {
-        const key = { value: "k" };
-        // Signed in, but WSO2 Integrator has not read its session yet.
-        const { gate } = fakeGate(key, false);
-        sessions(key);
-        const seen: boolean[] = [];
-        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
-        await settled();
-        // Where things stood at the start is not reported.
-        expect(seen).toEqual([]);
+    const signInFixtures = loadFixtures<SignInFixture>(__dirname, "fixtures", "cloud-sign-in");
 
-        sessions(key, false);
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
-        expect(seen).toEqual([false]);
-        watch.dispose();
-    });
+    describe("onDidChangeCloudSignIn — fixtures", () => {
+        afterEach(() => {
+            authentication.getAccounts = originalGetAccounts;
+        });
 
-    it("follows WSO2 Integrator where this extension cannot read the session", async () => {
-        const key = { value: "k" };
-        let loggedIn = false;
-        const gate = { ...fakeGate(key).gate, isLoggedIn: () => loggedIn };
-        sessions(key, false);
-        const seen: boolean[] = [];
-        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
-        loggedIn = true;
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
-        loggedIn = false;
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
-        expect(seen).toEqual([true, false]);
-        watch.dispose();
+        it("has fixtures to run", () => {
+            expect(signInFixtures.length).toBeGreaterThan(0);
+        });
+
+        // The invariant: each sign-in and sign-out is reported once, in order, by whether the provider holds a
+        // session, or by WSO2 Integrator's state where the accounts cannot be listed.
+        it.each(signInFixtures.map((f) => [f.name, f.data] as [string, SignInFixture]))("%s", async (_name, fx) => {
+            let state = fx.start;
+            const gate = { ...fakeGate({ value: "k" }).gate, isLoggedIn: () => state.integrator };
+            if (fx.accountsListed !== false) {
+                authentication.getAccounts = async () => (state.session ? account : []);
+            }
+            const signedIn = (at: SignInState) => (fx.accountsListed === false ? at.integrator : at.session);
+            const transitions: boolean[] = [];
+            fx.changes.reduce((before, at) => {
+                if (signedIn(at) !== before) {
+                    transitions.push(signedIn(at));
+                }
+                return signedIn(at);
+            }, signedIn(fx.start));
+            expect(fx.expected).toEqual(transitions);
+
+            const seen: boolean[] = [];
+            const watch = onDidChangeCloudSignIn(gate as never, (now) => seen.push(now));
+            await settled();
+            for (const change of fx.changes) {
+                state = change;
+                authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+                await settled();
+            }
+            watch.dispose();
+            expect(seen).toEqual(fx.expected);
+        });
     });
 
     it("answers only the latest session change, and none once disposed", async () => {
-        const key = { value: "k" };
-        const { gate } = fakeGate(key, false);
-        const reads: ((session: { accessToken: string } | undefined) => void)[] = [];
-        authentication.getSession = () => new Promise((resolve) => reads.push(resolve));
+        const { gate } = fakeGate({ value: "k" }, false);
+        const reads: ((accounts: typeof account) => void)[] = [];
+        authentication.getAccounts = () => new Promise((resolve) => reads.push(resolve));
         const seen: boolean[] = [];
         const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        reads[0]([]);
         await settled();
-        // The earlier reads answer last: they are not the state now.
-        reads[2](undefined);
-        reads[1]({ accessToken: key.value });
-        reads[0]({ accessToken: key.value });
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        // The earlier read answers last: it is not the state now.
+        reads[2]([]);
+        reads[1](account);
         await settled();
         expect(seen).toEqual([]);
 
         authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
-        await settled();
         watch.dispose();
-        reads[3]({ accessToken: key.value });
+        reads[3](account);
         await settled();
         expect(seen).toEqual([]);
+        authentication.getAccounts = originalGetAccounts;
+    });
+
+    it("reports a change that comes before the first read has answered", async () => {
+        const { gate } = fakeGate({ value: "k" }, false);
+        const reads: ((accounts: typeof account) => void)[] = [];
+        authentication.getAccounts = () => new Promise((resolve) => reads.push(resolve));
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        // The first read may have seen the state before or after the change: it is not what is compared with.
+        reads[0](account);
+        reads[1](account);
+        await settled();
+        expect(seen).toEqual([true]);
+        watch.dispose();
+        authentication.getAccounts = originalGetAccounts;
+    });
+
+    it("asks for access to a session WSO2 Integrator's state has not caught up with", async () => {
+        const key = { value: "k" };
+        install(fakeGate(key, false).gate);
+        authentication.getAccounts = async () => account;
+        const calls = sessions(key, false);
+        expect(await getCloudApiKey({ askAccess: true })).toBeUndefined();
+        expect(calls).toEqual([{ silent: true }, { createIfNone: true }]);
+        authentication.getAccounts = originalGetAccounts;
     });
 });
