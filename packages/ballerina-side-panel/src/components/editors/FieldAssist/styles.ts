@@ -280,7 +280,11 @@ export namespace S {
         font-weight: normal;
         line-height: 18px;
         white-space: nowrap;
-        cursor: pointer;
+        /* A hint over the form; clicks reach what is under it, except on its own button. */
+        pointer-events: none;
+        & button {
+            pointer-events: auto;
+        }
         animation: ${rise} 180ms ${EASE_OUT};
         @media (prefers-reduced-motion: reduce) {
             animation-name: ${fade};

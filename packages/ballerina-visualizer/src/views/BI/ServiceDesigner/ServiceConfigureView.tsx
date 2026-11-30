@@ -302,14 +302,16 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     }, [position]);
 
     const handedOffRef = useRef(false);
+    const editedHere = () => { handedOffRef.current = false; };
     const dirtyRef = useRef(dirtyFormMap);
     dirtyRef.current = dirtyFormMap;
     const serviceArtifactRef = useRef<ProjectStructureArtifactResponse>();
     const updateRef = useRef(0);
     // A change made elsewhere, e.g. by the Copilot chat, can move the service; unsaved edits stay unless the chat took them over.
+    const keepsEdits = () => Object.values(dirtyRef.current).some(Boolean) && !handedOffRef.current;
     useEffect(() => rpcClient.onProjectContentUpdated(async () => {
         const last = serviceArtifactRef.current;
-        if (!last || (Object.values(dirtyRef.current).some(Boolean) && !handedOffRef.current)) {
+        if (!last || keepsEdits()) {
             return;
         }
         const update = ++updateRef.current;
@@ -323,7 +325,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
         const { startLine, startColumn, endLine, endColumn } = service.position;
         const lineRange = { startLine: { line: startLine, offset: startColumn }, endLine: { line: endLine, offset: endColumn } };
         const found = await rpcClient.getServiceDesignerRpcClient().getServiceModelFromCode({ filePath: props.filePath, codedata: { lineRange } });
-        if (found?.service && update === updateRef.current) {
+        if (found?.service && update === updateRef.current && !keepsEdits()) {
             handedOffRef.current = false;
             setPosition({ ...service.position });
         }
@@ -827,7 +829,8 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                         <ViewContent padding>
                             <ConnectorUpgradeBanner orgName={serviceModel.orgName} packageName={serviceModel.packageName} />
                             {/* The negative margin runs the split through ViewContent's bottom padding, so the divider reaches the page bottom. */}
-                            <div style={{ flex: 1, minHeight: 0, marginBottom: -20 }}>
+                            {/* An edit after a hand-off is the user's again, so a later project update must not reload over it. */}
+                            <div style={{ flex: 1, minHeight: 0, marginBottom: -20 }} onKeyDownCapture={editedHere} onPointerDownCapture={editedHere}>
                                 <div style={{ height: '100%' }}>
                                     <SplitView defaultWidths={[20, 80]}>
                                         {/* Left side tree view */}

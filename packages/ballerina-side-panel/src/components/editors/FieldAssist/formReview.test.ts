@@ -17,7 +17,7 @@
  */
 
 import { CreateConfigurableAction, FormAssistSlot } from "@wso2/ballerina-core";
-import { AppliedChanges, AppliedMark, errorLines, offersFix, withFieldChange } from "./AssistHost";
+import { AppliedChanges, AppliedMark, FormController, errorLines, offersFix, withFieldChange } from "./AssistHost";
 import { withoutRow } from "./ChangeReview";
 import { Change, FormAssistDescription, appliedChanges, changesOf, mergeApplied, prepareValues, withSecretCells, withholdSecrets } from "./FormAssist";
 
@@ -101,8 +101,20 @@ describe("withFieldChange", () => {
         const second = withFieldChange(first, "expression", mark("apiKey", "apiKey2"), removeSecond);
         second.marks.expression.revert();
         expect(firstRevert).toHaveBeenCalledTimes(1);
+        expect(removeFirst).not.toHaveBeenCalled();
+        // A field's Undo puts the value back through its editor and never calls revert; undone removes what was created.
+        second.marks.expression.undone?.();
         expect(removeFirst).toHaveBeenCalledTimes(1);
         expect(removeSecond).toHaveBeenCalledTimes(1);
+    });
+
+    it("removes what an earlier form change created when the field's Undo goes back past it", () => {
+        const formUndone = jest.fn();
+        const current: AppliedChanges = {
+            formId: "form", changes: {}, marks: { expression: { ...mark("subtotal", "apiKey"), undone: formUndone } }, revert: () => ({}),
+        };
+        withFieldChange(current, "expression", mark("apiKey", "apiKey2")).marks.expression.undone?.();
+        expect(formUndone).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -127,6 +139,24 @@ describe("appliedChanges", () => {
         applied.marks.token.undone?.();
         expect(remove).toHaveBeenLastCalledWith([]);
         applied.revert(["auth"]);
+        expect(remove).toHaveBeenLastCalledWith(["apiKey"]);
+    });
+
+    it("keeps a configurable that a value on the form still names", () => {
+        const remove = jest.fn();
+        const token: Change = { id: "token", field: "token", label: "Token", before: "", revert: { values: { token: "" } }, creates: ["apiKey"] };
+        const form = { slots: [{ path: "token", value: "apiKey" }], groups: [{ id: "headers", rows: [{ key: "auth", value: "apiKey" }] }] } as unknown as FormAssistDescription;
+        const live = () => ({ describe: () => form }) as unknown as FormController;
+        appliedChanges([token], "a request", "form", live, remove)!.marks.token.undone?.();
+        expect(remove).toHaveBeenLastCalledWith([]);
+        appliedChanges([token], "a request", "form", () => undefined, remove)!.revert(["token"], form);
+        expect(remove).toHaveBeenLastCalledWith([]);
+        const unused = { ...form, groups: [] };
+        appliedChanges([token], "a request", "form", () => undefined, remove)!.revert(["token"], unused);
+        expect(remove).toHaveBeenLastCalledWith(["apiKey"]);
+        // Undo calls undone before the field's editor holds the old value; the value it puts back does not count.
+        const notYetReverted = () => ({ describe: () => unused }) as unknown as FormController;
+        appliedChanges([token], "a request", "form", notYetReverted, remove)!.marks.token.undone?.();
         expect(remove).toHaveBeenLastCalledWith(["apiKey"]);
     });
 });
