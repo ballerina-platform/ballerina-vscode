@@ -37,8 +37,6 @@ import {
     OpenFileDiffRequest,
     PlanApprovalRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
     ExpressionAssistRequest,
     ExpressionAssistResponse,
     AbortExpressionAssistRequest,
@@ -76,7 +74,6 @@ import {
     revertGeneration,
     declinePlan,
     declineTask,
-    enhancePrompt,
     assistExpression,
     abortExpressionAssist,
     assistForm,
@@ -422,11 +419,6 @@ export class AiPanelRpcClient implements AIPanelAPI {
 
     getShowContextUsage(): Promise<boolean> {
         return this._messenger.sendRequest(getShowContextUsage, HOST_EXTENSION);
-    }
-
-    
-    enhancePrompt(params: PromptEnhancementRequest): Promise<PromptEnhancementResponse> {
-        return this._messenger.sendRequest(enhancePrompt, HOST_EXTENSION, params);
     }
 
     assistExpression(params: ExpressionAssistRequest): Promise<ExpressionAssistResponse> {

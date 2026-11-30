@@ -46,9 +46,9 @@ jest.mock("../features/ai/utils/ai-client", () => ({
     ANTHROPIC_HAIKU: "haiku",
     getAnthropicClient: async () => mockModel,
     getProviderCacheControl: () => undefined,
+    toAIRequestError: (error: Error) => error,
 }));
 jest.mock("../features/ai/agent/console-summary", () => ({ untilAborted: (promise: Promise<unknown>) => promise }));
-jest.mock("../features/ai/service/prompt-enhancement/promptEnhancement", () => ({ toAIRequestError: (error: Error) => error }));
 jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [] }));
 
 import { workspace } from "vscode";
