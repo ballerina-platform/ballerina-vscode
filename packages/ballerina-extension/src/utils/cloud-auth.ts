@@ -300,13 +300,14 @@ export function onDidChangeCloudSessions(listener: () => void): vscode.Disposabl
 
 /**
  * Calls `listener` when someone signs in or out, as the `wso2-cloud` sessions change. WSO2 Integrator's own state
- * can trail the session it just reported, so the session is read too: a key means someone is signed in. Only the
- * latest change is answered.
+ * can trail the session: it restores one a moment after it starts, and follows a reported change a moment later.
+ * So the session is read too, where a key means someone is signed in, once at the start for the state to compare
+ * with and at every change. Only the latest read is answered.
  */
 export function onDidChangeCloudSignIn(gate: IWso2PlatformExtensionGate, listener: (signedIn: boolean) => void): vscode.Disposable {
     let signedIn = gate.isLoggedIn();
     let latest = 0;
-    const watch = onDidChangeCloudSessions(() => {
+    const read = (report: boolean) => {
         const change = ++latest;
         void readApiKey(gate, { silent: true }).then((key) => {
             if (change !== latest) {
@@ -315,10 +316,15 @@ export function onDidChangeCloudSignIn(gate: IWso2PlatformExtensionGate, listene
             const now = !!key || gate.isLoggedIn();
             if (now !== signedIn) {
                 signedIn = now;
-                listener(now);
+                if (report) {
+                    listener(now);
+                }
             }
         });
-    });
+    };
+    // Where things stand now is not a change to report.
+    read(false);
+    const watch = onDidChangeCloudSessions(() => read(true));
     return {
         dispose: () => {
             // A read still under way answers nothing.
