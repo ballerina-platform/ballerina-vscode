@@ -29,3 +29,111 @@ import * as path from "path";
 export function renameFilePath(projectPath: string, fileName: string): string {
     return path.isAbsolute(fileName) ? fileName : path.join(projectPath, fileName);
 }
+
+/** A text edit as the LS sends it: the range it replaces, in the source before the edit, and the new text. */
+export interface RenameTextEdit {
+    range: { start: { line: number; character: number }; end: { line: number; character: number } };
+    newText: string;
+}
+
+/**
+ * The edits a rename's WorkspaceEdit makes to `filePath`, or none. The LS keys `changes` by URI and may encode it
+ * differently from `Uri.file()` (escaped characters, a drive letter's case), so the keys are compared as paths.
+ *
+ * @param changes  the rename's `WorkspaceEdit.changes`
+ * @param filePath the renamed file, absolute
+ * @param toPath   the file-system path a URI stands for (`Uri.parse(uri).fsPath` in the extension host)
+ */
+export function renamedFileEdits(
+    changes: { [uri: string]: RenameTextEdit[] } | undefined,
+    filePath: string,
+    toPath: (uri: string) => string
+): RenameTextEdit[] {
+    if (!changes) {
+        return [];
+    }
+    const target = path.normalize(filePath);
+    const key = Object.keys(changes).find((uri) => path.normalize(toPath(uri)) === target);
+    return key ? changes[key] ?? [] : [];
+}
+
+/** Above this many cells, a line's change is described as one replacement instead of a token diff. */
+const MAX_LINE_DIFF_CELLS = 250_000;
+
+/** A line as tokens: a word, a run of whitespace, or one other character. Renames and formatting change whole tokens. */
+const tokenize = (text: string): string[] => text.match(/[\p{L}\p{N}_$\\']+|\s+|[^\p{L}\p{N}_$\\'\s]/gu) ?? [];
+
+/**
+ * The edits that turn one line into another, each in the line's old coordinates: the tokens the two have in common
+ * (a longest common subsequence) stay, and each run of tokens between them is one edit.
+ */
+function lineEdits(line: number, before: string, after: string): RenameTextEdit[] {
+    const a = tokenize(before);
+    const b = tokenize(after);
+    // Old column of each token's start, and of the line's end.
+    const starts: number[] = [];
+    a.reduce((column, token) => {
+        starts.push(column);
+        return column + token.length;
+    }, 0);
+    starts.push(before.length);
+    const edit = (from: number, to: number, newText: string): RenameTextEdit => ({
+        range: { start: { line, character: starts[from] }, end: { line, character: starts[to] } },
+        newText,
+    });
+    if ((a.length + 1) * (b.length + 1) > MAX_LINE_DIFF_CELLS) {
+        return [edit(0, a.length, after)];
+    }
+    // lcs[i][j]: the longest common subsequence of a[i..] and b[j..].
+    const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) {
+        for (let j = b.length - 1; j >= 0; j--) {
+            lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+        }
+    }
+    const edits: RenameTextEdit[] = [];
+    let i = 0;
+    let j = 0;
+    let runStart = -1;
+    let runText = "";
+    const closeRun = () => {
+        if (runStart >= 0) {
+            edits.push(edit(runStart, i, runText));
+            runStart = -1;
+            runText = "";
+        }
+    };
+    while (i < a.length || j < b.length) {
+        if (i < a.length && j < b.length && a[i] === b[j]) {
+            closeRun();
+            i++;
+            j++;
+        } else {
+            if (runStart < 0) {
+                runStart = i;
+            }
+            if (j < b.length && (i === a.length || lcs[i][j + 1] >= lcs[i + 1][j])) {
+                runText += b[j++];
+            } else {
+                i++;
+            }
+        }
+    }
+    closeRun();
+    return edits;
+}
+
+/**
+ * The edits that turn a file's text before a rename into its text after the rename was saved, which also formats
+ * the whole document. Each edit is in the coordinates before the rename and stays on its line. Undefined when the
+ * two differ in their number of lines: such a change (the formatter joining or splitting lines) moves positions
+ * from one line to another, which these one-line edits cannot describe.
+ */
+export function textEditsBetween(before: string, after: string): RenameTextEdit[] | undefined {
+    const oldLines = before.split(/\r?\n/);
+    const newLines = after.split(/\r?\n/);
+    if (oldLines.length !== newLines.length) {
+        return undefined;
+    }
+    return oldLines.flatMap((line, index) => (line === newLines[index] ? [] : lineEdits(index, line, newLines[index])));
+}

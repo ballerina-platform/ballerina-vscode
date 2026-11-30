@@ -49,11 +49,11 @@ describe("shiftRangeForRenames", () => {
     const renameFunction = { fileName: "data_mappings.bal", line: 4, offset: 9, delta: -10 };
 
     it("moves what follows a rename on its line by the change in length", () => {
-        expect(shiftRangeForRenames(personRange(), [renameFunction])).toEqual(range(22, "person"));
+        expect(shiftRangeForRenames(personRange(), [[renameFunction]])).toEqual(range(22, "person"));
     });
 
     it("leaves the renamed identifier's start in place and moves its end", () => {
-        expect(shiftRangeForRenames(nameRange(), [renameFunction])).toEqual(range(9, "toEmp"));
+        expect(shiftRangeForRenames(nameRange(), [[renameFunction]])).toEqual(range(9, "toEmp"));
     });
 
     it("leaves what precedes a rename, or sits on another line or in another file, in place", () => {
@@ -61,13 +61,13 @@ describe("shiftRangeForRenames", () => {
         const nextLine = range(32, "person", 5);
         const otherFile = { ...personRange(), fileName: "main.bal" };
         for (const unmoved of [before, nextLine, otherFile]) {
-            expect(shiftRangeForRenames(unmoved, [renameFunction])).toBe(unmoved);
+            expect(shiftRangeForRenames(unmoved, [[renameFunction]])).toBe(unmoved);
         }
     });
 
     it("applies renames in order, each in the coordinates the previous one left", () => {
         const renamePerson = { fileName: "data_mappings.bal", line: 4, offset: 22, delta: -5 };
-        expect(shiftRangeForRenames(addressRange(), [renameFunction, renamePerson])).toEqual(range(33, "address"));
+        expect(shiftRangeForRenames(addressRange(), [[renameFunction], [renamePerson]])).toEqual(range(33, "address"));
     });
 
     // `function f(int a, int b = a, string c)` renaming `a` -> `abc` edits both `a`s (offsets 15
@@ -85,7 +85,7 @@ describe("shiftRangeForRenames", () => {
     // Only the edit at the identifier is known (an LS that sends no edits): the reference is missed.
     it("falls back to the edit at the identifier alone", () => {
         const renameA = { fileName: "data_mappings.bal", line: 4, offset: 15, delta: 2 };
-        expect(shiftRangeForRenames(range(36, "c"), [renameA])).toEqual(range(38, "c"));
+        expect(shiftRangeForRenames(range(36, "c"), [[renameA]])).toEqual(range(38, "c"));
     });
 
     // A node's range starts before its name and ends after it: only the end moves (#2830).

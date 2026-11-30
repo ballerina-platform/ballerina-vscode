@@ -24,35 +24,37 @@ import { ProjectExplorer } from '../utils/pages';
 import { DEFAULT_PROJECT_NAME } from '../utils/helpers/constants';
 import { waitForBISidebarTreeView } from '../utils/helpers/sidebar';
 
-// A one-line connection: an in-place rename changes the length of the line its range ends on, so a
-// save with the range read when the form opened would leave text behind or cut into it (#2830).
-const PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'c08_rename_project');
+// In-place renames (IdentifierEditor) edit the source at once; the form must then save its node at the range the
+// node has now, not the one it read when it opened (wso2/product-integrator#2830). Each declaration in the fixture
+// ends with a comment on the same line, so a save at a stale range either leaves part of the old declaration
+// before it or cuts into it. Each test works on its own declaration, so none depends on another's outcome.
+const PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'in_place_rename_project');
 const CONNECTIONS_FILE = path.join(newProjectPath, 'connections.bal');
+const AUTOMATION_FILE = path.join(newProjectPath, 'automation.bal');
+const FUNCTIONS_FILE = path.join(newProjectPath, 'functions.bal');
 
-const readConnections = (): string => fs.readFileSync(CONNECTIONS_FILE, 'utf8');
-
-/** Puts a project file back as the template has it, so a test does not depend on an earlier one. */
+/** Puts a project file back as the template has it, before a test opens the artifact it holds. */
 function resetFromTemplate(file: string): void {
     fs.copyFileSync(path.join(PROJECT_TEMPLATE, file), path.join(newProjectPath, file));
 }
 
-/** Waits until connections.bal satisfies `check`; fails with the file's content if it never does. */
-async function waitForConnections(check: (src: string) => boolean, what: string, timeoutMs = 60000): Promise<string> {
+/** Waits until `file` satisfies `check`; fails with the file's content if it never does. */
+async function waitForFile(file: string, check: (src: string) => boolean, what: string, timeoutMs = 60000): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     let src = '';
     while (Date.now() < deadline) {
-        src = readConnections();
+        src = fs.readFileSync(file, 'utf8');
         if (check(src)) {
             return src;
         }
         await page.page.waitForTimeout(500);
     }
-    throw new Error(`connections.bal never showed ${what}. Content:\n${src}`);
+    throw new Error(`${path.basename(file)} never showed ${what}. Content:\n${src}`);
 }
 
-/** The declarations of connections.bal, one per entry, with the import and blank lines left out. */
+/** The trimmed lines of `src` that declare connections. */
 const declarations = (src: string): string[] =>
-    src.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('import '));
+    src.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith('final http:Client '));
 
 /**
  * Renames the identifier of field `key` in place through its Rename control (IdentifierEditor), and
@@ -122,7 +124,7 @@ export default function createTests() {
                 throw new Error(`Renaming ${from} -> ${to} failed in the form: "Could not rename"`);
             }
             // The rename is written straight to the source, before the form is saved.
-            await waitForConnections((src) => src.includes(` ${to} = check new`) && !src.includes(` ${from} = check new`),
+            await waitForFile(CONNECTIONS_FILE, (src) => src.includes(` ${to} = check new`) && !src.includes(` ${from} = check new`),
                 `the in-place rename ${from} -> ${to}`);
         }
 
@@ -152,34 +154,30 @@ export default function createTests() {
 
         test('Rename to a longer name, then update the connection', async () => {
             logStep('Rename httpClient -> petStoreHttpClient in place, change the url, Update Connection');
-            resetFromTemplate('connections.bal');
             await openConnection('httpClient');
             await renameInPlace('httpClient', 'petStoreHttpClient');
             await updateUrl('"https://foo.bar/longer"');
 
-            const src = await waitForConnections((s) => s.includes('https://foo.bar/longer'), 'the updated url');
-            const decls = declarations(src);
+            const src = await waitForFile(CONNECTIONS_FILE, (s) => s.includes('https://foo.bar/longer'), 'the updated url');
             logStep(`connections.bal after save:\n${src}`);
-            const expected = 'final http:Client petStoreHttpClient = check new ("https://foo.bar/longer");';
-            if (decls.length !== 1 || decls[0] !== expected) {
-                throw new Error(`Expected exactly:\n${expected}\nGot:\n${decls.join('\n')}`);
+            const expected = 'final http:Client petStoreHttpClient = check new ("https://foo.bar/longer"); // renamed to a longer name';
+            if (!declarations(src).includes(expected) || declarations(src).length !== 2) {
+                throw new Error(`Expected the line:\n${expected}\nGot:\n${declarations(src).join('\n')}`);
             }
         });
 
+        // The stale range ends past the new end of the declaration, so a save with it cuts into the comment after it.
         test('Rename to a shorter name, then update the connection', async () => {
-            // Starts from the connection's current name: the diagram does not pick up a reset made on disk.
-            const current = /final http:Client (\w+) =/.exec(readConnections())?.[1] ?? 'httpClient';
-            logStep(`Rename ${current} -> pc in place, change the url, Update Connection`);
-            await openConnection(current);
-            await renameInPlace(current, 'pc');
+            logStep('Rename petStoreClient -> pc in place, change the url, Update Connection');
+            await openConnection('petStoreClient');
+            await renameInPlace('petStoreClient', 'pc');
             await updateUrl('"https://foo.bar/shorter"');
 
-            const src = await waitForConnections((s) => s.includes('https://foo.bar/shorter'), 'the updated url');
-            const decls = declarations(src);
+            const src = await waitForFile(CONNECTIONS_FILE, (s) => s.includes('https://foo.bar/shorter'), 'the updated url');
             logStep(`connections.bal after save:\n${src}`);
-            const expected = 'final http:Client pc = check new ("https://foo.bar/shorter");';
-            if (decls.length !== 1 || decls[0] !== expected) {
-                throw new Error(`Expected exactly:\n${expected}\nGot:\n${decls.join('\n')}`);
+            const expected = 'final http:Client pc = check new ("https://foo.bar/shorter"); // renamed to a shorter name';
+            if (!declarations(src).includes(expected) || declarations(src).length !== 2) {
+                throw new Error(`Expected the line:\n${expected}\nGot:\n${declarations(src).join('\n')}`);
             }
         });
 
@@ -198,20 +196,7 @@ export default function createTests() {
             if (await renameField(artifactWebView, 'variable', 'itemCount') === 'failed') {
                 throw new Error('Renaming count -> itemCount failed in the form: "Could not rename"');
             }
-            const file = path.join(newProjectPath, 'automation.bal');
-            const waitForAutomation = async (check: (s: string) => boolean, what: string): Promise<string> => {
-                const deadline = Date.now() + 60000;
-                let src = '';
-                while (Date.now() < deadline) {
-                    src = fs.readFileSync(file, 'utf8');
-                    if (check(src)) {
-                        return src;
-                    }
-                    await page.page.waitForTimeout(500);
-                }
-                throw new Error(`automation.bal never showed ${what}. Content:\n${src}`);
-            };
-            await waitForAutomation((s) => s.includes('int itemCount = 5;'), 'the in-place rename');
+            await waitForFile(AUTOMATION_FILE, (s) => s.includes('int itemCount = 5;'), 'the in-place rename');
 
             const form = new Form(page.page, BI_INTEGRATOR_LABEL, artifactWebView);
             await form.switchToFormView(false, artifactWebView);
@@ -233,7 +218,7 @@ export default function createTests() {
                 await page.page.waitForTimeout(1000);
             }
             await artifactWebView.getByRole('button', { name: 'Save', exact: true }).last().click({ force: true });
-            const src = await waitForAutomation((s) => s.includes('= 42;'), 'the saved value');
+            const src = await waitForFile(AUTOMATION_FILE, (s) => s.includes('= 42;'), 'the saved value');
             logStep(`automation.bal after save:\n${src}`);
             const body = src.split(/\r?\n/).map((l) => l.trim());
             if (!body.includes('int itemCount = 42;')
@@ -247,19 +232,6 @@ export default function createTests() {
         test('Function form: rename two parameters in place, then save the function', async () => {
             logStep('Open greet, rename a -> abc and then c -> cee in place, Save');
             resetFromTemplate('functions.bal');
-            const file = path.join(newProjectPath, 'functions.bal');
-            const waitForFunctions = async (check: (s: string) => boolean, what: string): Promise<string> => {
-                const deadline = Date.now() + 60000;
-                let src = '';
-                while (Date.now() < deadline) {
-                    src = fs.readFileSync(file, 'utf8');
-                    if (check(src)) {
-                        return src;
-                    }
-                    await page.page.waitForTimeout(500);
-                }
-                throw new Error(`functions.bal never showed ${what}. Content:\n${src}`);
-            };
             const explorer = new ProjectExplorer(page.page);
             const greet = await explorer.findItem([DEFAULT_PROJECT_NAME, 'Functions', 'greet'], 60000);
             await greet.click();
@@ -274,7 +246,7 @@ export default function createTests() {
                 await artifactWebView.locator('[data-testid="variable-rename"]').waitFor({ timeout: 15000 });
                 if (await renameField(artifactWebView, 'variable', to) === 'failed') {
                     throw new Error(`Renaming ${from} -> ${to} failed in the form: "Could not rename". ` +
-                        `functions.bal:\n${fs.readFileSync(file, 'utf8')}`);
+                        `functions.bal:\n${fs.readFileSync(FUNCTIONS_FILE, 'utf8')}`);
                 }
                 // With the rename controls closed, the first Save is the parameter editor's.
                 await artifactWebView.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -282,15 +254,15 @@ export default function createTests() {
             };
 
             await renameParam('a', 'abc');
-            await waitForFunctions((s) => s.includes('int abc, int b = abc,'), 'the rename of a');
+            await waitForFile(FUNCTIONS_FILE, (s) => s.includes('int abc, int b = abc,'), 'the rename of a');
             await renameParam('c', 'cee');
-            await waitForFunctions((s) => s.includes(
+            await waitForFile(FUNCTIONS_FILE, (s) => s.includes(
                 'public function greet(int abc, int b = abc, string cee = "hi") returns string {'), 'the rename of c');
 
             // A description only the save writes, so the check below sees the saved source, not the renamed one.
             await artifactWebView.locator('[data-testid="textarea-functionNameDescription"] textarea').fill('Greets a person.');
             await artifactWebView.getByRole('button', { name: 'Save', exact: true }).last().click({ force: true });
-            const src = await waitForFunctions((s) => s.includes('# Greets a person.'), 'the saved function');
+            const src = await waitForFile(FUNCTIONS_FILE, (s) => s.includes('# Greets a person.'), 'the saved function');
             logStep(`functions.bal after save:\n${src}`);
             // The renamed names and the body must survive the save. The defaults are not checked: the
             // function form drops parameter defaults on any save, rename or not (a separate issue).

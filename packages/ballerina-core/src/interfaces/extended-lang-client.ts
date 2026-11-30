@@ -1548,8 +1548,10 @@ export interface RenameIdentifierResponse {
     /** Whether the LS found something to rename and the edits were applied to the source. */
     renamed: boolean;
     /**
-     * The edits applied to the request's file (the declaration and any references in it), as the LS
-     * returned them: ranges are positions in the source before the rename. Empty when nothing was renamed.
+     * What the rename changed in the request's file, as edits whose ranges are positions in the source before
+     * the rename. Saving a rename also formats the whole document, so these are read off the file before and
+     * after (rename and formatting together). When the formatting joined or split lines, they are the LS's
+     * rename edits alone, which do not describe that formatting. Empty when nothing was renamed.
      */
     textEdits: TextEdit[];
 }

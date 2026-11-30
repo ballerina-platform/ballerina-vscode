@@ -233,7 +233,7 @@ import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
 import { CommonRpcManager } from "../common/rpc-manager";
 import * as toml from "@iarna/toml";
-import { renameFilePath } from "./rename-path";
+import { renamedFileEdits, renameFilePath, textEditsBetween } from "./rename-path";
 import { configTomlRenameEdits, saveOpenConfigTomls } from "./configurable-rename";
 import { readOrWriteReadmeContent } from "./utils";
 import { registerFormOpen, registerFormClose, setFormDirtyState } from "./form-state";
@@ -286,6 +286,16 @@ function setTomlSectionField(filePath: string, section: string, field: string, v
         (doc as any)[section] = { [field]: value };
     }
     fs.writeFileSync(filePath, toml.stringify(doc), "utf-8");
+}
+
+/** The text of a project file as the editor has it, or undefined when it cannot be read. */
+async function readDocumentText(filePath: string): Promise<string | undefined> {
+    try {
+        return (await workspace.openTextDocument(Uri.file(filePath))).getText();
+    } catch (error) {
+        console.error('Could not read', filePath, error);
+        return undefined;
+    }
 }
 
 export class BiDiagramRpcManager implements BIDiagramAPI {
@@ -2301,6 +2311,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             // identifier comes back empty and leaves the source as it was.
             const hasEdits = !!workspaceEdit && 'changes' in workspaceEdit && !!workspaceEdit.changes
                 && Object.values(workspaceEdit.changes).some((edits) => edits?.length > 0);
+            // The renamed file as it was, to describe what the rename and the formatting after it changed.
+            const textBefore = hasEdits ? await readDocumentText(filePath) : undefined;
             if (hasEdits) {
                 // One update applies the source edits, then the Config.toml ones. The view waits for the source's
                 // artifacts as for any rename, rather than returning early as it does for Config.toml alone.
@@ -2321,15 +2333,22 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     }
                 }
             }
-            // The edits in the renamed file let a form move the ranges it read before the rename
-            // (its node's and its other identifiers'), references on the same line included.
-            // Matched by path: the LS may encode the URI differently from Uri.file().
-            const changes = hasEdits && 'changes' in workspaceEdit ? workspaceEdit.changes : undefined;
-            const fileKey = changes
-                ? Object.keys(changes).find((uri) => Uri.parse(uri).fsPath === Uri.file(filePath).fsPath)
+            if (!hasEdits) {
+                return { renamed: false, textEdits: [] };
+            }
+            // The edits in the renamed file let a form move the ranges it read before the rename (its node's and its
+            // other identifiers'). Saving the rename also formats the whole document, so they are read off the file
+            // before and after; the LS's rename edits stand in when the formatting moved text between lines.
+            const textAfter = textBefore !== undefined ? await readDocumentText(filePath) : undefined;
+            const changed = textBefore !== undefined && textAfter !== undefined
+                ? textEditsBetween(textBefore, textAfter)
                 : undefined;
-            const textEdits = (fileKey ? changes[fileKey] : []) as TextEdit[];
-            return { renamed: hasEdits, textEdits };
+            const textEdits = (changed ?? renamedFileEdits(
+                'changes' in workspaceEdit ? workspaceEdit.changes : undefined,
+                filePath,
+                (uri) => Uri.parse(uri).fsPath
+            )) as TextEdit[];
+            return { renamed: true, textEdits };
         } catch (error) {
             console.error('Error in renameIdentifier:', error);
             throw error;

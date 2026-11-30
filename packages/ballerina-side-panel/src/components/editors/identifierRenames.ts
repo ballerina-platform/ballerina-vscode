@@ -41,12 +41,12 @@ export interface AppliedRename {
 }
 
 /**
- * A rename as the LS applied it: one edit at the identifier and one per reference, all in the
- * coordinates of the source before the rename. A single edit stands for a rename of its own.
+ * A rename's edits, all in the coordinates of the source before it: what it changed in the file (the
+ * identifier, its references, and the formatting after), or the one edit at the identifier.
  */
-export type AppliedRenameEdits = AppliedRename | AppliedRename[];
+export type AppliedRenameEdits = AppliedRename[];
 
-const editsOf = (rename: AppliedRenameEdits): AppliedRename[] => (Array.isArray(rename) ? rename : [rename]);
+const asEdits = (rename: AppliedRename | AppliedRename[]): AppliedRenameEdits => (Array.isArray(rename) ? rename : [rename]);
 
 /** A position moves by every edit of the rename that ends at or before it on its line. */
 const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosition => {
@@ -68,7 +68,7 @@ const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosi
  */
 export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): LineRange {
     return renames.reduce((current, rename) => {
-        const edits = editsOf(rename).filter((edit) =>
+        const edits = rename.filter((edit) =>
             !(current.fileName && edit.fileName && current.fileName !== edit.fileName));
         if (edits.length === 0) {
             return current;
@@ -169,17 +169,18 @@ export class IdentifierRenameLog {
         return this.renames.length - 1;
     }
 
-    /** Gives a rename begun earlier its edits: the LS's, or a single edit at the identifier. */
-    complete(slot: number, rename: AppliedRenameEdits) {
+    /** Gives a rename begun earlier its edits: what it changed, or a single edit at the identifier. */
+    complete(slot: number, rename: AppliedRename | AppliedRename[]) {
         if (slot >= 0 && slot < this.renames.length) {
-            this.renames[slot] = rename;
+            this.renames[slot] = asEdits(rename);
         }
     }
 
-    /** Logs one rename made now: its LS edits, or a single edit at the identifier when they are not known. */
-    record(rename: AppliedRenameEdits) {
-        if (editsOf(rename).length > 0) {
-            this.renames.push(rename);
+    /** Logs one rename made now: what it changed, or a single edit at the identifier when that is not known. */
+    record(rename: AppliedRename | AppliedRename[]) {
+        const edits = asEdits(rename);
+        if (edits.length > 0) {
+            this.renames.push(edits);
         }
     }
 

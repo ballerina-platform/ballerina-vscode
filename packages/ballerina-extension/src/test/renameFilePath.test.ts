@@ -25,7 +25,7 @@
  */
 
 import * as path from "path";
-import { renameFilePath } from "../rpc-managers/bi-diagram/rename-path";
+import { renamedFileEdits, renameFilePath, RenameTextEdit, textEditsBetween } from "../rpc-managers/bi-diagram/rename-path";
 
 const PROJECT = path.resolve("/work/kafka_app");
 
@@ -39,5 +39,77 @@ describe("renameFilePath", () => {
     it("INVARIANT: keeps an absolute path as it is, rather than nesting it in the project", () => {
         const declaredIn = path.join(PROJECT, "config.bal");
         expect(renameFilePath(PROJECT, declaredIn)).toBe(declaredIn);
+    });
+});
+
+// renameIdentifier returns what a rename changed in its file, so a form can move the ranges it read before it.
+describe("renamedFileEdits", () => {
+    const edit = (character: number, newText: string): RenameTextEdit =>
+        ({ newText, range: { start: { line: 2, character }, end: { line: 2, character: character + 1 } } });
+    const file = path.join(PROJECT, "my app", "connections.bal");
+    // The extension host turns a URI into a path with Uri.parse(uri).fsPath; decoding stands in for it here.
+    const toPath = (uri: string) => decodeURIComponent(uri.replace(/^file:\/\//, ""));
+
+    it("picks the renamed file's edits, leaving the other files'", () => {
+        const changes = {
+            [`file://${file}`]: [edit(18, "pc")],
+            [`file://${path.join(PROJECT, "main.bal")}`]: [edit(4, "pc")],
+        };
+        expect(renamedFileEdits(changes, file, toPath)).toEqual([edit(18, "pc")]);
+    });
+
+    it("INVARIANT: matches a URI the LS encodes differently from Uri.file() (an escaped space)", () => {
+        const changes = { [`file://${file.replace(/ /g, "%20")}`]: [edit(18, "pc")] };
+        expect(renamedFileEdits(changes, file, toPath)).toEqual([edit(18, "pc")]);
+    });
+
+    it("returns none when the rename did not edit the file", () => {
+        expect(renamedFileEdits({ "file:///elsewhere.bal": [edit(1, "x")] }, file, toPath)).toEqual([]);
+        expect(renamedFileEdits(undefined, file, toPath)).toEqual([]);
+    });
+});
+
+// Saving a rename also formats the document, so its edits are read off the file before and after.
+describe("textEditsBetween", () => {
+    /** Applies one-line edits, given in the old coordinates, to the old text. */
+    const apply = (before: string, edits: RenameTextEdit[]): string => {
+        const lines = before.split("\n");
+        const byLine = new Map<number, RenameTextEdit[]>();
+        edits.forEach((e) => byLine.set(e.range.start.line, [...(byLine.get(e.range.start.line) ?? []), e]));
+        byLine.forEach((lineEdits, line) => {
+            let text = lines[line];
+            [...lineEdits].sort((a, b) => b.range.start.character - a.range.start.character).forEach((e) => {
+                text = text.slice(0, e.range.start.character) + e.newText + text.slice(e.range.end.character);
+            });
+            lines[line] = text;
+        });
+        return lines.join("\n");
+    };
+
+    it("describes a rename as one edit at the identifier", () => {
+        const before = 'import ballerina/http;\n\nfinal http:Client httpClient = check new ("u"); // keep';
+        const after = 'import ballerina/http;\n\nfinal http:Client pc = check new ("u"); // keep';
+        const edits = textEditsBetween(before, after)!;
+        expect(edits).toEqual([{ range: { start: { line: 2, character: 18 }, end: { line: 2, character: 28 } }, newText: "pc" }]);
+        expect(apply(before, edits)).toBe(after);
+    });
+
+    // An unformatted line: the formatter also tightens the spaces after the renamed name, on the same line.
+    it("INVARIANT: also describes what the formatting changed on the line", () => {
+        const before = "final http:Client httpClient   =   check new (\"u\");\nint x = 1;";
+        const after = "final http:Client pc = check new (\"u\");\nint x = 1;";
+        const edits = textEditsBetween(before, after)!;
+        expect(apply(before, edits)).toBe(after);
+        const delta = edits.reduce((sum, e) => sum + e.newText.length - (e.range.end.character - e.range.start.character), 0);
+        expect(delta).toBe(after.split("\n")[0].length - before.split("\n")[0].length);
+        expect(edits.every((e) => e.range.start.line === 0 && e.range.end.line === 0)).toBe(true);
+    });
+
+    it("returns no edits for an unchanged file", () => {
+        expect(textEditsBetween("a\nb", "a\nb")).toEqual([]);
+    });
+
+    it("returns undefined when the formatting changed the number of lines", () => {
+        expect(textEditsBetween("int x = 1; int y = 2;", "int x = 1;\nint y = 2;")).toBeUndefined();
     });
 });

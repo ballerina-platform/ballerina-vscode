@@ -19,6 +19,11 @@
 // L2: a host (FlowNodeForm) saves its node with the range it read at load. An in-place rename in
 // the form moves the end of that node, so the host hands the Form its own rename log and saves with
 // the range the log moved (#2830). This drives the real Form and IdentifierEditor.
+//
+// That FlowNodeForm then saves with the moved range is covered end to end instead
+// (ballerina-extension e2e `in-place-rename/in-place-rename.spec.ts`): rendering FlowNodeForm needs most
+// of the visualizer (rpc client, LS-backed fields, type helpers, side-panel routing), and its own part is
+// a call to `trackHostRange` on render and `current()` where it builds the node to save.
 
 jest.mock("@wso2/ballerina-rpc-client", () => {
     const h = require("./rpcHarness");
