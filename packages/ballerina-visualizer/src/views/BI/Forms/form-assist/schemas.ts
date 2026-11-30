@@ -34,6 +34,7 @@ const STRING_LITERAL = /^"(?:[^"\\]|\\.)*"$/;
 // A text field's editor also holds a string template, so its interpolations show as chips there.
 const STRING_TEMPLATE = /^string\s*`[\s\S]*`$/;
 const NUMBER_LITERAL = /^-?\d+(\.\d+)?[dDfF]?$/;
+const TEXT_MODES = new Set(["TEXT", "PROMPT", "SQL_QUERY"]);
 // A select, a toggle or a number box that also takes an expression; the helper fills it through that expression.
 // A list or map that also takes an expression can be set whole, e.g. matches, instead of row by row.
 const EXPRESSION_BACKED = new Set(["SINGLE_SELECT", "FLAG", "NUMBER", "REPEATABLE_LIST", "REPEATABLE_MAP", "TEXT_SET", "EXPRESSION_SET"]);
@@ -57,6 +58,10 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ty
 
 // Whether a value can stay in its field's own mode, e.g. a string literal in a text field.
 function fitsMode(type: InputType | undefined, value: string): boolean {
+    // A text field cleared, as Undo clears it, keeps its mode.
+    if (!value.trim() && TEXT_MODES.has(type?.fieldType ?? "")) {
+        return true;
+    }
     switch (type?.fieldType) {
         case "TEXT":
             return STRING_LITERAL.test(value) || STRING_TEMPLATE.test(value.trim());
@@ -97,7 +102,24 @@ function listedOption(property: Property, value: string): string | undefined {
     return select?.options?.find((option) => option.value === value || option.value === bare)?.value;
 }
 
-const setValue = (property: Property, value: string) => {
+const decodeLiteral = (literal: string): string | undefined => {
+    try {
+        return JSON.parse(literal);
+    } catch {
+        return undefined;
+    }
+};
+
+// A string-typed prompt, e.g. an agent's role, holds a string template, so a quoted string is written as one and keeps its Prompt mode.
+// Text with a backtick or `${` stays a literal: fields escape those differently on save.
+function asStringPrompt(type: InputType | undefined, value: string): string | undefined {
+    const text = type?.fieldType === "PROMPT" && type.ballerinaType === "string" && STRING_LITERAL.test(value.trim())
+        ? decodeLiteral(value.trim()) : undefined;
+    return text === undefined || /`|\$\{/.test(text) ? undefined : `string \`${text}\``;
+}
+
+const setValue = (property: Property, given: string) => {
+    const value = asStringPrompt(selectedType(property), given) ?? given;
     const option = listedOption(property, value);
     property.value = (typeof property.value === "boolean" ? value === "true" : option ?? value) as Property["value"];
     property.modified = true;
