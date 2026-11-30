@@ -68,16 +68,21 @@ export class Diagram {
     /**
      * After a save the diagram fetches the flow model again at 0, 1.5, 4 and 8 s, and is read-only
      * while each fetch runs: a + clicked then does nothing. Clicks until the side panel opens.
+     * A panel counts only after a click that went through: one showing after a failed click was already open.
+     * Each click gets 5 s for its panel to open, so a slow panel is not clicked again while it opens.
      */
     private async clickUntilSidePanelOpens(click: () => Promise<unknown>, what: string): Promise<void> {
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
-            await click().catch(() => undefined);
-            if (await this.sidePanelOpens(2000)) {
+            const clicked = await click().then(() => true, () => false);
+            if (clicked && await this.sidePanelOpens(5000)) {
                 return;
             }
+            if (!clicked) {
+                await this._page.waitForTimeout(500);
+            }
         }
-        await this.expectSidePanel(what);
+        throw new Error(`${what} did not open the side panel`);
     }
 
     /**
