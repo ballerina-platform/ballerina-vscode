@@ -48,6 +48,30 @@ export type AppliedRenameEdits = AppliedRename[];
 
 const asEdits = (rename: AppliedRename | AppliedRename[]): AppliedRenameEdits => (Array.isArray(rename) ? rename : [rename]);
 
+const isAbsolutePath = (file: string): boolean => file.startsWith("/") || /^[A-Za-z]:\//.test(file);
+
+/**
+ * Whether two file names name the same file. A node's range can carry its file relative to the project
+ * (`connections.bal`, as the LS sends it) or absolute (a host that resolved it, e.g. the MCP toolkit form),
+ * so an absolute name is the same file as a relative one it ends with. Two relative names must be equal,
+ * or files of the same name in different modules would be taken for one. A missing name matches any.
+ */
+export function sameFile(a: string | undefined, b: string | undefined): boolean {
+    if (!a || !b) {
+        return true;
+    }
+    const x = a.replace(/\\/g, "/");
+    const y = b.replace(/\\/g, "/");
+    if (x === y) {
+        return true;
+    }
+    if (isAbsolutePath(x) === isAbsolutePath(y)) {
+        return false;
+    }
+    const [absolute, relative] = isAbsolutePath(x) ? [x, y] : [y, x];
+    return absolute.endsWith("/" + relative.replace(/^\.\//, ""));
+}
+
 /** A position moves by every edit of the rename that ends at or before it on its line. */
 const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosition => {
     if (!position) {
@@ -68,8 +92,7 @@ const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosi
  */
 export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): LineRange {
     return renames.reduce((current, rename) => {
-        const edits = rename.filter((edit) =>
-            !(current.fileName && edit.fileName && current.fileName !== edit.fileName));
+        const edits = rename.filter((edit) => sameFile(current.fileName, edit.fileName));
         if (edits.length === 0) {
             return current;
         }
@@ -104,7 +127,7 @@ const samePosition = (a: LinePosition | undefined, b: LinePosition | undefined):
 /** Two ranges over the same span (the file is compared only when both name one). */
 const sameRange = (a: LineRange, b: LineRange): boolean =>
     samePosition(a.startLine, b.startLine) && samePosition(a.endLine, b.endLine)
-    && (!a.fileName || !b.fileName || a.fileName === b.fileName);
+    && sameFile(a.fileName, b.fileName);
 
 /**
  * The in-place renames (IdentifierEditor) a form has applied. The ranges its fields carry are read

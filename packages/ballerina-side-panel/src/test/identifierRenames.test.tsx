@@ -26,7 +26,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { LineRange } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
 import { IdentifierEditor } from "../components/editors/IdentifierEditor";
-import { IdentifierRenameLog, renameEditsFromTextEdits, shiftRangeForRenames } from "../components/editors/identifierRenames";
+import { IdentifierRenameLog, renameEditsFromTextEdits, sameFile, shiftRangeForRenames } from "../components/editors/identifierRenames";
 import { renderWithForm } from "./formHarness";
 import { TestRpcContext } from "./rpcHarness";
 
@@ -93,6 +93,35 @@ describe("shiftRangeForRenames", () => {
         const node = { fileName: "connections.bal", startLine: { line: 2, offset: 0 }, endLine: { line: 2, offset: 59 } };
         const renameClient = [{ fileName: "connections.bal", line: 2, offset: 18, endOffset: 28, delta: 8 }];
         expect(shiftRangeForRenames(node, [renameClient])).toEqual({ ...node, endLine: { line: 2, offset: 67 } });
+    });
+});
+
+// The MCP toolkit form resolves its node's file to an absolute path, while the name field's range keeps
+// the LS's relative one: the rename's edits (tagged with the field's file) must still move the node.
+describe("sameFile", () => {
+    it("takes an absolute name and the relative one it ends with for the same file", () => {
+        expect(sameFile("/work/app/agents.bal", "agents.bal")).toBe(true);
+        expect(sameFile("modules/db/db.bal", "/work/app/modules/db/db.bal")).toBe(true);
+        expect(sameFile("C:\\work\\app\\agents.bal", "agents.bal")).toBe(true);
+    });
+
+    it("INVARIANT: keeps two relative names apart unless they are equal (same name, other module)", () => {
+        expect(sameFile("main.bal", "main.bal")).toBe(true);
+        expect(sameFile("modules/db/main.bal", "main.bal")).toBe(false);
+    });
+
+    it("keeps different files apart", () => {
+        expect(sameFile("/work/app/agents.bal", "connections.bal")).toBe(false);
+        expect(sameFile("/work/app/xagents.bal", "agents.bal")).toBe(false);
+        expect(sameFile("/work/app/agents.bal", "/other/agents.bal")).toBe(false);
+    });
+
+    it("moves a host range named absolute by a rename tagged with the relative name", () => {
+        const log = new IdentifierRenameLog();
+        const node = { fileName: "/work/app/agents.bal", startLine: { line: 3, offset: 0 }, endLine: { line: 3, offset: 60 } };
+        log.trackHostRange(node);
+        log.record([{ fileName: "agents.bal", line: 3, offset: 22, endOffset: 30, delta: 6 }]);
+        expect(log.current(node)).toEqual({ ...node, endLine: { line: 3, offset: 66 } });
     });
 });
 

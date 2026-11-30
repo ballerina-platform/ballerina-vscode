@@ -2343,7 +2343,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             const changed = textBefore !== undefined && textAfter !== undefined
                 ? textEditsBetween(textBefore, textAfter)
                 : undefined;
-            const textEdits = (changed ?? renamedFileEdits(
+            // An empty diff means the file read after the update did not show the rename yet; the LS's edits stand in.
+            const textEdits = (changed?.length ? changed : renamedFileEdits(
                 'changes' in workspaceEdit ? workspaceEdit.changes : undefined,
                 filePath,
                 (uri) => Uri.parse(uri).fsPath
