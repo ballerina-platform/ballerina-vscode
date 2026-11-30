@@ -136,12 +136,17 @@ export async function openPaletteBelow(webview: Frame, nodeText: string): Promis
         }
     }
     await node.waitFor({ state: 'visible', timeout: 60000 });
-    const nodeBox = await node.boundingBox();
-    if (!nodeBox) {
-        throw new Error(`node '${nodeText}' has no position`);
-    }
-    const nodeBottom = nodeBox.y + nodeBox.height;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Right after a save the diagram can draw an empty Start-to-End flow for up to ~30 s before the saved node
+    // appears, and a + clicked on that flow opens nothing. Keep trying until the real diagram is back, measuring
+    // the node again each round since the layout changes when it is.
+    const edgeDeadline = Date.now() + 90000;
+    while (Date.now() < edgeDeadline) {
+        const nodeBox = await node.boundingBox();
+        if (!nodeBox) {
+            await page.page.waitForTimeout(1000);
+            continue;
+        }
+        const nodeBottom = nodeBox.y + nodeBox.height;
         // The edge leaving the node starts at or just above its label and runs on below it.
         for (const edge of await webview.locator('[data-testid^="diagram-link-"]').all()) {
             const box = await edge.boundingBox();
