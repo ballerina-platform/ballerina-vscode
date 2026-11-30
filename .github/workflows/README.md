@@ -247,20 +247,13 @@ has a desktop session. The suite captures its own failure screenshots (`setup.ts
 which are both `off`; only the whole-session `record.mp4` is Linux-only. `Prepare` publishes the platform list
 as an output so the matrix and `Report`'s download/aggregation loops read the same list.
 
-**Windows runs but does not gate.** The Windows legs set `continue-on-error`, and `Report` turns a
-Windows-only aggregation failure into a warning, so `needs.E2E.result` stays `success` and the chat
-notification does not fire on a Windows failure. Windows results still reach the step summary and the
-`e2e-metrics` history — `aggregate-e2e-results.js` runs once per platform, and every history row now
-carries an `os` field (absent on rows written before this). It is not a gate yet because parts of
-the suite are still Linux-only — a `zip` shell-out for failure snapshots, a `bal` invocation that
-does not resolve `bal.bat`, a hard-coded `/tmp` path in one spec, and `SIGKILL` teardown that leaves
-Windows file locks behind. Those are tracked separately.
-
-There are three places that let Windows through, and making it a gate means reverting all three: the
-`continue-on-error` expression on the `E2E` job, the `windows` branch in `Report`'s download loop, and
-the `windows` branch in `Report`'s aggregation loop. (`run-e2e-group`'s re-run step and its
-`Surface first-attempt failure` guard are no longer Windows-specific — see below — so they don't need
-reverting to gate on Windows specifically.)
+**Windows gates like Linux.** A Windows leg that fails after its retries fails the run, a Windows
+artifact that cannot be downloaded or aggregated fails `Report`, and on `main` either fires the chat
+notification. Windows results reach the step summary and the `e2e-metrics` history:
+`aggregate-e2e-results.js` runs once per platform, and every history row carries an `os` field (absent
+on rows written before Windows ran). Tests that cannot pass on Windows yet are skipped there with
+`test.skip(process.platform === 'win32', …)` and a comment giving the reason; remove the skip with the
+fix. A leg whose hosted runner is lost uploads nothing, so `Report` fails on its missing artifact.
 
 **The Windows legs retry like Linux.** `playwright.config.js` retries a failed test twice on both
 platforms. With no retries, a test that failed once on the slower Windows runner failed the leg, and the
