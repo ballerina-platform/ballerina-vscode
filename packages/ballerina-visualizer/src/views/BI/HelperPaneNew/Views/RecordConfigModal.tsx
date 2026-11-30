@@ -892,7 +892,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                                     getHelperPane={wrappedGetHelperPane}
                                                     sx={{
                                                         height: "100%",
-                                                        minHeight: 0,
+                                                        // The Copilot thread opens below it; the value stays readable above.
+                                                        minHeight: "120px",
                                                         flex: 1
                                                     }}
                                                     configuration={new RecordConfigExpressionEditorConfig()}

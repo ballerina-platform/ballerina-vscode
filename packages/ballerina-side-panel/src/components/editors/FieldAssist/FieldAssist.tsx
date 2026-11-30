@@ -206,9 +206,9 @@ export function useFieldAssist({ assist, thread, abort, getValue, sensitive = fa
         return true;
     };
 
-    // A suggestion that might hold a secret waits for Replace instead of landing at once: the review card would show the old value.
+    // A suggestion over a withheld value waits for Replace instead of landing at once: the review card would show that value.
     const sentToReview = (response: ExpressionAssistResponse, unchanged: boolean, withheld: boolean, asked?: string) => {
-        if (!review || !response.expression || unchanged || sensitive || withheld) {
+        if (!review || !response.expression || unchanged || withheld) {
             return false;
         }
         setState(idle);

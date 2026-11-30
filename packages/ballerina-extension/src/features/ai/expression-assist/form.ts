@@ -200,9 +200,13 @@ const NOT_EXPRESSIONS = ["TYPE", "IDENTIFIER", "SINGLE_SELECT", "FLAG", "STRING"
 // A configurable, or a secret the request names, which goes into one.
 const ASKS_FOR_CONFIG = /\bconfig|password|passwd|passphrase|secret|api[- _]?key|\btoken\b/i;
 
-// Offered only when the thread asks for a configurable or the form holds a secret: on every request the extra tool made ordinary values worse.
+// A service address, which only the user knows, so an empty one goes into a configurable rather than an example.
+const ADDRESS_SLOT = /url|uri|host|endpoint/i;
+
+// Offered only when the thread asks for a configurable or the form holds a secret or an empty address: on every request the extra tool made ordinary values worse.
 export const needsConfigurable = (req: FormAssistRequest) =>
-    [req.instruction, ...(req.earlier ?? [])].some((text) => ASKS_FOR_CONFIG.test(text)) || req.slots.some((slot) => slot.credential || slot.withheld);
+    [req.instruction, ...(req.earlier ?? [])].some((text) => ASKS_FOR_CONFIG.test(text))
+    || req.slots.some((slot) => slot.credential || slot.withheld || (ADDRESS_SLOT.test(slot.label) && !slot.value.trim()));
 
 function configurableTool(req: FormAssistRequest, run: FormRunState) {
     const slots = needsConfigurable(req) ? req.slots.filter((slot) => !NOT_EXPRESSIONS.includes(selectedKind(slot.property) ?? "")) : [];

@@ -36,7 +36,6 @@ const CREDENTIAL_PATTERNS: RegExp[] = [
 // A long run mixing letters and digits, like a generated key; `/` and `_` end a run, so paths, URLs and snake_case names do not count.
 const RANDOM_LOOKING = /(?=[A-Za-z0-9+=-]*\d)(?=[A-Za-z0-9+=-]*[A-Za-z])[A-Za-z0-9+=-]{32,}/;
 
-const STRING_LITERAL = /"(?:[^"\\]|\\.)+"|`[^`]+`/;
 
 export const isSensitiveField = (...names: (string | undefined)[]): boolean =>
     names.some((name) => !!name && SENSITIVE_NAME.test(name));
@@ -51,7 +50,7 @@ export const looksLikeCredential = (text: string): boolean =>
 
 /** A value is withheld when it looks like a credential, or when a sensitive field holds a typed literal. */
 export const shouldWithhold = (value: string, sensitive: boolean): boolean =>
-    looksLikeCredential(value) || (sensitive && STRING_LITERAL.test(value));
+    looksLikeCredential(value) || (sensitive && [...value.matchAll(CODE_LITERAL)].some(([literal]) => literal.length > 2));
 
 const CODE_LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g;
 // The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"` or `secret == "…"`.
