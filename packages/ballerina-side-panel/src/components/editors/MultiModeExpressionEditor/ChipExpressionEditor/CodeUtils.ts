@@ -837,7 +837,8 @@ export const buildNeedTokenRefetchListner = (onTrigger: () => void) => {
             return;
         }
 
-        if (update.docChanged && (userEvent === "undo" || userEvent === "redo")) {
+        // A whole-text replacement, e.g. a Copilot value, clears the chips it outdates.
+        if (update.docChanged && (userEvent === "undo" || userEvent === "redo" || userEvent === "input.replace")) {
             onTrigger();
             return;
         }
