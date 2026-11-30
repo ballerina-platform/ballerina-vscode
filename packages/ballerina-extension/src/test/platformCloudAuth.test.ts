@@ -34,6 +34,7 @@ import {
     isApiKeyInvalid,
     isCompatiblePlatformGate,
     knownCopilotUrls,
+    onDidChangeCloudSignIn,
     readCloudAccess,
     requestCloudAccess,
     withPlatformAPI,
@@ -315,5 +316,67 @@ describe("cloud-auth", () => {
         authentication.getSession = async () => ({ accessToken: reads.shift() ?? "new" });
         expect(await readCloudAccess()).toBe("connected");
         expect(describeCloudAccess("connected")).not.toBe("");
+    });
+
+    /** Lets the session reads a change started settle. */
+    const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+    it("takes a session reported before WSO2 Integrator's own state follows as a sign-in", async () => {
+        const key = { value: "k" };
+        // WSO2 Integrator still says signed out when the change is reported.
+        const { gate } = fakeGate(key, false);
+        sessions(key);
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        expect(seen).toEqual([true]);
+
+        // The same sign-in reported again is no change.
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        expect(seen).toEqual([true]);
+        watch.dispose();
+    });
+
+    it("follows WSO2 Integrator where this extension cannot read the session", async () => {
+        const key = { value: "k" };
+        let loggedIn = false;
+        const gate = { ...fakeGate(key).gate, isLoggedIn: () => loggedIn };
+        sessions(key, false);
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        loggedIn = true;
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        loggedIn = false;
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        expect(seen).toEqual([true, false]);
+        watch.dispose();
+    });
+
+    it("answers only the latest session change, and none once disposed", async () => {
+        const key = { value: "k" };
+        const { gate } = fakeGate(key, false);
+        const reads: ((session: { accessToken: string } | undefined) => void)[] = [];
+        authentication.getSession = () => new Promise((resolve) => reads.push(resolve));
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        // The earlier read answers last: it is not the state now.
+        reads[1](undefined);
+        reads[0]({ accessToken: key.value });
+        await settled();
+        expect(seen).toEqual([]);
+
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        await settled();
+        watch.dispose();
+        reads[2]({ accessToken: key.value });
+        await settled();
+        expect(seen).toEqual([]);
     });
 });
