@@ -545,16 +545,16 @@ export default function createTests() {
             const configNameBox = frame.getByRole('textbox', { name: /Variable Name/i }).last();
             await configNameBox.click({ force: true });
             await page.page.keyboard.type(configName, { delay: 40 });
-            await page.page.keyboard.press('Tab');
-            await page.page.waitForTimeout(400);
-            await page.page.keyboard.type('string', { delay: 40 });
-            await page.page.waitForTimeout(800);
-            await page.page.keyboard.press('Escape');
-            const cms = frame.locator('.cm-content');
-            await cms.nth((await cms.count()) - 2).click({ force: true });
+            const configType = frame.locator('vscode-text-area[arialabel="Variable Type"] textarea').last();
+            await configType.fill('string');
+            const stringType = frame.getByTestId('type-helper-item-string');
+            await stringType.last().click({ force: true });
+            await expect(configType).toHaveValue('string', { timeout: 10000 });
+            // The picker fades out over the Default Value field and still takes clicks until it unmounts.
+            await expect(stringType).toHaveCount(0, { timeout: 10000 });
+            await frame.getByTestId('ex-editor-defaultValue').last().locator('.cm-content').click({ force: true });
             await page.page.keyboard.type('"Anne"', { delay: 40 });
             await page.page.waitForTimeout(800);
-            await page.page.keyboard.press('Escape');
             const saveConfig = frame.getByRole('button', { name: 'Save' }).last();
             await saveConfig.click({ force: true });
             await pollGenerated('config.bal', `configurable string ${configName} = "Anne"`);
