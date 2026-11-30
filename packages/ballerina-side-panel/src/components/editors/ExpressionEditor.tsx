@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue, UseFormTrigger } from 'react-hook-form';
+import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue, UseFormTrigger, UseFormResetField } from 'react-hook-form';
 import styled from '@emotion/styled';
 import {
     Button,
@@ -100,6 +100,7 @@ type ExpressionEditorProps = ContextAwareExpressionEditorProps &
         watch: UseFormWatch<any>;
         setValue: UseFormSetValue<FieldValues>;
         trigger?: UseFormTrigger<FieldValues>;
+        resetField?: UseFormResetField<FieldValues>;
         targetLineRange?: LineRange;
         fileName: string;
     };
@@ -112,6 +113,12 @@ export namespace S {
         gap: '4px',
         fontFamily: 'var(--font-family)',
         position: 'relative',
+    });
+
+    export const InputHint = styled.div({
+        marginTop: '4px',
+        fontSize: '12px',
+        color: 'var(--vscode-descriptionForeground)'
     });
 
     export const Ribbon = styled.div({
@@ -391,6 +398,13 @@ export const FieldActionLink = ({ field, inputMode, onOpenExpandedMode }: { fiel
     );
 };
 
+const switchesToExpression = (context: ReturnType<typeof useModeSwitcherContext>) =>
+    !!context?.isModeSwitcherEnabled && !!context.types?.some((type) => type.fieldType === "EXPRESSION");
+
+// Only a field that can switch to Expression points there for a variable or a calculation.
+const numbersOnlyHint = (canSwitchToExpression: boolean) =>
+    canSwitchToExpression ? "Numbers only. Switch to Expression for a variable or a calculation." : "Numbers only.";
+
 export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const {
         autoFocus,
@@ -405,6 +419,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         watch,
         setValue,
         trigger,
+        resetField,
         fieldKey,
         completions,
         triggerCharacters,
@@ -604,6 +619,8 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         diagnosticsFetchedTargetLineRange: undefined
     });
     const fieldValue = (inputMode === InputMode.PROMPT || inputMode === InputMode.TEMPLATE) && rawExpression ? rawExpression(watch(key)) : watch(key);
+    const [numbersOnly, setNumbersOnly] = useState(false);
+    useEffect(() => setNumbersOnly(false), [fieldValue, inputMode]);
 
     // Initial render
     useEffect(() => {
@@ -634,11 +651,15 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         if (inputMode === InputMode.RECORD && recordTypeField && onOpenRecordConfigPage) {
             const currentValue = watch(key) || '';
             // Create onChange callback that updates the form value
-            const onChangeCallback = (value: string) => {
+            const onChangeCallback = (value: string, isUserEdit?: boolean) => {
                 if (controllerOnChange) {
                     controllerOnChange(value);
                 } else {
                     setValue(key, value);
+                }
+                // A value the record page generated on opening is where the field starts, not an edit.
+                if (isUserEdit === false) {
+                    resetField?.(key, { defaultValue: value, keepError: true });
                 }
                 setFormDiagnostics([]);
                 revalidateShownError();
@@ -733,7 +754,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     };
 
     const handleSaveExpandedMode = (value: string) => {
-        setValue(key, value);
+        setValue(key, value, { shouldDirty: true });
         revalidateShownError();
         if (field.onValueChange) {
             field.onValueChange(value);
@@ -829,7 +850,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                     render={({ field: { name, value, onChange }, fieldState: { error } }) => {
                         return (
                             <div>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                     <div style={{ flex: 1, minWidth: 0, position: 'relative', cursor: readOnly ? 'not-allowed' : undefined }}>
                                         {isLoading && <SkeletonBase height="28px" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, borderRadius: '2px' }} />}
                                         <div style={{ visibility: isLoading ? 'hidden' : 'visible', opacity: readOnly ? 0.7 : 1 }}>
@@ -861,7 +882,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                     // Run the connector-shipped rules on this edit (sync client rules
                                                     // now, ls.* debounced) so their messages render live.
                                                     liveDiagnostics.onValueChange(rawValue);
-                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
+                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || currentMode === InputMode.NUMBER || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
                                                         getExpressionEditorDiagnostics(
                                                             (required ?? !field.optional) || updatedValue !== '',
                                                             typeof rawValue === 'string' ? rawValue : JSON.stringify(rawValue),
@@ -913,6 +934,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 onNormalizeValue={(normalizedValue: string) => {
                                                     setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
                                                 }}
+                                                onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
                                             />
                                         </div>
@@ -922,7 +944,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             appearance="icon"
                                             onClick={onRemove}
                                             tooltip="Remove"
-                                            sx={{ marginTop: '2px', flexShrink: 0 }}
+                                            sx={{ flexShrink: 0 }}
                                         >
                                             <Codicon name="trash" sx={{ color: ThemeColors.ERROR }} />
                                         </Button>
@@ -948,6 +970,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             {warningMessages.length > 0 && (
                                                 <WarningBanner warningMsg={warningMessages.join('\n')} />
                                             )}
+                                            {numbersOnly && inputMode === InputMode.NUMBER && <S.InputHint role="status">{numbersOnlyHint(switchesToExpression(modeSwitcherContext))}</S.InputHint>}
                                         </>
                                     );
                                 })()}
@@ -957,6 +980,9 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                         isOpen={isExpandedModalOpen}
                                         field={field}
                                         value={watch(key)}
+                                        onNormalizeValue={(normalizedValue: string) => {
+                                            setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
+                                        }}
                                         onChange={async (updatedValue: string, updatedCursorPosition: number) => {
 
                                             // clear field diagnostics
