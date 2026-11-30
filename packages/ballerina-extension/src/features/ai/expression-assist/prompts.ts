@@ -219,6 +219,22 @@ const VARIABLE_TARGET_RULE = "This field names the variable to change: a variabl
 
 const PROMPT_FIELD_RULE = "This field is a prompt: write a bare backtick template with no string tag, e.g. `Summarize this: ${input}`. ai:Prompt is the template's own type; never look it up.";
 
+// Sent only with a prompt field, so other fields never pay for it.
+const PROMPT_WRITING_RULE = `Writing a prompt, text another model reads:
+- Change only what the request asks for; keep the rest's wording, tone and format, and do not rewrite clear sentences.
+- Improve without inflating: make vague parts concrete (output format, edge cases, what to do when input is unclear). No filler, no restated obvious rules, no grander titles, no new headings unless the prompt is long enough to need them.
+- Plain, common words. MUST or NEVER only where the model would otherwise go wrong.
+- Keep every \${...} as written; add one only for a value in scope the request asks for.
+- Never put a backtick in the text, not even for code or a fence: name it in words instead (\"in a JSON code block\").`;
+
+// The part of an agent a prompt field holds, by the field's key.
+const PROMPT_PARTS: Record<string, string> = {
+    role: "This is the agent's Role: who it is, its domain and manner, in one to three sentences (\"You are ...\"). No steps, tool rules or output format; those belong in its Instructions.",
+    instructions: "This is the agent's Instructions: what it does, steps where they help, which tool to use when (by its listed name), edge cases and the reply format. Numbered steps and short lists are welcome.",
+    query: "This is the message sent to the agent: keep it a request in the user's voice, never a persona or system prompt.",
+};
+const promptPart = (key = "") => PROMPT_PARTS[key.split(".").pop() ?? ""] ?? "This is a task prompt: say what to produce from which inputs, and in what form.";
+
 // A prompt typed string, e.g. an agent's role, takes a string template; a bare one is only an ai:Prompt.
 const STRING_PROMPT = "a prompt: a string template, e.g. string `Summarize this: ${input}`";
 const isStringPrompt = (type?: { fieldType?: string; ballerinaType?: string }) => type?.fieldType === "PROMPT" && type.ballerinaType === "string";
@@ -228,8 +244,11 @@ export const selectedType = (property: ExpressionAssistRequest["context"]["prope
 
 export const selectedKind = (property: ExpressionAssistRequest["context"]["property"]) => selectedType(property)?.fieldType;
 
-const promptFieldRule = (property: ExpressionAssistRequest["context"]["property"]) =>
-    isStringPrompt(selectedType(property)) ? `This field is ${STRING_PROMPT}.` : PROMPT_FIELD_RULE;
+const promptFieldRule = ({ context, field }: ExpressionAssistRequest) => [
+    isStringPrompt(selectedType(context.property)) ? `This field is ${STRING_PROMPT}.` : PROMPT_FIELD_RULE,
+    promptPart(field.key),
+    PROMPT_WRITING_RULE,
+].join("\n");
 
 const namesVariable = (property: ExpressionAssistRequest["context"]["property"]) => selectedKind(property) === "LV_EXPRESSION";
 
@@ -252,7 +271,7 @@ export function buildUserPrompt(req: ExpressionAssistRequest, scope: string, exp
         req.field.description ? `Description: ${req.field.description}` : "",
         `Expected type: ${expectedType || "any"}`,
         namesVariable(req.context.property) ? VARIABLE_TARGET_RULE : "",
-        selectedKind(req.context.property) === "PROMPT" ? promptFieldRule(req.context.property) : "",
+        selectedKind(req.context.property) === "PROMPT" ? promptFieldRule(req) : "",
         listed.length ? `Allowed values, written exactly so; any other is rejected: ${listed.join(" | ")}` : "",
         `Current value: ${req.valueWithheld ? "(withheld: it looks like a secret, so it is not shown)" : value || "(empty)"}`,
         errors.length ? `Current errors:\n${errors.map((e) => `- ${e}`).join("\n")}` : "",
@@ -511,6 +530,7 @@ export function buildFormPrompt(req: FormAssistRequest, scope: string, enclosing
         enclosing.code ? `Surrounding code, as saved (where it differs from the Values below, the values are the form's newer state and win):\n${enclosing.code}` : enclosing.signature ? `Inside: ${enclosing.signature}` : "",
         req.subjectRange && enclosing.code ? SUBJECT_CODE_RULE : "",
         req.slots.length ? `Values:\n${req.slots.map((slot) => slotLine(slot, records[slot.path])).join("\n")}` : "",
+        req.slots.some((slot) => selectedKind(slot.property) === "PROMPT") ? PROMPT_WRITING_RULE : "",
         req.groups.length ? `Repeatable groups:\n${req.groups.map(groupLines).join("\n")}` : "",
         req.shown?.length ? `Also on this form, read-only here (answer questions about them; a request to change them is a flow change):\n${req.shown.map((line) => `- ${line}`).join("\n")}` : "",
         req.actions?.length ? `Actions:\n${req.actions.map((action) => `- ${action.id} (${action.label}): ${action.description}`).join("\n")}` : "",
@@ -537,7 +557,8 @@ function slotLine(slot: FormAssistSlot, record?: string): string {
         : record?.replace(/\n/g, "\n    ") ?? declaredType(slot.property);
     const previous = slot.previous !== undefined ? ` (before this thread: ${slot.previous || "(empty)"})` : "";
     const generated = slot.generatedName ? " (generated, not chosen by the user)" : "";
-    return `- ${slot.path} (${slot.label}${slot.optional ? ", optional" : ""}): ${type} = ${value}${generated}${previous}${onlyWhen(slot.when)}${picks(slot.property)}${about}`;
+    const part = selectedKind(slot.property) === "PROMPT" ? ` ${promptPart(slot.path)}` : "";
+    return `- ${slot.path} (${slot.label}${slot.optional ? ", optional" : ""}): ${type} = ${value}${generated}${previous}${onlyWhen(slot.when)}${picks(slot.property)}${about}${part}`;
 }
 
 // A value that picks a project item, e.g. a memory store: only an existing one fits here.

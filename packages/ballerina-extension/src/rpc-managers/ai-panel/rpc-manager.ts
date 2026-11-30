@@ -38,8 +38,6 @@ import {
     LoginMethod,
     OpenFileDiffRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
     ExpressionAssistRequest,
     ExpressionAssistResponse,
     AbortExpressionAssistRequest,
@@ -142,7 +140,6 @@ import { sendSaveChatNotification, sendSkillEnableNotification } from "../../fea
 import { submitFeedback as submitFeedbackUtil } from "../../features/ai/utils/feedback";
 import { sendGenerationDiscardTelemetry } from "../../features/ai/utils/generation-response";
 import { getLLMDiagnosticArrayAsString } from "../../features/natural-programming/utils";
-import { enhancePrompt as enhancePromptService } from "../../features/ai/service/prompt-enhancement/promptEnhancement";
 import { assistExpression } from "../../features/ai/expression-assist";
 import { abortAssist } from "../../features/ai/expression-assist/run";
 import { assistForm } from "../../features/ai/expression-assist/form";
@@ -517,10 +514,6 @@ export class AiPanelRpcManager implements AIPanelAPI {
         } catch (error) {
             return false;
         }
-    }
-
-    async enhancePrompt(params: PromptEnhancementRequest): Promise<PromptEnhancementResponse> {
-        return await enhancePromptService(params);
     }
 
     async assistExpression(params: ExpressionAssistRequest): Promise<ExpressionAssistResponse> {

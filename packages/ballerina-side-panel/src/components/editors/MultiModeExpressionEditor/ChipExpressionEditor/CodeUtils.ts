@@ -849,8 +849,8 @@ export const buildNeedTokenRefetchListner = (onTrigger: () => void) => {
             return;
         }
 
-        // "move.drop" moves a chip.
-        if (update.docChanged && (userEvent === "undo" || userEvent === "redo" || userEvent === "move.drop")) {
+        // "move.drop" moves a chip; a whole-text replacement, e.g. a Copilot value, clears the chips it outdates.
+        if (update.docChanged && (userEvent === "undo" || userEvent === "redo" || userEvent === "move.drop" || userEvent === "input.replace")) {
             onTrigger();
             return;
         }

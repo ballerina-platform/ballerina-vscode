@@ -18,7 +18,6 @@
 
 jest.mock("../features/ai/utils/ai-client", () => ({}));
 jest.mock("../features/ai/agent/console-summary", () => ({}));
-jest.mock("../features/ai/service/prompt-enhancement/promptEnhancement", () => ({}));
 jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [] }));
 jest.mock("../features/ai/expression-assist/run", () => ({}));
 jest.mock("../features/ai/expression-assist/context", () => ({}));

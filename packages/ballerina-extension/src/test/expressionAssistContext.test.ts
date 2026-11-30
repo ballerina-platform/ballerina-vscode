@@ -17,7 +17,7 @@
  */
 
 jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
-import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
+import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, buildUserPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
 
 const FLOW = [
     "    resource function post invoice(Order ord) returns Invoice|error {",
@@ -315,3 +315,33 @@ describe("shortTypeNames", () => {
     });
 });
 
+describe("prompt fields", () => {
+    const promptType = (ballerinaType?: string) => ({ types: [{ fieldType: "PROMPT", ballerinaType, selected: true }] });
+    const fieldPrompt = (key: string, property: object) => buildUserPrompt({
+        mode: "generate", filePath: "main.bal", field: { key, label: key },
+        context: { expression: "", startLine: { line: 0, offset: 0 }, lineOffset: 0, offset: 0, property },
+    } as any, "", "string", [], { signature: "", code: "" });
+
+    it("tells the model which part of the agent a prompt field is and how to write it", () => {
+        const role = fieldPrompt("role", promptType("string"));
+        expect(role).toContain("This is the agent's Role");
+        expect(role).toContain("Never put a backtick in the text");
+        expect(fieldPrompt("instructions", promptType("string"))).toContain("This is the agent's Instructions");
+        expect(fieldPrompt("query", promptType("string"))).toContain("This is the message sent to the agent");
+        expect(fieldPrompt("prompt", promptType())).toContain("This is a task prompt");
+    });
+
+    it("leaves the writing rules out of other fields", () => {
+        expect(fieldPrompt("role", { types: [{ fieldType: "EXPRESSION", selected: true }] })).not.toContain("Writing a prompt");
+    });
+
+    it("gives a form its writing rules once and each prompt value its part", () => {
+        const prompt = buildFormPrompt({
+            node: "AGENT_CALL", instruction: "write the role", groups: [],
+            slots: ["role", "instructions"].map((key) => ({ path: `properties.${key}`, label: key, property: promptType("string"), value: "" })),
+        } as any, "", { signature: "", code: "" });
+        expect(prompt.split("Writing a prompt").length).toBe(2);
+        expect(prompt).toMatch(/- properties\.role \(role\): .* This is the agent's Role/);
+        expect(prompt).toMatch(/- properties\.instructions \(instructions\): .* This is the agent's Instructions/);
+    });
+});

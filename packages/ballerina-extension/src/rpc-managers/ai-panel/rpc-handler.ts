@@ -39,7 +39,6 @@ import {
     declinePlan,
     declineTask,
     DocGenerationRequest,
-    enhancePrompt,
     assistExpression,
     abortExpressionAssist,
     assistForm,
@@ -74,7 +73,6 @@ import {
     OpenFileDiffRequest,
     PlanApprovalRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
     ExpressionAssistRequest,
     AbortExpressionAssistRequest,
     FormAssistRequest,
@@ -242,7 +240,6 @@ export function registerAiPanelRpcHandlers(messenger: Messenger) {
             sendConfigChangeNotification('showContextUsage', value);
         }
     });
-    messenger.onRequest(enhancePrompt, (args: PromptEnhancementRequest) => rpcManger.enhancePrompt(args));
     messenger.onRequest(assistExpression, (args: ExpressionAssistRequest) => rpcManger.assistExpression(args));
     messenger.onNotification(abortExpressionAssist, (args: AbortExpressionAssistRequest) => rpcManger.abortExpressionAssist(args));
     messenger.onRequest(assistForm, (args: FormAssistRequest) => rpcManger.assistForm(args));

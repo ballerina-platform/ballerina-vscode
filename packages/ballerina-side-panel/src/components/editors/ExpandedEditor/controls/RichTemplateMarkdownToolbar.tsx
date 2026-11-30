@@ -215,10 +215,6 @@ interface RichTemplateMarkdownToolbarProps {
         isOpen: boolean;
         onClick: () => void;
     };
-    onEnhanceClick: () => void;
-    isEnhancing: boolean;
-    isInPreviewMode?: boolean;
-    isEditorEmpty?: boolean;
 }
 
 export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, RichTemplateMarkdownToolbarProps>(({
@@ -226,11 +222,7 @@ export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, Rich
     isSourceView = false,
     onToggleView,
     hideHelperPaneToggle = false,
-    helperPaneToggle,
-    onEnhanceClick,
-    isEnhancing,
-    isInPreviewMode = false,
-    isEditorEmpty = false
+    helperPaneToggle
 }, ref) => {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
     const [currentHeadingLevel, setCurrentHeadingLevel] = useState(1);
@@ -548,16 +540,6 @@ export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, Rich
                     </DropdownMenu>
                 </SplitButtonContainer>
 
-                <ToolbarDivider />
-
-                <ToolbarButton
-                    title={isEditorEmpty ? "Generate Prompt with AI" : "Enhance Prompt with AI"}
-                    disabled={!editorView || isEnhancing || isInPreviewMode}
-                    onClick={onEnhanceClick}
-                    onMouseDown={handleMouseDown}
-                >
-                    <Icon name="wand-magic-sparkles-solid" sx={{ width: "16px", height: "16px", fontSize: "16px" }} />
-                </ToolbarButton>
             </ToolbarButtonGroup>
 
             {onToggleView && (

@@ -20,9 +20,8 @@
 import { ReadableStream } from "node:stream/web";
 import { LanguageModelMiddleware, ToolSet, stepCountIs, streamText, wrapLanguageModel } from "ai";
 import { workspace } from "vscode";
-import { ANTHROPIC_HAIKU, ANTHROPIC_SONNET, AnthropicModel, getAnthropicClient, getProviderCacheControl } from "../utils/ai-client";
+import { ANTHROPIC_HAIKU, ANTHROPIC_SONNET, AnthropicModel, getAnthropicClient, getProviderCacheControl, toAIRequestError } from "../utils/ai-client";
 import { untilAborted } from "../agent/console-summary";
-import { toAIRequestError } from "../service/prompt-enhancement/promptEnhancement";
 import { LOOKUP_TOOLS } from "./tools";
 
 // Steps left when lookups close, so a run that keeps reading still submits and gets one repair.
