@@ -273,6 +273,7 @@ export function ProjectDestinationForm({
     const defaultPathInitialized = useRef(false);
     const orgNameInitialized = useRef(false);
     const fetchedOrgName = useRef<string>();
+    const orgNameEditedRef = useRef(false);
     const projectNameTouchedRef = useRef(false);
     // Set the moment the user edits the integration name, so the async default-name
     // indexing below never clobbers what they typed.
@@ -366,6 +367,8 @@ export function ProjectDestinationForm({
         } else {
             wsClient.getDefaultOrgName()
                 .then(({ orgName: defaultOrgName }) => {
+                    // An edit made while the default was being fetched stays.
+                    if (orgNameEditedRef.current) return;
                     fetchedOrgName.current = defaultOrgName;
                     setOrgName(defaultOrgName);
                 })
@@ -782,6 +785,7 @@ export function ProjectDestinationForm({
                                 if (data.packageName !== undefined) setPackageName(data.packageName);
                                 if (data.orgName !== undefined) {
                                     // A user edit is final — never swap it for the signed-in org.
+                                    orgNameEditedRef.current = true;
                                     fetchedOrgName.current = undefined;
                                     setOrgName(data.orgName);
                                 }
