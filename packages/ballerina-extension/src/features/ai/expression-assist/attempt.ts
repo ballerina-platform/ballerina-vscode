@@ -20,7 +20,7 @@ import { tool } from "ai";
 import type { CreateConfigurableAction, FormAssistQuestion } from "@wso2/ballerina-core";
 import { z } from "zod";
 import { AssistSite, Diagnosed, checkExpression, diagnoseExpression } from "./context";
-import { ERROR_HINTS, PARSE_ERROR, isGrounded, keywordHints, looksLikePlainText } from "./prompts";
+import { ERROR_HINTS, PARSE_ERROR, isGrounded, keywordHints, looksLikePlainText, takesText } from "./prompts";
 import { LookupState, newLookupState, undefinedFunctionHints } from "./tools";
 
 // Three compiles that still fail mean the model is guessing; stopping keeps a bad run short.
@@ -90,7 +90,8 @@ export async function checkValue(site: AssistSite, expression: string, imports: 
         .catch((error: Error): Diagnosed[] => [{ error: `The check could not run: ${error.message}` }]);
     const errors = diagnosed.map(({ error }) => error);
     // Unquoted plain text (0.0.0.0, claude-sonnet-4-6) reads as code; retry it as a literal, kept only when that compiles.
-    if (errors.some((error) => PARSE_ERROR.test(error) || /^undefined symbol/.test(error)) && looksLikePlainText(expression, names)) {
+    if (errors.some((error) => PARSE_ERROR.test(error) || /^undefined symbol/.test(error))
+        && looksLikePlainText(expression, names) && takesText(site.context.property.types)) {
         const quoted = JSON.stringify(expression);
         const quotedErrors = await checkExpression(site, quoted, imports).catch((): string[] => ["failed"]);
         if (quotedErrors.length === 0) {

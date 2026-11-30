@@ -310,6 +310,11 @@ export function looksLikePlainText(text: string, names: string[]): boolean {
     return !/["`(){}[\]+=?]/.test(text) && !names.some((name) => text.startsWith(`${name.replace(/^'/, "")}.`));
 }
 
+// Only a field that holds text gets the quote; for `any|error` a quoted missing variable would compile as a string.
+export function takesText(types: { fieldType?: string; ballerinaType?: string }[]): boolean {
+    return types.some(({ fieldType, ballerinaType = "" }) => fieldType === "TEXT" || fieldType === "STRING" || /\bstring\b|"/.test(ballerinaType));
+}
+
 // `order` is a keyword, so a parameter named 'order keeps its quote wherever it is used.
 export function keywordHints(expression: string, names: string[]): string[] {
     return names.filter((name) => name.startsWith("'") && new RegExp(`(^|[^'\\w])${name.slice(1)}\\.`).test(expression))

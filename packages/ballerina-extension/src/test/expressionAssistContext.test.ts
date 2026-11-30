@@ -17,7 +17,7 @@
  */
 
 jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
-import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, buildUserPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
+import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, buildUserPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, takesText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
 
 const FLOW = [
     "    resource function post invoice(Order ord) returns Invoice|error {",
@@ -113,6 +113,14 @@ describe("keyword parameter names", () => {
         expect(looksLikePlainText("0.0.0.0", names)).toBe(true);
         expect(looksLikePlainText("order.customer.firstName", names)).toBe(false);
         expect(looksLikePlainText("order.id + \" \" + x", names)).toBe(false);
+    });
+
+    it("quotes plain text only for a field that holds text", () => {
+        expect(takesText([{ fieldType: "EXPRESSION", ballerinaType: "string?" }])).toBe(true);
+        expect(takesText([{ fieldType: "EXPRESSION", ballerinaType: "\"GET\"|\"POST\"" }])).toBe(true);
+        expect(takesText([{ fieldType: "TEXT" }])).toBe(true);
+        expect(takesText([{ fieldType: "EXPRESSION", ballerinaType: "any|error" }])).toBe(false);
+        expect(takesText([{ fieldType: "EXPRESSION", ballerinaType: "int" }])).toBe(false);
     });
 
     it("asks for the quote only when it is missing", () => {
