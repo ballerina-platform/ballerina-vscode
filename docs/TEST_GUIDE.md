@@ -16,10 +16,10 @@ node common/scripts/install-run-rush.js update    # install/refresh all deps
 ```
 
 - **L1–L2** (the fast PR suite) need nothing extra.
-- **L3 (LS-integration)** and the **perf suite** additionally need **Java 21** + a **Ballerina distribution** (`~/.ballerina/ballerina-home/bin/bal`). These tests **auto-skip** when no distribution is found, so they never block the fast suite.
+- **L3 (integration)** and the **perf suite** run the **LS jar built from this repo** (`./gradlew build pack -x test` in `packages/ballerina-language-server`) and additionally need a **Ballerina distribution** (`~/.ballerina/ballerina-home/bin/bal`) whose bundled JDK is **Java 25** or later. They do not run the distribution's own LS. These tests **fail** when the jar, distribution or JDK is missing, or when the jar in `packages/ballerina-language-server/build` is older than the LS sources (`src/main`), so a run never passes without testing this checkout's LS. Set `BAL_LS_JAR` to run a specific jar without the age check. They never run in the fast suite: their config files are not named `jest.config.js`.
 - **L4 (E2E)** needs the built `.vsix` + a downloaded VSCode (via `extest`).
 
-**The rule that keeps the PR suite fast:** the fast CI job auto-discovers a package's tests **only if its config file is named exactly `jest.config.js`**. LS/perf/E2E use other config names (`jest.ls-integration.config.js`, `jest.perf.config.js`, `jest.reliability.config.js`, `jest.realdata.config.js`, `jest.headless-view.config.js`) so they never run on every PR.
+**The rule that keeps the PR suite fast:** the fast CI job auto-discovers a package's tests **only if its config file is named exactly `jest.config.js`**. LS/perf/E2E use other config names (`jest.integration.config.js`, `jest.perf.config.js`, `jest.reliability.config.js`, `jest.realdata.config.js`, `jest.headless-view.config.js`) so they never run on every PR.
 
 ---
 
@@ -29,11 +29,11 @@ Four **scope levels**, ordered by how much of the system each test actually runs
 
 | Level | Tests | Runtime | Env | PR-gated | Location |
 |---|---|---|---|---|---|
-| **L1** Unit / contract | pure logic + shared-type (enum) invariants | ms | node/jsdom | ✅ | `<pkg>/src/**`, `ballerina-core/src/test` |
-| **L2** Component (render) | React components from data | 10–100 ms | jsdom | ✅ | `<pkg>/src/**` |
-| **L3** LS-integration | real headless LS over stdio | seconds | node/jsdom | ❌ nightly | `ballerina-extension/.../ls-integration` + `*.capture.test.ts` |
+| **L1** Unit / contract | pure logic + shared-type (enum) invariants | ms | node/jsdom | ✅ | `<pkg>/src/test/**` |
+| **L2** Component (render) | React components from data | 10–100 ms | jsdom | ✅ | `<pkg>/src/test/**` |
+| **L3** Integration | real headless LS over stdio | seconds | node/jsdom | ❌ nightly, release, PR label | `ballerina-extension/src/test/integration` + `*.capture.test.ts` |
 | **L4** E2E smoke | full VSCode via Playwright | minutes | vscode | matrix | `ballerina-extension/e2e-test` |
-| _orthogonal_ · **Perf / QA** | latency baselines, visual/a11y | seconds | node | ❌ manual | `ballerina-extension/.../perf` |
+| _orthogonal_ · **Perf / QA** | latency baselines, visual/a11y | seconds | node | ❌ manual | `ballerina-extension/src/test/perf` |
 
 Push tests **down** the pyramid: anything provable at a lower scope level never gets written higher. **Perf/QA is not a scope tier** — performance is a non-functional dimension that cuts across L1–L4 — so it's tracked as its own suite rather than a numbered level. The host↔LS/webview **rpc contract** likewise isn't its own tier — the request/response ride on captured fixtures (consumed at L2) and are re-checked by the L3 drift-check; see [L2 → captured data](#choice-2--the-data-source-by-intent).
 
@@ -63,8 +63,8 @@ If the function is trapped in a heavy file, extract it first (move + re-export; 
 **Example files.**
 - [`enums.contract.test.ts`](../packages/ballerina-core/src/test/enums.contract.test.ts) — the auto-discovering enum contract-invariant suite.
 - [`editorUtils.test.ts`](../packages/ballerina-side-panel/src/test/editorUtils.test.ts) · [`typeCompletionUtils.test.ts`](../packages/ballerina-side-panel/src/test/typeCompletionUtils.test.ts) · [`formValidationUtils.test.ts`](../packages/ballerina-side-panel/src/test/formValidationUtils.test.ts) — side-panel value/validation utils.
-- [`diagnostics.test.ts`](../packages/ballerina-visualizer/src/utils/diagnostics.test.ts) · [`range.test.ts`](../packages/ballerina-visualizer/src/utils/range.test.ts) · [`convertConfig.test.ts`](../packages/ballerina-visualizer/src/utils/convertConfig.test.ts) — visualizer diagnostic filtering / range math / form assembly (extracted from `bi.tsx`).
-- [`TypeBrowser/utils.test.ts`](../packages/ballerina-visualizer/src/views/BI/ServiceDesigner/components/TypeBrowser/utils.test.ts) — type-search matching invariants (#602/#619).
+- [`diagnostics.test.ts`](../packages/ballerina-visualizer/src/test/utils/diagnostics.test.ts) · [`range.test.ts`](../packages/ballerina-visualizer/src/test/utils/range.test.ts) · [`convertConfig.test.ts`](../packages/ballerina-visualizer/src/test/utils/convertConfig.test.ts) — visualizer diagnostic filtering / range math / form assembly (extracted from `bi.tsx`).
+- [`TypeBrowser/utils.test.ts`](../packages/ballerina-visualizer/src/test/views/BI/ServiceDesigner/components/TypeBrowser/utils.test.ts) — type-search matching invariants (#602/#619).
 
 ---
 
@@ -120,6 +120,8 @@ pnpm --filter @wso2/bi-diagram test
   });
   ```
 - **Captured**: add a `*.capture.test.ts` that writes/drift-checks `fixture.json` from the live LS, and a fast `*.render.test.tsx` that loads it and snapshots the render.
+  - **Lock the fixture project's dependencies.** Commit a `Dependencies.toml` and set `sticky = true` under `[build-options]` in its `Ballerina.toml`. Without them, each machine resolves package versions from its own cache, so the drift check fails on any machine whose cache differs from the one that captured the fixture. Generate the lock against the distribution's bundled packages only: `BALLERINA_HOME_DIR=$(mktemp -d) bal build --offline` in a copy of the fixture project.
+  - **Capture and check as CI does.** CI starts with an empty Ballerina user home. Run the capture test the same way, with `BALLERINA_HOME_DIR=$(mktemp -d)` (and `BAL_UPDATE_FIXTURES=1` to regenerate). With a populated home, a locked version missing from the local cache can make the LS spend minutes trying to fetch it.
 
 > jsdom limits (document, don't fight): **CodeMirror** editors (expression/chip) don't instantiate in jsdom, and **interaction** that advances `requestAnimationFrame` (array add/remove, save-button enable) trips a jsdom `IndexSizeError`. Push those to **L4 (E2E)**.
 
@@ -131,13 +133,15 @@ pnpm --filter @wso2/bi-diagram test
 
 ---
 
-## L3 — LS-integration (headless, no VSCode)
+## L3 — Integration (headless, no VSCode)
 
-**What.** Drive the **real** language server over stdio (JSON-RPC) against small `.bal` fixture projects and assert model correctness — flow models, node templates, completions — plus the **capture/drift** tests above. No VSCode. Seconds to start the LS, then ms/request. Auto-skips without a distribution.
+**What.** Drive the **real** language server over stdio (JSON-RPC) against small `.bal` fixture projects and assert model correctness — flow models, node templates, completions — plus the **capture/drift** tests above. No VSCode. Seconds to start the LS, then ms/request. Fails without the built LS jar or a distribution.
+
+**Where it runs.** The `Integration tests` job in `reusable-build.yml` runs this suite and the two capture drift checks against the LS jar the build packed. The nightly build runs it, and a failure stops the `nightly` tag; the release build runs it, and a failure blocks the release; a PR runs it with the `Checks/Run Integration Tests` label. Tests start the LS through `resolveIntegrationLaunch()` from `@wso2/test-config/ls-harness`: the jar built from this repository (`$BAL_LS_JAR`, or `packages/ballerina-language-server/build` after `./gradlew build pack -x test`). There is no fallback to the distribution's LS: it lags this repository, so a test against it cannot catch a change here.
 
 **How to run.**
 ```bash
-cd packages/ballerina-extension && pnpm run test:ls-integration
+cd packages/ballerina-extension && pnpm run test:integration
 # capture/drift tests (per package):
 cd packages/bi-diagram      && npx jest --config jest.realdata.config.js
 cd packages/record-creator  && npx jest --config jest.headless-view.config.js
@@ -145,13 +149,14 @@ cd packages/record-creator  && npx jest --config jest.headless-view.config.js
 BAL_UPDATE_FIXTURES=1 npx jest --config jest.realdata.config.js
 ```
 
-**How to add.** Use the harness: `resolveBalCommand()` (skip if null) → `new LsHarness(bal)` → `start()` → `initialize(projectRoot)` → `didOpen(file)` → `request(method, params)`. `resolveBalCommand()` runs the distribution's bundled LS; to run the LS jar built from this repo instead, pass `resolveLocalLsCommand()` (uses `$BAL_LS_JAR`, else `packages/ballerina-language-server/build/ballerina-language-server-<version>.jar` with the version from `packages/ballerina-extension/package.json`; skip if null, and it throws if `$BAL_LS_JAR` is set but missing). Prefer **invariants over a corpus** (e.g. "array-typed param ⇒ REPEATABLE_LIST" across sampled connector actions) over one-off assertions. A **headless-host** variant runs a real *thin* rpc-manager by mocking `StateMachine.langClient()` to route to the harness (god-managers can't be imported — cover them via capture instead).
+**How to add.** Use the harness: `resolveIntegrationLaunch()` (throws if the jar, distribution or JDK is missing, or the jar is older than the LS sources) → `new LsHarness(launch)` → `start()` → `initialize(projectRoot)` → `didOpen(file)` → `request(method, params)`. It runs the LS jar built from this repo (`$BAL_LS_JAR`, else `packages/ballerina-language-server/build/ballerina-language-server-<version>.jar` with the version from `packages/ballerina-extension/package.json`; it throws if `$BAL_LS_JAR` is set but missing). Do not start the LS with `resolveBalCommand()`: running the distribution's LS in tests is deprecated. Prefer **invariants over a corpus** (e.g. "array-typed param ⇒ REPEATABLE_LIST" across sampled connector actions) over one-off assertions. A **headless-host** variant runs a real *thin* rpc-manager by mocking `StateMachine.langClient()` to route to the harness (god-managers can't be imported — cover them via capture instead).
 
 **Example files.**
 - [`ls-harness.js`](../packages/test-config/ls-harness.js) — the shared spawn/initialize/request harness, published from `@wso2/test-config` and imported as `@wso2/test-config/ls-harness`.
-- [`ls.test.ts`](../packages/ballerina-extension/src/test-support/ls-integration/ls.test.ts) — baseline LS requests.
-- [`nodeTemplateInvariants.test.ts`](../packages/ballerina-extension/src/test-support/ls-integration/nodeTemplateInvariants.test.ts) — connector node-template type invariants (#1491 class; intentionally red until the LS bug is fixed).
-- [`headlessHost.test.ts`](../packages/ballerina-extension/src/test-support/ls-integration/headlessHost.test.ts) — real rpc-manager handler against the real LS.
+- [`ls.test.ts`](../packages/ballerina-extension/src/test/integration/ls.test.ts) — baseline LS requests.
+- [`nodeTemplateInvariants.test.ts`](../packages/ballerina-extension/src/test/integration/nodeTemplateInvariants.test.ts) — connector node-template type invariants (the #1491 class of bug).
+- [`headlessHost.test.ts`](../packages/ballerina-extension/src/test/integration/headlessHost.test.ts) — real rpc-manager handler against the real LS.
+- [`stringSplitter.test.ts`](../packages/ballerina-extension/src/test/integration/stringSplitter.test.ts) — an editor feature against the real LS: `vscode` is mocked in the test file, and the test applies the edits the feature makes.
 
 ---
 
@@ -181,17 +186,18 @@ pnpm run e2e-test           # runs the Playwright specs
 ```bash
 cd packages/ballerina-extension && pnpm run test:perf
 ```
+The LS benchmark runs the LS jar built from this repo through `resolveIntegrationLaunch()`, like the integration suite, so pack the LS before a run and rebuild it for each revision you compare.
 
-**How to add.** Name the file `*.perf.ts` under `src/test-support/perf`; measure and **log** timings, assert only loose ceilings.
+**How to add.** Name the file `*.perf.ts` under `src/test/perf`; measure and **log** timings, assert only loose ceilings.
 
 **Example files.**
-- [`lsLatency.perf.ts`](../packages/ballerina-extension/src/test-support/perf/lsLatency.perf.ts) — LS request-latency baseline.
+- [`lsLatency.perf.ts`](../packages/ballerina-extension/src/test/perf/lsLatency.perf.ts) — LS request-latency baseline.
 
 ---
 
 ## Reliability (orthogonal — not a scope level)
 
-**What.** Checks that processes and resources stay bounded, such as no language server JVM remaining after its client goes away. Runs the LS jar built from this repo against a Ballerina distribution. Not a PR gate: the nightly build (`schedule.yml`, job `ls-ubuntu-reliability`) runs it against the jar it built for each branch, and a failure stops the `nightly` tag from moving. That job sets `BAL_RELIABILITY_REQUIRED=true`, which makes a missing jar, distribution or JDK fail the suite instead of skipping it.
+**What.** Checks that processes and resources stay bounded, such as no language server JVM remaining after its client goes away. Runs the LS jar built from this repo against a Ballerina distribution. Not a PR gate: the nightly build (`schedule.yml`, job `ls-ubuntu-reliability`) runs it against the jar it built for each branch, and a failure stops the `nightly` tag from moving. The suite fails when the jar, distribution or JDK is missing, or when the jar in `packages/ballerina-language-server/build` is older than the LS sources, like the integration suite.
 
 **How to run.**
 ```bash
@@ -199,10 +205,10 @@ rush build --to ballerina-language-server     # the suite runs the jar this buil
 cd packages/ballerina-extension && pnpm run test:reliability
 ```
 
-**How to add.** Name the file `*.reliability.ts` under `src/test-support/reliability`, start the LS with `new LsHarness(resolveLocalLsCommand())`, and skip when that returns null. Kill any process the test started in `afterEach`, so a failing test does not leave one behind.
+**How to add.** Name the file `*.reliability.ts` under `src/test/reliability`, start the LS with `new LsHarness(resolveIntegrationLaunch())`, which throws when the jar, distribution or JDK is missing or the jar is stale. Kill any process the test started in `afterEach`, so a failing test does not leave one behind.
 
 **Example files.**
-- [`lsProcessExit.reliability.ts`](../packages/ballerina-extension/src/test-support/reliability/lsProcessExit.reliability.ts) — the LS JVM exits after `shutdown`/`exit` and after the client closes stdin without `exit` (wso2/product-integrator#2854).
+- [`lsProcessExit.reliability.ts`](../packages/ballerina-extension/src/test/reliability/lsProcessExit.reliability.ts) — the LS JVM exits after `shutdown`/`exit` and after the client closes stdin without `exit` (wso2/product-integrator#2854).
 
 ---
 
@@ -210,7 +216,7 @@ cd packages/ballerina-extension && pnpm run test:reliability
 
 Not a level, but everything above depends on it:
 - **`@wso2/test-config`** — the shared Jest preset (jsdom, transforms, asset mocks, single-React pin) + `loadFixture(s)`. Adopt in ~3 lines: add the devDeps + `jest.config.js` = `{ ...require('@wso2/test-config/jest-preset'), rootDir: '.' }`. Full recipe: [`packages/test-config/README.md`](../packages/test-config/README.md).
-- **Fixture recorder** — [`fixtureRecorder.ts`](../packages/ballerina-extension/src/test-support/fixtureRecorder.ts): env-gated (`BAL_RECORD_FIXTURES`) taps on the LS client + webview RPC that dump `{method, request, response}`. Dormant otherwise (zero production impact).
+- **Fixture recorder** — [`fixtureRecorder.ts`](../packages/ballerina-extension/src/utils/fixtureRecorder.ts): env-gated (`BAL_RECORD_FIXTURES`) taps on the LS client + webview RPC that dump `{method, request, response}`. Dormant otherwise (zero production impact).
 - **Capture script** — [`capture-fixtures.js`](../packages/ballerina-extension/scripts/capture-fixtures.js) (`pnpm run capture-fixtures`): runs the E2E with recording on and dedupes the dump into per-method fixtures.
 
 > **Review captured fixtures before committing.** Secret redaction is **key-name based** (`token`, `password`, `apiKey`, …) — a secret embedded inside a *value* under a non-matching key (e.g. a token in a URL query string) is **not** masked. The recorder is env-gated and fixtures are curated, so eyeball every new/updated `fixture.json` for leaked credentials or machine-specific data before it lands.

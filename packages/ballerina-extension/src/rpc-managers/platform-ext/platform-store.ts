@@ -30,18 +30,47 @@ interface PlatformExtStore {
     setConnectionState: (params: Partial<PlatformExtConnectionState>) => void;
 }
 
-const initialState: PlatformExtState = {
+const initialPlatformExtState: PlatformExtState = {
     isExtInstalled: false,
+    isCompatible: false,
     isLoggedIn: false,
-    userInfo: null,
-    components: [],
+    session: null,
+    integrations: [],
     devantConns: { list: [], loading: false, connectedToDevant: true },
 };
+
+let hydration: Promise<void> | undefined;
+
+/**
+ * Reads the stored state once. Each platform's manager waits for the same read, so a late one cannot undo a write.
+ * A read that fails is forgotten, so the next caller tries again.
+ */
+export function hydratePlatformExtStore(): Promise<void> {
+    hydration ??= Promise.resolve(platformExtStore.persist.rehydrate()).then(() => {
+        // rehydrate() resolves on a failed read too; the store says whether it took.
+        if (!platformExtStore.persist.hasHydrated()) {
+            hydration = undefined;
+        }
+    });
+    return hydration;
+}
+
+let connectionRefresh = 0;
+
+/**
+ * Marks the connection list as loading and answers whether this refresh is still the latest. Each platform's
+ * manager refreshes the same list, so only the latest refresh, whichever manager's, may write it or end the loading.
+ */
+export function beginConnectionRefresh(): () => boolean {
+    const mine = ++connectionRefresh;
+    platformExtStore.getState().setConnectionState({ loading: true });
+    return () => mine === connectionRefresh;
+}
 
 export const platformExtStore = createStore(
     persist<PlatformExtStore>(
         (set, get) => ({
-            state: initialState,
+            state: initialPlatformExtState,
             setState: (params: Partial<PlatformExtState>) => {
                 set(({ state }) => ({ state: { ...state, ...params } }));
             },
