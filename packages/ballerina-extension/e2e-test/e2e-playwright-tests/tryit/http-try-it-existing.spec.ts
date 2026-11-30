@@ -90,7 +90,9 @@ async function openServiceDesignerForExistingService(webview: WebView) {
     const serviceNode = webview.getByText('http:Service', { exact: false }).first();
     await serviceNode.waitFor({ timeout: 30000 });
     await serviceNode.click({ force: true });
-    await webview.getByText('Try It', { exact: true }).first().waitFor({ timeout: 30000 });
+    // Attached, not visible: the Service Designer hides the button's "Try It" label (display: none) when the
+    // webview is 768px wide or less, as in the 1024x720 Windows runner window, and shows only its icon.
+    await webview.getByText('Try It', { exact: true }).first().waitFor({ state: 'attached', timeout: 30000 });
 }
 
 /**
@@ -101,7 +103,8 @@ async function openServiceDesignerForExistingService(webview: WebView) {
  */
 async function tryItAutoStartAndWaitForHurl(webview: WebView): Promise<string> {
     logStep('Click the Service Designer Try It button');
-    await webview.getByRole('button', { name: /Try It/ }).first().click({ force: true });
+    // A DOM click on the label reaches the button's handler whether or not the narrow layout hides the label.
+    await domClick(webview.getByText('Try It', { exact: true }).first());
     await page.page.waitForTimeout(1500);
 
     const hurlOption = page.page.getByRole('option', { name: /Try It.*Hurl Client/ }).first();
