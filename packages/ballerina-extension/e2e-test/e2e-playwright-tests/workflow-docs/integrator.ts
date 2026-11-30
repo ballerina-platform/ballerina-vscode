@@ -494,11 +494,12 @@ export class Integrator {
 
     // ------------------------------------------------------------------ types
 
-    // Creates a record from the type field's helper: + Create New Type, Create from scratch, Kind Record, the name,
-    // then each field with the + next to Fields.
+    // Creates a record from the focused type field's picker: type the name, Create Type <name>, Create from scratch,
+    // Kind Record, the name, then each field with the + next to Fields.
     async createRecordType(frame: FrameLocator, name: string, fields: Array<[string, string]>, step: string): Promise<void> {
-        await this.j.step(`${step}.a`, 'Click **+ Create New Type**.', async () => {
-            await this.clickButton(frame, { doc: '+ Create New Type', ui: ['Create New Type'] });
+        await this.j.step(`${step}.a`, `Type \`${name}\` and select **Create Type ${name}**.`, async () => {
+            await this.page.keyboard.type(name);
+            await this.j.click(frame.getByTestId('add-type-completion'));
         });
         const modal = frame.getByRole('banner').filter({ hasText: 'Create New Type' }).locator('xpath=..');
         await this.j.step(`${step}.b`, 'Select the **Create from scratch** tab.', async () => {
@@ -513,7 +514,7 @@ export class Integrator {
                 await this.j.click(frame.getByRole('option', { name: 'Record' }));
             }
         });
-        await this.j.step(`${step}.d`, `Change **Name** from \`MyType\` to \`${name}\`.`, async () => {
+        await this.j.step(`${step}.d`, `Set **Name** to \`${name}\`.`, async () => {
             const box = frame.getByRole('textbox', { name: 'Name', exact: true }).last();
             await this.j.click(box);
             await box.fill(name);
