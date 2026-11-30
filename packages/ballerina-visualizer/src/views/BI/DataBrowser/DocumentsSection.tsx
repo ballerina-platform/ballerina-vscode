@@ -58,7 +58,7 @@ interface DocumentsSectionProps {
 
 export function DocumentsSection({ target, formTakesPrompts, roots, childrenOf }: DocumentsSectionProps) {
     // The chosen field decides; before one is chosen, any prompt field in the form does.
-    const show = target ? !!target.expectedType?.includes("ai:Prompt") : formTakesPrompts;
+    const show = target ? !!target.takesDocuments : formTakesPrompts;
     const [values, setValues] = useState<DataItem[]>([]);
     // A refresh can rename or retype a value without changing how many there are.
     const rootsKey = roots.map((root) => `${root.path}:${root.type}`).join(",");

@@ -31,6 +31,8 @@ export interface InsertTarget {
     expectedType?: string;
     // Words that say what the value is for (a variable's name), so values named like it rank first.
     nameHint?: string;
+    // The field takes an ai:Prompt, whose interpolations can hold documents.
+    takesDocuments?: boolean;
     insert: (value: string) => void;
     addImports: (imports: Imports) => void;
     // Opens the field's Copilot with the given request in its prompt; unset where the field has no Copilot.
@@ -220,13 +222,17 @@ export function useInsertTarget(
     const targetRef = useRef<() => InsertTarget>();
     const isVariableValue = nodeInfo?.kind === "VARIABLE" && field?.key === "expression";
     // A value goes into a template as an interpolation, which takes text, not the field's own type.
-    const isTemplate = TEMPLATE_FIELDS.has(field?.types?.find((type) => type.selected)?.fieldType);
+    const selectedType = field?.types?.find((type) => type.selected);
+    const isTemplate = TEMPLATE_FIELDS.has(selectedType?.fieldType);
+    // A template is an ai:Prompt by its own type; a string template cannot hold a document.
+    const takesDocuments = !!(isTemplate ? selectedType?.ballerinaType : getFieldTypeLabel(field?.types))?.includes("ai:Prompt");
     targetRef.current = () => ({
         id: idRef.current,
         label,
         // A variable's value takes its type and purpose from the form's Type and Name fields.
         expectedType: (isVariableValue && form?.getValues("type")) || (isTemplate ? "string" : getFieldTypeLabel(field?.types)),
         nameHint: isVariableValue ? form?.getValues("variable") : undefined,
+        takesDocuments,
         insert: (value) => {
             // A picked value is the user's edit, as typing is, so Copilot's change to the field leaves review.
             host?.dropMark(markKey);
