@@ -68,6 +68,7 @@ import {
     ExpressionEditorDevantProps,
     getTypeCompletionSearchText,
     getInputModeFromTypes,
+    IdentifierRenameLog,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -391,6 +392,17 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const [formDiagnostics, setFormDiagnostics] = useState<DiagnosticMessage[]>([]);
     const [isAiUserAuthenticated, setIsAiUserAuthenticated] = useState(false);
     const formImportsRef = useRef<FormImports>({});
+
+    // The in-place renames made in this form (IdentifierEditor). A rename edits the source at once,
+    // so it moves the end of the node it names while targetLineRange keeps the range read at load;
+    // a save with that range would leave part of the old declaration or cut into what follows
+    // (#2830). Tracking targetLineRange lets the save move it by exactly the renames made after it
+    // was read. A host that passes a freshly read range after a rename starts that range afresh.
+    const renameLogRef = useRef<IdentifierRenameLog>();
+    if (!renameLogRef.current) {
+        renameLogRef.current = new IdentifierRenameLog();
+    }
+    renameLogRef.current.track(targetLineRange);
     const [typeEditorState, setTypeEditorState] = useState<FlowNodeTypeEditorState>({ isOpen: false, newTypeValue: "" });
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,
     // also when it sits inside a sub-form (a Data Waits entry) whose values live in a nested form.
@@ -1069,14 +1081,14 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         renamingConfigurableRef.current = true;
         setRenamingConfigurable(true);
         try {
-            const renamed = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
+            const response = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
                 fileName: declaration.filePath,
                 position: { line: declaration.line, character: declaration.offset },
                 newName: to,
                 // Its value in Config.toml goes with it, so it is shown under the new name when the form reopens.
                 configurableName: from
             });
-            if (!renamed) {
+            if (!response?.renamed) {
                 return false;
             }
             configurableChoicesRef.current = Object.fromEntries(Object.entries(configurableChoicesRef.current)
@@ -1210,8 +1222,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             }
         }
 
-        // Create updated node with new line range
-        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, targetLineRange);
+        // Create updated node with new line range, moved by any in-place rename made since it was read
+        const currentLineRange = renameLogRef.current.current(targetLineRange) ?? targetLineRange;
+        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, currentLineRange);
 
         // assign to a existing variable
         // A field showing configurable names is saved with the values they stand for; saving declares the names.
@@ -2733,6 +2746,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 <Form
                     ref={ref}
                     formFields={fields}
+                    renameLog={renameLogRef.current}
                     formDiagnostics={formDiagnostics}
                     formDiagnosticsAction={formDiagnostics.length > 0 ? (
                         <Tooltip content={formDiagnosticsFixTooltip}>

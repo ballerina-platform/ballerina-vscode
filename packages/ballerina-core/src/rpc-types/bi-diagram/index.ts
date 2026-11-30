@@ -69,6 +69,7 @@ import {
     SaveClassMemberRequest,
     ModifyClassDependencyRequest,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     BISearchRequest,
     BISearchResponse,
     GetRecordConfigRequest,
@@ -187,7 +188,7 @@ export interface BIDiagramAPI {
     getModuleNodes: () => Promise<BIModuleNodesResponse>;
     getReadmeContent: (params: ReadmeContentRequest) => Promise<ReadmeContentResponse>;
     openReadme: (params: OpenReadmeRequest) => void;
-    renameIdentifier: (params: RenameIdentifierRequest) => Promise<boolean>;
+    renameIdentifier: (params: RenameIdentifierRequest) => Promise<RenameIdentifierResponse>;
     deployProject: (params: DeploymentRequest) => Promise<DeploymentResponse>;
     deployWorkspace: (params: WorkspaceDeploymentRequest) => Promise<DeploymentResponse>;
     openAIChat: (params: AIChatRequest) => void;

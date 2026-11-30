@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { getPrimaryInputType, InputType, LinePosition, LineRange } from "@wso2/ballerina-core";
+import { getPrimaryInputType, InputType, LinePosition, LineRange, TextEdit } from "@wso2/ballerina-core";
 import { FormField } from "../Form/types";
 
 /**
@@ -28,40 +28,74 @@ export function isRenamedInPlace(field: FormField, inputType: InputType | undefi
     return inputType?.fieldType === "IDENTIFIER" && !field.editable && !!field.lineRange;
 }
 
-/** A rename applied to the source: the identifier at `line`:`offset` changed length by `delta`. */
+/**
+ * One edit of a rename: the text at `line`:`offset` (up to `endOffset`) changed length by `delta`.
+ * Without `endOffset`, the edit is taken to end just after `offset`.
+ */
 export interface AppliedRename {
     fileName?: string;
     line: number;
     offset: number;
+    endOffset?: number;
     delta: number;
 }
 
-const shiftPosition = (position: LinePosition, rename: AppliedRename): LinePosition =>
-    position && position.line === rename.line && position.offset > rename.offset
-        ? { ...position, offset: position.offset + rename.delta }
-        : position;
+/**
+ * A rename as the LS applied it: one edit at the identifier and one per reference, all in the
+ * coordinates of the source before the rename. A single edit stands for a rename of its own.
+ */
+export type AppliedRenameEdits = AppliedRename | AppliedRename[];
+
+const editsOf = (rename: AppliedRenameEdits): AppliedRename[] => (Array.isArray(rename) ? rename : [rename]);
+
+/** A position moves by every edit of the rename that ends at or before it on its line. */
+const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosition => {
+    if (!position) {
+        return position;
+    }
+    const delta = edits
+        .filter((edit) => edit.line === position.line && position.offset >= (edit.endOffset ?? edit.offset + 1))
+        .reduce((sum, edit) => sum + edit.delta, 0);
+    return delta === 0 ? position : { ...position, offset: position.offset + delta };
+};
 
 /**
  * Moves a range through renames applied after it was read, in the order they were applied. A rename
- * changes only the length of its own line, so it shifts what follows it on that line and nothing
- * else: renaming a function moves its parameters, renaming a parameter moves the ones after it.
- *
- * Limit: a rename is logged as one edit at the identifier, but the LS also renames its references.
- * A reference on the same line (a default such as `f(int a, int b = a, string c)`) moves what
- * follows it too, which this does not see, so `c` lands short by the change in length per such
- * reference. Feeding the log the LS's actual edits would remove this.
+ * changes only the length of the lines it edits, so it shifts what follows an edit on that line and
+ * nothing else: renaming a function moves its parameters, renaming a parameter moves the ones after
+ * it, and a reference on the same line (a default such as `f(int a, int b = a, string c)`) moves
+ * what follows it too. Each rename's edits are in the coordinates the previous rename left.
  */
-export function shiftRangeForRenames(range: LineRange, renames: AppliedRename[]): LineRange {
+export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): LineRange {
     return renames.reduce((current, rename) => {
-        if (current.fileName && rename.fileName && current.fileName !== rename.fileName) {
+        const edits = editsOf(rename).filter((edit) =>
+            !(current.fileName && edit.fileName && current.fileName !== edit.fileName));
+        if (edits.length === 0) {
             return current;
         }
-        const startLine = shiftPosition(current.startLine, rename);
-        const endLine = shiftPosition(current.endLine, rename);
+        const startLine = shiftPosition(current.startLine, edits);
+        const endLine = shiftPosition(current.endLine, edits);
         return startLine === current.startLine && endLine === current.endLine
             ? current
             : { ...current, startLine, endLine };
     }, range);
+}
+
+/**
+ * The LS's edits for a rename as the log keeps them. A rename edits identifiers only, so each edit
+ * sits on one line; an edit that spans lines or writes one is left out, as the log cannot place it.
+ */
+export function renameEditsFromTextEdits(fileName: string | undefined, textEdits: TextEdit[] | undefined): AppliedRename[] {
+    return (textEdits ?? [])
+        .filter((edit) => edit?.range?.start && edit.range.end
+            && edit.range.start.line === edit.range.end.line && !edit.newText.includes("\n"))
+        .map((edit) => ({
+            fileName,
+            line: edit.range.start.line,
+            offset: edit.range.start.character,
+            endOffset: edit.range.end.character,
+            delta: edit.newText.length - (edit.range.end.character - edit.range.start.character),
+        }));
 }
 
 /**
@@ -72,7 +106,7 @@ export function shiftRangeForRenames(range: LineRange, renames: AppliedRename[])
  * the form is given again keeps its place, while a freshly read one starts from the source as it is.
  */
 export class IdentifierRenameLog {
-    private readonly renames: AppliedRename[] = [];
+    private readonly renames: AppliedRenameEdits[] = [];
     private readonly trackedFrom = new WeakMap<object, number>();
 
     /** Starts tracking a range read from the current source; a range already tracked is left as is. */
@@ -92,8 +126,11 @@ export class IdentifierRenameLog {
         }
     }
 
-    record(rename: AppliedRename) {
-        this.renames.push(rename);
+    /** Logs one rename: its LS edits, or a single edit at the identifier when they are not known. */
+    record(rename: AppliedRenameEdits) {
+        if (editsOf(rename).length > 0) {
+            this.renames.push(rename);
+        }
     }
 
     /** Where a tracked range is now. An untracked range is returned unchanged. */

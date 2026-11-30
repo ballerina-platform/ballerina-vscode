@@ -26,7 +26,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { LineRange } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
 import { IdentifierEditor } from "../components/editors/IdentifierEditor";
-import { IdentifierRenameLog, shiftRangeForRenames } from "../components/editors/identifierRenames";
+import { IdentifierRenameLog, renameEditsFromTextEdits, shiftRangeForRenames } from "../components/editors/identifierRenames";
 import { renderWithForm } from "./formHarness";
 import { TestRpcContext } from "./rpcHarness";
 
@@ -70,12 +70,46 @@ describe("shiftRangeForRenames", () => {
         expect(shiftRangeForRenames(addressRange(), [renameFunction, renamePerson])).toEqual(range(33, "address"));
     });
 
-    // Known limit, pinned: `function f(int a, int b = a, string c)` renaming `a` -> `abc` edits
-    // both `a`s (offsets 15 and 26), so `c` moves from 36 to 40. The log holds only the edit at
-    // the identifier, so it places `c` at 38. Update this when the log takes the LS's edits.
-    it("does not see a reference to the renamed identifier earlier on the same line", () => {
+    // `function f(int a, int b = a, string c)` renaming `a` -> `abc` edits both `a`s (offsets 15
+    // and 26), so `c` moves from 36 to 40. With the LS's edits the log sees the reference too.
+    it("moves what follows a reference to the renamed identifier on the same line", () => {
+        const renameA = [
+            { fileName: "data_mappings.bal", line: 4, offset: 15, endOffset: 16, delta: 2 },
+            { fileName: "data_mappings.bal", line: 4, offset: 26, endOffset: 27, delta: 2 },
+        ];
+        expect(shiftRangeForRenames(range(36, "c"), [renameA])).toEqual(range(40, "c"));
+        // Between the two edits only the first applies; both are in the coordinates before the rename.
+        expect(shiftRangeForRenames(range(22, "b"), [renameA])).toEqual(range(24, "b"));
+    });
+
+    // Only the edit at the identifier is known (an LS that sends no edits): the reference is missed.
+    it("falls back to the edit at the identifier alone", () => {
         const renameA = { fileName: "data_mappings.bal", line: 4, offset: 15, delta: 2 };
         expect(shiftRangeForRenames(range(36, "c"), [renameA])).toEqual(range(38, "c"));
+    });
+
+    // A node's range starts before its name and ends after it: only the end moves (#2830).
+    it("moves only the end of a range that encloses the rename", () => {
+        const node = { fileName: "connections.bal", startLine: { line: 2, offset: 0 }, endLine: { line: 2, offset: 59 } };
+        const renameClient = [{ fileName: "connections.bal", line: 2, offset: 18, endOffset: 28, delta: 8 }];
+        expect(shiftRangeForRenames(node, [renameClient])).toEqual({ ...node, endLine: { line: 2, offset: 67 } });
+    });
+});
+
+describe("renameEditsFromTextEdits", () => {
+    const edit = (line: number, start: number, end: number, newText: string, endLine = line) =>
+        ({ newText, range: { start: { line, character: start }, end: { line: endLine, character: end } } });
+
+    it("turns each one-line LS edit into a change in length at its place", () => {
+        expect(renameEditsFromTextEdits("main.bal", [edit(4, 15, 16, "abc"), edit(7, 3, 9, "x")])).toEqual([
+            { fileName: "main.bal", line: 4, offset: 15, endOffset: 16, delta: 2 },
+            { fileName: "main.bal", line: 7, offset: 3, endOffset: 9, delta: -5 },
+        ]);
+    });
+
+    it("leaves out edits it cannot place on one line", () => {
+        expect(renameEditsFromTextEdits("main.bal", [edit(4, 15, 2, "abc", 5), edit(4, 1, 2, "a\nb")])).toEqual([]);
+        expect(renameEditsFromTextEdits("main.bal", undefined)).toEqual([]);
     });
 });
 
@@ -165,7 +199,7 @@ describe("IdentifierEditor in-place renames", () => {
     };
 
     it("renames each identifier where it is now, not where it was read", async () => {
-        const renameIdentifier = jest.fn(async () => true);
+        const renameIdentifier = jest.fn(async () => ({ renamed: true, textEdits: [] }));
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 renameIdentifier,
@@ -203,7 +237,7 @@ describe("IdentifierEditor in-place renames", () => {
     // `issue-number` goes into the source as `issue\-number`, one character longer than typed, so the
     // log must shift what follows by the length of the name the source has.
     it("moves what follows a rename by the length of the escaped name the source has", async () => {
-        const renameIdentifier = jest.fn(async () => true);
+        const renameIdentifier = jest.fn(async () => ({ renamed: true, textEdits: [] }));
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 renameIdentifier,
@@ -240,8 +274,8 @@ describe("IdentifierEditor in-place renames", () => {
     // neither the form nor the log may take the new one, or the next rename on the line lands on
     // the wrong column. The editor stays open and says so.
     it.each([
-        ["the LS applies no edit", async () => false],
-        ["the rename request fails", async (): Promise<boolean> => { throw new Error("LS unavailable"); }],
+        ["the LS applies no edit", async () => ({ renamed: false, textEdits: [] })],
+        ["the rename request fails", async (): Promise<{ renamed: boolean; textEdits: [] }> => { throw new Error("LS unavailable"); }],
     ])("keeps the old name and logs nothing when %s", async (_case, rename) => {
         const renameIdentifier = jest.fn(rename);
         const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -283,5 +317,44 @@ describe("IdentifierEditor in-place renames", () => {
         expect(log.current(address)).toEqual(address);
         expect(await screen.findByText(/Could not rename/)).toBeTruthy();
         consoleError.mockRestore();
+    });
+
+    // `function f(int a, int b = a, string c)` on line 4: renaming `a` also renames its reference
+    // in `b`'s default, on the same line. The LS's edits move `c` past both, so its rename lands on it.
+    it("renames the next identifier past a renamed reference on the same line", async () => {
+        const edit = (start: number, newText: string) =>
+            ({ newText, range: { start: { line: 4, character: start }, end: { line: 4, character: start + 1 } } });
+        const renameIdentifier = jest.fn(async ({ newName }: { newName: string }) => (newName === "abc"
+            ? { renamed: true, textEdits: [edit(15, "abc"), edit(26, "abc")] }
+            : { renamed: true, textEdits: [edit(36, newName)] }));
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const fields = [
+            identifierField("a", "a", range(15, "a")),
+            identifierField("c", "c", range(36, "c")),
+        ];
+        const log = new IdentifierRenameLog();
+        log.trackFields(fields);
+
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                {fields.map((field) => <IdentifierEditor key={field.key} field={field} />)}
+            </TestRpcContext.Provider>,
+            { defaultValues: { a: "a", c: "c" }, renameLog: log }
+        );
+
+        await renameTo("a", 0, "abc");
+        await renameTo("c", 1, "cee");
+
+        const positions = (renameIdentifier.mock.calls as unknown as [{ position: unknown; newName: string }][])
+            .map(([request]) => [request.newName, request.position]);
+        expect(positions).toEqual([
+            ["abc", { line: 4, character: 15 }],
+            ["cee", { line: 4, character: 40 }],
+        ]);
     });
 });

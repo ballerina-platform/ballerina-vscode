@@ -139,6 +139,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     RenameRequest,
     SCOPE,
     ServiceClassModelResponse,
@@ -2268,7 +2269,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
-    async renameIdentifier(params: RenameIdentifierRequest): Promise<boolean> {
+    async renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
         const filePath = renameFilePath(StateMachine.context().projectPath, params.fileName);
         const fileUri = Uri.file(filePath).toString();
         // The name is typed plain (issue-number, type); the language server's rename takes it in source form
@@ -2291,7 +2292,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 );
                 if ("error" in result) {
                     window.showErrorMessage(`Could not rename ${params.configurableName}: ${result.error}`);
-                    return false;
+                    return { renamed: false, textEdits: [] };
                 }
                 configTomlEdits = result.edits;
             }
@@ -2320,7 +2321,15 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     }
                 }
             }
-            return hasEdits;
+            // The edits in the renamed file let a form move the ranges it read before the rename
+            // (its node's and its other identifiers'), references on the same line included.
+            // Matched by path: the LS may encode the URI differently from Uri.file().
+            const changes = hasEdits && 'changes' in workspaceEdit ? workspaceEdit.changes : undefined;
+            const fileKey = changes
+                ? Object.keys(changes).find((uri) => Uri.parse(uri).fsPath === Uri.file(filePath).fsPath)
+                : undefined;
+            const textEdits = (fileKey ? changes[fileKey] : []) as TextEdit[];
+            return { renamed: hasEdits, textEdits };
         } catch (error) {
             console.error('Error in renameIdentifier:', error);
             throw error;

@@ -473,6 +473,9 @@ export interface FormProps {
     onCreateNode?: (kind: string, onCreated: (variableName: string) => void, nodeCodeData?: CodeData) => void;
     /** Draws under each field's editor what the host adds for that field, such as a connection's configurable line. */
     renderFieldFooter?: FieldFooterRenderer;
+    // The host's log of in-place renames, when the host must move ranges of its own (its node's)
+    // by the renames made in this form. Without it, a nested form shares its parent form's log.
+    renameLog?: IdentifierRenameLog;
 }
 
 // A host may hand a field its diagnostics as a list or wrapped as `{ diagnostics: [...] }`.
@@ -563,10 +566,11 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     // parent's log: renaming the function moves the parameters, and renaming one moves the next.
     const parentRenameLog = useFormContext()?.renameLog;
     const ownRenameLog = useRef<IdentifierRenameLog>();
-    if (!parentRenameLog && !ownRenameLog.current) {
+    if (!props.renameLog && !parentRenameLog && !ownRenameLog.current) {
         ownRenameLog.current = new IdentifierRenameLog();
     }
-    const renameLog = parentRenameLog ?? ownRenameLog.current;
+    // A host's own log comes first: the host saves with ranges this form's renames move.
+    const renameLog = props.renameLog ?? parentRenameLog ?? ownRenameLog.current;
     renameLog.trackFields(formFields);
 
     useEffect(() => {

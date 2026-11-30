@@ -26,6 +26,7 @@ import { debounce } from "lodash";
 import { toSourceIdentifier } from "@wso2/ballerina-core";
 import { buildRequiredRule, fetchIdentifierDiagnostics, getFriendlyIdentifierMessage, getPropertyFromFormField, requiresSourceFormName, toEditableName } from "./utils";
 import { buildValidate } from "../Form/validationRules";
+import { renameEditsFromTextEdits } from "./identifierRenames";
 import { FieldTypeChip } from "./FieldTypeChip";
 
 const EditRow = styled.div`
@@ -185,7 +186,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             setIdentifierErrorMsg(`Could not rename ${field.label ?? "the identifier"}.`);
         };
         try {
-            const renamed = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
+            const response = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
                 fileName: lineRange?.fileName,
                 position: {
                     line: lineRange?.startLine?.line,
@@ -194,13 +195,18 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
                 newName: String(tempValue)
             });
             // The LS found nothing to rename.
-            if (!renamed) {
+            if (!response?.renamed) {
                 failRename();
                 return;
             }
             // The extension host writes every rename through toSourceIdentifier; keep the form value in step with it
             const sourceName = toSourceIdentifier(String(tempValue));
-            if (lineRange?.startLine && typeof field.value === "string") {
+            // The LS's edits move every range the form read before the rename, references on the
+            // same line included. Without them, fall back to the one edit at the identifier.
+            const edits = renameEditsFromTextEdits(lineRange?.fileName, response.textEdits);
+            if (edits.length > 0) {
+                renameLog?.record(edits);
+            } else if (lineRange?.startLine && typeof field.value === "string") {
                 // Both names as the source has them (issue\-number), so the shift matches the edit
                 renameLog?.record({
                     fileName: lineRange.fileName,

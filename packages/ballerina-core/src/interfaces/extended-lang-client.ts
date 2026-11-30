@@ -1544,6 +1544,16 @@ export interface RenameIdentifierRequest {
     configurableName?: string;
 }
 
+export interface RenameIdentifierResponse {
+    /** Whether the LS found something to rename and the edits were applied to the source. */
+    renamed: boolean;
+    /**
+     * The edits applied to the request's file (the declaration and any references in it), as the LS
+     * returned them: ranges are positions in the source before the rename. Empty when nothing was renamed.
+     */
+    textEdits: TextEdit[];
+}
+
 export interface ImportIntegrationRequest {
     packageName: string;
     orgName: string;

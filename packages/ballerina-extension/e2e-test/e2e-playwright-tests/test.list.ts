@@ -71,6 +71,7 @@ import directoryIntegration from './file-integration/directory.spec';
 import functionArtifact from './other-artifacts/function.spec';
 import naturalFunctionArtifact from './other-artifacts/np.spec';
 import connections from './connections/connections.spec';
+import connectionRename from './connections/connection-rename.spec';
 
 import configuration from './configuration/configuration.spec';
 import typeTest from './type-editor/type.spec';
@@ -261,6 +262,7 @@ test.describe('Ballerina E2E Group 4', { tag: '@group4' }, async () => {
     test.describe(testExplorer);
 
     test.describe(connections);
+    test.describe(connectionRename);
 });
 
 // Each workflow docs page followed as written; differences from the page are reported as doc-finding annotations.
