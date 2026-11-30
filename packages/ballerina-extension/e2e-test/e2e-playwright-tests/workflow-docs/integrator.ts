@@ -537,6 +537,12 @@ export class Integrator {
             });
         }
         await this.j.step(`${step}.f`, 'Click **Save**.', async () => {
+            // The last type field's list can open after setRowValue closed it, and then it covers Save.
+            const typeList = frame.locator('[data-testid^="type-helper-item-"]').first();
+            for (let attempt = 0; attempt < 5 && await typeList.isVisible(); attempt++) {
+                await frame.getByRole('heading', { name: 'Create New Type' }).click({ force: true });
+                await this.page.waitForTimeout(300);
+            }
             await this.j.click(modal.getByRole('button', { name: 'Save' }).last());
             await frame.getByRole('heading', { name: 'Create New Type' }).waitFor({ state: 'hidden', timeout: 60000 });
         });
