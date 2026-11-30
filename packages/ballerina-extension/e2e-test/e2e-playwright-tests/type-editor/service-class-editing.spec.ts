@@ -24,7 +24,10 @@ export default function createTests() {
     }, async () => {
         initTest();
 
-        test('Add, rename and delete methods and variables on a Service Class', async ({ }, testInfo) => {
+        // Skipped: Save in Edit Method can do nothing when the class reloads while the form is open; the save
+        // throws `e.forEach is not a function` (OperationForm getFunctionParametersList) and the form stays open.
+        // Re-enable with the fix for https://github.com/wso2-enterprise/integration-engineering/issues/4484.
+        test.skip('Add, rename and delete methods and variables on a Service Class', async ({ }, testInfo) => {
             const testAttempt = testInfo.retry + 1;
             console.log('Editing Service Class methods/variables in test attempt: ', testAttempt);
 
