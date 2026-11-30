@@ -1550,8 +1550,9 @@ export interface RenameIdentifierResponse {
     /**
      * What the rename changed in the request's file, as edits whose ranges are positions in the source before
      * the rename. Saving a rename also formats the whole document, so these are read off the file before and
-     * after (rename and formatting together). When the formatting joined or split lines, they are the LS's
-     * rename edits alone, which do not describe that formatting. Empty when nothing was renamed.
+     * after (rename and formatting together, lines added or removed included). Only when the changed part of
+     * the file is too large to diff are they the LS's rename edits alone, which do not describe the
+     * formatting. Empty when nothing was renamed.
      */
     textEdits: TextEdit[];
 }
