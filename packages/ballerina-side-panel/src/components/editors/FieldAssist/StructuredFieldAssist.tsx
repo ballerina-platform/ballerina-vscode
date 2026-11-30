@@ -24,7 +24,7 @@ import { FormExpressionEditorProps, FormField } from "../../Form/types";
 import { useModeSwitcherContext } from "../ModeSwitcherContext";
 import { tokensChangeEffect } from "../MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
 import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/types";
-import { assistProperty, getPropertyFromFormField } from "../utils";
+import { assistProperty } from "../utils";
 import { AssistCard, AssistHostContent, AssistHostProvider, AssistHostValue, reviewFieldChange, reviseInCard, useAssistHost } from "./AssistHost";
 import { AssistMark } from "./AssistMark";
 import { AssistButton, FieldAssistContext, FieldAssistPanel, FieldAssistPanelProps, Proposal, hasAnswer, reviewNote, runValueActions, useFieldAssist } from "./FieldAssist";
@@ -113,7 +113,7 @@ const formFieldAssist = (host: AssistHostValue | undefined, markKey: string, fie
     assistExpression: FormExpressionEditorProps["assistExpression"] | undefined, types: () => InputType[], getValue: () => string,
     review: (proposal: Proposal, request: string) => void | Promise<void>): Parameters<typeof useFieldAssist>[0] => ({
     thread: host?.fieldThread(markKey),
-    assist: assistExpression && ((input) => assistExpression({ ...input, key: field.key, property: { ...getPropertyFromFormField(field), types: types() } })),
+    assist: assistExpression && ((input) => assistExpression({ ...input, key: field.key, property: { ...assistProperty(field), types: types() } })),
     abort: expressionEditor?.abortExpressionAssist,
     getValue,
     sensitive: isSensitiveField(field.label, field.key),

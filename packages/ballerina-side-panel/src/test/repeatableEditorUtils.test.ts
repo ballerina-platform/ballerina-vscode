@@ -29,6 +29,7 @@ jest.mock("../components/editors/ExpandedEditor/modes/types", () => ({ EXPANDABL
 import { renderHook } from "@testing-library/react";
 import type { InputType } from "@wso2/ballerina-core";
 import {
+    assistProperty,
     buildRequiredRepeatableRule,
     getArrayElementTypes,
     getArrayElementValues,
@@ -214,6 +215,21 @@ describe("toExpressionText", () => {
 
     it.each([["a string", "x + 1"], ["an empty value", ""], ["no value", undefined]])("returns %s as is", (_, value) => {
         expect(toExpressionText(value)).toBe(value);
+    });
+});
+
+describe("assistProperty", () => {
+    const field = (value: unknown) => ({ key: "headers", label: "Headers", type: "EXPRESSION", optional: false, editable: true,
+        documentation: "", enabled: true, value, types: [{ fieldType: "MAP", ballerinaType: "map<string>", selected: true }] }) as any;
+
+    // The language server reads the value as a string and fails on an object
+    it.each([
+        ["a map editor's entries", { a: { key: "mp-1", value: "\"x\"" } }, "{ a: \"x\"}"],
+        ["a list editor's elements", [{ key: "ar-1", value: "1" }], "[1]"],
+        ["text", "x + 1", "x + 1"],
+        ["no value", undefined, ""],
+    ])("sends %s as text", (_, value, text) => {
+        expect(assistProperty(field(value)).value).toBe(text);
     });
 });
 
