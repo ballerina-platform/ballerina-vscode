@@ -1055,6 +1055,8 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
     const { filePath, position, onChange, onDirtyChange, setListenerType, onValidityChange, isAttachedListener = false, listenerName } = props;
     const { rpcClient } = useRpcContext();
     const [listenerModel, setListenerModel] = useState<ListenerModel>(undefined);
+    // A model read from source remounts the form, so edits the page saved without submitting stop counting as unsaved.
+    const [loadCount, setLoadCount] = useState(0);
 
     const [saving, setSaving] = useState<boolean>(false);
 
@@ -1069,6 +1071,7 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
                 return;
             }
             setListenerModel(res.listener);
+            setLoadCount((count) => count + 1);
             setListenerTypeFromProperties(res.listener.properties);
         })
     }, [position]);
@@ -1115,6 +1118,7 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
             }
             {listenerModel &&
                 <ListenerConfigForm
+                    key={loadCount}
                     listenerModel={listenerModel}
                     filePath={filePath}
                     onSubmit={onSubmit}
