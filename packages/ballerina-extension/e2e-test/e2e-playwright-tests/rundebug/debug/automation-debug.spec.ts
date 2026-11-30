@@ -37,8 +37,8 @@ export default function createTests() {
         // Skipped on Windows: the node menu opens below the button with no check against the window
         // height (BaseNodeWidget getMenuPos), so in the 1024x720 Windows runner window "Add Breakpoint" is
         // outside the viewport and cannot be clicked. 'Stop debug session' needs the session this test starts.
-        // Re-enable with the fix for https://github.com/wso2-enterprise/integration-engineering/issues/4488.
-        test.skip(process.platform === 'win32', 'Node menu opens outside the 1024x720 Windows window: integration-engineering#4488');
+        // Re-enable once the menu is kept inside the window.
+        test.skip(process.platform === 'win32', 'Node menu opens outside the 1024x720 Windows window');
         initTest(true, true, undefined, undefined, AUTOMATION_DEBUG_PROJECT_TEMPLATE);
         test('Add breakpoint from diagram', async () => {
             // Cold start on a fresh fixture: the sidebar tree isn't guaranteed

@@ -68,9 +68,8 @@ export default function createTests() {
     }, async () => {
         // Skipped on Windows: saving the connection there leaves the Add Connection wizard open (no returned
         // artifact is marked isNew, and the wizard throws reading its name), and every later test in this
-        // chained suite works behind the open modal. Re-enable with the fix for
-        // https://github.com/wso2-enterprise/integration-engineering/issues/4487.
-        test.skip(process.platform === 'win32', 'Add Connection wizard stays open on Windows: integration-engineering#4487');
+        // chained suite works behind the open modal. Re-enable once the wizard handles that response.
+        test.skip(process.platform === 'win32', 'Add Connection wizard stays open after saving on Windows');
         initTest(true, true, undefined, undefined, AUTOMATION_PROJECT_TEMPLATE);
 
         // Shared across the sub-tests below — each one continues from where
