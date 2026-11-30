@@ -195,6 +195,19 @@ describe("IdentifierRenameLog", () => {
         expect(log.current(reread)).toBe(reread);
     });
 
+    // Renames that cancel out (the name +4, then a configurable on the same line -4, renamed outside the
+    // form) leave the node where it was first read. The host's re-read over the same span is the truth.
+    it("starts a re-read host range afresh even over the same span", () => {
+        const log = new IdentifierRenameLog();
+        log.trackHostRange(personRange());
+        log.record({ fileName: "data_mappings.bal", line: 4, offset: 9, delta: 4 });
+        const reread = personRange();
+        expect(log.trackHostRange(reread, true)).toBe(reread);
+        expect(log.current(reread)).toBe(reread);
+        // The same re-read object again, on a later render, keeps its place.
+        expect(log.trackHostRange(reread, true)).toBe(reread);
+    });
+
     it("tracks the ranges of the fields and of the parameters they hold", () => {
         const log = new IdentifierRenameLog();
         const name = nameRange();

@@ -68,21 +68,38 @@ const tokenize = (text: string): string[] => text.match(/[\p{L}\p{N}_$\\']+|\s+|
  * (a longest common subsequence) stay, and each run of tokens between them is one edit.
  */
 function lineEdits(line: number, before: string, after: string): RenameTextEdit[] {
-    const a = tokenize(before);
-    const b = tokenize(after);
+    const oldTokens = tokenize(before);
+    const newTokens = tokenize(after);
     // Old column of each token's start, and of the line's end.
     const starts: number[] = [];
-    a.reduce((column, token) => {
+    oldTokens.reduce((column, token) => {
         starts.push(column);
         return column + token.length;
     }, 0);
     starts.push(before.length);
+    // The tokens the two lines share at their start and end are not part of any edit. Leaving them out keeps the
+    // diff small, and keeps even the one-replacement fallback below to the changed middle of a long line, so what
+    // precedes the change and what follows it on the line stay where they are.
+    let head = 0;
+    while (head < oldTokens.length && head < newTokens.length && oldTokens[head] === newTokens[head]) {
+        head++;
+    }
+    let tail = 0;
+    while (tail < oldTokens.length - head && tail < newTokens.length - head
+        && oldTokens[oldTokens.length - 1 - tail] === newTokens[newTokens.length - 1 - tail]) {
+        tail++;
+    }
+    const a = oldTokens.slice(head, oldTokens.length - tail);
+    const b = newTokens.slice(head, newTokens.length - tail);
     const edit = (from: number, to: number, newText: string): RenameTextEdit => ({
-        range: { start: { line, character: starts[from] }, end: { line, character: starts[to] } },
+        range: { start: { line, character: starts[head + from] }, end: { line, character: starts[head + to] } },
         newText,
     });
+    if (a.length === 0 && b.length === 0) {
+        return [];
+    }
     if ((a.length + 1) * (b.length + 1) > MAX_LINE_DIFF_CELLS) {
-        return [edit(0, a.length, after)];
+        return [edit(0, a.length, b.join(""))];
     }
     // lcs[i][j]: the longest common subsequence of a[i..] and b[j..].
     const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));

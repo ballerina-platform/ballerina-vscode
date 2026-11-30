@@ -147,12 +147,19 @@ export class IdentifierRenameLog {
      * object over the same span as the last one is the same reading (a host that rebuilds its range on
      * every render), so the first object, and its place in the log, is kept. A different span is a new
      * reading of the source and is tracked from now.
+     *
+     * `reread`: the host read the range from the source again (after a change the log does not see, such
+     * as a rename made outside this form). It is tracked from now even over the same span, since renames
+     * that cancel out can leave the node where it was read at first.
      */
-    trackHostRange(range: LineRange | undefined): LineRange | undefined {
+    trackHostRange(range: LineRange | undefined, reread = false): LineRange | undefined {
         if (!range) {
             return range;
         }
-        if (!this.hostRange || !sameRange(this.hostRange, range)) {
+        const isNewReading = reread
+            ? range !== this.hostRange
+            : !this.hostRange || !sameRange(this.hostRange, range);
+        if (isNewReading) {
             this.hostRange = range;
             this.track(range);
         }

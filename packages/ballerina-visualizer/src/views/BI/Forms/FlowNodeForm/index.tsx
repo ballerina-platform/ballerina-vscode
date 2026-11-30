@@ -404,7 +404,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     }
     // The object the log knows targetLineRange by: a host that rebuilds the range on every render keeps
     // the first one, so the renames made since still move it.
-    const trackedTargetLineRange = renameLogRef.current.trackHostRange(targetLineRange);
+    // A range re-read after renaming a configurable (rangeAfterRename) starts afresh even over the same span.
+    const trackedTargetLineRange = renameLogRef.current.trackHostRange(
+        targetLineRange,
+        !!rangeAfterRename && targetLineRange === rangeAfterRename.range
+    );
     /** targetLineRange moved by the in-place renames made in this form since it was read. */
     const currentTargetLineRange = (): LineRange =>
         renameLogRef.current.current(trackedTargetLineRange) ?? targetLineRange;

@@ -105,6 +105,29 @@ describe("textEditsBetween", () => {
         expect(edits.every((e) => e.range.start.line === 0 && e.range.end.line === 0)).toBe(true);
     });
 
+    // A declaration with a long comment after it on the same line: the change is only the name, so the edit
+    // must cover only the name, or the declaration's end (before the comment) would not move.
+    it("INVARIANT: keeps a rename on a long line to the renamed name", () => {
+        const comment = "// " + Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ");
+        const before = `final http:Client httpClient = check new ("u"); ${comment}`;
+        const after = `final http:Client pc = check new ("u"); ${comment}`;
+        expect(textEditsBetween(before, after)).toEqual([
+            { range: { start: { line: 0, character: 18 }, end: { line: 0, character: 28 } }, newText: "pc" },
+        ]);
+    });
+
+    // Too many changed tokens to diff: the one replacement still leaves out what the lines share at both ends.
+    it("keeps the one-replacement fallback to the changed middle of the line", () => {
+        const middle = (tag: string) => Array.from({ length: 600 }, (_, i) => `${tag}${i}`).join(" ");
+        const before = `final x = [${middle("a")}]; // end`;
+        const after = `final x = [${middle("b")}]; // end`;
+        const edits = textEditsBetween(before, after)!;
+        expect(edits).toHaveLength(1);
+        expect(edits[0].range.start.character).toBe("final x = [".length);
+        expect(edits[0].range.end.character).toBe(before.length - "]; // end".length);
+        expect(apply(before, edits)).toBe(after);
+    });
+
     it("returns no edits for an unchanged file", () => {
         expect(textEditsBetween("a\nb", "a\nb")).toEqual([]);
     });
