@@ -21,7 +21,7 @@ import { extension } from "../../BalExtensionContext";
 import { getCopilotTokenExchangeUrl } from '../../features/ai/utils';
 import { AuthCredentials, BIIntelSecrets, LoginMethod, AnthropicAwsSecrets } from '@wso2/ballerina-core';
 import { type TokenExchangeRequest, isCloudError } from '@wso2/wso2-cloud-client';
-import { type CloudSessionOptions, describeCloudAccess, getCloudEnvName, getCloudPlatform, getPlatformGate, readCloudAccess, withPlatformAPI } from '../cloud-auth';
+import { type CloudSessionOptions, describeCloudAccess, getCloudEnvName, getCloudPlatform, getPlatformGate, isCloudSignedIn, readCloudAccess, withPlatformAPI } from '../cloud-auth';
 import { jwtDecode, JwtPayload } from 'jwt-decode';
 import { copilotName, WI_EXTENSION_ID } from '../config';
 
@@ -159,7 +159,8 @@ export const isPlatformExtensionAvailable = (): boolean => {
 export const isDevantUserLoggedIn = async (): Promise<boolean> => {
     try {
         const gate = await getPlatformGate();
-        return !!gate?.isLoggedIn();
+        // As the sign-in watch reads it: WSO2 Integrator's own state can trail the session.
+        return !!gate && (await isCloudSignedIn(gate));
     } catch (error) {
         console.error('Error checking Devant login status:', error);
         return false;
