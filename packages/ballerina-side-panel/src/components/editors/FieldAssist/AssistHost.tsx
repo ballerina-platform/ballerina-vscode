@@ -537,7 +537,10 @@ export function undoAll(host: AssistHostValue) {
     if (applied) {
         const form = host.liveForm();
         form?.apply(applied.revert(Object.keys(applied.marks), form.describe()));
-        Object.values(applied.marks).filter((mark) => mark.inField).forEach((mark) => mark.revert());
+        Object.values(applied.marks).filter((mark) => mark.inField).forEach((mark) => {
+            mark.revert();
+            mark.undone?.();
+        });
         Object.entries(applied.marks).forEach(([key, mark]) => markUndone(host, key, mark));
     }
     host.setApplied(undefined);
@@ -555,16 +558,17 @@ export function markUndone(host: AssistHostValue, key: string, { inField, reques
 // Adds a change the field's own Copilot made; a field changed before keeps its first value, so Undo goes back to it and removes what each change created.
 export function withFieldChange(current: AppliedChanges | undefined, key: string, mark: AppliedMark, removeCreated?: void | (() => Promise<void>)): AppliedChanges {
     const older = current?.marks[key];
-    const putBack = older?.revert ?? mark.revert;
-    const revert = () => {
-        putBack();
+    // Undo puts the value back through the field's editor, so what the changes created goes in `undone`, which every Undo calls.
+    const undone = () => {
+        older?.undone?.();
+        mark.undone?.();
         removeCreated && void removeCreated();
     };
     const merged = older ? { ...mark, before: older.before, display: older.display, values: older.values && mark.values && { before: older.values.before, after: mark.values.after } } : mark;
     return {
         formId: current?.formId ?? "",
         changes: { ...current?.changes, [`field:${key}`]: [key] },
-        marks: { ...current?.marks, [key]: { ...merged, revert, inField: true } },
+        marks: { ...current?.marks, [key]: { ...merged, revert: older?.revert ?? mark.revert, undone, inField: true } },
         // The form puts back only what it changed; this field's own Undo puts back its value.
         revert: (keys, form) => current?.revert(keys.filter((other) => other !== key && !!current.marks[other]), form) ?? {},
     };
