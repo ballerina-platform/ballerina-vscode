@@ -17,7 +17,7 @@
  */
 
 import type { InputType, TemplateType } from "@wso2/ballerina-core";
-import { getExpressionFieldTypes, getTypeInputModes, getVariableExpressionTypes, withVariableType } from "../../../../../views/BI/Forms/FlowNodeForm/variableInputModes";
+import { getExpressionFieldTypes, getTypeInputModes, getVariableExpressionTypes, withDeclaredType } from "../../../../../views/BI/Forms/FlowNodeForm/variableInputModes";
 
 const NAMED_TYPES: [string, InputType["fieldType"]][] = [
     ["int", "NUMBER"], ["int:Signed8", "NUMBER"], ["int:Unsigned8", "NUMBER"], ["int:Signed16", "NUMBER"],
@@ -184,20 +184,25 @@ describe("getVariableExpressionTypes", () => {
     });
 });
 
-describe("withVariableType", () => {
-    const modes: InputType[] = [
-        { fieldType: "REPEATABLE_LIST", ballerinaType: "string[]", selected: false },
+describe("withDeclaredType", () => {
+    const TYPES: InputType[] = [
+        { fieldType: "RECORD_MAP_EXPRESSION", selected: false },
         { fieldType: "ACTION_OR_EXPRESSION", selected: true },
     ];
 
-    it("gives the expression mode the variable's type and keeps every mode's own", () => {
-        expect(withVariableType(modes, "string[]").map((mode) => mode.ballerinaType)).toEqual(["string[]", "string[]"]);
-        expect(withVariableType([{ fieldType: "EXPRESSION", ballerinaType: "string", selected: true }], "string[]")[0].ballerinaType).toBe("string");
+    it("checks a variable's initializer against its declared type", () => {
+        expect(withDeclaredType(TYPES, true, " TicketTriage ").map((type) => type.ballerinaType))
+            .toEqual(["TicketTriage", "TicketTriage"]);
     });
 
-    it("leaves the modes as they are without a variable type, and never changes the ones it was given", () => {
-        expect(withVariableType(modes, " ")[1].ballerinaType).toBeUndefined();
-        withVariableType(modes, "Card");
-        expect(modes[1].ballerinaType).toBeUndefined();
+    it.each([
+        ["another field", false, "TicketTriage"],
+        ["an empty type", true, "  "],
+        ["no type", true, undefined],
+    ])("leaves the types unchanged for %s", (_, isInitializer, declaredType) => {
+        const types = withDeclaredType(TYPES, isInitializer, declaredType);
+        expect(types).toEqual(TYPES);
+        expect(types[0]).not.toBe(TYPES[0]);
     });
 });
+

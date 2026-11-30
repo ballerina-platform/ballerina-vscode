@@ -45,6 +45,8 @@ interface ExpandedPromptEditorProps {
     onClose: () => void;
     onSave: (value: string) => void;
     onChange: (updatedValue: string, updatedCursorPosition: number) => void;
+    // Writes a value the editor rewrote on its own (no edit), so the field does not count as changed.
+    onNormalizeValue?: (value: string) => void;
     // Optional mode override (if not provided, will be auto-detected)
     mode?: EditorMode;
     // Expression mode specific props
@@ -95,7 +97,7 @@ const ModalContainer = styled.div<{ closing: boolean }>`
     justify-content: center;
     align-items: center;
     background-color: color-mix(in srgb, ${ThemeColors.SECONDARY_CONTAINER} 70%, transparent);
-    font-family: GilmerRegular;
+    font-family: var(--vscode-font-family);
 `;
 
 const ModalBox = styled.div<{ closing: boolean }>`
@@ -187,6 +189,7 @@ const TitleWrapper = styled.div`
 
     h3 {
         margin: 0;
+        font-family: GilmerRegular;
     }
 `;
 
@@ -207,6 +210,7 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
     value,
     onClose,
     onChange,
+    onNormalizeValue,
     onSave,
     mode: propMode,
     completions,
@@ -276,6 +280,21 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
         setMouseDownTarget(null);
     };
 
+    // Document-level so it still fires after an inner control closes; inner controls mark the Escape they use.
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+                e.preventDefault();
+                handleMinimize();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [isOpen]);
+
     if (!isOpen) return null;
 
     // Get the current mode component
@@ -299,7 +318,8 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
             getHelperPane,
             error,
             formDiagnostics,
-            inputMode
+            inputMode,
+            onNormalizeValue
         }),
         // Props for expression mode
         ...(mode === InputMode.EXP && {

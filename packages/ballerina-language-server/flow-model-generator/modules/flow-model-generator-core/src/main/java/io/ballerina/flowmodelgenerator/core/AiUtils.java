@@ -491,7 +491,7 @@ public class AiUtils {
         }
         boolean isPromptValue = defaultToPrompt || isBacktickTemplateValue(original.value());
         // A string template stays a string in Prompt mode, so it is checked as one; a bare template is an ai:Prompt
-        String promptType = isStringTemplateValue(original.value()) && acceptsString(original)
+        String promptType = !defaultToPrompt && isStringTemplateValue(original.value()) && acceptsString(original)
                 ? "string" : AI_PROMPT_TYPE;
         List<PropertyType> updatedTypes = new ArrayList<>();
         updatedTypes.add(new PropertyType(Property.ValueType.PROMPT, promptType, null, null, null, null,
@@ -538,8 +538,7 @@ public class AiUtils {
         if (!(value instanceof String str)) {
             return false;
         }
-        String trimmed = str.trim();
-        return trimmed.startsWith("`") || trimmed.matches("(?s)^string\\s*`.*`$");
+        return str.trim().startsWith("`") || isStringTemplateValue(str);
     }
 
     public static void setOptionalPropertiesAdvanced(NodeBuilder nodeBuilder) {

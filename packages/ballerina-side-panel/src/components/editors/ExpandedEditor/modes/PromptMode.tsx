@@ -53,6 +53,7 @@ export const PromptMode: React.FC<EditorModeExpressionProps> = ({
     error,
     formDiagnostics,
     inputMode,
+    onNormalizeValue,
     readOnly,
     errorAction
 }) => {
@@ -134,6 +135,7 @@ export const PromptMode: React.FC<EditorModeExpressionProps> = ({
                     <ChipExpressionEditorComponent
                         value={value}
                         onChange={handleChange}
+                        onNormalizeValue={onNormalizeValue}
                         completions={isSimpleMode ? [] : completions}
                         sanitizedExpression={sanitizedExpression}
                         fileName={fileName}

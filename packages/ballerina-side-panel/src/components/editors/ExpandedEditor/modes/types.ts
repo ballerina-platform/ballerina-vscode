@@ -52,6 +52,8 @@ export interface EditorModeWithPreviewProps extends EditorModeProps {
  * Extended props for expression mode with completions and helper pane support
  */
 export interface EditorModeExpressionProps extends EditorModeProps {
+    /** Writes a value the editor rewrote on its own, without counting it as an edit */
+    onNormalizeValue?: (value: string) => void;
     /** Completion items for autocomplete */
     completions?: CompletionItem[];
     /** File name for context */

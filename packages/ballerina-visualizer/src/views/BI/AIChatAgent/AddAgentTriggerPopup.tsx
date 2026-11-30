@@ -216,7 +216,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
             dismissOnBackdropClick={!channel}
             dismissOnEscape={!channel}
         >
-            {(close) => (
+            {(close, dismiss) => (
                 <PopupModalStep key={channel ? channel.moduleName : "picker"} $direction={direction}>
                     <PopupHeader>
                         {channel && (
@@ -229,7 +229,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                             <PopupSubtitle variant="body2">{subtitleFor(agentName, channel, agentEvent)}</PopupSubtitle>
                         </HeaderTitleContainer>
                         <AssistHeaderButton />
-                        <CloseButton appearance="icon" onClick={close}>
+                        <CloseButton appearance="icon" onClick={dismiss}>
                             <Codicon name="close" />
                         </CloseButton>
                     </PopupHeader>
