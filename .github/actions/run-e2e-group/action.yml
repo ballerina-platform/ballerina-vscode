@@ -91,14 +91,14 @@ runs:
         cd packages/ballerina-extension
         xvfb-run --server-num 98.0 -s "-ac -screen 0 1920x1080x24" bash -c 'ffmpeg -y -nostdin -f x11grab -r 30 -s 1920x1080 -i :98.0 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart -hide_banner -loglevel error record.mp4 & pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP"'
 
-    # The first-attempt step is continue-on-error, and the re-run below — the only step
-    # that turns a test failure into a job failure — now only runs on the manual re-run
-    # resume path (check-results success), on both platforms: a failing block already ran
-    # 3 times inside the first attempt (playwright.config.js retries: 2) on both platforms,
-    # so without this, no step ever fails on a genuine
-    # first-attempt failure and the job-level continue-on-error never fires. Re-asserting
-    # the outcome here keeps the reversions listed in the README's "Windows runs but does
-    # not gate" section order-independent. Remove this together with the re-run guard below.
+    # The first-attempt step is continue-on-error, and the re-run below — the only step that
+    # turns a test failure into a job failure — now only runs on the manual re-run resume
+    # path (check-results success), on both platforms: a failing block already ran 3 times
+    # inside the first attempt (playwright.config.js retries: 2) on both platforms, so
+    # without this, no step ever fails on a genuine first-attempt failure and the job-level
+    # continue-on-error never fires. Re-asserting the outcome here keeps the reversions
+    # listed in the README's "Windows runs but does not gate" section order-independent.
+    # Remove this together with the re-run guard below.
     - name: Surface first-attempt failure
       shell: bash
       if: steps.run-tests-first.outcome == 'failure'
@@ -107,11 +107,11 @@ runs:
     # Not run automatically on either platform: replaying a whole failed
     # test.describe.serial() block (see extract-failed-serial-groups.js) on top of the
     # retries the first attempt already spent on it — 3 total tries on both platforms
-    # (playwright.config.js retries: 2) — would spend
-    # what's left of the job's timeout (60 or 90 minutes) on failures retries already covered, and a
-    # leg killed by that timeout uploads no artifact at all. The re-run still happens on a
-    # manual "Re-run failed jobs" (check-results success), which is the resume path it
-    # exists for and where there is no in-run retry history to lean on instead.
+    # (playwright.config.js retries: 2) — would spend what's left of the job's timeout (60
+    # or 90 minutes) on failures retries already covered, and a leg killed by that timeout
+    # uploads no artifact at all. The re-run still happens on a manual "Re-run failed jobs"
+    # (check-results success), which is the resume path it exists for and where there is no
+    # in-run retry history to lean on instead.
     - name: Run Failed Ballerina e2e Test (Re-run)
       shell: bash
       if: steps.check-results.outcome == 'success'

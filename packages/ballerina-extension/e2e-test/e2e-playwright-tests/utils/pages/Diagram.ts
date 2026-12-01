@@ -75,7 +75,8 @@ export class Diagram {
      */
     private async clickUntilSidePanelOpens(click: () => Promise<unknown>, what: string): Promise<void> {
         await this.frame().getByTestId('side-panel').filter({ visible: true }).first()
-            .waitFor({ state: 'hidden', timeout: 15000 }).catch(() => undefined);
+            .waitFor({ state: 'hidden', timeout: 15000 })
+            .catch(() => console.log(`  ⚠️ A side panel was still open before clicking ${what}; it may be counted as opened by the click`));
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
             const clicked = await click().then(() => true, () => false);
