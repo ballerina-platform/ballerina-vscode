@@ -93,8 +93,10 @@ runs:
     # that turns a test failure into a job failure — now only runs on the manual re-run
     # resume path (check-results success), on both platforms: a failing block already ran
     # 3 times inside the first attempt (playwright.config.js retries: 2) on both platforms,
-    # so without this, no step ever fails on a genuine first-attempt failure and the job
-    # passes on both platforms. Remove this together with the re-run guard below.
+    # so without this, no step ever fails on a genuine
+    # first-attempt failure and the job-level continue-on-error never fires. Re-asserting
+    # the outcome here keeps the reversions listed in the README's "Windows runs but does
+    # not gate" section order-independent. Remove this together with the re-run guard below.
     - name: Surface first-attempt failure
       shell: bash
       if: steps.run-tests-first.outcome == 'failure'

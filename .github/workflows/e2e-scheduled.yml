@@ -76,6 +76,11 @@ jobs:
         group: ${{ fromJson(needs.Prepare.outputs.groups) }}
     # Playwright cannot install Chromium on ubuntu-latest (26.04) yet, so the Linux leg stays on 24.04.
     runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
+    # Windows is observed, not enforced: its legs report into the step summary and the
+    # e2e-metrics history but never fail the run or fire the chat notification, so a suite
+    # whose Windows pass rate is still unknown cannot redden every scheduled run. Flip this
+    # to a plain `false` (or delete it) once that pass rate justifies gating on it.
+    continue-on-error: ${{ matrix.os == 'windows' }}
     steps:
       # Only affects git's own file operations — here, the recursive submodule checkout,
       # whose nested paths run past the 260-character legacy limit.
@@ -202,6 +207,13 @@ jobs:
               mkdir -p "e2e-results/${platform}/${group}"
               if ! retry 3 5 gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" \
                 -n "${name}" -D "e2e-results/${platform}/${group}"; then
+                # Same reason the E2E job and the aggregation below let Windows through: a
+                # failure on a non-gating platform must not fail this job, or the
+                # notification would fire on a leg that is not a gate yet.
+                if [ "$platform" = "windows" ]; then
+                  echo "::warning::Failed to download artifact ${name} for ${platform} ${group} after 3 attempts; skipping."
+                  continue
+                fi
                 echo "::error::Failed to download artifact ${name} for ${platform} ${group} after 3 attempts."
                 exit 1
               fi
@@ -230,7 +242,24 @@ jobs:
             if ! E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
               "e2e-results/${platform}" "e2e-run-stats-${platform}.jsonl" \
               | tee -a "$GITHUB_STEP_SUMMARY"; then
-              gate_status=1
+              # Mirrors the E2E job's continue-on-error: Windows results are summarised and
+              # persisted, but a Windows-only failure must not fail this job either, or the
+              # notification below would fire on a leg that is not a gate yet.
+              if [ "$platform" = "windows" ]; then
+                # The script writes the stats file only when it read at least one test, so
+                # its absence separates "the suite ran and failed" from "the legs produced
+                # nothing" — the latter being the expected shape while Windows is new.
+                if [ -s "e2e-run-stats-${platform}.jsonl" ]; then
+                  # Deliberately not "contains failures": the script also exits 1 for an
+                  # unreadable report, a missing group and a maxFailures truncation, and
+                  # a partly-missing Windows platform is the expected shape for now.
+                  echo "::warning::Windows e2e aggregation reported problems (see the report above); recorded but not gating."
+                else
+                  echo "::warning::No Windows e2e results were produced (legs killed before uploading, or no artifacts); nothing recorded."
+                fi
+              else
+                gate_status=1
+              fi
             fi
           done
           # Concatenated rather than written in place: each platform's rows carry their own
