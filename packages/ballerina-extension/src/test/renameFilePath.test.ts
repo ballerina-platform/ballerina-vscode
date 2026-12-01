@@ -76,9 +76,15 @@ interface RenameEditsCase { name: string; before: string; after: string; keep: s
 const corpus: RenameEditsCase[] = loadFixtures<{ cases: RenameEditsCase[] }>(__dirname, "fixtures", "rename-edits")
     .flatMap((fixture) => fixture.data.cases);
 
-/** The character offset of a position in `text`. */
-const offsetOf = (text: string, line: number, character: number): number =>
-    text.split("\n").slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
+/** The character offset of a position in `text`; a position past the end of its line, or of the text, is an error. */
+const offsetOf = (text: string, line: number, character: number): number => {
+    const lines = text.split("\n");
+    if (!Number.isInteger(line) || line < 0 || line >= lines.length
+        || !Number.isInteger(character) || character < 0 || character > lines[line].length) {
+        throw new Error(`Position ${line}:${character} is outside the text (${lines.length} lines)`);
+    }
+    return lines.slice(0, line).reduce((sum, l) => sum + l.length + 1, 0) + character;
+};
 
 /** Applies edits, given in the coordinates of `text`, to it. */
 const apply = (text: string, edits: RenameTextEdit[]): string =>
@@ -114,6 +120,12 @@ describe("textEditsBetween", () => {
                 }
             }
         });
+    });
+
+    it("rejects, in this test's own oracle, a position past the end of its line", () => {
+        expect(() => offsetOf("ab\ncd", 0, 3)).toThrow();
+        expect(() => offsetOf("ab\ncd", 2, 0)).toThrow();
+        expect(offsetOf("ab\ncd", 1, 2)).toBe(5);
     });
 
     it("returns no edits for an unchanged file", () => {

@@ -145,6 +145,18 @@ describe("renameEditsFromTextEdits", () => {
         ]);
         expect(renameEditsFromTextEdits("main.bal", undefined)).toEqual([]);
     });
+
+    // The host's diff counts a lone CR as a line break too; so must the log, or what follows it stays on its old line.
+    it("counts every line break the host's diff does: LF, CRLF and a lone CR", () => {
+        const insert = (newText: string) => renameEditsFromTextEdits("main.bal",
+            [{ newText, range: { start: { line: 0, character: 1 }, end: { line: 0, character: 2 } } }])[0];
+        for (const newText of ["\nxy", "\r\nxy", "\rxy"]) {
+            expect(insert(newText)).toMatchObject({ newLines: 1, lastLineLength: 2 });
+        }
+        const b: LineRange = { fileName: "main.bal", startLine: { line: 0, offset: 2 }, endLine: { line: 0, offset: 3 } };
+        expect(shiftRangeForRenames(b, [[insert("\r")]]))
+            .toEqual({ ...b, startLine: { line: 1, offset: 0 }, endLine: { line: 1, offset: 1 } });
+    });
 });
 
 // Corpus: fixtures/renames/issue-*.json. Each case is a source file, the text of a form's node in it, and what
@@ -424,6 +436,17 @@ describe("IdentifierRenameLog", () => {
         expect(shiftRangeForRenames(node, [insert(2, 10, "\n")])).toEqual(node);
         expect(shiftRangeForRenames(node, [insert(2, 0, "    ")]))
             .toEqual({ ...node, startLine: { line: 2, offset: 4 }, endLine: { line: 2, offset: 14 } });
+    });
+
+    it("knows a rename is in flight from its beginning until it completes", () => {
+        const log = new IdentifierRenameLog();
+        expect(log.isRenaming()).toBe(false);
+        const slot = log.begin();
+        expect(log.isRenaming()).toBe(true);
+        expect(log.isPending(slot)).toBe(true);
+        log.complete(slot, rename);
+        expect(log.isRenaming()).toBe(false);
+        expect(log.isPending(slot)).toBe(false);
     });
 
     it("tells its subscribers when a rename gets its edits", () => {
@@ -711,5 +734,83 @@ describe("IdentifierEditor in-place renames", () => {
 
         await waitFor(() => expect(screen.getByText(/Could not rename person\. .*reopen the form/)).toBeTruthy());
         expect(renameIdentifier).toHaveBeenCalledTimes(1);
+    });
+
+    // An error after the extension host applied the rename (formatting, a timeout) leaves the source changed in ways
+    // the form does not know: its ranges are not trusted, while a rename the LS found nothing for changes nothing.
+    it.each([
+        ["the rename fails with an error", async () => { throw new Error("formatting timed out"); }, false],
+        ["the LS finds nothing to rename", async () => ({ renamed: false, textEdits: [], exact: true }), true],
+    ])("completes the rename's place in the log when %s", async (_name, answer, trusted) => {
+        const renameIdentifier = jest.fn(answer);
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const field = identifierField("person", "person", personRange());
+        const log = new IdentifierRenameLog();
+        log.trackFields([field]);
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                <IdentifierEditor field={field} />
+            </TestRpcContext.Provider>,
+            { defaultValues: { person: "person" }, renameLog: log }
+        );
+
+        fireEvent.click(document.querySelectorAll('[title="Rename"]')[0]);
+        const input = await waitFor(() => {
+            const editing = document.querySelector("vscode-text-field#person:not([readonly])");
+            expect(editing).not.toBeNull();
+            return editing!;
+        });
+        (input as HTMLInputElement).value = "p";
+        fireEvent.input(input);
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+
+        await waitFor(() => expect(screen.getByText(/Could not rename person\./)).toBeTruthy());
+        expect(log.isRenaming()).toBe(false);
+        expect(log.isTrusted(field.lineRange)).toBe(trusted);
+    });
+
+    // While one identifier's rename is in flight, a sibling's range may be where its identifier was before it:
+    // the sibling waits, rather than send that range and rename another identifier across the project.
+    it("does not start a rename while another one is in flight", async () => {
+        const renameIdentifier = jest.fn(async () => ({ renamed: true, textEdits: [], exact: true }));
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const field = identifierField("person", "person", personRange());
+        const log = new IdentifierRenameLog();
+        log.trackFields([field]);
+        // A sibling's rename has begun and not completed.
+        log.begin();
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                <IdentifierEditor field={field} />
+            </TestRpcContext.Provider>,
+            { defaultValues: { person: "person" }, renameLog: log }
+        );
+
+        fireEvent.click(document.querySelectorAll('[title="Rename"]')[0]);
+        const input = await waitFor(() => {
+            const editing = document.querySelector("vscode-text-field#person:not([readonly])");
+            expect(editing).not.toBeNull();
+            return editing!;
+        });
+        (input as HTMLInputElement).value = "p";
+        fireEvent.input(input);
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+
+        await waitFor(() => expect(screen.getByText(/Another rename is still being applied/)).toBeTruthy());
+        expect(renameIdentifier).not.toHaveBeenCalled();
     });
 });

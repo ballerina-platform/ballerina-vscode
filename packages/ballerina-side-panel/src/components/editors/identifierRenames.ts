@@ -181,8 +181,9 @@ export function renameEditsFromTextEdits(fileName: string | undefined, textEdits
     return (textEdits ?? [])
         .filter((edit) => edit?.range?.start && edit.range.end)
         .map((edit) => {
+            // Every line break the host's diff counts: LF, CRLF and a lone CR.
+            const lines = (edit.newText ?? "").split(/\r\n|\r|\n/);
             const text = edit.newText ?? "";
-            const lastBreak = text.lastIndexOf("\n");
             return {
                 fileName,
                 line: edit.range.start.line,
@@ -190,8 +191,8 @@ export function renameEditsFromTextEdits(fileName: string | undefined, textEdits
                 endLine: edit.range.end.line,
                 endOffset: edit.range.end.character,
                 delta: text.length - (edit.range.end.character - edit.range.start.character),
-                newLines: text.split("\n").length - 1,
-                lastLineLength: lastBreak < 0 ? text.length : text.length - lastBreak - 1,
+                newLines: lines.length - 1,
+                lastLineLength: lines[lines.length - 1].length,
             };
         });
 }
@@ -222,6 +223,8 @@ export class IdentifierRenameLog {
     private readonly renames: AppliedRenameEdits[] = [];
     /** The places of renames whose edits may leave out some of what changed (see complete). */
     private readonly inexact = new Set<number>();
+    /** The places of renames begun and not yet completed. */
+    private readonly pending = new Set<number>();
     private readonly listeners = new Set<() => void>();
     private readonly trackedFrom = new WeakMap<object, number>();
     private hostRange: LineRange | undefined;
@@ -274,7 +277,21 @@ export class IdentifierRenameLog {
      */
     begin(): number {
         this.renames.push([]);
+        this.pending.add(this.renames.length - 1);
         return this.renames.length - 1;
+    }
+
+    /**
+     * Whether a rename has begun and not completed. Its edits are not known yet, so no range can be moved through it:
+     * another rename must not start until it completes, or it would be sent where its identifier was before.
+     */
+    isRenaming(): boolean {
+        return this.pending.size > 0;
+    }
+
+    /** Whether the rename begun at `slot` has not completed yet. */
+    isPending(slot: number): boolean {
+        return this.pending.has(slot);
     }
 
     /**
@@ -287,6 +304,7 @@ export class IdentifierRenameLog {
     complete(slot: number, rename: AppliedRename | AppliedRename[], exact = true) {
         if (slot >= 0 && slot < this.renames.length) {
             this.renames[slot] = asEdits(rename);
+            this.pending.delete(slot);
             this.setExact(slot, exact);
             this.notify();
         }

@@ -192,9 +192,20 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             setIsSaving(false);
             return;
         }
+        // Another identifier's rename is still being applied: until its edits are known, this range may be where
+        // the identifier was before it, so renaming there could rename another one across the project.
+        if (renameLog?.isRenaming()) {
+            failRename(" Another rename is still being applied; try again once it is done.");
+            setIsSaving(false);
+            return;
+        }
         // The rename takes its place in the log before the source changes: a host that reads the source
         // again while it is in flight passes a range the rename has already moved.
         const slot = renameLog?.begin() ?? -1;
+        // How the rename ended, for a slot not completed with its edits: nothing changed (the LS found nothing to
+        // rename), or the source may have changed in ways the form cannot follow (an error after the edit was
+        // applied, or a rename that came back with no edits to follow).
+        let sourceUnchanged = false;
         try {
             const response = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
                 fileName: lineRange?.fileName,
@@ -206,6 +217,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             });
             // The LS found nothing to rename.
             if (!response?.renamed) {
+                sourceUnchanged = true;
                 failRename();
                 return;
             }
@@ -237,6 +249,11 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             console.error('Error renaming identifier:', error);
             failRename();
         } finally {
+            // Every begun rename completes, so the next one may start. One that may have changed the source without
+            // saying how leaves the form's ranges untrusted until it is opened again.
+            if (renameLog?.isPending(slot)) {
+                renameLog.complete(slot, [], sourceUnchanged);
+            }
             setIsSaving(false);
         }
     };
