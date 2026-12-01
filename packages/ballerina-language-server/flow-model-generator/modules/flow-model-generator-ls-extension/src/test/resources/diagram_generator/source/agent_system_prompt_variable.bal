@@ -30,3 +30,12 @@ final ai:Agent dollarLiteralAgent = check new (systemPrompt = {role: payNote, in
 function greet(string name) returns string => name;
 string nestedNote = string `Hello ${greet(string `world`)}!`;
 final ai:Agent nestedTemplateAgent = check new (systemPrompt = {role: "Greeter", instructions: nestedNote}, model = check ai:getDefaultModelProvider());
+
+string callRole = "planner".toUpperAscii();
+string briefNote = "Be brief. ";
+string combinedNote = briefNote + "Be kind.";
+final ai:Agent callVarAgent = check new (systemPrompt = {role: callRole, instructions: combinedNote}, model = check ai:getDefaultModelProvider());
+
+const CONST_ROLE = "Reviewer";
+const CONST_INSTRUCTIONS = "Review the code.";
+final ai:Agent constAgent = check new (systemPrompt = {role: CONST_ROLE, instructions: CONST_INSTRUCTIONS}, model = check ai:getDefaultModelProvider());

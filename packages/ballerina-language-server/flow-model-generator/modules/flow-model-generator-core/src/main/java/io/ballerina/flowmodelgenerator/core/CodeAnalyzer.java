@@ -57,6 +57,7 @@ import io.ballerina.compiler.syntax.tree.CommentNode;
 import io.ballerina.compiler.syntax.tree.CommitActionNode;
 import io.ballerina.compiler.syntax.tree.CompoundAssignmentStatementNode;
 import io.ballerina.compiler.syntax.tree.ComputedResourceAccessSegmentNode;
+import io.ballerina.compiler.syntax.tree.ConstantDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ContinueStatementNode;
 import io.ballerina.compiler.syntax.tree.DoStatementNode;
 import io.ballerina.compiler.syntax.tree.ElseBlockNode;
@@ -814,6 +815,10 @@ public class CodeAnalyzer extends NodeVisitor {
                     VariableDeclarationNode localVarDecl = (VariableDeclarationNode) currentNode;
                     return localVarDecl.initializer().orElse(null);
                 }
+                case CONST_DECLARATION -> {
+                    Node initializer = ((ConstantDeclarationNode) currentNode).initializer();
+                    return initializer instanceof ExpressionNode expr ? expr : null;
+                }
                 default -> // Continue traversing up to find a variable declaration
                         currentNode = currentNode.parent();
             }
@@ -1038,7 +1043,8 @@ public class CodeAnalyzer extends NodeVisitor {
                 // The form keeps a variable reference so saving does not inline its value.
                 Node valueNode = valueExprOpt.isPresent() ? valueExprOpt.get() : specificFieldNode;
                 cardText.put(fieldName,
-                        getVariableInitializer(valueNode).map(this::extractPromptText).orElse(value.value()));
+                        getVariableInitializer(valueNode).filter(CodeAnalyzer::isTextLiteral)
+                                .map(this::extractPromptText).orElse(value.value()));
                 getPromptVariable(valueNode).ifPresent(data -> promptVariables.put(fieldName, data));
             }
         }
@@ -1066,7 +1072,8 @@ public class CodeAnalyzer extends NodeVisitor {
     private Optional<Map<String, Object>> getPromptVariable(Node node) {
         Optional<Symbol> symbol = semanticModel.symbol(node);
         Optional<ExpressionNode> initializer = getVariableInitializer(node).filter(CodeAnalyzer::isPromptText);
-        if (symbol.isEmpty() || initializer.isEmpty()) {
+        // A constant cannot take the template the editor writes back.
+        if (symbol.isEmpty() || initializer.isEmpty() || symbol.get().kind() == SymbolKind.CONSTANT) {
             return Optional.empty();
         }
         ExpressionNode expr = initializer.get();
@@ -1083,6 +1090,11 @@ public class CodeAnalyzer extends NodeVisitor {
                 "lineRange", expr.lineRange(),
                 "filePath", filePath.get().toString(),
                 "references", semanticModel.references(symbol.get(), false).size()));
+    }
+
+    private static boolean isTextLiteral(ExpressionNode expr) {
+        return expr.kind() == SyntaxKind.STRING_LITERAL || expr.kind() == SyntaxKind.STRING_TEMPLATE_EXPRESSION
+                || expr.kind() == SyntaxKind.RAW_TEMPLATE_EXPRESSION;
     }
 
     // Literals with escapes or "${" are skipped: written back as a template, they would no longer be literal.

@@ -143,7 +143,9 @@ public class ModelGeneratorTest extends AbstractLSTest {
                 {"templateAgent", "\"Teacher\"", "Teach ${topic}.", "\"Teacher\"", "teachInstructions"},
                 {"functionAgent", null, null, "", ""},
                 {"quotedKeyAgent", "\"Analyst\"", "Summarize data.", "\"Analyst\"", "Summarize data."},
-                {"spreadAgent", null, null, "", ""}
+                {"spreadAgent", null, null, "", ""},
+                {"callVarAgent", "callRole", "combinedNote", "callRole", "combinedNote"},
+                {"constAgent", "Reviewer", "Review the code.", "CONST_ROLE", "CONST_INSTRUCTIONS"}
         };
     }
 
@@ -187,6 +189,10 @@ public class ModelGeneratorTest extends AbstractLSTest {
 
         JsonObject nestedTemplate = getAgentNode("nestedTemplateAgent").getAsJsonObject("properties");
         Assert.assertNull(getPromptVariable(nestedTemplate, "instructions"));
+
+        JsonObject constant = getAgentNode("constAgent").getAsJsonObject("properties");
+        Assert.assertNull(getPromptVariable(constant, "role"));
+        Assert.assertNull(getPromptVariable(constant, "instructions"));
     }
 
     @DataProvider(name = "agent-system-prompt-save")
