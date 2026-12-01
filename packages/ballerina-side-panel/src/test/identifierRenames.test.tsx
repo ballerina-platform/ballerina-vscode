@@ -776,6 +776,36 @@ describe("IdentifierEditor in-place renames", () => {
         expect(log.isTrusted(field.lineRange)).toBe(trusted);
     });
 
+    // A rename that comes back with no edits for the file falls back to the one edit at the identifier. The host
+    // says such a response is not exact (it could not read what the formatting did), so the form's ranges move by
+    // the fallback edit but are no longer trusted.
+    it("moves by the one edit at the identifier, untrusted, when an inexact rename returns no edits", async () => {
+        const renameIdentifier = jest.fn(async () => ({ renamed: true, textEdits: [], exact: false }));
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const field = identifierField("functionName", "transformPerson", nameRange());
+        const person = personRange();
+        const log = new IdentifierRenameLog();
+        log.trackFields([field]);
+        log.track(person);
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                <IdentifierEditor field={field} />
+            </TestRpcContext.Provider>,
+            { defaultValues: { functionName: "transformPerson" }, renameLog: log }
+        );
+
+        await renameTo("functionName", 0, "toEmp");
+
+        expect(log.current(person)).toEqual(range(22, "person"));
+        expect(log.isTrusted(person)).toBe(false);
+        expect(log.isRenaming()).toBe(false);
+    });
+
     // While one identifier's rename is in flight, a sibling's range may be where its identifier was before it:
     // the sibling waits, rather than send that range and rename another identifier across the project.
     it("does not start a rename while another one is in flight", async () => {
