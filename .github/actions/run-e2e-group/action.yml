@@ -106,7 +106,7 @@ runs:
     # test.describe.serial() block (see extract-failed-serial-groups.js) on top of the
     # retries the first attempt already spent on it — 3 total tries on both platforms
     # (playwright.config.js retries: 2) — would spend
-    # what's left of the 60-minute job budget on failures retries already covered, and a
+    # what's left of the job's timeout (60 or 90 minutes) on failures retries already covered, and a
     # leg killed by that timeout uploads no artifact at all. The re-run still happens on a
     # manual "Re-run failed jobs" (check-results success), which is the resume path it
     # exists for and where there is no in-run retry history to lean on instead.
