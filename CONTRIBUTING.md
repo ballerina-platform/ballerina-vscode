@@ -345,7 +345,7 @@ Release process is documented at `.github/workflows/README.md`:
   *why* is far more valuable than ten one-line conventional commits.
 - Add labels on PRs to opt into heavier CI:
     - `Checks/Run Ballerina UI Tests` — runs the bal E2E suite on the PR, on Linux (groups 1–5) and
-      Windows (groups 1–4)
+      Windows (groups 1–4). Linux group5 and the Windows groups report but do not block the PR.
     - `Checks/Run Integration Tests` — runs the L3 integration tests and capture drift
       checks against the LS jar the PR builds
     - `Runner/AWS` — runs CI on the AWS CodeBuild runner pool
