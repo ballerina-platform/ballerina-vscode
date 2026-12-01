@@ -73,6 +73,7 @@ import {
 } from "../../../utils/bi";
 import { findCurrentIntegrationCategory } from "../../../utils/function-category";
 import { pollActivityList } from "./activityRefresh";
+import { keepsFormNodeOnRefresh } from "./formRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
 import { NodePosition, STNode } from "@wso2/syntax-tree";
 import { View, ProgressIndicator, ThemeColors } from "@wso2/ui-toolkit";
@@ -236,6 +237,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
     const hasRenameOperation = useRef<boolean>(false);
+    // The node whose open form renamed an identifier in place: refreshes leave that form's node as it is
+    // (keepsFormNodeOnRefresh), and its save keeps the range the form's rename log moved.
+    const renamedInFormNodeRef = useRef<FlowNode>();
     const topNodeRef = useRef<FlowNode | Branch>();
     const targetRef = useRef<LineRange>();
     const suggestedText = useRef<string>();
@@ -476,6 +480,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             if (!isMountedRef.current) return;
             if (renames?.length > 0) {
                 hasRenameOperation.current = true;
+                renamedInFormNodeRef.current = selectedNodeRef.current;
             }
         });
 
@@ -998,7 +1003,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                 const updatedSelectedNode = searchNodesByStartLine(model.flowModel.nodes, currentSelectedNode?.codedata.lineRange.startLine);
                                 if (updatedSelectedNode
                                         && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node) {
-                                    selectedNodeRef.current = updatedSelectedNode;
+                                    if (!keepsFormNodeOnRefresh(currentSelectedNode, renamedInFormNodeRef.current)) {
+                                        selectedNodeRef.current = updatedSelectedNode;
+                                    }
                                     setSelectedNodeId(updatedSelectedNode.id);
                                 }
                             }
@@ -1105,7 +1112,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     useEffect(() => {
         const openNode = selectedNodeRef.current;
         if (!model || sidePanelView !== SidePanelView.FORM
-                || !openNode?.codedata?.lineRange?.startLine || openNode.codedata.isNew) {
+                || !openNode?.codedata?.lineRange?.startLine || openNode.codedata.isNew
+                || keepsFormNodeOnRefresh(openNode, renamedInFormNodeRef.current)) {
             return;
         }
         const matchingNode = findNodeByStartLine(model, openNode.codedata.lineRange.startLine);
@@ -1253,6 +1261,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         setSubPanel({ view: SubPanelView.UNDEFINED });
         setSelectedNodeId(undefined);
         selectedNodeRef.current = undefined;
+        renamedInFormNodeRef.current = undefined;
         nodeTemplateRef.current = undefined;
         topNodeRef.current = undefined;
         targetRef.current = undefined;
@@ -2424,14 +2433,17 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
         // The form holds a stale copy of the node, so its lineRange may be outdated
         // after source-modifying operations like renames. Patch it from selectedNodeRef
-        // which is kept up-to-date by handleRenameComplete and getFlowModel.
+        // which is kept up-to-date by handleRenameComplete and getFlowModel. Not for a form that
+        // renamed its node in place: it kept its node, and saves at the range its rename log moved.
         if (hasRenameOperation.current) {
             const selectedLineRange = selectedNodeRef.current?.codedata?.lineRange;
-            if (selectedLineRange && updatedNode.codedata) {
+            if (selectedLineRange && updatedNode.codedata
+                    && !keepsFormNodeOnRefresh(selectedNodeRef.current, renamedInFormNodeRef.current)) {
                 updatedNode.codedata.lineRange = selectedLineRange;
             }
             hasRenameOperation.current = false;
         }
+        renamedInFormNodeRef.current = undefined;
 
         // A durable-agent capability edit writes back to the entry's own range inside the
         // declaration's config literal, but the form re-stamps the submitted node with

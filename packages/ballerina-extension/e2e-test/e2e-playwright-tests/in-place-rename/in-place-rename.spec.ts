@@ -54,6 +54,23 @@ async function waitForFile(file: string, check: (src: string) => boolean, what: 
     throw new Error(`${path.basename(file)} never showed ${what}. Content:\n${src}`);
 }
 
+/**
+ * Clicks a form's Save once it is enabled, as a person would. After an in-place rename the form validates and the
+ * diagram refreshes; meanwhile Save reads "Validating..." or is disabled, and a click on it is dropped.
+ */
+async function clickSaveWhenEnabled(view: Frame, timeoutMs = 30000): Promise<void> {
+    const save = view.getByRole('button', { name: 'Save', exact: true }).last();
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await save.count() > 0 && await save.getAttribute('disabled') === null) {
+            await save.click({ force: true });
+            return;
+        }
+        await page.page.waitForTimeout(250);
+    }
+    throw new Error('Save was never enabled');
+}
+
 /** The trimmed lines of `src` that declare connections. */
 const declarations = (src: string): string[] =>
     src.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith('final http:Client '));
@@ -260,7 +277,7 @@ export default function createTests() {
                 }
                 await page.page.waitForTimeout(1000);
             }
-            await artifactWebView.getByRole('button', { name: 'Save', exact: true }).last().click({ force: true });
+            await clickSaveWhenEnabled(artifactWebView);
             const src = await waitForFile(AUTOMATION_FILE, (s) => s.includes('= 42;'), 'the saved value');
             logStep(`automation.bal after save:\n${src}`);
             const body = src.split(/\r?\n/).map((l) => l.trim());
@@ -304,7 +321,7 @@ export default function createTests() {
 
             // A description only the save writes, so the check below sees the saved source, not the renamed one.
             await artifactWebView.locator('[data-testid="textarea-functionNameDescription"] textarea').fill('Greets a person.');
-            await artifactWebView.getByRole('button', { name: 'Save', exact: true }).last().click({ force: true });
+            await clickSaveWhenEnabled(artifactWebView);
             const src = await waitForFile(FUNCTIONS_FILE, (s) => s.includes('# Greets a person.'), 'the saved function');
             logStep(`functions.bal after save:\n${src}`);
             // The renamed names and the body must survive the save. The defaults are not checked: the
