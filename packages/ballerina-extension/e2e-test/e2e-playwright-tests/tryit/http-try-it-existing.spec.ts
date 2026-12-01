@@ -96,6 +96,26 @@ async function openServiceDesignerForExistingService(webview: WebView) {
 }
 
 /**
+ * Runs every cell of the open notebook. In a narrow notebook editor, such as the split one in the 1024x720
+ * Windows runner window, VS Code moves "Run All" from the toolbar into its "..." menu; then run the same
+ * command from the palette, typing only once the palette is open.
+ */
+async function runAllNotebookCells(): Promise<void> {
+    const runAll = page.page.getByRole('button', { name: /Run All/i }).first();
+    if (await runAll.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+        await runAll.click({ force: true });
+        return;
+    }
+    await page.page.keyboard.press(os.platform() === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P');
+    const input = page.page.locator('.quick-input-widget input').first();
+    await input.waitFor({ state: 'visible', timeout: 10000 });
+    await input.fill('>Notebook: Run All');
+    await page.page.locator('.quick-input-widget .monaco-list-row', { hasText: 'Notebook: Run All' }).first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+    await page.page.keyboard.press('Enter');
+}
+
+/**
  * Drive Try It entirely from the Service Designer toolbar button. Since the
  * service was never run in this session, the button flow auto-starts it:
  *   Try It -> Hurl-vs-AI pick (first use only) -> "Run Integration"
@@ -228,7 +248,7 @@ export default function createTests() {
             expect(hurl).toContain('Content-Type: application/json');
 
             logStep('Run all notebook cells');
-            await page.page.getByRole('button', { name: /Run All/i }).first().click({ force: true });
+            await runAllNotebookCells();
             // The notebook is virtualized (only 1-2 cells ever mount, per the
             // comment above), so per-cell success states can't be counted to
             // confirm all 4 cells finished. Wait for a visible success state
@@ -314,6 +334,11 @@ export default function createTests() {
                 const testBtn = page.page.locator('.notifications-toasts, .notifications-center').getByRole('button', { name: 'Test', exact: true }).first();
                 if (await testBtn.isVisible({ timeout: 300 }).catch(() => false)) {
                     await testBtn.click({ timeout: 3000 }).catch(() => {});
+                }
+                // isVisible does not wait, so the Hurl pick checked once above is missed when it opens
+                // late; without it the scoped notebook is never written. Check again on each round.
+                if (await hurlOption.isVisible().catch(() => false)) {
+                    await hurlOption.click({ force: true }).catch(() => {});
                 }
                 await page.page.waitForTimeout(500);
             }
