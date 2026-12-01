@@ -116,7 +116,8 @@ jobs:
       - name: Count open high and critical alerts
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ needs.analyze.outputs.ref || github.ref }}
+          # If analyze failed before resolving the ref, still count the requested branch.
+          REF: ${{ needs.analyze.outputs.ref || (inputs.ref && format('refs/heads/{0}', inputs.ref)) || github.ref }}
           ANALYZE_RESULT: ${{ needs.analyze.result }}
         run: |
           set -euo pipefail
