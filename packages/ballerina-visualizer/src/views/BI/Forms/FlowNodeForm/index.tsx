@@ -70,6 +70,7 @@ import {
     getInputModeFromTypes,
     IdentifierRenameLog,
     useTrustedRange,
+    UNTRUSTED_RANGE_MESSAGE,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -2616,6 +2617,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
                     disableSaveButton={disableSaveButton || saveBlocked}
+                    saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}
@@ -2800,6 +2802,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
                     disableSaveButton={disableSaveButton || saveBlocked}
+                    saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}

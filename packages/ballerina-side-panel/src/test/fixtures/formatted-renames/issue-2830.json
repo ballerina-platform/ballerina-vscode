@@ -418,6 +418,187 @@
                     "newText": "abc"
                 }
             ]
+        },
+        {
+            "name": "the formatter adds spacing right after the renamed name, in an unformatted file",
+            "before": "int a=1;\nint z = a;",
+            "after": "int bb = 1;\nint z = bb;",
+            "nodes": [
+                {
+                    "before": "a",
+                    "after": "bb"
+                },
+                {
+                    "before": "int a=1;",
+                    "after": "int bb = 1;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 4
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": "bb"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 5
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 8
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 9
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
+        },
+        {
+            "name": "the formatter adds spacing right before a renamed reference, in an unformatted file",
+            "before": "int y=b;\nint b = 1;",
+            "after": "int y = bb;\nint bb = 1;",
+            "nodes": [
+                {
+                    "before": "b",
+                    "after": "bb"
+                },
+                {
+                    "before": "int y=b;",
+                    "after": "int y = bb;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 5
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 7
+                        }
+                    },
+                    "newText": "bb"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 4
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 5
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
+        },
+        {
+            "name": "the formatter collapses the spacing right before the renamed name, in an unformatted file",
+            "before": "int   a = 1;\nint z = 2;",
+            "after": "int bb = 1;\nint z = 2;",
+            "nodes": [
+                {
+                    "before": "a",
+                    "after": "bb"
+                },
+                {
+                    "before": "int z = 2;",
+                    "after": "int z = 2;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 3
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 7
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
         }
     ]
 }

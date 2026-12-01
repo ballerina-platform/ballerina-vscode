@@ -58,9 +58,10 @@ export function renamedFileEdits(
 }
 
 /**
- * Above this many tokens inserted or deleted, a file's change is not diffed; the LS's rename edits stand in. A rename
- * and the formatting after it change a few tokens at each reference, so even a name used hundreds of times is far
- * below it, while the diff's memory grows with its square.
+ * Above this many tokens inserted or deleted, a file's change is not diffed; the LS's rename edits stand in. Each
+ * reference costs two (the old name deleted, the new one inserted), plus any spacing the formatting changes, so a name
+ * used a few hundred times fits, while the diff's memory grows with the limit's square. Past it the edits are not
+ * exact, and the forms block Save at a range they may have moved rather than save at a wrong one.
  */
 const MAX_EDIT_DISTANCE = 2000;
 
@@ -73,6 +74,8 @@ const tokenize = (text: string): string[] =>
     text.match(/\r\n|\r|\n|[^\S\r\n]+|[\p{L}\p{N}_$\\']+|[^\p{L}\p{N}_$\\'\s]/gu) ?? [];
 
 const isLineBreak = (token: string) => token === "\n" || token === "\r\n" || token === "\r";
+
+const isWhitespace = (token: string) => /^\s+$/.test(token);
 
 /**
  * The pairs of tokens of `a` and `b` that a shortest edit script keeps (Myers' O(ND) diff), in order, as
@@ -132,8 +135,9 @@ function commonTokens(a: string[], b: string[], limit: number): Array<[number, n
  * The edits that turn a file's text before a rename into its text after the rename was saved, which also formats
  * the whole document. Each edit is in the coordinates before the rename. The two texts are diffed as tokens, line
  * breaks included (a shortest edit script keeps the most tokens in common), and each run of tokens between kept ones
- * is one edit. So the formatter joining a declaration's lines is one edit of the whitespace between them, and the
- * statement after it, renamed reference and all, keeps its place. Undefined when the change is too large to diff.
+ * is one edit, with the whitespace at either end of the run split off into edits of its own. So the formatter joining
+ * a declaration's lines is one edit of the whitespace between them, and the statement after it, renamed reference and
+ * all, keeps its place. Undefined when the change is too large to diff.
  */
 export function textEditsBetween(before: string, after: string): RenameTextEdit[] | undefined {
     const oldTokens = tokenize(before);
@@ -169,14 +173,33 @@ export function textEditsBetween(before: string, after: string): RenameTextEdit[
         return undefined;
     }
     const edits: RenameTextEdit[] = [];
+    const push = (fromI: number, toI: number, fromJ: number, toJ: number) => {
+        if (fromI < toI || fromJ < toJ) {
+            edits.push({
+                range: { start: positions[head + fromI], end: positions[head + toI] },
+                newText: b.slice(fromJ, toJ).join(""),
+            });
+        }
+    };
     let i = 0;
     let j = 0;
     for (const [keptI, keptJ] of [...kept, [a.length, b.length] as [number, number]]) {
-        if (i < keptI || j < keptJ) {
-            edits.push({
-                range: { start: positions[head + i], end: positions[head + keptI] },
-                newText: b.slice(j, keptJ).join(""),
-            });
+        // Whitespace at either end of a run is an edit of its own, so the spacing the formatter adds or removes next
+        // to a renamed name is not taken as part of the name: `a=` to `bb =` is `a` to `bb` and a space inserted after.
+        let coreI = i;
+        let coreJ = j;
+        while (coreI < keptI && isWhitespace(a[coreI])) { coreI++; }
+        while (coreJ < keptJ && isWhitespace(b[coreJ])) { coreJ++; }
+        let coreEndI = keptI;
+        let coreEndJ = keptJ;
+        while (coreEndI > coreI && isWhitespace(a[coreEndI - 1])) { coreEndI--; }
+        while (coreEndJ > coreJ && isWhitespace(b[coreEndJ - 1])) { coreEndJ--; }
+        if (coreI === coreEndI && coreJ === coreEndJ) {
+            push(i, keptI, j, keptJ);
+        } else {
+            push(i, coreI, j, coreJ);
+            push(coreI, coreEndI, coreJ, coreEndJ);
+            push(coreEndI, keptI, coreEndJ, keptJ);
         }
         i = keptI + 1;
         j = keptJ + 1;

@@ -20,6 +20,10 @@ import { useEffect, useReducer } from "react";
 import { LineRange } from "@wso2/ballerina-core";
 import { IdentifierRenameLog } from "./identifierRenames";
 
+/** Why a host's Save is disabled while its range is not trusted (see useTrustedRange); shown with the form. */
+export const UNTRUSTED_RANGE_MESSAGE =
+    "The source changed in a way this form can't follow. Reopen the form to save your changes.";
+
 /**
  * Whether a host can still save its node at the range it tracks in a rename log (IdentifierRenameLog.isTrusted),
  * kept up to date as renames are logged. A host disables saving while it is false: the range may no longer cover

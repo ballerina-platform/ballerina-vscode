@@ -20,6 +20,7 @@ import React, { forwardRef, useCallback, useMemo, useEffect, useState, useRef } 
 import isEqual from "lodash/isEqual";
 import { useForm } from "react-hook-form";
 import {
+    Banner,
     Button,
     Codicon,
     ErrorBanner,
@@ -429,6 +430,8 @@ export interface FormProps {
     nestedForm?: boolean;
     isInferredReturnType?: boolean;
     disableSaveButton?: boolean;
+    /** Why the host disabled Save, when the user can't otherwise tell; shown above the fields. */
+    saveBlockedReason?: string;
     compact?: boolean;
     concertRequired?: boolean;
     concertMessage?: string;
@@ -512,6 +515,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         popupManager,
         formDiagnostics,
         formDiagnosticsAction,
+        saveBlockedReason,
         serverValidationErrors,
         compact = false,
         isInferredReturnType,
@@ -1410,6 +1414,11 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                             {formDiagnosticsAction}
                         </S.FormDiagnosticsActionContainer>
                     )}
+                </S.FormDiagnosticsContainer>
+            )}
+            {saveBlockedReason && (
+                <S.FormDiagnosticsContainer data-testid="form-save-blocked">
+                    <Banner type="warning" icon={<Codicon name="warning" />} message={saveBlockedReason} />
                 </S.FormDiagnosticsContainer>
             )}
             {unmappedValidationErrors.length > 0 && (

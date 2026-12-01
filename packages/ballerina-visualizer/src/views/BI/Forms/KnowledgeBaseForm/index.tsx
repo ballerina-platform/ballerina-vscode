@@ -30,6 +30,7 @@ import {
     FormImports,
     IdentifierRenameLog,
     useTrustedRange,
+    UNTRUSTED_RANGE_MESSAGE,
 } from "@wso2/ballerina-side-panel";
 import { convertNodePropertiesToFormFields, getFormProperties, getImportsForFormFields } from "../../../../utils/bi";
 import { cloneDeep } from "lodash";
@@ -312,6 +313,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 footerActionButton={footerActionButton}
                                 onSubmit={handleSubmit}
                                 disableSaveButton={!isFormValid || !rangeTrusted}
+                                saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                                 isSaving={showProgressIndicator || saving}
                                 onChange={(fieldKey, value, allValues) => {
                                     updateNodePropertyValue(fieldKey, value);

@@ -36,6 +36,7 @@ import type { LineRange } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
 import { Form } from "../components/Form";
 import { IdentifierRenameLog } from "../components/editors/identifierRenames";
+import { UNTRUSTED_RANGE_MESSAGE, useTrustedRange } from "../components/editors/useTrustedRange";
 import { TestRpcContext } from "./rpcHarness";
 
 // `final http:Client httpClient = check new ("https://foo.bar/baz");` on line 2 of connections.bal.
@@ -68,9 +69,29 @@ const stub = <T extends object>(known: T, fallback: () => unknown): T =>
         get: (target, key) => (key in target || key === "then" ? (target as any)[key] : fallback()),
     });
 
-function renderForm(renameLog: IdentifierRenameLog) {
+// A host as FlowNodeForm and KnowledgeBaseForm wire it: Save is disabled while the host's range is not trusted,
+// and the form says why.
+function Host({ renameLog, range }: { renameLog: IdentifierRenameLog; range: LineRange }) {
+    const tracked = renameLog.trackHostRange(range);
+    const trusted = useTrustedRange(renameLog, tracked);
+    return (
+        <Form
+            formFields={[nameField()]}
+            submitText="Update Connection"
+            onSubmit={() => {}}
+            targetLineRange={range}
+            fileName="connections.bal"
+            renameLog={renameLog}
+            disableSaveButton={!trusted}
+            saveBlockedReason={trusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
+        />
+    );
+}
+
+function renderForm(renameLog: IdentifierRenameLog, { exact = true, host = false } = {}) {
     const renameIdentifier = jest.fn(async ({ newName }: { newName: string }) => ({
         renamed: true,
+        exact,
         textEdits: [{
             newText: newName,
             range: { start: { line: 2, character: NAME_AT }, end: { line: 2, character: NAME_AT + "httpClient".length } },
@@ -83,14 +104,16 @@ function renderForm(renameLog: IdentifierRenameLog) {
     );
     render(
         <TestRpcContext.Provider value={{ rpcClient }}>
-            <Form
-                formFields={[nameField()]}
-                submitText="Update Connection"
-                onSubmit={() => {}}
-                targetLineRange={nodeRange()}
-                fileName="connections.bal"
-                renameLog={renameLog}
-            />
+            {host ? <Host renameLog={renameLog} range={nodeRange()} /> : (
+                <Form
+                    formFields={[nameField()]}
+                    submitText="Update Connection"
+                    onSubmit={() => {}}
+                    targetLineRange={nodeRange()}
+                    fileName="connections.bal"
+                    renameLog={renameLog}
+                />
+            )}
         </TestRpcContext.Provider>
     );
 }
@@ -138,6 +161,29 @@ describe("Form with a host rename log", () => {
         const fresh = { ...nodeRange(), endLine: { line: 2, offset: LINE.length + 8 } };
         log.track(fresh);
         expect(log.current(fresh)).toBe(fresh);
+    });
+
+    it("disables the host's Save and says why after a rename that left out the formatting", async () => {
+        const log = new IdentifierRenameLog();
+        renderForm(log, { exact: false, host: true });
+        const save = () => screen.getByText("Update Connection").closest("vscode-button");
+        expect(screen.queryByText(UNTRUSTED_RANGE_MESSAGE)).toBeNull();
+        expect(save()).not.toHaveAttribute("disabled");
+
+        await renameTo("petStoreHttpClient");
+
+        expect(await screen.findByText(UNTRUSTED_RANGE_MESSAGE)).toBeTruthy();
+        expect(save()).toHaveAttribute("disabled");
+    });
+
+    it("keeps the host's Save enabled, with no message, after an exact rename", async () => {
+        const log = new IdentifierRenameLog();
+        renderForm(log, { host: true });
+
+        await renameTo("petStoreHttpClient");
+
+        expect(screen.queryByText(UNTRUSTED_RANGE_MESSAGE)).toBeNull();
+        await waitFor(() => expect(screen.getByText("Update Connection").closest("vscode-button")).not.toHaveAttribute("disabled"));
     });
 
     it("leaves the host's range unchanged when nothing is renamed", () => {
