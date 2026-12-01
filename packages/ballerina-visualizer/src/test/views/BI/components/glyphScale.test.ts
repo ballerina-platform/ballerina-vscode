@@ -17,6 +17,7 @@
  */
 
 import { GLYPH_SCALE, glyphScaleSx } from "../../../../views/BI/components/glyphScale";
+import issue3084 from "./fixtures/issue-3084.json";
 
 describe("glyphScaleSx", () => {
     // Shrinking only: a glyph listed here is one drawn without padding, so it is never enlarged, and it keeps its
@@ -29,6 +30,12 @@ describe("glyphScaleSx", () => {
             transform: `scale(${scale})`,
             transformOrigin: "center",
         });
+    });
+
+    // A reported unpadded glyph has to be listed, so the rule above covers it.
+    it.each(issue3084.unpaddedGlyphs)("shrinks the reported %s", (iconName) => {
+        expect(GLYPH_SCALE[iconName]).toBeDefined();
+        expect(glyphScaleSx(iconName)).toBeDefined();
     });
 
     it("leaves a padded glyph untouched", () => {
