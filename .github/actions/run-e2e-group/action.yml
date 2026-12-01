@@ -73,9 +73,16 @@ runs:
         # captures its own failure screenshots (setup.ts) and session video (test.list.ts)
         # on both platforms; only the whole-session record.mp4 is Linux-only.
         if [ "$RUNNER_OS" = "Windows" ]; then
+          # Diagnostic: Windows legs lose their runner mid-run, so the resource samples are
+          # written into this step's log while the tests run (see sample-resources.ps1).
+          pwsh -NoProfile -File "$GITHUB_ACTION_PATH/sample-resources.ps1" &
+          sampler=$!
           cd packages/ballerina-extension
-          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP"
-          exit
+          status=0
+          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP" || status=$?
+          touch "$RUNNER_TEMP/stop-resource-sampler"
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
         fi
         export $(dbus-launch)
         export DISPLAY=:98.0
