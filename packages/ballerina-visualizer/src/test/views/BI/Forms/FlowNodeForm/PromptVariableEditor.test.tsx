@@ -22,7 +22,7 @@ import { act } from "react-dom/test-utils";
 
 const mockApplyModifications = jest.fn(async (..._args: any[]) => true);
 
-jest.mock("../../../../utils/utils", () => ({
+jest.mock("../../../../../utils/utils", () => ({
     __esModule: true,
     applyModifications: (...args: any[]) => mockApplyModifications(...args),
     textToModifications: (text: string, position: any) => [{ text, position }],
@@ -44,12 +44,16 @@ jest.mock("@wso2/ballerina-rpc-client", () => ({
 jest.mock("@wso2/ballerina-side-panel", () => ({
     __esModule: true,
     InputMode: { PROMPT: "Prompt" },
-    ExpandedEditor: ({ field, value, onChange, footer }: any) => (
+    getPropertyFromFormField: (field: any) => ({ key: field.key }),
+    ExpandedEditor: ({ field, value, onChange, onClose, formDiagnostics, footer }: any) => (
         <div data-testid="prompt-editor">
             <h3>{field.label}</h3>
             <span data-testid="prompt-value">{value}</span>
-            <button onClick={() => onChange("string `Line one\nLine `two``")}>Type</button>
-            <button onClick={() => onChange("")}>Clear</button>
+            <span data-testid="prompt-errors">{formDiagnostics?.map((d: any) => d.message).join(",")}</span>
+            <button onClick={() => onChange("string `Line one\nLine `two``", 5)}>Type</button>
+            <button onClick={() => onChange("string `${", 10)}>Interpolate</button>
+            <button onClick={() => onChange("", 0)}>Clear</button>
+            <button onClick={onClose}>Minimize</button>
             {footer}
         </div>
     ),
@@ -63,7 +67,11 @@ jest.mock("@wso2/ui-toolkit", () => ({
     ThemeColors: new Proxy({}, { get: () => "#000" }),
 }));
 
-import { escapeTemplateBackticks, shiftLineRange, usePromptVariableEditor } from "./PromptVariableEditor";
+import {
+    escapeTemplateBackticks,
+    shiftLineRange,
+    usePromptVariableEditor,
+} from "../../../../../views/BI/Forms/FlowNodeForm/PromptVariableEditor";
 
 declare global {
     var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -99,6 +107,16 @@ const roleField: any = { key: "role", label: "Role", value: "Tutor", metadata: {
 const agentRange = range("agents.bal", 8, 8);
 
 let latest: ReturnType<typeof usePromptVariableEditor>;
+let diagnosticsOf: (value: string) => any[] = () => [];
+const expressionEditor: any = {
+    completions: [],
+    triggerCharacters: ["{"],
+    retrieveCompletions: jest.fn(),
+    getExpressionFormDiagnostics: jest.fn(
+        async (_show: boolean, value: string, key: string, _property: any, set: (d: any) => void) =>
+            set({ key, diagnostics: diagnosticsOf(value) })
+    ),
+};
 const fields = [roleField, instructionsField];
 
 function Harness({ input = fields }: { input?: any[] }) {
@@ -108,7 +126,7 @@ function Harness({ input = fields }: { input?: any[] }) {
             {latest.fields.map((field) => field.actionCallback && (
                 <button key={field.key} onClick={field.actionCallback}>{field.actionLabel}</button>
             ))}
-            {latest.promptVariableEditor}
+            {latest.renderPromptVariableEditor?.(expressionEditor)}
         </>
     );
 }
@@ -122,6 +140,8 @@ describe("usePromptVariableEditor", () => {
 
     beforeEach(() => {
         mockApplyModifications.mockClear();
+        expressionEditor.retrieveCompletions.mockClear();
+        diagnosticsOf = () => [];
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -135,11 +155,11 @@ describe("usePromptVariableEditor", () => {
 
     it("links only fields that reference a prompt variable", () => {
         expect(latest.fields[0].actionCallback).toBeUndefined();
-        expect(button(container, "Open in Prompt Editor")).toBeDefined();
+        expect(button(container, "Edit Variable")).toBeDefined();
     });
 
     it("opens the variable's text and saves it to the initializer", async () => {
-        await act(async () => button(container, "Open in Prompt Editor").click());
+        await act(async () => button(container, "Edit Variable").click());
 
         expect(container.querySelector("h3").textContent).toBe("tutorInstructions");
         expect(container.querySelector("[data-testid=prompt-value]").textContent).toBe("Explain step by step.");
@@ -161,30 +181,66 @@ describe("usePromptVariableEditor", () => {
 
     it("drops the link while the field no longer refers to the variable", () => {
         act(() => latest.onFieldChange("instructions", "string `${tutorInstructions}`"));
-        expect(button(container, "Open in Prompt Editor")).toBeUndefined();
+        expect(button(container, "Edit Variable")).toBeUndefined();
 
         act(() => latest.onFieldChange("instructions", "tutorInstructions"));
-        expect(button(container, "Open in Prompt Editor")).toBeDefined();
+        expect(button(container, "Edit Variable")).toBeDefined();
     });
 
     it("removes its own link from fields the form feeds back", () => {
         const fedBack = latest.fields;
         act(() => latest.onFieldChange("instructions", "string `${tutorInstructions}`"));
         act(() => root.render(<Harness input={fedBack} />));
-        expect(button(container, "Open in Prompt Editor")).toBeUndefined();
+        expect(button(container, "Edit Variable")).toBeUndefined();
     });
 
     it("writes an empty template when the prompt is cleared", async () => {
-        await act(async () => button(container, "Open in Prompt Editor").click());
+        await act(async () => button(container, "Edit Variable").click());
         act(() => button(container, "Clear").click());
         await act(async () => button(container, "Save").click());
 
         expect(mockApplyModifications.mock.calls[0][1][0].text).toBe("string ``");
     });
 
+    it("keeps the draft when the editor is minimized", async () => {
+        await act(async () => button(container, "Edit Variable").click());
+        act(() => button(container, "Type").click());
+        act(() => button(container, "Minimize").click());
+        expect(container.querySelector("[data-testid=prompt-editor]")).toBeNull();
+
+        await act(async () => button(container, "Edit Variable").click());
+        expect(container.querySelector("[data-testid=prompt-value]").textContent).toBe("string `Line one\nLine `two``");
+        expect(button(container, "Save").disabled).toBe(false);
+    });
+
+    it("asks the form for completions and blocks saving on errors", async () => {
+        diagnosticsOf = (value) => value.includes("${") ? [{ message: "undefined symbol", severity: 1 }] : [];
+        await act(async () => button(container, "Edit Variable").click());
+        await act(async () => button(container, "Interpolate").click());
+
+        expect(expressionEditor.retrieveCompletions).toHaveBeenLastCalledWith("string `${", { key: "instructions" }, 10, "{");
+        expect(container.querySelector("[data-testid=prompt-errors]").textContent).toBe("undefined symbol");
+        expect(button(container, "Save").disabled).toBe(true);
+
+        await act(async () => button(container, "Type").click());
+        expect(button(container, "Save").disabled).toBe(false);
+    });
+
+    it("reports a write that throws", async () => {
+        const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        mockApplyModifications.mockRejectedValueOnce(new Error("EACCES"));
+        await act(async () => button(container, "Edit Variable").click());
+        act(() => button(container, "Type").click());
+        await act(async () => button(container, "Save").click());
+
+        expect(container.textContent).toContain("could not be saved");
+        expect(error).toHaveBeenCalled();
+        error.mockRestore();
+    });
+
     it("keeps the editor open when the write fails", async () => {
         mockApplyModifications.mockResolvedValueOnce(false);
-        await act(async () => button(container, "Open in Prompt Editor").click());
+        await act(async () => button(container, "Edit Variable").click());
         act(() => button(container, "Type").click());
         await act(async () => button(container, "Save").click());
 

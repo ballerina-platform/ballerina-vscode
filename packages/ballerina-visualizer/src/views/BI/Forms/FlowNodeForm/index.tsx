@@ -415,7 +415,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             return field;
         });
     }, [baseFields, props.fieldOverrides]);
-    const { fields, targetLineRange, promptVariableEditor, onFieldChange: onPromptFieldChange } =
+    const { fields, targetLineRange, renderPromptVariableEditor, onFieldChange: onPromptFieldChange } =
         usePromptVariableEditor(overriddenFields, renamedTargetLineRange, node?.codedata?.lineRange?.fileName);
 
     /* Expression editor related state and ref variables */
@@ -2901,10 +2901,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         />
                     </DynamicModal>
                 )}
-            {promptVariableEditor && (
+            {renderPromptVariableEditor && (
                 // The prompt editor reads the expression tokens that render interpolations as chips from here.
                 <FormContext.Provider value={{ expressionEditor } as React.ContextType<typeof FormContext>}>
-                    {promptVariableEditor}
+                    {renderPromptVariableEditor(expressionEditor)}
                 </FormContext.Provider>
             )}
         </EditorContext.Provider>
