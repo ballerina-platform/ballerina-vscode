@@ -105,17 +105,18 @@ export const applyModifications = async (rpcClient: BallerinaRpcClient, modifica
             uri: URI.file(filePath).toString(),
         },
     });
-    if (parseSuccess) {
-        rpcClient.getVisualizerRpcClient().addToUndoStack({
-            source: newSource,
-            filePath,
-        });
-        await langServerRPCClient.updateFileContent({
-            content: newSource,
-            filePath
-        });
+    if (!parseSuccess) {
+        return false;
     }
-    return parseSuccess;
+    rpcClient.getVisualizerRpcClient().addToUndoStack({
+        source: newSource,
+        filePath,
+    });
+    const { status } = await langServerRPCClient.updateFileContent({
+        content: newSource,
+        filePath
+    });
+    return status;
 };
 
 // Parameter object for ParamManager
