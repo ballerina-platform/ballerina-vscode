@@ -623,7 +623,7 @@ describe("IdentifierEditor in-place renames", () => {
             ({ newText, range: { start: { line: 4, character: start }, end: { line: 4, character: start + 1 } } });
         const renameIdentifier = jest.fn(async ({ newName }: { newName: string }) => (newName === "abc"
             ? { renamed: true, textEdits: [edit(15, "abc"), edit(26, "abc")] }
-            : { renamed: true, textEdits: [edit(36, newName)] }));
+            : { renamed: true, textEdits: [edit(40, newName)] }));
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 renameIdentifier,
@@ -653,6 +653,8 @@ describe("IdentifierEditor in-place renames", () => {
             ["abc", { line: 4, character: 15 }],
             ["cee", { line: 4, character: 40 }],
         ]);
+        expect(log.current(fields[1].lineRange)).toEqual(range(40, "cee"));
+        expect(log.isTrusted(fields[1].lineRange)).toBe(true);
     });
 
     // The extension host tells the views about the rename before it answers. A host that reads its
@@ -689,6 +691,41 @@ describe("IdentifierEditor in-place renames", () => {
 
         expect(log.current(fresh)).toBe(fresh);
         expect(log.current(stale)).toEqual(fresh);
+        // It may also have been read before the rename and delivered late (below): the two readings disagree, so
+        // the form is not to save at it until it reads it again. The range read before the rename is still trusted.
+        expect(log.isTrusted(fresh)).toBe(false);
+        expect(log.isTrusted(stale)).toBe(true);
+    });
+
+    // A host's read started before the rename and answered while it was in flight: the range is from before the
+    // rename, though the log first sees it after the rename began. The log can't tell it from a reading after the
+    // rename, so it trusts it only where both agree: where the rename's edits leave it.
+    it("does not trust a range first seen while a rename was in flight, unless the rename leaves it where it is", () => {
+        const log = new IdentifierRenameLog();
+        const slot = log.begin();
+        const lateStale = range(0, "function transformPerson(Person person)");
+        const below = range(0, "int x = 1;", 6);
+        log.track(lateStale);
+        log.track(below);
+
+        expect(log.isTrusted(lateStale)).toBe(false);
+        expect(log.isTrusted(below)).toBe(false);
+
+        log.complete(slot, [{ fileName: "data_mappings.bal", line: 4, offset: 9, delta: -10 }]);
+
+        expect(log.isTrusted(lateStale)).toBe(false);
+        expect(log.isTrusted(below)).toBe(true);
+        expect(log.current(below)).toBe(below);
+    });
+
+    it("does not trust a range first seen while a rename was in flight when that rename was not exact", () => {
+        const log = new IdentifierRenameLog();
+        const slot = log.begin();
+        const below = range(0, "int x = 1;", 6);
+        log.track(below);
+        log.complete(slot, [{ fileName: "data_mappings.bal", line: 4, offset: 9, delta: -10 }], false);
+
+        expect(log.isTrusted(below)).toBe(false);
     });
 
     // After a rename the log could not follow, the next identifier's range may be on another identifier: renaming

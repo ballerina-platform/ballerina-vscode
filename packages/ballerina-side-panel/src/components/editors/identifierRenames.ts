@@ -227,12 +227,17 @@ export class IdentifierRenameLog {
     private readonly pending = new Set<number>();
     private readonly listeners = new Set<() => void>();
     private readonly trackedFrom = new WeakMap<object, number>();
+    /** For a range first seen while renames were in flight: their places. It may have been read before or after them. */
+    private readonly seenDuring = new WeakMap<object, number[]>();
     private hostRange: LineRange | undefined;
 
     /** Starts tracking a range read from the current source; a range already tracked is left as is. */
     track(range: LineRange | undefined) {
         if (range && typeof range === "object" && !this.trackedFrom.has(range)) {
             this.trackedFrom.set(range, this.renames.length);
+            if (this.pending.size > 0) {
+                this.seenDuring.set(range, [...this.pending]);
+            }
         }
     }
 
@@ -271,9 +276,10 @@ export class IdentifierRenameLog {
     }
 
     /**
-     * Takes a rename's place in the log before it edits the source. Ranges tracked from now on are read
-     * after it, so its edits do not move them. Returns the place to complete once the LS answers; a rename
-     * that never completes moves nothing.
+     * Takes a rename's place in the log before it edits the source. Ranges tracked from now on are taken as read
+     * after it, so its edits do not move them; one tracked before it completes may also be a reading from before it,
+     * delivered late, so it is trusted only if the rename's edits leave it where it is (see isTrusted). Returns the
+     * place to complete once the LS answers; a rename that never completes moves nothing.
      */
     begin(): number {
         this.renames.push([]);
@@ -328,13 +334,24 @@ export class IdentifierRenameLog {
 
     /**
      * Whether `current` can be relied on for a range: every rename since it was read gave all it changed, and none
-     * replaced text across one of the range's ends. A range that can't is not to be written to, or renamed at, until
-     * it is read again; an untracked range is taken as it is.
+     * replaced text across one of the range's ends. A range first seen while a rename was in flight is relied on only
+     * once that rename has completed and its edits leave the range where it is, so that a reading from before the
+     * rename and one from after it agree. A range that can't is not to be written to, or renamed at, until it is read
+     * again; an untracked range is taken as it is.
      */
     isTrusted(range: LineRange | undefined): boolean {
         const from = range ? this.trackedFrom.get(range) : undefined;
         if (from === undefined) {
             return true;
+        }
+        for (const slot of this.seenDuring.get(range) ?? []) {
+            if (this.pending.has(slot) || this.inexact.has(slot)) {
+                return false;
+            }
+            const moved = mapRangeForRenames(range, [this.renames[slot]]);
+            if (!moved.certain || !sameRange(moved.range, range)) {
+                return false;
+            }
         }
         for (let slot = from; slot < this.renames.length; slot++) {
             if (this.inexact.has(slot)) {
