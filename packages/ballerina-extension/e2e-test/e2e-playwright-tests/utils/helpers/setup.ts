@@ -229,14 +229,16 @@ export function executeBallPullCommand(modules: string[] = ['ballerina/task:2.7.
     for (const module of modules) {
         console.log(`Executing bal pull ${module}...`);
         try {
-            // Windows installs `bal.bat`, and Node spawns .bat/.cmd files only with `shell: true`
-            // (CVE-2024-27980), so without it the pull fails and the Central cache stays cold.
-            // `module` comes from the caller's literals, never from external input.
-            execFileSync(process.platform === 'win32' ? 'bal.bat' : 'bal', ['pull', module], {
-                stdio: 'pipe',
-                timeout: 180000,
-                shell: process.platform === 'win32',
-            });
+            // Windows installs `bal.bat`, and Node runs .bat/.cmd files only through a shell
+            // (CVE-2024-27980), so without one the pull fails and the Central cache stays cold. The
+            // command is built as a string there: Node 24 warns (DEP0190) when an args array is
+            // passed with `shell: true`. `module` comes from the caller's literals, never from external input.
+            const options = { stdio: 'pipe' as const, timeout: 180000 };
+            if (process.platform === 'win32') {
+                execSync(`bal.bat pull ${module}`, options);
+            } else {
+                execFileSync('bal', ['pull', module], options);
+            }
             console.log(`✓ Successfully executed bal pull ${module}`);
         } catch (err) {
             const details = err as { stdout?: unknown; stderr?: unknown; message?: string };

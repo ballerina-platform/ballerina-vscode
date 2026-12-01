@@ -155,8 +155,10 @@ export default function createTests() {
             // panel's connection list for the new entry's text.
             // ProjectExplorer.findItem() only waits 5s per tree level, which
             // can be too short on a slower CI runner while the LS re-indexes
-            // after the save — retry instead of a single attempt. Three attempts
-            // were not enough on the Windows runner: the entry appeared just after.
+            // after the save — retry instead of a single attempt. Six attempts, not
+            // three: on the Windows runner the entry appeared just after the third.
+            // This suite is skipped on Windows for now (see the skip above); the
+            // extra attempts are for when that skip is removed.
             let connectionListed = false;
             for (let attempt = 0; attempt < 6 && !connectionListed; attempt++) {
                 connectionListed = await projectExplorer.findItem([DEFAULT_PROJECT_NAME, 'Connections', CONNECTION_NAME])
