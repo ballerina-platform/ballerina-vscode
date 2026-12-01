@@ -33,6 +33,7 @@
 import * as vscode from "vscode";
 import {
     type CloudEnvName,
+    ENVIRONMENTS,
     type IWso2PlatformExtensionAPI,
     type IWso2PlatformExtensionGate,
     PLATFORM_EXTENSION_API_VERSION,
@@ -40,7 +41,7 @@ import {
     isCloudError,
 } from "@wso2/wso2-cloud-client";
 import type { CloudAccess } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
-import { WSO2_CLOUD_AUTH_PROVIDER_ID, readCloudEnvName, scopeForEnv } from "@wso2/wso2-cloud-client/vscode";
+import { WSO2_CLOUD_AUTH_PROVIDER_ID, readCloudEnvName, scopeForEnv, scopeForPlatform } from "@wso2/wso2-cloud-client/vscode";
 
 /** `publisher.name` of the WSO2 Integrator extension, which hosts the cloud features. */
 export const WI_EXTENSION_ID = "wso2.wso2-integrator";
@@ -72,9 +73,47 @@ export function getCloudEnvName(gate: IWso2PlatformExtensionGate | undefined = k
     return configuredEnvName;
 }
 
-/** The scope a session is requested with: sessions are per environment. */
-export function cloudSessionScopes(env: CloudEnvName = getCloudEnvName()): string[] {
-    return [scopeForEnv(env)];
+/**
+ * The WSO2 Integrator Copilot backend of a WSO2 Cloud environment, the one in use by default, or undefined where it has
+ * none. For the environment WSO2 Integrator works in, the one WSO2 Integrator uses, its overrides included (dev's
+ * comes from WSO2_CLOUD_COPILOT_URL, like dev's other hosts): WSO2 Integrator exchanges the WSO2 Cloud token only
+ * there, so this extension names the same. For another environment, such as the production region a Copilot token
+ * was exchanged for before a switch, the one built into the package.
+ */
+export function getCopilotUrl(cloudEnv: string = getCloudEnvName(), gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
+    const inUse = platformConfigOf(gate);
+    // A WSO2 Integrator from before the Copilot backend was an environment's host names none: the package's is used.
+    if (inUse?.name === cloudEnv && typeof inUse.copilotUrl === "string") {
+        return inUse.copilotUrl || undefined;
+    }
+    return (isCloudEnvName(cloudEnv) ? ENVIRONMENTS[cloudEnv].copilotUrl : "") || undefined;
+}
+
+/** Every Copilot backend a request may have been built on: the package's and the one WSO2 Integrator uses. */
+export function knownCopilotUrls(gate: IWso2PlatformExtensionGate | undefined = knownGate): string[] {
+    const urls = Object.values(ENVIRONMENTS).map((environment) => environment.copilotUrl);
+    const inUse = platformConfigOf(gate)?.copilotUrl;
+    return [...new Set([...urls, ...(typeof inUse === "string" ? [inUse] : [])])].filter((url) => !!url);
+}
+
+/** WSO2 Integrator's platform config, or undefined when it has not been reached or cannot say. */
+function platformConfigOf(gate: IWso2PlatformExtensionGate | undefined): { name?: string; copilotUrl?: unknown; platform?: unknown } | undefined {
+    try {
+        return gate?.getPlatformConfig();
+    } catch {
+        return undefined;
+    }
+}
+
+/** The platform WSO2 Integrator works against when it is not WSO2 Cloud, such as `devant`; undefined for WSO2 Cloud. */
+export function getCloudPlatform(gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
+    const platform = platformConfigOf(gate)?.platform;
+    return typeof platform === "string" && platform ? platform : undefined;
+}
+
+/** The scopes a session is requested with: sessions are per environment, and per platform when it is not WSO2 Cloud. */
+export function cloudSessionScopes(env: CloudEnvName = getCloudEnvName(), platform: string | undefined = getCloudPlatform()): string[] {
+    return platform ? [scopeForEnv(env), scopeForPlatform(platform)] : [scopeForEnv(env)];
 }
 
 /** What WSO2 Integrator exports, and whether this extension can speak to it. */
@@ -152,7 +191,7 @@ let accessDeclined = false;
 
 async function readApiKey(gate: IWso2PlatformExtensionGate, options: CloudSessionOptions): Promise<string | undefined> {
     try {
-        const scopes = cloudSessionScopes(getCloudEnvName(gate));
+        const scopes = cloudSessionScopes(getCloudEnvName(gate), getCloudPlatform(gate));
         const granted = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, scopes, {
             silent: options.askAccess || options.silent ? true : undefined,
         });
@@ -220,7 +259,7 @@ export async function requestCloudAccess(): Promise<boolean> {
         return false;
     }
     try {
-        const session = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, cloudSessionScopes(getCloudEnvName(gate)), { createIfNone: true });
+        const session = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, cloudSessionScopes(getCloudEnvName(gate), getCloudPlatform(gate)), { createIfNone: true });
         accessDeclined = false;
         return !!session;
     } catch (error) {
