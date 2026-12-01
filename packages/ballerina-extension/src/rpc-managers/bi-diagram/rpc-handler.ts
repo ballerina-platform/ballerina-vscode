@@ -45,6 +45,7 @@ import {
     BIDesignModelRequest,
     BIFlowModelRequest,
     BIGetEnclosedFunctionRequest,
+    BIGetTypeShapeRequest,
     BIGetVisibleVariableTypesRequest,
     BINodeTemplateRequest,
     BISearchNodesRequest,
@@ -55,7 +56,15 @@ import {
     BISourceCodeRequest,
     BreakpointRequest,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
     buildProject,
+    getFoundryImage,
+    buildFoundryImage,
+    getAgentCoreImage,
+    buildAgentCoreImage,
     ClassFieldModifierRequest,
     ComponentRequest,
     ConfigVariableRequest,
@@ -108,6 +117,7 @@ import {
     getEnclosedFunction,
     getEndOfFile,
     getExpressionCompletions,
+    getExpressionCompletionsNow,
     getExpressionDiagnostics,
     getExpressionTokens,
     getFlowModel,
@@ -141,6 +151,7 @@ import {
     getTypes,
     GetTypesRequest,
     getVisibleTypes,
+    getTypeShape,
     getVisibleVariableTypes,
     getWorkspaces,
     handleReadmeContent,
@@ -223,7 +234,9 @@ export function registerBiDiagramRpcHandlers(messenger: Messenger) {
     messenger.onRequest(createComponent, (args: ComponentRequest) => rpcManger.createComponent(args));
     messenger.onRequest(handleReadmeContent, (args: ReadmeContentRequest) => rpcManger.handleReadmeContent(args));
     messenger.onRequest(getVisibleVariableTypes, (args: BIGetVisibleVariableTypesRequest) => rpcManger.getVisibleVariableTypes(args));
+    messenger.onRequest(getTypeShape, (args: BIGetTypeShapeRequest) => rpcManger.getTypeShape(args));
     messenger.onRequest(getExpressionCompletions, (args: ExpressionCompletionsRequest) => rpcManger.getExpressionCompletions(args));
+    messenger.onRequest(getExpressionCompletionsNow, (args: ExpressionCompletionsRequest) => rpcManger.getExpressionCompletionsNow(args));
     messenger.onRequest(getDataMapperCompletions, (args: ExpressionCompletionsRequest) => rpcManger.getDataMapperCompletions(args));
     messenger.onRequest(getConfigVariablesV2, (args: ConfigVariableRequest) => rpcManger.getConfigVariablesV2(args));
     messenger.onRequest(updateConfigVariablesV2, (args: UpdateConfigVariableRequestV2) => rpcManger.updateConfigVariablesV2(args));
@@ -241,6 +254,10 @@ export function registerBiDiagramRpcHandlers(messenger: Messenger) {
     messenger.onRequest(cleanupAgentChatServices, () => rpcManger.cleanupAgentChatServices());
     messenger.onRequest(getSignatureHelp, (args: SignatureHelpRequest) => rpcManger.getSignatureHelp(args));
     messenger.onNotification(buildProject, (args: BuildMode) => rpcManger.buildProject(args));
+    messenger.onRequest(getFoundryImage, (args: FoundryImageRequest) => rpcManger.getFoundryImage(args));
+    messenger.onRequest(buildFoundryImage, (args: FoundryBuildRequest) => rpcManger.buildFoundryImage(args));
+    messenger.onRequest(getAgentCoreImage, (args: AgentCoreImageRequest) => rpcManger.getAgentCoreImage(args));
+    messenger.onRequest(buildAgentCoreImage, (args: AgentCoreBuildRequest) => rpcManger.buildAgentCoreImage(args));
     messenger.onNotification(runProject, () => rpcManger.runProject());
     messenger.onRequest(getVisibleTypes, (args: VisibleTypesRequest) => rpcManger.getVisibleTypes(args));
     messenger.onNotification(addBreakpointToSource, (args: BreakpointRequest) => rpcManger.addBreakpointToSource(args));

@@ -21,6 +21,8 @@ import { createPortal } from "react-dom";
 import styled from "@emotion/styled";
 import { Button, CheckBox, ThemeColors, SearchBox, Codicon, Divider, Typography, Dropdown, Tooltip, Icon } from "@wso2/ui-toolkit";
 import type { OptionProps } from "@wso2/ui-toolkit";
+import { AssistMark } from "@wso2/ballerina-side-panel";
+import { TOOLS_GROUP, TOOLS_INCLUDE_SLOT } from "./mcpAssist";
 
 export interface McpTool {
     name: string;
@@ -89,7 +91,7 @@ interface ToolsListProps {
     onToolScopesChange?: (toolName: string, scopes: string[]) => void;
 }
 
-const ToolsContainer = styled.div`
+export const ToolsContainer = styled.div`
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -104,7 +106,7 @@ export const ToolsHeader = styled.div<{ padding?: string }>`
     justify-content: space-between;
     padding: ${(props: { padding?: string }) => props.padding || '12px 12px 6px 12px'};
 `;
-const ToolsTitle = styled.div`
+export const ToolsTitle = styled.div`
     font-size: 14px;
     font-family: GilmerBold;
     margin-bottom: 2px;
@@ -633,17 +635,21 @@ export const McpToolsSelection: React.FC<McpToolsSelectionProps> = ({
 
     return (
         <>
-            <Dropdown
-                id="tools-include-dropdown"
-                label="Tools to Include"
-                items={toolsIncludeOptions}
-                value={toolsInclude}
-                onValueChange={(value: string) => onToolsIncludeChange?.(value)}
-                containerSx={{ width: "100%" }}
-            />
+            <div style={{ width: "100%" }}>
+                <Dropdown
+                    id="tools-include-dropdown"
+                    label="Tools to Include"
+                    items={toolsIncludeOptions}
+                    value={toolsInclude}
+                    onValueChange={(value: string) => onToolsIncludeChange?.(value)}
+                    containerSx={{ width: "100%" }}
+                />
+                <AssistMark fieldKey={TOOLS_INCLUDE_SLOT} />
+            </div>
 
             {toolsInclude === "selected" && (
                 <ToolsContainer>
+                    <AssistMark fieldKey={TOOLS_GROUP} />
                     <ToolsHeader>
                         <ToolsTitle>Available Tools</ToolsTitle>
                         {tools.length > 0 && (

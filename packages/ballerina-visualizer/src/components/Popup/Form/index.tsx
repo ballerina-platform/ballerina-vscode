@@ -21,6 +21,7 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { Button, Codicon, ScrollableContainer, Typography } from "@wso2/ui-toolkit";
 import { ThemeColors } from "@wso2/ui-toolkit/lib/styles/Theme";
+import { AssistHeaderButton, AssistHostProvider } from "@wso2/ballerina-side-panel";
 
 const fadeIn = keyframes`
     from { opacity: 0; }
@@ -55,7 +56,9 @@ const PopupFormBox = styled.div<{ width?: number; height?: number }>`
   width: ${({width}:{width:number}) => (width ? `${width}px` : 'auto')};
   height: ${({height}:{height:number}) => (height ? `${height}px` : 'auto')};
   max-width: 90vw;
-  max-height: 90vh;
+  // A 16px margin, so short windows show more of a form.
+  max-height: calc(100vh - 32px);
+  --form-field-gap: 16px;
   transition: width 180ms ease, height 180ms ease;
   // Lets a level sized to its content animate to and from a fixed height.
   interpolate-size: allow-keywords;
@@ -157,6 +160,11 @@ const PopupFormContent = styled.div`
     flex-direction: column;
     padding: 20px 16px;
 
+    // Forms bring their own padding; 4px sides line their fields up with the title.
+    & .side-panel-body {
+        padding: 0 4px;
+    }
+
     &.enter-forward {
         animation: ${enterForward} 200ms cubic-bezier(0.2, 0, 0, 1);
     }
@@ -174,7 +182,19 @@ const PopupFormContent = styled.div`
 `;
 
 
-export const PopupForm = (props: PopupFormProps) => {
+// Forms place their scrollbar 14px to their right; this gutter holds it without a horizontal scroll.
+const PopupFormScroll = styled(ScrollableContainer)`
+    margin-right: -14px;
+    padding-right: 14px;
+`;
+
+export const PopupForm = (props: PopupFormProps) => (
+    <AssistHostProvider>
+        <PopupFormBody {...props} />
+    </AssistHostProvider>
+);
+
+const PopupFormBody = (props: PopupFormProps) => {
     const { width, height, title, subtitle, children, onClose, onBack, breadcrumbs, transitionKey, transitionDirection } = props;
     // The last crumb is the current level, which the title already names.
     const trail = breadcrumbs?.slice(0, -1) ?? [];
@@ -251,10 +271,11 @@ export const PopupForm = (props: PopupFormProps) => {
                         </Typography>
                         {subtitle && <PopupFormSubtitle variant="body2">{subtitle}</PopupFormSubtitle>}
                     </PopupFormHeading>
+                    <AssistHeaderButton />
                     <Codicon name="close" onClick={onClose} />
                 </PopupFormHeader>
                 <PopupFormContent ref={contentRef}>
-                    <ScrollableContainer>{children}</ScrollableContainer>
+                    <PopupFormScroll>{children}</PopupFormScroll>
                 </PopupFormContent>
             </PopupFormBox>
         </PopupFormContainer>

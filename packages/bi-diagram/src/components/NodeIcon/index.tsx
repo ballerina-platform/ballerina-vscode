@@ -369,6 +369,38 @@ export function A2aIcon(props: { size?: number; color?: string }) {
     );
 }
 
+/**
+ * The A2A protocol's logo: "A", "2", "A" in three discs on a ring, marking an agent reached over A2A (the
+ * `ai:A2aToolKit` tool, and its choice in Use Agent). Drawn in `color`, with the letters cut out in `letterColor`.
+ */
+export function A2aLogoIcon(props: { size?: number; color?: string; letterColor?: string }) {
+    const { size = 24, color, letterColor = "var(--vscode-editor-background)" } = props;
+    const disc = (cx: number, cy: number, r: number, text: string) => (
+        <g>
+            <circle cx={cx} cy={cy} r={r} fill="currentColor" />
+            <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontFamily="Arial, sans-serif"
+                fontSize={r * 1.3} fontWeight={600} fill={letterColor}>{text}</text>
+        </g>
+    );
+    return (
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            role="img"
+            aria-label="A2A agent"
+            style={{ color: color ?? "currentColor", flexShrink: 0, display: "block" }}
+        >
+            {/* Symmetric about the centre (12, 12), so the mark sits centred in the 24 x 24 box */}
+            <circle cx="12" cy="12" r="7.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            {disc(6.4, 6.4, 4.9, "A")}
+            {disc(12, 12, 3.7, "2")}
+            {disc(17.6, 17.6, 4.9, "A")}
+        </svg>
+    );
+}
+
 export const getAIColor = (): string => {
     if (isHighContrastTheme()) {
         return "rgb(243, 133, 24)";

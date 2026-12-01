@@ -16,8 +16,8 @@
  * under the License.
  */
 
-import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap, tooltips, placeholder, hoverTooltip } from "@codemirror/view";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { EditorView, keymap, tooltips, placeholder, dropCursor, hoverTooltip } from "@codemirror/view";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFormContext } from "../../../../../context";
 import { useOptionalFieldContext } from "../../../FieldContext";
@@ -29,6 +29,7 @@ import {
     activeChipSelectionGuard,
     chipTheme,
     completionTheme,
+    completionRenderOptions,
     tokenField,
     activeEditableTokenField,
     tokensChangeEffect,
@@ -36,26 +37,22 @@ import {
     expressionEditorKeymap,
     buildCompletionSource,
     buildHelperPaneKeymap,
-    buildOnFocusListner,
-    CursorInfo,
     buildOnFocusOutListner,
-    buildOnSelectionChange,
     SyncDocValueWithPropValue,
     isSelectionOnToken,
-    createTooltipHeader,
-    createParametersSection,
-    createDocumentationSection,
-    createTooltipContainer,
-    createTooltipPositioningHandlers,
+    callArgumentPos,
+    moveDraggedChip,
+    neighbourPadding,
     AVERAGE_HELPER_PANE_HEIGHT
 } from "../CodeUtils";
+import { scrollAreaSpace, signatureHint } from "../signatureHint";
 import { coerceChipEditorValue, correctTokenStreamPositions, normalizeEditorValue } from "../utils";
 import { history } from "@codemirror/commands";
-import { autocompletion } from "@codemirror/autocomplete";
+import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { FloatingButtonContainer, FloatingToggleButton, ChipEditorContainer } from "../styles";
-import { CHIP_EXPRESSION_EDITOR_HEIGHT } from "../constants";
+import { CHIP_EXPRESSION_EDITOR_HEIGHT, FIELD_RADIUS, FIELD_TOP_RADIUS } from "../constants";
 import { HelperpaneOnChangeOptions } from "../../../../Form/types";
-import { CompletionItem, FnSignatureDocumentation, HelperPaneHeight } from "@wso2/ui-toolkit";
+import { CompletionItem, FnSignatureDocumentation, HelperPaneHeight, Icon } from "@wso2/ui-toolkit";
 import { CloseHelperIcon, ExpandIcon, MinimizeIcon, OpenHelperIcon } from "./FloatingButtonIcons";
 import { LineRange } from "@wso2/ballerina-core";
 import { HelperPaneToggleButton } from "./HelperPaneToggleButton";
@@ -67,9 +64,12 @@ import { HELPER_PANE_WIDTH } from "../constants";
 import { getPlainCallCursorOffset, processFunctionWithArguments } from "../utils";
 import { useHelperPaneClickOutside, useHelperPane } from "../hooks/useHelperPane";
 import { InputMode } from "../types";
+import { AssistButton } from "../../../FieldAssist/FieldAssist";
+import { useInsertTarget, useInsertTargetContext } from "../../../../../context/insertTarget";
 import { composeHelperInsertion, NO_WRAP } from "../stringContext";
 
 export type ChipExpressionEditorComponentProps = {
+    autoFocus?: boolean;
     onTokenRemove?: (token: string) => void;
     onTokenClick?: (token: string) => void;
     onBlur?: () => void;
@@ -117,12 +117,28 @@ export type ChipExpressionEditorComponentProps = {
     ariaLabel?: string;
 }
 
+// The fx ribbon carries the left corners when present.
+const editorRadius = (hasAdornment: boolean) =>
+    hasAdornment ? `0 ${FIELD_TOP_RADIUS} ${FIELD_RADIUS} 0` : `${FIELD_TOP_RADIUS} ${FIELD_TOP_RADIUS} ${FIELD_RADIUS} ${FIELD_RADIUS}`;
+
 export const ChipExpressionEditorComponent = (props: ChipExpressionEditorComponentProps) => {
     const { configuration = new ChipExpressionEditorConfig() } = props;
     const normalizedValue = coerceChipEditorValue(props.value);
     const editorRef = useRef<HTMLDivElement>(null);
     const helperPaneRef = useRef<HTMLDivElement>(null);
     const fieldContainerRef = useRef<HTMLDivElement>(null);
+    const floatingButtonsRef = useRef<HTMLDivElement>(null);
+    // Reserve exactly the width the field's buttons take, so text never runs under them.
+    useEffect(() => {
+        const buttons = floatingButtonsRef.current;
+        const container = fieldContainerRef.current;
+        if (!buttons || !container || typeof ResizeObserver === "undefined") {
+            return;
+        }
+        const observer = new ResizeObserver(() => container.style.setProperty("--floating-buttons-width", `${buttons.offsetWidth}px`));
+        observer.observe(buttons);
+        return () => observer.disconnect();
+    }, []);
     const viewRef = useRef<EditorView | null>(null);
     const [isTokenUpdateScheduled, setIsTokenUpdateScheduled] = useState(true);
     const [isValueResolving, setIsValueResolving] = useState(() => !!normalizedValue);
@@ -133,6 +149,9 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     const completionsRef = useRef<CompletionItem[]>(props.completions);
     const helperPaneToggleButtonRef = useRef<HTMLButtonElement>(null);
     const completionsFetchScheduledRef = useRef<boolean>(false);
+    // The CodeMirror listeners are built once at mount, so they call the current render's handlers through this.
+    const latestProps = useRef(props);
+    latestProps.current = props;
 
     const { expressionEditor } = useFormContext();
     const expressionEditorRpcManager = expressionEditor?.rpcManager;
@@ -151,39 +170,6 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         );
     };
 
-    async function docTooltip(view: EditorView, pos: number) {
-        const value = view.state.doc.toString()
-        const fnSignature = await props.extractArgsFromFunction?.(value, pos);
-        if (!fnSignature) return null;
-
-        return {
-            pos: pos,
-            end: pos,
-            above: true,
-            create() {
-                const dom = createTooltipContainer();
-                dom.appendChild(createTooltipHeader(fnSignature.label));
-
-                if (fnSignature.args && fnSignature.args.length > 0) {
-                    dom.appendChild(createParametersSection(fnSignature.args, fnSignature.currentArgIndex));
-                }
-                if (fnSignature.documentation) {
-                    dom.appendChild(createDocumentationSection(fnSignature.documentation));
-                }
-                const { mount, destroy } = createTooltipPositioningHandlers(view);
-                
-                return { 
-                    dom,
-                    mount,
-                    destroy
-                };
-            }
-        };
-    }
-
-    const tooltipExtension = hoverTooltip((view, pos) => {
-        return docTooltip(view, pos);
-    });
     // Create a stable compartment for the editable configuration
     const editableCompartment = useMemo(() => new Compartment(), []);
 
@@ -232,13 +218,12 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         }
     }, props.containerRef);
 
-    const handleFocusListner = buildOnFocusListner((cursor: CursorInfo) => {
-        setHelperPaneState({ isOpen: true, top: cursor.top, left: cursor.left, isFlipped: cursor.isFlipped });
-    }, props.containerRef);
-
-    const handleSelectionChange = buildOnSelectionChange((cursor: CursorInfo) => {
-        setHelperPaneState({ isOpen: true, top: cursor.top, left: cursor.left, isFlipped: cursor.isFlipped });
-    }, props.containerRef);
+    // Focusing the field makes it where the Data Browser inserts.
+    const handleFocusInListner = EditorView.updateListener.of((update) => {
+        if (update.focusChanged && update.view.hasFocus) {
+            registerInsertTarget();
+        }
+    });
 
     const handleFocusOutListner = buildOnFocusOutListner(() => {
         setIsTokenUpdateScheduled(true);
@@ -269,7 +254,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         () => {
             setHelperPaneState(prev => ({ ...prev, isOpen: false }));
         },
-        handleKeyboardToggle
+        () => openPickerRef.current?.() || handleKeyboardToggle()
     );
 
     const onHelperItemSelect = async (value: string, options: HelperpaneOnChangeOptions) => {
@@ -322,15 +307,40 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         }
 
         const { from, to, insert, cursor } = composeHelperInsertion(selection, wrap, insertedValue, argsCursorOffset);
+        // Only a value the mode inserts as is can be padded; a template wraps it in an interpolation.
+        const [before, after] = options.padToNeighbours && !selectionIsOnToken && wrap === NO_WRAP && newValue === value
+            ? neighbourPadding(view.state, from, to)
+            : ["", ""];
         view.dispatch({
-            changes: { from, to, insert },
-            selection: { anchor: cursor }
+            changes: { from, to, insert: before + insert + after },
+            selection: { anchor: cursor + before.length }
         });
 
         if (options.closeHelperPane) {
             setIsTokenUpdateScheduled(true);
         }
     }
+
+    const { register: registerInsertTarget, drop: dropInsert } = useInsertTarget((value) => {
+        void onHelperItemSelect(value, { closeHelperPane: true, padToNeighbours: true });
+        viewRef.current?.focus();
+    });
+    const openPickerRef = useRef<() => boolean>();
+    const openPicker = (open: (anchor: HTMLElement) => void) => {
+        registerInsertTarget();
+        if (fieldContainerRef.current) {
+            open(fieldContainerRef.current);
+        }
+    };
+
+    const insertDropHandler = EditorView.domEventHandlers({
+        drop: (event, view) => moveDraggedChip(view, event) || dropInsert(event, () => {
+            const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (pos !== null) {
+                view.dispatch({ selection: { anchor: callArgumentPos(view.state.doc.toString(), pos) } });
+            }
+        }),
+    });
 
     useEffect(() => {
         if (!editorRef.current) return;
@@ -339,6 +349,8 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
             extensions: [
                 ...(configuration.getPlugins()),
                 history(),
+                dropCursor(),
+                insertDropHandler,
                 keymap.of([
                     ...helperPaneKeymap,
                     // chipCommitKeymap's Enter binding must be tried before list continuation's:
@@ -356,9 +368,13 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                     override: [completionSource],
                     activateOnTyping: true,
                     closeOnBlur: true,
-                    compareCompletions: () => 0
+                    compareCompletions: () => 0,
+                    filterStrict: true,
+                    icons: false,
+                    addToOptions: completionRenderOptions
                 }),
-                tooltips({ position: "absolute" }),
+                Prec.high(keymap.of([{ key: "Tab", run: acceptCompletion }])),
+                tooltips({ position: "absolute", tooltipSpace: scrollAreaSpace }),
                 chipPlugin,
                 chipBoundaryClickHandler,
                 activeChipSelectionGuard,
@@ -372,10 +388,9 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                 editableCompartment.of(EditorView.editable.of(!props.disabled)),
                 needTokenRefetchListner,
                 handleChangeListner,
-                handleFocusListner,
+                handleFocusInListner,
                 handleFocusOutListner,
-                tooltipExtension,
-                handleSelectionChange,
+                signatureHint(async (value, cursorPosition) => latestProps.current.extractArgsFromFunction?.(value, cursorPosition), () => fieldContainerRef.current),
                 ...(props.isInExpandedMode || props.hideFxButton
                     ? [EditorView.theme({
                         "&": { height: "100%" },
@@ -392,7 +407,9 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                         })]
                         : [EditorView.theme({
                             "&": { maxHeight: "150px" },
-                            ".cm-scroller": { overflow: "auto", maxHeight: "150px" }
+                            ".cm-scroller": { overflow: "auto", maxHeight: "150px" },
+                            // Tall enough for a chip, so lines with and without chips share one height.
+                            ".cm-content": { lineHeight: "23px" }
                         })])
             ]
         });
@@ -411,6 +428,15 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
             view.destroy();
         };
     }, []);
+
+    // A hidden editor cannot take focus, so wait until the value has resolved.
+    useEffect(() => {
+        const view = viewRef.current;
+        if (props.autoFocus && !isValueResolving && view) {
+            view.dispatch({ selection: { anchor: view.state.doc.length } });
+            view.focus();
+        }
+    }, [isValueResolving]);
 
     useEffect(() => {
         if (normalizedValue == null || !viewRef.current) return;
@@ -445,8 +471,8 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                 )
                 : [];
 
-            // Drop stale responses where the value changed mid-await
-            if (cancelled) return;
+            // Drop stale responses: the value changed, or the editor's text was edited directly, mid-await
+            if (cancelled || viewRef.current!.state.doc.toString() !== currentDoc) return;
 
             const prefixCorrectedTokenStream = tokenStream
                 ? correctTokenStreamPositions(
@@ -508,6 +534,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     });
 
     const showToggle = props.showHelperPaneToggle !== false && props.isExpandedVersion;
+    const adornment = !props.isInExpandedMode && !props.hideFxButton && configuration.getAdornment()({ onClick: () => openPickerRef.current?.() });
 
     return (
         <>
@@ -524,16 +551,20 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                 ...props.sx,
                 ...(props.isInExpandedMode || props.hideFxButton ? { height: '100%' } : props.sx && 'height' in props.sx ? {} : { height: 'auto' })
             }}>
-                {!props.isInExpandedMode && !props.hideFxButton && configuration.getAdornment()({ onClick: () => { } })}
+                {adornment}
                 <div style={{
                     position: 'relative',
-                    width: '100%',
+                    // Takes the row's width after the fx adornment rather than all of it.
+                    flex: 1,
+                    minWidth: 0,
                     minHeight: `${CHIP_EXPRESSION_EDITOR_HEIGHT}px`,
                     ...(props.isInExpandedMode || props.hideFxButton || (props.sx && 'height' in props.sx) ? { height: '100%' } : {})
                 }}>
                     <div ref={editorRef} style={{
-                        border: '1px solid var(--vscode-dropdown-border)',
-                        backgroundColor: 'var(--vscode-input-background)',
+                        border: '1px solid var(--field-border)',
+                        borderTopStyle: 'var(--field-top-border-style, solid)' as 'solid',
+                        borderRadius: editorRadius(!!adornment),
+                        backgroundColor: 'var(--field-changed-background, var(--vscode-input-background))',
                         width: '100%',
                         height: '100%',
                         visibility: isValueResolving ? 'hidden' : 'visible'
@@ -551,7 +582,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                     }
                     {/* Expand stays available when disabled; helper toggle is editing-only. */}
                     {(props.onOpenExpandedMode || !props.disabled) && (
-                        <FloatingButtonContainer>
+                        <FloatingButtonContainer ref={floatingButtonsRef}>
                             {!props.disabled && !props.isExpandedVersion && configuration.getIsToggleHelperAvailable() &&
                                 <FloatingToggleButton
                                     ref={helperPaneToggleButtonRef}
@@ -560,6 +591,15 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                                 >
                                     {helperPaneState.isOpen ? <CloseHelperIcon /> : <OpenHelperIcon />}
                                 </FloatingToggleButton>}
+                            {!props.isExpandedVersion && <AssistButton disabled={props.disabled} />}
+                            <BrowseValuesButton
+                                disabled={props.disabled}
+                                expanded={props.isExpandedVersion}
+                                configuration={configuration}
+                                onOpen={openPicker}
+                                openRef={openPickerRef}
+                                anchor={fieldContainerRef}
+                            />
                             {props.onOpenExpandedMode && (
                                 <FloatingToggleButton onClick={props.onOpenExpandedMode} title={props.isInExpandedMode ? "Minimize Editor" : "Expand Editor"}>
                                     {props.isInExpandedMode ? <MinimizeIcon /> : <ExpandIcon />}
@@ -571,5 +611,35 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
             </ChipEditorContainer>
         </>
 
+    );
+}
+
+interface BrowseValuesButtonProps {
+    disabled?: boolean;
+    expanded?: boolean;
+    configuration: ChipExpressionEditorDefaultConfiguration;
+    onOpen: (openPicker: (anchor: HTMLElement) => void) => void;
+    // Lets the editor's keyboard shortcut open the same picker; it reports whether a picker exists.
+    openRef: React.MutableRefObject<(() => boolean) | undefined>;
+    anchor: React.RefObject<HTMLElement>;
+}
+
+// Opens the value picker under this field; Ctrl+/ (Cmd+/) does the same from the keyboard.
+function BrowseValuesButton({ disabled, expanded, configuration, onOpen, openRef, anchor }: BrowseValuesButtonProps) {
+    const insertTarget = useInsertTargetContext();
+    const openPicker = insertTarget?.openPicker;
+    const pressed = !!anchor.current && insertTarget?.pickerAnchor === anchor.current;
+    const open = !disabled && !expanded && configuration.acceptsInserts() ? openPicker : undefined;
+    openRef.current = open && (() => {
+        onOpen(open);
+        return true;
+    });
+    if (!open) {
+        return null;
+    }
+    return (
+        <FloatingToggleButton title="Browse Values (Ctrl+/)" aria-label="Browse Values" aria-pressed={pressed} onClick={() => onOpen(open)}>
+            <Icon name="bi-variable" sx={{ width: "17px", height: "17px" }} iconSx={{ fontSize: "17px" }} />
+        </FloatingToggleButton>
     );
 }

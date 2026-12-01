@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DataBrowserScope, takesExpressions, takesPrompts } from "../../DataBrowser";
 import { ReactNode, RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
     EVENT_TYPE,
@@ -52,8 +53,11 @@ import {
     FormImports,
     HelperpaneOnChangeOptions,
     InputMode,
-    getTypeCompletionSearchText
+    getTypeCompletionSearchText,
+    isNodeTypeField,
+    InjectedComponent
 } from "@wso2/ballerina-side-panel";
+import { isTypedescField } from "../../../../utils/type-constraint";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { CompletionItem, FormExpressionEditorRef, HelperPaneHeight, Overlay, ThemeColors } from "@wso2/ui-toolkit";
 
@@ -70,6 +74,7 @@ import {
     updateLineRange
 } from "../../../../utils/bi";
 import { debounce } from "lodash";
+import { debouncePerKey } from "../../../../utils/debouncePerKey";
 import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
 import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../constants";
@@ -81,8 +86,10 @@ import { BreadcrumbContainer, BreadcrumbItem, BreadcrumbSeparator } from "../Flo
 import { EditorContext, StackItem } from "@wso2/type-editor";
 import DynamicModal, { MODAL_BACKDROP } from "../../../../components/Modal";
 import { useModalStack } from "../../../../Context";
-import { deserializeForDiagnosticsAPI } from "../form-utils";
+import { assistExpressionInForm, assistFormInForm, continueInChat, deserializeForDiagnosticsAPI, formValuesNote, runAssistActions } from "../form-utils";
+import { useAssistTarget } from "../../AIChatAgent/agentScope";
 import { FormHostCapabilitiesContext } from "../formHostCapabilities";
+import { createRequestGate } from "../../../../utils/request-gate";
 
 interface ArtifactTypeEditorState {
     isOpen: boolean;
@@ -120,13 +127,9 @@ interface ArtifactFormProps {
     hideInfoBanner?: boolean;
     preserveFieldOrder?: boolean;
     bottomFields?: string[];
-    injectedComponents?: {
-        component: ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     changeOptionalFieldTitle?: string;
-    onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
+    onChange?: (fieldKey: string, value: any, allValues: FormValues, formImports: FormImports) => void;
     hideSaveButton?: boolean;
     // Optional extra primary action next to the submit button (e.g. a "Next" that submits and
     // continues to a following step). Validated through the same path as submit.
@@ -136,14 +139,32 @@ interface ArtifactFormProps {
     opensPrefilled?: boolean;
     onCreateNode?: (kind: string, onCreated: (variableName: string) => void, nodeCodeData?: CodeData) => void;
     customDiagnosticFilter?: (diagnostics: Diagnostic[]) => Diagnostic[];
+    // Check TYPE field values against the LS as the user types.
+    checkTypeDiagnostics?: boolean;
     onValidityChange?: (isValid: boolean) => void;
     recordsOnly?: boolean;
     serverValidationErrors?: ValidationResult[];
     footerActionButton?: boolean;
     footerCancelButton?: boolean;
+    // The node the fields configure, so field checks can resolve its module's types.
+    nodeCodedata?: CodeData;
+    // What the form's Copilot is told about the thing the form edits, where the form's own location is only where values are checked.
+    assistSubject?: AssistSubject;
 }
 
-export function ArtifactForm(props: ArtifactFormProps) {
+export interface AssistSubject {
+    // e.g. "the POST /tickets resource of an HTTP service"
+    name: string;
+    // Where it sits in the source, so its code can be read.
+    range?: LineRange;
+    // What the form shows besides its fields, read-only to its Copilot.
+    shown?: () => string[];
+}
+
+// What the form configures, e.g. "ModelProvider from ai.openai", so its Copilot never takes it for another connector.
+const connectorOf = (codedata?: CodeData) => codedata?.module && `${codedata.object ?? codedata.node} from ${codedata.module}`;
+
+function ArtifactFormContent(props: ArtifactFormProps) {
     const {
         fileName,
         fields,
@@ -180,16 +201,20 @@ export function ArtifactForm(props: ArtifactFormProps) {
         opensPrefilled,
         onCreateNode,
         customDiagnosticFilter,
+        checkTypeDiagnostics,
         onValidityChange,
         recordsOnly,
         secondarySubmitText,
         onSecondarySubmit,
         serverValidationErrors,
+        assistSubject,
         footerActionButton,
-        footerCancelButton
+        footerCancelButton,
+        nodeCodedata
     } = props;
 
     const { rpcClient } = useRpcContext();
+    const target = useAssistTarget(rpcClient);
     // Hosts (e.g. the pre-project Add Integration wizard) can restrict what forms
     // mounted beneath them may offer; unrestricted when no provider is present.
     const hostCapabilities = useContext(FormHostCapabilitiesContext);
@@ -205,6 +230,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related state and ref variables */
     const prevCompletionFetchText = useRef<string>("");
+    // completionNow is not cancelled by a newer request, so only the newest response may publish.
+    const completionsGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const typesCache = useRef<Map<string, CompletionItem[]>>(new Map());
@@ -229,7 +256,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
         fieldKey?: string;
         currentValue?: string;
         recordTypeField?: RecordTypeField;
-        onChangeCallback?: (value: string) => void;
+        onChangeCallback?: (value: string, isUserEdit?: boolean, imports?: Imports) => void;
     }>({
         isOpen: false
     });
@@ -268,8 +295,14 @@ export function ArtifactForm(props: ArtifactFormProps) {
         setEditingTypeName("");
         if (type) {
             const typeName = typeof type === 'string' ? type : (type as Type).name;
+            // A type created from a type field fills only that field; otherwise it is the node's type. A typedesc
+            // argument is a TYPE field too, but it keeps its own value.
+            const targetField = typeEditorState.field;
+            const isTargetField = targetField && getPrimaryInputType(targetField.types)?.fieldType === 'TYPE'
+                ? (field: FormField) => field.key === targetField.key
+                : isNodeTypeField;
             setFields(fields.map((field) => {
-                if (getPrimaryInputType(field.types)?.fieldType === 'TYPE') {
+                if (isTargetField(field)) {
                     return { ...field, value: typeName };
                 }
                 return field;
@@ -414,7 +447,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
     const handleFieldChange = (fieldKey: string, value: any, allValues: FormValues) => {
         const updated = fieldsValues.map(f => f.key === fieldKey ? { ...f, value: String(value) } : f);
         fieldsValuesRef.current = updated;
-        onChange?.(fieldKey, value, allValues);
+        onChange?.(fieldKey, value, allValues, formImportsRef.current);
     };
 
     const defaultType = (typeName?: string): Type => {
@@ -533,24 +566,75 @@ export function ArtifactForm(props: ArtifactFormProps) {
         setFilteredTypes([]);
     };
 
-    const debouncedRetrieveCompletions = useCallback(
-        debounce(
-            async (
-                value: string,
-                property: ExpressionProperty,
-                offset: number,
-                triggerCharacter?: string
-            ) => {
-                let expressionCompletions: CompletionItem[] = [];
-                const { parentContent, currentContent } = value
-                    .slice(0, offset)
-                    .match(EXPRESSION_EXTRACTION_REGEX)?.groups ?? {};
-                if (
-                    completions.length > 0 &&
-                    !triggerCharacter &&
-                    parentContent === prevCompletionFetchText.current
-                ) {
-                    expressionCompletions = completions
+    // Fetches completions for an expression, publishes them to the editor, and returns them.
+    const fetchCompletions = useCallback(
+        async (
+            value: string,
+            property: ExpressionProperty,
+            offset: number,
+            triggerCharacter?: string
+        ) => {
+            const request = completionsGate.begin();
+            let expressionCompletions: CompletionItem[] = [];
+            const { parentContent, currentContent } = value
+                .slice(0, offset)
+                .match(EXPRESSION_EXTRACTION_REGEX)?.groups ?? {};
+            if (
+                completions.length > 0 &&
+                !triggerCharacter &&
+                parentContent === prevCompletionFetchText.current
+            ) {
+                expressionCompletions = completions
+                    .filter((completion) => {
+                        const lowerCaseText = currentContent.toLowerCase();
+                        const lowerCaseLabel = completion.label.toLowerCase();
+
+                        return lowerCaseLabel.includes(lowerCaseText);
+                    })
+                    .sort((a, b) => a.sortText.localeCompare(b.sortText));
+            } else {
+                const { lineOffset, charOffset } = calculateExpressionOffsets(value, offset);
+                const completionRequest: ExpressionCompletionsRequest = {
+                    filePath: fileName,
+                    context: {
+                        expression: value,
+                        startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
+                        lineOffset: lineOffset,
+                        offset: charOffset,
+                        codedata: undefined,
+                        property: property
+                    },
+                    completionContext: {
+                        triggerKind: triggerCharacter ? 2 : 1,
+                        triggerCharacter: triggerCharacter as TriggerCharacter
+                    }
+                };
+
+                let completions: ExpressionCompletionsResponse;
+                if (!isDataMapperEditor) {
+                    completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow(completionRequest);
+                } else {
+                    completions = await rpcClient.getBIDiagramRpcClient().getDataMapperCompletions(completionRequest);
+                }
+
+                // Convert completions to the ExpressionEditor format
+                let convertedCompletions: CompletionItem[] = [];
+                completions?.forEach((completion) => {
+                    if (completion.detail) {
+                        // HACK: Currently, completion with additional edits apart from imports are not supported
+                        // Completions that modify the expression itself (ex: member access)
+                        convertedCompletions.push(convertBalCompletion(completion));
+                    }
+                });
+                if (!completionsGate.isCurrent(request)) {
+                    return convertedCompletions;
+                }
+                setCompletions(convertedCompletions);
+
+                if (triggerCharacter) {
+                    expressionCompletions = convertedCompletions;
+                } else {
+                    expressionCompletions = convertedCompletions
                         .filter((completion) => {
                             const lowerCaseText = currentContent.toLowerCase();
                             const lowerCaseLabel = completion.label.toLowerCase();
@@ -558,62 +642,20 @@ export function ArtifactForm(props: ArtifactFormProps) {
                             return lowerCaseLabel.includes(lowerCaseText);
                         })
                         .sort((a, b) => a.sortText.localeCompare(b.sortText));
-                } else {
-                    const { lineOffset, charOffset } = calculateExpressionOffsets(value, offset);
-                    const completionRequest: ExpressionCompletionsRequest = {
-                        filePath: fileName,
-                        context: {
-                            expression: value,
-                            startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
-                            lineOffset: lineOffset,
-                            offset: charOffset,
-                            codedata: undefined,
-                            property: property
-                        },
-                        completionContext: {
-                            triggerKind: triggerCharacter ? 2 : 1,
-                            triggerCharacter: triggerCharacter as TriggerCharacter
-                        }
-                    };
-
-                    let completions: ExpressionCompletionsResponse;
-                    if (!isDataMapperEditor) {
-                        completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions(completionRequest);
-                    } else {
-                        completions = await rpcClient.getBIDiagramRpcClient().getDataMapperCompletions(completionRequest);
-                    }
-
-                    // Convert completions to the ExpressionEditor format
-                    let convertedCompletions: CompletionItem[] = [];
-                    completions?.forEach((completion) => {
-                        if (completion.detail) {
-                            // HACK: Currently, completion with additional edits apart from imports are not supported
-                            // Completions that modify the expression itself (ex: member access)
-                            convertedCompletions.push(convertBalCompletion(completion));
-                        }
-                    });
-                    setCompletions(convertedCompletions);
-
-                    if (triggerCharacter) {
-                        expressionCompletions = convertedCompletions;
-                    } else {
-                        expressionCompletions = convertedCompletions
-                            .filter((completion) => {
-                                const lowerCaseText = currentContent.toLowerCase();
-                                const lowerCaseLabel = completion.label.toLowerCase();
-
-                                return lowerCaseLabel.includes(lowerCaseText);
-                            })
-                            .sort((a, b) => a.sortText.localeCompare(b.sortText));
-                    }
                 }
+            }
 
-                prevCompletionFetchText.current = parentContent ?? "";
-                setFilteredCompletions(expressionCompletions);
-            },
-            250
-        ),
+            prevCompletionFetchText.current = parentContent ?? "";
+            setFilteredCompletions(expressionCompletions);
+            return expressionCompletions;
+        },
         [rpcClient, completions, fileName, targetLineRange]
+    );
+
+    const debouncedRetrieveCompletions = useMemo(
+        // The first keystroke fetches at once; keystrokes after it are coalesced.
+        () => debounce(fetchCompletions, 250, { leading: true }),
+        [fetchCompletions]
     );
 
     const handleRetrieveCompletions = useCallback(async (
@@ -628,6 +670,25 @@ export function ArtifactForm(props: ArtifactFormProps) {
             await debouncedRetrieveCompletions.flush();
         }
     }, [debouncedRetrieveCompletions]);
+
+    // The helper pane's field requests return their own response, so they bypass the shared debouncer:
+    // its flush() runs, and returns, whichever call was queued last. A queued call is dropped, as flush() would.
+    const retrieveCompletionsWithResult = useCallback(
+        async (
+            value: string,
+            property: ExpressionProperty,
+            offset: number,
+            triggerCharacter?: string
+        ): Promise<CompletionItem[] | undefined> => {
+            if (!triggerCharacter) {
+                await handleRetrieveCompletions(value, property, offset);
+                return undefined;
+            }
+            debouncedRetrieveCompletions.cancel();
+            return fetchCompletions(value, property, offset, triggerCharacter);
+        },
+        [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions]
+    );
 
     /**
      * Debounced function that fetches and filters visible types based on user input, with caching support and special handling for GraphQL contexts.
@@ -659,7 +720,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         visibleTypesResponse = await rpcClient.getBIDiagramRpcClient().getVisibleTypes({
                             filePath: fileName,
                             position: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
-                            ...(getPrimaryInputType(types)?.ballerinaType && { typeConstraint: getPrimaryInputType(types)?.ballerinaType })
+                            ...(getPrimaryInputType(types)?.ballerinaType && { typeConstraint: getPrimaryInputType(types)?.ballerinaType }),
+                            ...(isTypedescField(types) && { typedescValue: true })
                         });
                     }
 
@@ -720,8 +782,10 @@ export function ArtifactForm(props: ArtifactFormProps) {
         handleExpressionEditorCancel();
     };
 
+    // Debounced per field: with one shared debounce, a check for another field replaced a pending check, and
+    // its caller never heard back (the type editor then kept Save disabled as still validating).
     const handleExpressionFormDiagnostics = useCallback(
-        debounce(
+        debouncePerKey(
             async (
                 showDiagnostics: boolean,
                 expression: string,
@@ -737,7 +801,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 }
 
                 try {
-                    const field = fieldsRef.current.find(f => f.key === key);
+                    // A record's member is checked under its record field's key, e.g. `config__name`.
+                    const field = fieldsRef.current.find(f => f.key === key || key.startsWith(`${f.key}__`));
                     if (field) {
                         const propertyPrimaryFieldType = getPrimaryInputType(property.types);
                         if (property.types.length > 1 && propertyPrimaryFieldType.fieldType !== "REPEATABLE_LIST" && propertyPrimaryFieldType.fieldType !== "REPEATABLE_MAP") {
@@ -761,8 +826,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
                                 startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
                                 lineOffset: 0,
                                 offset: 0,
-                                codedata: field.codedata,
+                                codedata: nodeCodedata ?? field.codedata,
                                 property: updatedProperty,
+                                fieldKey: key,
                             },
                         });
 
@@ -775,15 +841,19 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         }
 
                         setDiagnosticsInfo({ key, diagnostics: uniqueDiagnostics });
+                    } else {
+                        // Always answer, or a type editor waiting on this key keeps Save disabled.
+                        setDiagnosticsInfo({ key, diagnostics: [] });
                     }
                 } catch (error) {
-                    // Remove diagnostics if LS crashes
+                    // No verdict if the LS call fails: the form keeps the diagnostics the field arrived with
                     console.error(">>> Error getting expression diagnostics", error);
-                    setDiagnosticsInfo({ key, diagnostics: [] });
+                    setDiagnosticsInfo({ key, diagnostics: [], checkFailed: true });
                 }
 
             },
-            250
+            250,
+            (_showDiagnostics, _expression, key) => key
         ),
         [rpcClient, fileName, targetLineRange, customDiagnosticFilter]
     );
@@ -826,7 +896,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
             filteredCompletions: filteredCompletions,
             isInModal: false,
             types: types,
-            handleRetrieveCompletions: handleRetrieveCompletions,
+            handleRetrieveCompletions: retrieveCompletionsWithResult,
             inputMode: inputMode,
         });
     };
@@ -1033,7 +1103,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
         })
     }
 
-    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string) => void) => {
+    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string, isUserEdit?: boolean, imports?: Imports) => void) => {
         setRecordConfigPageState({
             isOpen: true,
             fieldKey,
@@ -1064,6 +1134,32 @@ export function ArtifactForm(props: ArtifactFormProps) {
             getHelperPane: handleGetHelperPane,
             getTypeHelper: handleGetTypeHelper,
             getExpressionFormDiagnostics: handleExpressionFormDiagnostics,
+            checkTypeDiagnostics,
+            assistExpression: (input) => assistExpressionInForm(rpcClient, {
+                fileName,
+                startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
+                // As the diagnostics do: the node's codedata brings its module, e.g. ai.anthropic for a model provider.
+                codedata: nodeCodedata ?? fieldsRef.current.find((field) => field.key === input.key)?.codedata,
+                imports: formImportsRef.current[input.key],
+            }, input, target.agent),
+            abortExpressionAssist: (requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId }),
+            assistForm: (instruction, description, requestId, context) => assistFormInForm(rpcClient, {
+                fileName,
+                startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
+                codedata: nodeCodedata,
+            }, {
+                requestId,
+                instruction,
+                node: assistSubject?.name ?? ([selectedNode, connectorOf(nodeCodedata), target.subject].filter(Boolean).join(", ") || "this form"),
+                agent: target.agent,
+                subjectRange: assistSubject?.range,
+                shown: assistSubject?.shown?.(),
+                ...context,
+                ...description,
+            }),
+            runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
+            continueFormInChat: target.close && (async (request, values, context) =>
+                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], target.close)),
             onCompletionItemSelect: handleCompletionItemSelect,
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,
@@ -1085,6 +1181,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
         handleExpressionEditorCancel,
         openRecordConfigPage,
         types,
+        checkTypeDiagnostics,
+        nodeCodedata,
+        selectedNode,
     ]);
 
     const handleSubmit = (values: FormValues) => {
@@ -1133,6 +1232,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
                     changeOptionalFieldTitle={changeOptionalFieldTitle}
                     serverValidationErrors={serverValidationErrors}
                     onChange={handleFieldChange}
+                    updateImports={handleUpdateImports}
                     hideSaveButton={hideSaveButton}
                     groups={groups}
                     opensPrefilled={opensPrefilled}
@@ -1222,8 +1322,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         <ConfigureRecordPage
                             fileName={fileName}
                             targetLineRange={targetLineRange ? updateLineRange(targetLineRange, expressionOffsetRef.current) : undefined}
-                            onChange={(value: string, isRecordConfigureChange: boolean) => {
-                                recordConfigPageState.onChangeCallback!(value);
+                            onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
+                                recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
                             }}
                             currentValue={recordConfigPageState.currentValue || ""}
                             recordTypeField={recordConfigPageState.recordTypeField}
@@ -1242,6 +1342,19 @@ export function ArtifactForm(props: ArtifactFormProps) {
                     </DynamicModal>
                 )}
         </EditorContext.Provider>
+    );
+}
+
+export function ArtifactForm(props: ArtifactFormProps) {
+    return (
+        <DataBrowserScope
+            fileName={props.fileName}
+            targetLineRange={props.targetLineRange}
+            enabled={takesExpressions(props.fields ?? [])}
+            takesPrompts={takesPrompts(props.fields ?? [])}
+        >
+            <ArtifactFormContent {...props} />
+        </DataBrowserScope>
     );
 }
 

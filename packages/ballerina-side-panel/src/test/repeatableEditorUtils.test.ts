@@ -29,12 +29,14 @@ jest.mock("../components/editors/ExpandedEditor/modes/types", () => ({ EXPANDABL
 import { renderHook } from "@testing-library/react";
 import type { InputType } from "@wso2/ballerina-core";
 import {
+    assistProperty,
     buildRequiredRepeatableRule,
     getArrayElementTypes,
     getArrayElementValues,
     getMapEntryValues,
     getRepeatableErrorMessages,
     normalizeDiagnostics,
+    toExpressionText,
     useRepeatableRequiredError,
 } from "../components/editors/utils";
 
@@ -191,6 +193,43 @@ describe("getMapEntryValues", () => {
 
     it("tells apart maps whose values differ", () => {
         expect(getMapEntryValues({ host: { value: "a" } })).not.toEqual(getMapEntryValues({ host: { value: "b" } }));
+    });
+});
+
+describe("toExpressionText", () => {
+    const element = (value: unknown, n = 0) => ({ key: `ar-elm-${n}`, value });
+
+    it.each([
+        ["a list of elements", [element(" 1 "), element("2")], "[1, 2]"],
+        ["a list of texts", ["1", "a + b"], "[1, a + b]"],
+        ["a map of entries", { a: element("1"), "b c": element("x") }, "{ a: 1, b\\ c: x}"],
+        ["an empty list", [], "[]"],
+        ["an empty map", {}, "{}"],
+        // A nested list or map is its own text, never `[object Object]`
+        ["a list of lists", [element([element("1"), element("2")]), element([element("3")])], "[[1, 2], [3]]"],
+        ["a list of maps", [element({ a: element("1") })], "[{ a: 1}]"],
+        ["a map of lists", { a: element([element("1")]) }, "{ a: [1]}"],
+    ])("writes %s as the editors write it", (_, value, text) => {
+        expect(toExpressionText(value)).toBe(text);
+    });
+
+    it.each([["a string", "x + 1"], ["an empty value", ""], ["no value", undefined]])("returns %s as is", (_, value) => {
+        expect(toExpressionText(value)).toBe(value);
+    });
+});
+
+describe("assistProperty", () => {
+    const field = (value: unknown) => ({ key: "headers", label: "Headers", type: "EXPRESSION", optional: false, editable: true,
+        documentation: "", enabled: true, value, types: [{ fieldType: "MAP", ballerinaType: "map<string>", selected: true }] }) as any;
+
+    // The language server reads the value as a string and fails on an object
+    it.each([
+        ["a map editor's entries", { a: { key: "mp-1", value: "\"x\"" } }, "{ a: \"x\"}"],
+        ["a list editor's elements", [{ key: "ar-1", value: "1" }], "[1]"],
+        ["text", "x + 1", "x + 1"],
+        ["no value", undefined, ""],
+    ])("sends %s as text", (_, value, text) => {
+        expect(assistProperty(field(value)).value).toBe(text);
     });
 });
 

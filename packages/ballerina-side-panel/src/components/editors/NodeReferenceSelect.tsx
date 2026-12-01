@@ -18,8 +18,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import styled from "@emotion/styled";
+import { FIELD_RADIUS } from "./MultiModeExpressionEditor/ChipExpressionEditor/constants";
 import { Codicon, Icon, DefaultLlmIcon, getAIModuleIcon, ProgressRing } from "@wso2/ui-toolkit";
-import { CodeData, Imports } from "@wso2/ballerina-core";
+import { ChoreoIcon, CodeData, Imports, getModelProviderDisplayName } from "@wso2/ballerina-core";
 
 const ICON_SIZE = 16;
 
@@ -66,18 +67,16 @@ export function getNodeReferenceIcon(codedata: CodeData, iconUrl?: string): Reac
 }
 
 function resolveNodeReferenceIcon(codedata: CodeData, iconUrl?: string): React.ReactElement {
-    const iconSx = { width: ICON_SIZE, height: ICON_SIZE, fontSize: ICON_SIZE };
-
     // Check AI module icon map first (e.g. OpenAI, Anthropic, etc.)
     if (codedata.module) {
         const icon = getAIModuleIcon(codedata.module, ICON_SIZE);
         if (icon) return icon;
     }
 
-    // WSO2 "ai" module: use bi-wso2 for model providers and embedding providers
+    // "ai" module: use the Choreo mark for model providers and embedding providers
     if (codedata.module === "ai") {
         if (codedata.node === "MODEL_PROVIDER" || codedata.node === "EMBEDDING_PROVIDER") {
-            return <Icon name="bi-wso2" sx={iconSx} />;
+            return <ChoreoIcon size={ICON_SIZE} />;
         }
     }
 
@@ -110,10 +109,10 @@ const SelectTrigger = styled.div<{ disabled?: boolean }>`
     align-items: center;
     justify-content: space-between;
     padding: 6px 8px;
-    min-height: 26px;
-    background: var(--vscode-dropdown-background);
-    border: 1px solid var(--vscode-dropdown-border);
-    border-radius: 2px;
+    min-height: calc(var(--input-height) * 1px);
+    background: var(--field-changed-background, var(--vscode-dropdown-background));
+    border: 1px solid var(--field-changed-border, var(--vscode-dropdown-border));
+    border-radius: ${FIELD_RADIUS};
     cursor: ${(props) => (props.disabled ? "not-allowed" : "pointer")};
     opacity: ${(props) => (props.disabled ? 0.5 : 1)};
 
@@ -152,7 +151,7 @@ const DropdownPanel = styled.div`
     z-index: 3333;
     background: var(--vscode-dropdown-background);
     border: 1px solid var(--vscode-dropdown-border);
-    border-radius: 2px;
+    border-radius: ${FIELD_RADIUS};
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
     max-height: 200px;
     overflow-y: auto;
@@ -305,7 +304,7 @@ export const NodeReferenceSelect: React.FC<NodeReferenceSelectProps> = ({
                         ) : selectedItem ? (
                             <>
                                 {selectedItem.codedata && getNodeReferenceIcon(selectedItem.codedata, selectedItem.iconUrl)}
-                                <SelectedLabel>{selectedItem.label}</SelectedLabel>
+                                <SelectedLabel>{getModelProviderDisplayName(selectedItem.label)}</SelectedLabel>
                             </>
                         ) : (
                             <Placeholder>{isEmpty ? emptyMessage : placeholder}</Placeholder>
@@ -326,7 +325,7 @@ export const NodeReferenceSelect: React.FC<NodeReferenceSelectProps> = ({
                                 onKeyDown={(e: React.KeyboardEvent) => handleOptionKeyDown(e, index, item.value)}
                             >
                                 {item.codedata && getNodeReferenceIcon(item.codedata, item.iconUrl)}
-                                <OptionLabel>{item.label}</OptionLabel>
+                                <OptionLabel>{getModelProviderDisplayName(item.label)}</OptionLabel>
                             </OptionItem>
                         ))}
                     </DropdownPanel>

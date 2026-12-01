@@ -20,7 +20,7 @@ import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { AgentManagerLinkCandidate, AgentManagerRemote, AgentManagerRepoDetails, AgentManagerSourceCheck, AgentManagerSourceStep, AgentManagerSource } from "@wso2/ballerina-core";
-import { api } from "./client";
+import { api, MANIFEST_FILE } from "./client";
 import { detectEol } from "../ai/utils/eol-utils";
 
 const GITHUB_REPO_URL = /^(?:https?:\/\/(?:[^@/\s]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/;
@@ -29,7 +29,7 @@ export const LOCAL_ONLY_FILES = ["Config.toml", "trace_enabled.bal"];
 
 export type SourceStepId =
     | "gitMissing" | "prepare" | "publishRepo" | "nonGitHub" | "detached"
-    | "commitFirst" | "publishBranch" | "commit" | "push" | "syncGitHub" | "refreshSpec";
+    | "commitFirst" | "publishBranch" | "commit" | "push" | "syncGitHub" | "refreshSpec" | "openSpec";
 
 export interface SourceFacts {
     root?: string;
@@ -39,8 +39,14 @@ export interface SourceFacts {
     branch?: string;
     upstreamBranch?: string;
     remoteCommit?: string;
+    /** The package folder isn't in the commit the branch has on its remote, so a deploy would build nothing. */
+    missingOnRemote?: boolean;
     ahead: number;
     dirty: number;
+    /** Uncommitted changes a build would use; the Agent Manager link file isn't read by builds. */
+    buildChanges: number;
+    /** Changed `Config.toml` files below the package root, relative to it. */
+    changedConfigs: string[];
     hasRemotes: boolean;
     gitMissing: boolean;
 }
@@ -51,7 +57,8 @@ export interface Preparation {
     exposedFiles: string[];
     gitignore: boolean;
     buildFiles: string[];
-    staleSpec: boolean;
+    /** What keeps openapi.yaml from describing the service, when anything does. */
+    specStep?: AgentManagerSourceStep;
 }
 
 const repoInfoCache = new Map<string, { isPrivate?: boolean; at: number }>();
@@ -64,9 +71,9 @@ interface GitResult {
 }
 
 // Runs off the extension host's thread and never prompts, so a missing credential fails instead of hanging.
-export function git(cwd: string, args: string[]): Promise<GitResult> {
+export function git(cwd: string, args: string[], timeout = 30_000): Promise<GitResult> {
     return new Promise((resolve) => {
-        cp.execFile("git", args, { cwd, timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (error, stdout, stderr) => {
+        cp.execFile("git", args, { cwd, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }, (error, stdout, stderr) => {
             const code = (error as { code?: number | string } | null)?.code;
             resolve({ status: error ? (typeof code === "number" ? code : -1) : 0, stdout: String(stdout), stderr: String(stderr), missing: code === "ENOENT" });
         });
@@ -78,10 +85,15 @@ async function out(cwd: string, args: string[]): Promise<string | undefined> {
     return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/** Whether `commit` descends from `earlier`; false when either is not in the local history. */
+export async function comesAfter(cwd: string, commit: string, earlier: string): Promise<boolean> {
+    return commit !== earlier && (await git(cwd, ["merge-base", "--is-ancestor", earlier, commit])).status === 0;
+}
+
 const repoFromUrl = (url?: string) => url?.match(GITHUB_REPO_URL)?.slice(1, 3).join("/");
 
 export async function readFacts(projectPath: string): Promise<SourceFacts> {
-    const facts: SourceFacts = { ahead: 0, dirty: 0, hasRemotes: false, gitMissing: false };
+    const facts: SourceFacts = { ahead: 0, dirty: 0, buildChanges: 0, changedConfigs: [], hasRemotes: false, gitMissing: false };
     const root = await git(projectPath, ["rev-parse", "--show-toplevel"]);
     if (root.missing) {
         return { ...facts, gitMissing: true };
@@ -105,15 +117,29 @@ export async function readFacts(projectPath: string): Promise<SourceFacts> {
     const merge = facts.branch ? await out(projectPath, ["config", "--get", `branch.${facts.branch}.merge`]) : undefined;
     facts.upstreamBranch = upstreamRemote && merge ? merge.replace(/^refs\/heads\//, "") : undefined;
     facts.remoteCommit = facts.upstreamBranch ? await out(projectPath, ["rev-parse", "@{u}"]) : undefined;
+    const folder = facts.appPath.slice(1);
+    facts.missingOnRemote = !facts.remoteCommit
+        || (!!folder && (await git(projectPath, ["cat-file", "-e", `${facts.remoteCommit}:${folder}`])).status !== 0);
     facts.ahead = Number(await out(projectPath, ["rev-list", "--count", "@{u}..HEAD"])) || 0;
-    facts.dirty = (await changedFiles(projectPath)).length;
+    const changed = await statusEntries(projectPath);
+    facts.dirty = changed.length;
+    const prefix = folder ? `${folder}/` : "";
+    const linkFile = prefix + MANIFEST_FILE.split(path.sep).join("/");
+    facts.buildChanges = changed.filter(({ file }) => file !== linkFile).length;
+    // Commit and Push ignores an exposed Config.toml with a rule that also matches untracked nested ones.
+    const untrackedIgnored = await isExposed(projectPath, "Config.toml", true);
+    facts.changedConfigs = changed
+        .filter(({ code }) => !(untrackedIgnored && code === "??"))
+        .map(({ file }) => file.slice(prefix.length))
+        .filter((file) => file.endsWith("/Config.toml"));
     return facts;
 }
 
 // Only this package's folder counts: in a workspace, other packages' changes don't reach this agent's build.
-async function changedFiles(packagePath: string): Promise<string[]> {
-    return ((await out(packagePath, ["status", "--porcelain", "-uall", "--", "."])) ?? "")
-        .split("\n").filter(Boolean).map((line) => line.slice(3).trim());
+async function statusEntries(packagePath: string, pathspec = ["."]): Promise<{ code: string; file: string }[]> {
+    // Each line is `XY path` and X may be a space, so the output isn't trimmed before the status is cut off.
+    const status = await git(packagePath, ["status", "--porcelain", "-uall", "--", ...pathspec]);
+    return status.status === 0 ? status.stdout.split("\n").filter(Boolean).map((line) => ({ code: line.slice(0, 2), file: line.slice(3).trim() })) : [];
 }
 
 export async function isExposed(projectPath: string, file: string, inRepo: boolean): Promise<boolean> {
@@ -195,31 +221,66 @@ async function gitHubStep(projectPath: string, facts: SourceFacts, prep: Prepara
 
 const NOT_ON_GITHUB = "The latest changes aren't on GitHub yet, so they won't be deployed.";
 
+const GIT_MISSING: AgentManagerSourceStep = { id: "gitMissing", message: "Git isn't installed. It's needed to put this code on GitHub.", actionLabel: "Download Git", blocking: true };
+const PUBLISH_REPO: AgentManagerSourceStep = { id: "publishRepo", message: "Not on GitHub yet.", actionLabel: "Publish to GitHub", blocking: true };
+const NON_GITHUB: AgentManagerSourceStep = { id: "nonGitHub", message: "This repository's remote isn't on GitHub, and deploys build from GitHub only.", blocking: true };
+const DETACHED: AgentManagerSourceStep = { id: "detached", message: "Not on a branch.", actionLabel: "Check Out a Branch", blocking: true };
+
+// What keeps the source from being pushed to GitHub at all; a deploy can't go past the push until it is resolved.
+export function pushBlocker(facts: SourceFacts): AgentManagerSourceStep | undefined {
+    if (facts.gitMissing) {
+        return GIT_MISSING;
+    }
+    if (!facts.repository) {
+        return facts.hasRemotes ? NON_GITHUB : PUBLISH_REPO;
+    }
+    return facts.branch ? undefined : DETACHED;
+}
+
 async function sourceSteps(projectPath: string, facts: SourceFacts, prep: Preparation): Promise<(AgentManagerSourceStep | false | undefined)[]> {
     const onGitHub = !!facts.upstreamBranch;
     return [
-        facts.gitMissing && { id: "gitMissing", message: "Git isn't installed. It's needed to put this code on GitHub.", actionLabel: "Download Git", blocking: true },
+        facts.gitMissing && GIT_MISSING,
         preparationStep(prep),
-        !facts.repository && !facts.hasRemotes && { id: "publishRepo", message: "Not on GitHub yet.", actionLabel: "Publish to GitHub", blocking: true },
-        !facts.repository && { id: "nonGitHub", message: "This repository's remote isn't on GitHub. Agent Manager builds from GitHub only.", blocking: true },
-        !facts.branch && { id: "detached", message: "Not on a branch.", actionLabel: "Check Out a Branch", blocking: true },
+        !facts.repository && !facts.hasRemotes && PUBLISH_REPO,
+        !facts.repository && NON_GITHUB,
+        !facts.branch && DETACHED,
         !onGitHub && facts.dirty > 0 && { id: "commitFirst", message: `${facts.dirty} ${facts.dirty === 1 ? "change" : "changes"} to commit before publishing.`, actionLabel: "Review and Commit", blocking: true },
         !onGitHub && { id: "publishBranch", message: `${facts.branch} isn't on GitHub yet.`, actionLabel: "Publish Branch", blocking: true },
         await gitHubStep(projectPath, facts, prep),
-        prep.staleSpec && { id: "refreshSpec", message: "openapi.yaml no longer matches the service.", actionLabel: "Update API Spec", blocking: false },
-        facts.dirty > 0 && { id: "commit", message: NOT_ON_GITHUB, actionLabel: "Review and Commit", blocking: false },
+        prep.specStep,
+        facts.buildChanges > 0 && { id: "commit", message: NOT_ON_GITHUB, actionLabel: "Review and Commit", blocking: false },
         facts.ahead > 0 && { id: "push", message: NOT_ON_GITHUB, actionLabel: "Push", blocking: false },
     ];
 }
 
-export async function inspectSource(projectPath: string, facts: SourceFacts, prep: Preparation): Promise<AgentManagerSource> {
+/** Changed files elsewhere in the repository, which this package's deploy doesn't include; a whole-repository read, so only for the Push step. */
+export async function changesOutside(projectPath: string, facts: SourceFacts): Promise<string[]> {
+    return facts.root && facts.appPath && facts.appPath !== "/" ? (await statusEntries(projectPath, [":/", ":!."])).map(({ file }) => file) : [];
+}
+
+export async function inspectSource(projectPath: string, facts: SourceFacts, prep: Preparation, otherChanges?: string[]): Promise<AgentManagerSource> {
     return {
         repository: facts.repository,
         branch: facts.upstreamBranch ?? facts.branch,
         remoteCommit: facts.remoteCommit,
         isPrivate: facts.repository ? await isPrivateRepo(facts.repository) : undefined,
         step: (await sourceSteps(projectPath, facts, prep)).find((step): step is AgentManagerSourceStep => !!step),
+        blocker: pushBlocker(facts),
+        changedFiles: facts.dirty,
+        otherChanges,
+        changedConfigs: facts.changedConfigs,
+        ...await localOnlyNotes(projectPath, prep.exposedFiles),
+        unpushedCommits: facts.ahead,
+        missingOnRemote: facts.missingOnRemote,
+        preparation: await preparationState(projectPath, prep),
     };
+}
+
+// Deploys build the upstream commit, so the files preparing added count only once that commit has them.
+export async function preparationState(projectPath: string, prep: Preparation): Promise<NonNullable<AgentManagerSource["preparation"]>> {
+    const inUpstream = await Promise.all(prep.buildFiles.map(async (file) => (await git(projectPath, ["cat-file", "-e", `@{u}:./${file}`])).status === 0));
+    return { openApiSpec: prep.openApiSpec, gitignore: prep.gitignore || prep.exposedFiles.length > 0, ampImport: prep.ampImport, unpushed: inUpstream.includes(false) };
 }
 
 export async function ensureGitIgnored(projectPath: string, file: string): Promise<boolean> {
@@ -232,9 +293,21 @@ export async function ensureGitIgnored(projectPath: string, file: string): Promi
     return true;
 }
 
+/** Exposed local-only files by whether Git tracks them: Commit and Push removes the tracked ones from Git and ignores both. */
+export async function localOnlyNotes(projectPath: string, exposed: string[]): Promise<{ keptOut: string[]; removedFromGit: string[] }> {
+    const tracked = exposed.length > 0 ? await git(projectPath, ["ls-files", "--", ...exposed]) : undefined;
+    const removedFromGit = tracked?.status === 0 ? tracked.stdout.split("\n").filter(Boolean) : [];
+    return { keptOut: exposed.filter((file) => !removedFromGit.includes(file)), removedFromGit };
+}
+
 export async function untrack(projectPath: string, file: string): Promise<void> {
-    if ((await git(projectPath, ["ls-files", "--error-unmatch", file])).status === 0) {
-        await git(projectPath, ["rm", "--cached", "-q", file]);
+    if ((await git(projectPath, ["ls-files", "--error-unmatch", file])).status !== 0) {
+        return;
+    }
+    // `-f`: a staged edit that differs from the file on disk would otherwise refuse the removal and leave the file tracked.
+    const removed = await git(projectPath, ["rm", "--cached", "-f", "-q", file]);
+    if (removed.status !== 0) {
+        throw new Error(`Couldn't remove ${file} from Git: ${(removed.stderr || removed.stdout).trim()}`);
     }
 }
 
@@ -250,10 +323,14 @@ export async function githubRemotes(projectPath: string): Promise<AgentManagerRe
     });
 }
 
-// A fork usually builds from its parent, which git conventionally names `upstream`.
-export async function defaultRemote(projectPath: string, remotes: AgentManagerRemote[]): Promise<string | undefined> {
-    const tracked = (await readFacts(projectPath)).remoteName;
-    return (remotes.find((remote) => remote.name === "upstream") ?? remotes.find((remote) => remote.name === tracked) ?? remotes[0])?.name;
+// The branch's tracked remote and branch have what was pushed; without one, a fork usually builds from its parent, `upstream`.
+export async function defaultSource(projectPath: string, remotes: AgentManagerRemote[]): Promise<{ remote?: string; branch?: string }> {
+    const facts = await readFacts(projectPath);
+    const tracked = facts.upstreamBranch && remotes.find((remote) => remote.name === facts.remoteName);
+    if (tracked) {
+        return { remote: tracked.name, branch: facts.upstreamBranch };
+    }
+    return { remote: (remotes.find((remote) => remote.name === "upstream") ?? remotes[0])?.name };
 }
 
 export async function repoDetails(projectPath: string, remote: string): Promise<AgentManagerRepoDetails> {
@@ -277,22 +354,59 @@ export async function checkPushed(projectPath: string, remote: string, branch: s
     if (!repository) {
         return { ok: false, message: `'${remote}' isn't a GitHub remote of this repository.` };
     }
-    const fetched = await git(projectPath, ["fetch", "--quiet", "--", remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`]);
-    if (fetched.status !== 0) {
+    const dir = appPath.replace(/^\/+|\/+$/g, "");
+    const missing = await missingOnBranch(projectPath, { name: remote, branch }, dir, ["Ballerina.toml", ...buildFiles]);
+    if (!missing) {
         return { ok: false, message: `Couldn't fetch ${branch} from ${repository}.` };
     }
-    const dir = appPath.replace(/^\/+|\/+$/g, "");
-    const onBranch = async (file: string) =>
-        (await git(projectPath, ["cat-file", "-e", `refs/remotes/${remote}/${branch}:${dir ? `${dir}/` : ""}${file}`])).status === 0;
-    if (!(await onBranch("Ballerina.toml"))) {
-        return { ok: false, message: `Not found on ${branch}. Push your changes first.` };
+    const where = `${repository} · ${branch}`;
+    if (missing.includes("Ballerina.toml")) {
+        const found = await locatePackage(projectPath, { name: remote, repository, branch }, dir);
+        return { ok: false, message: `Project not found on ${where}. ${found ? foundHint(found, repository, branch) : "Push the project to this branch."}` };
     }
-    const present = await Promise.all(buildFiles.map(onBranch));
-    const missing = buildFiles.filter((_, index) => !present[index]);
     if (missing.length > 0) {
-        return { ok: false, message: `${missing.join(" and ")} not found on ${branch}. Push your changes first.` };
+        return { ok: false, message: `${missing.join(" and ")} not found on ${where}. Push the project to this branch.` };
     }
-    return { ok: true, message: `Found on ${branch}.` };
+    return { ok: true, message: `Found on ${where}.` };
+}
+
+interface RemoteBranch {
+    name: string;
+    branch: string;
+}
+
+// The files of `dir` that the remote's branch lacks, or undefined when the branch can't be fetched.
+async function missingOnBranch(projectPath: string, { name: remote, branch }: RemoteBranch, dir: string, files: string[], timeout?: number): Promise<string[] | undefined> {
+    const fetched = await git(projectPath, ["fetch", "--quiet", "--", remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`], timeout);
+    if (fetched.status !== 0) {
+        return undefined;
+    }
+    const present = await Promise.all(files.map(async (file) =>
+        (await git(projectPath, ["cat-file", "-e", `refs/remotes/${remote}/${branch}:${dir ? `${dir}/` : ""}${file}`])).status === 0));
+    return files.filter((_, index) => !present[index]);
+}
+
+const ELSEWHERE_TIMEOUT_MS = 10_000;
+
+// The branch's tracked branch first, then the same branch on each other repository; fetched together so one slow remote can't stall the rest.
+async function locatePackage(projectPath: string, checked: RemoteBranch & { repository: string }, dir: string): Promise<{ repository: string; branch: string } | undefined> {
+    const facts = await readFacts(projectPath);
+    const sameRepo = (repository: string) => repository.toLowerCase() === checked.repository.toLowerCase();
+    const tracked = facts.remoteName && facts.repository && facts.upstreamBranch
+        && !(sameRepo(facts.repository) && facts.upstreamBranch === checked.branch)
+        ? [{ name: facts.remoteName, repository: facts.repository, branch: facts.upstreamBranch }] : [];
+    const others = new Map((await githubRemotes(projectPath))
+        .filter(({ repository }) => !sameRepo(repository))
+        .map(({ name, repository }) => [repository.toLowerCase(), { name, repository, branch: checked.branch }]));
+    const candidates = [...tracked, ...others.values()];
+    const found = await Promise.all(candidates.map(async (candidate) =>
+        (await missingOnBranch(projectPath, candidate, dir, ["Ballerina.toml"], ELSEWHERE_TIMEOUT_MS))?.length === 0));
+    return candidates.find((_, index) => found[index]);
+}
+
+function foundHint(found: { repository: string; branch: string }, repository: string, branch: string): string {
+    const changed = [found.repository.toLowerCase() !== repository.toLowerCase() && "repository", found.branch !== branch && "branch"].filter(Boolean);
+    return `It is on ${found.repository} · ${found.branch}. Select that ${changed.join(" and ")}.`;
 }
 
 const sameRepo = (url: string | undefined, repository: string) => repoFromUrl(url)?.toLowerCase() === repository.toLowerCase();

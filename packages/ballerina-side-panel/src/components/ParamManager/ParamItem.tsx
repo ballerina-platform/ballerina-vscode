@@ -34,19 +34,25 @@ import {
 } from "./styles";
 import { Parameter } from "./ParamManager";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
+import { toGraphQLNullability } from "../editors/typeModifiers";
+import { AssistMark } from "../editors/FieldAssist/AssistMark";
 
 interface ParamItemProps {
     param: Parameter;
+    markKey?: string;
     readonly?: boolean;
+    /** Shows the type with GraphQL's nullability, keeping its Ballerina type names. */
+    isGraphql?: boolean;
     onDelete?: (param: Parameter) => void;
     onEditClick?: (param: Parameter) => void;
 }
 
 export function ParamItem(props: ParamItemProps) {
-    const { param, readonly, onDelete, onEditClick } = props;
+    const { param, markKey, readonly, isGraphql, onDelete, onEditClick } = props;
     const { formValues, key } = param;
 
-    const type = formValues["type"] || formValues["dataType"] || "";
+    const writtenType = formValues["type"] || formValues["dataType"] || "";
+    const type = isGraphql ? toGraphQLNullability(writtenType) : writtenType;
     const identifier = formValues["variable"] || key;
 
     let label = key;
@@ -88,6 +94,7 @@ export function ParamItem(props: ParamItemProps) {
                     </ActionIconWrapper>
                 )}
             </ActionWrapper>
+            {markKey && <AssistMark fieldKey={markKey} />}
         </HeaderLabel>
     );
 }

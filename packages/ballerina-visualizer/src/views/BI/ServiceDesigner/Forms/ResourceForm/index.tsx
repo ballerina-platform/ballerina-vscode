@@ -18,7 +18,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActionButtons, Divider, SidePanelBody, Typography, ProgressIndicator, ThemeColors, Button, Icon, Tooltip, CheckBoxGroup, CheckBox } from '@wso2/ui-toolkit';
+import { ActionButtons, Divider, Typography, ProgressIndicator, ThemeColors, Button, Icon, Tooltip, CheckBoxGroup, CheckBox } from '@wso2/ui-toolkit';
+import { PanelBody } from '../../styles';
 import { ResourcePath, verbs } from './ResourcePath/ResourcePath';
 import { ResourceResponse } from './ResourceResponse/ResourceResponse';
 import styled from '@emotion/styled';
@@ -26,7 +27,29 @@ import { getDefaultResponse, HTTP_METHOD } from '../../utils';
 import { ConfigProperties, FunctionModel, ParameterModel, HttpPayloadContext, PropertyModel, ReturnTypeModel, ProjectStructureArtifactResponse } from '@wso2/ballerina-core';
 import { Parameters } from './Parameters/Parameters';
 import { PanelContainer } from '@wso2/ballerina-side-panel';
+import { PartsFormAssist } from '../../../Forms/form-assist/PartsFormAssist';
 import { ResourceConfig } from './ResourceConfig/ResourceConfig';
+import { AssistSubject } from '../../../Forms/ArtifactForm';
+import { FILE_START, useEndOfFile } from '../../../../../hooks/useEndOfFile';
+
+const PARAMETER_KIND: Record<string, string> = { QUERY: "Query parameter", HEADER: "Header", PAYLOAD: "Payload" };
+
+// The form's Copilot sits on the advanced configuration only, so it gets the resource's code and what the rest of the form shows.
+function resourceSubject(model: FunctionModel): AssistSubject {
+	const method = model.accessor?.value?.toUpperCase() ?? "";
+	const path = model.name?.value ?? "";
+	return {
+		name: `the ${method} /${path} resource of an HTTP service`,
+		range: model.codedata?.lineRange,
+		shown: () => [
+			`HTTP method: ${method}`,
+			`Resource path: ${path}`,
+			...model.parameters.filter((param) => param.enabled !== false)
+				.map((param) => `${PARAMETER_KIND[param.httpParamType] ?? "Parameter"}: ${param.type?.value} ${param.name?.value}`),
+			...(model.returnType?.responses ?? []).map((response) => `Response: ${response.statusCode?.value} ${response.type?.value || response.body?.value}`),
+		],
+	};
+}
 
 namespace S {
 	export const Grid = styled.div<{ columns: number }>`
@@ -95,6 +118,8 @@ export interface ResourceFormProps {
 
 export function ResourceForm(props: ResourceFormProps) {
 	const { model, isSaving, onSave, onClose, isNew, payloadContext, filePath, existingResources } = props;
+	// A new resource has no lines yet; its values are checked at the end of the service's file, where module names are in scope.
+	const endOfFile = useEndOfFile(isNew ? filePath : undefined);
 
 	const [functionModel, setFunctionModel] = useState<FunctionModel>(model);
 	const [isPathValid, setIsPathValid] = useState<boolean>(false);
@@ -130,13 +155,7 @@ export function ResourceForm(props: ResourceFormProps) {
 	}
 
 	const onPathChange = (method: PropertyModel, path: PropertyModel) => {
-		const updatedFunctionModel = {
-			...functionModel,
-			accessor: method,
-			name: path,
-		};
-		setFunctionModel(updatedFunctionModel);
-		console.log("Path,Method Change: ", updatedFunctionModel);
+		setFunctionModel((current) => ({ ...current, accessor: method, name: path }));
 	}
 
 	const onResourcePathError = (hasErros: boolean) => {
@@ -144,31 +163,16 @@ export function ResourceForm(props: ResourceFormProps) {
 	}
 
 	const handleParamChange = (params: ParameterModel[]) => {
-		const updatedFunctionModel = {
-			...functionModel,
-			parameters: params
-		};
-		setFunctionModel(updatedFunctionModel);
-		console.log("Parameter Change: ", updatedFunctionModel);
+		setFunctionModel((current) => ({ ...current, parameters: params }));
 	};
 
 	const handleResponseChange = (response: ReturnTypeModel) => {
 		response.value = "";
-		const updatedFunctionModel = {
-			...functionModel,
-			returnType: response
-		};
-		setFunctionModel(updatedFunctionModel);
-		console.log("Response Change: ", updatedFunctionModel);
+		setFunctionModel((current) => ({ ...current, returnType: response }));
 	};
 
 	const handleConfigChange = (properties: ConfigProperties, value: any) => {
-		const updatedFunctionModel = {
-			...functionModel,
-			properties: { ...functionModel.properties, ...properties }
-		};
-		setFunctionModel(updatedFunctionModel);
-		console.log("Config Change: ", updatedFunctionModel);
+		setFunctionModel((current) => ({ ...current, properties: { ...current.properties, ...properties } }));
 	};
 
 	const handleSave = () => {
@@ -183,7 +187,7 @@ export function ResourceForm(props: ResourceFormProps) {
 		return (
 			<>
 				{isSaving && <ProgressIndicator id="resource-loading-bar" />}
-				<SidePanelBody>
+				<PanelBody>
 					<ResourcePath method={functionModel.accessor} path={functionModel.name} onChange={onPathChange}
 						onError={onResourcePathError} readonly={!functionModel.editable} existingResources={existingResources} />
 					<Divider />
@@ -203,13 +207,13 @@ export function ResourceForm(props: ResourceFormProps) {
 					/>
 					<Typography sx={{ marginBlockEnd: 10 }} variant="h4">Responses</Typography>
 					<ResourceResponse method={functionModel.accessor.value.toUpperCase() as HTTP_METHOD} response={functionModel.returnType} onChange={handleResponseChange} readonly={!functionModel.editable} />
-					<ResourceConfig properties={functionModel.properties} filePath={filePath} onChange={handleConfigChange} readonly={!functionModel.editable} />
+					<ResourceConfig properties={functionModel.properties} filePath={filePath} onChange={handleConfigChange} readonly={!functionModel.editable} assistSubject={resourceSubject(functionModel)} />
 					<ActionButtons
 						primaryButton={{ text: isSaving ? "Saving..." : "Save", onClick: handleSave, tooltip: isSaving ? "Saving..." : "Save", disabled: !isPathValid || isSaving || !functionModel.editable, loading: isSaving }}
 						secondaryButton={{ text: "Cancel", onClick: onClose, tooltip: "Cancel", disabled: isSaving }}
 						sx={{ justifyContent: "flex-end" }}
 					/>
-				</SidePanelBody>
+				</PanelBody>
 			</>
 		)
 	}
@@ -218,7 +222,7 @@ export function ResourceForm(props: ResourceFormProps) {
 		return (
 			<>
 				{isSaving && <ProgressIndicator id="resource-loading-bar" />}
-				<SidePanelBody>
+				<PanelBody>
 					{/* Render HTTP Methods as components using S.Component and S.Grid */}
 					<div style={{ marginBottom: "16px" }}>
 						<S.Grid columns={1}>
@@ -235,7 +239,7 @@ export function ResourceForm(props: ResourceFormProps) {
 							))}
 						</S.Grid>
 					</div>
-				</SidePanelBody>
+				</PanelBody>
 				{/* This is for adding a http resource */}
 				<PanelContainer
 					title={`New Resource Configuration`}
@@ -245,7 +249,10 @@ export function ResourceForm(props: ResourceFormProps) {
 				>
 					<>
 						{isSaving && <ProgressIndicator id="resource-loading-bar" />}
-						<SidePanelBody>
+						<PanelBody>
+							{filePath && endOfFile !== FILE_START && (
+								<PartsFormAssist location={{ fileName: filePath, startLine: endOfFile.startLine }} node="a new resource of an HTTP service" />
+							)}
 							<ResourcePath method={functionModel.accessor} path={functionModel.name} onChange={onPathChange} isNew={true} onError={onResourcePathError} existingResources={existingResources} />
 							<Divider />
 							<Parameters
@@ -275,7 +282,7 @@ export function ResourceForm(props: ResourceFormProps) {
 								secondaryButton={{ text: "Cancel", onClick: closeMethod, tooltip: "Cancel", disabled: isSaving }}
 								sx={{ justifyContent: "flex-end" }}
 							/>
-						</SidePanelBody>
+						</PanelBody>
 					</>
 				</PanelContainer >
 			</>

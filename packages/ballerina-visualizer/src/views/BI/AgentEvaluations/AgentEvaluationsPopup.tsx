@@ -17,6 +17,7 @@
  */
 
 import { lazy, MouseEvent, Suspense, useEffect, useState } from "react";
+import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import styled from "@emotion/styled";
 import { EVENT_TYPE, EvalsetItem, Evaluation, EvaluationFileResponse, MACHINE_VIEW } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -37,6 +38,7 @@ import { EvaluationRunStatus, useAgentEvaluations } from "./useAgentEvaluations"
 import { Badge, TemplateSearch } from "../AIEvaluationForm/styles";
 import { formatTemplateKind, templateIconFor } from "../AIEvaluationForm/templateUtils";
 import { resolveEvalsetPath } from "../AIEvaluationForm/evalsetUtils";
+import { AgentScopeProvider, scopeOf, useModuleAgent } from "../AIChatAgent/agentScope";
 
 const AIEvaluationFormBody = lazy(() =>
     import("../AIEvaluationForm").then((module) => ({ default: module.AIEvaluationFormBody })));
@@ -379,6 +381,7 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
     const [editing, setEditing] = useState<Evaluation>();
     const [query, setQuery] = useState("");
     const [menu, setMenu] = useState<{ anchor: HTMLElement; actions: MenuAction[] }>();
+    const agent = useModuleAgent(agentName);
     const text = query.trim().toLowerCase();
     const isEmpty = !error && evaluations?.length === 0;
     const visibleEvaluations = evaluations?.filter((evaluation) =>
@@ -546,7 +549,7 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
             ariaLabelledBy="agent-evaluations-title"
             dismissOnEscape={step === "list"}
         >
-            {(close) => (
+            {(close, dismiss) => (
                 <PopupModalStep key={step === "templates" ? "create" : step} $direction={direction}>
                     <PopupHeader>
                         {step !== "list" && (
@@ -572,7 +575,8 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
                                     onStopAll={() => stop(functionNames)}
                                 />
                             )}
-                            <CloseButton appearance="icon" onClick={close} aria-label="Close">
+                            {step !== "templates" && <AssistHeaderButton />}
+                            <CloseButton appearance="icon" onClick={dismiss} aria-label="Close">
                                 <Codicon name="close" />
                             </CloseButton>
                         </HeaderActions>
@@ -607,6 +611,7 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
                             </PopupFooter>
                         </>
                     ) : (
+                        <AgentScopeProvider value={scopeOf(agent, "EVALUATION")}>
                         <Suspense fallback={<PopupContent><RelativeLoader /></PopupContent>}>
                             {step === "edit" ? (
                                 <AIEvaluationFormBody
@@ -629,6 +634,7 @@ export function AgentEvaluationsPopup({ projectPath, agentName, onClose }: Agent
                                 />
                             )}
                         </Suspense>
+                        </AgentScopeProvider>
                     )}
                 </PopupModalStep>
             )}

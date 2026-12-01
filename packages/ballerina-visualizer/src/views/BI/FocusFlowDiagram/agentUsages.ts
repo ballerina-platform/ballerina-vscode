@@ -205,6 +205,8 @@ function parentAgentUsages(model: CDModel, uuid: string): AgentUsage[] {
             documentUri: parent.location.filePath,
             position: toPosition(parent.location),
             parentAgent: true,
+            agentRole: parent.role,
+            toolNames: Object.keys(parent.agentTools ?? {}).filter((tool) => parent.agentTools[tool].includes(uuid)),
         }));
 }
 
@@ -263,7 +265,7 @@ function resourceUsage(service: CDService, resource: CDResourceFunction, rows: S
         functionName: resourcePath(resource.path),
         type: service.type,
         typeLabel: serviceTypeLabel(service.type),
-        icon: iconUrl(service.icon),
+        icon: service.icon,
         documentUri: resource.location.filePath,
         position: toPosition(resource.location),
         trigger: rows.scopedTrigger(rowLabel, resource.location),
@@ -282,7 +284,7 @@ function remoteUsage(service: CDService, fn: CDFunction, rows: ServiceRows): Age
         functionName: fn.name,
         type: service.type,
         typeLabel: rows.isVoiceChat ? VOICE_SERVICE_LABEL : serviceTypeLabel(service.type),
-        icon: iconUrl(service.icon),
+        icon: service.icon,
         documentUri: fn.location.filePath,
         position: toPosition(fn.location),
         trigger: rows.scopedTrigger(rowLabel, fn.location),
@@ -297,7 +299,7 @@ function a2aUsage(service: CDService, rows: ServiceRows, serviceTrigger?: AgentU
         serviceName: rows.name,
         type: service.type,
         typeLabel: serviceTypeLabel(service.type),
-        icon: iconUrl(service.icon),
+        icon: service.icon,
         documentUri: service.location.filePath,
         position: toPosition(service.location),
         trigger: serviceTrigger,
@@ -343,7 +345,7 @@ function usagesForService(
             serviceName: name,
             type: service.type,
             typeLabel: serviceTypeLabel(service.type),
-            icon: iconUrl(service.icon),
+            icon: service.icon,
             documentUri: service.location.filePath,
             position: toPosition(service.location),
             trigger: serviceTrigger,
@@ -483,8 +485,11 @@ export function findAgentToolTargets(model: CDModel, agent: AgentRef): Record<st
     const connections = model?.connections ?? [];
     const own = connections.find((connection) => connection.uuid === uuid);
     const targets: Record<string, AgentToolTarget> = {};
-    for (const [tool, targetUuid] of Object.entries(own?.agentTools ?? {})) {
-        const target = connections.find((connection) => connection.uuid === targetUuid);
+    for (const [tool, targetUuids] of Object.entries(own?.agentTools ?? {})) {
+        // A tool can reach several agents; the flow diagram links it to one: the first the design model lists.
+        const target = targetUuids
+            .map((targetUuid) => connections.find((connection) => connection.uuid === targetUuid))
+            .find((connection) => connection !== undefined);
         if (target) {
             targets[tool] = { name: target.symbol, documentUri: target.location.filePath, position: toPosition(target.location) };
         }

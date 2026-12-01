@@ -20,11 +20,15 @@ package io.ballerina.flowmodelgenerator.core.expressioneditor.services;
 
 import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.flowmodelgenerator.core.expressioneditor.ExpressionEditorContext;
+import io.ballerina.flowmodelgenerator.core.expressioneditor.KeptImports;
+import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import org.eclipse.lsp4j.Diagnostic;
 
+import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -39,8 +43,11 @@ import java.util.stream.StreamSupport;
  */
 public abstract class DiagnosticsRequest extends DebouncedExpressionEditorRequest<DiagnosticsRequest.Diagnostics> {
 
+    private final String fieldKey;
+
     public DiagnosticsRequest(ExpressionEditorContext context) {
         super(context);
+        this.fieldKey = context.info().fieldKey();
     }
 
     public static DiagnosticsRequest from(ExpressionEditorContext context) {
@@ -49,9 +56,14 @@ public abstract class DiagnosticsRequest extends DebouncedExpressionEditorReques
             throw new IllegalArgumentException("Property cannot be null");
         }
 
+        if (context.isNodeKind(List.of(NodeKind.EXPRESSION))) {
+            return new StatementDiagnosticsRequest(context);
+        }
         Property.ValueType fieldType = property.propertyType().fieldType();
         return switch (fieldType) {
-            case EXPRESSION, SQL_QUERY, RECORD_MAP_EXPRESSION, PROMPT -> new ExpressionDiagnosticsRequest(context);
+            // A text or number field's value is sent as the expression it writes, so it is checked as one.
+            case EXPRESSION, SQL_QUERY, RECORD_MAP_EXPRESSION, PROMPT, TEXT, NUMBER ->
+                    new ExpressionDiagnosticsRequest(context);
             case LV_EXPRESSION -> new LvExpressionDiagnosticRequest(context);
             case ACTION_OR_EXPRESSION -> new ActionOrExpressionDiagnosticsRequest(context);
             case IDENTIFIER -> new IdentifierDiagnosticsRequest(context);
@@ -106,14 +118,24 @@ public abstract class DiagnosticsRequest extends DebouncedExpressionEditorReques
         return new Diagnostics(getSemanticDiagnostics(context));
     }
 
+    // A check reports its own statement only, which an import that it never names cannot change.
+    @Override
+    protected boolean keepsImports(ExpressionEditorContext context, KeptImports.Kept kept) {
+        String expression = context.info().expression();
+        return super.keepsImports(context, kept) || kept.prefixes().stream()
+                .noneMatch(prefix -> Pattern.compile("\\b" + Pattern.quote(prefix) + "\\b").matcher(expression).find());
+    }
+
+    // A newer check replaces an older one for the same field only; another field's check runs as well.
     @Override
     public String getKey() {
-        return "diagnostics";
+        return fieldKey == null ? "diagnostics" : "diagnostics:" + fieldKey;
     }
 
     @Override
     public long getDelay() {
-        return 350;
+        // The client debounces keystrokes already.
+        return 0;
     }
 
     public record Diagnostics(Set<Diagnostic> diagnostics) {

@@ -31,6 +31,7 @@ import {
     isMcpModule,
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import type { AgentManagerStatus } from "@wso2/ballerina-core";
 import { Typography, Codicon, ProgressRing, Button, Divider, CheckBox, ThemeColors } from "@wso2/ui-toolkit";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { IOpenInConsoleCmdParams, WICommandIds } from "@wso2/wso2-platform-core";
@@ -39,21 +40,45 @@ import { DeploymentControlState, WorkspaceIcpState, useWorkspaceIcp } from "../.
 import { getWorkspaceDeploymentState } from "../../views/BI/PackageOverview/utils";
 import { AgentManagerSection, agentManagerTag, useAgentManagerStatus } from "./AgentManagerSection";
 import { McpPublishSection, mcpPublishTag, useMcpPublishStatus } from "./McpPublishSection";
+import { FoundrySection } from "./FoundrySection";
+import { AgentCoreSection } from "./AgentCoreSection";
 import { useProductMode } from "../../hooks/useProductMode";
 import { WorkflowRuntime, WorkflowSection, useWorkflowRuntime } from "./WorkflowSection";
+import { DeployTargetCard, deployTag } from "./DeployFlow/DeployTargetCard";
+import { DeployTarget, useDeployStatus } from "./DeployFlow/deployBackend";
+import { BatchDeployCard, batchPackages, batchTag, useBatchStatuses } from "./DeployFlow/BatchDeployWizard";
 
 const Title = styled(Typography)`
     margin: 8px 0;
 `;
 
-const WSO2_CLOUD_DOCS = "https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/";
-const ICP_DOCS = "https://wso2.com/integrator/integration-control-plane/";
+const WSO2_CLOUD_DOCS = "https://choreolabs.com/integration-platform/docs/deploy/cloud/push-from-ide/";
+const ICP_DOCS = "https://choreolabs.com/integrator/integration-control-plane/";
 const NOT_DEPLOYABLE = "No deployable integration found";
+// The module of `azure:FoundryListener`; a service on it runs as a Microsoft Foundry hosted agent.
+const FOUNDRY_MODULE = "ai.azure";
+// The module of `agentcore:Listener`; a service on it runs on Amazon Bedrock AgentCore Runtime.
+const AGENTCORE_MODULE = "ai.aws.bedrock.agentcore";
 
 const ButtonContainer = styled.div`
     display: flex;
     align-items: flex-end;
     gap: 8px;
+`;
+
+const StackedButtons = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    & > div { width: 100%; }
+    & vscode-button { width: 100%; }
+`;
+
+const ConsoleRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    & > :first-of-type { flex: 1; }
 `;
 
 export const SidePanel = styled.div<{ collapsed?: boolean }>`
@@ -322,14 +347,14 @@ function LearnMore({ url }: { url: string }) {
     );
 }
 
-function useWso2Cloud(projectPath: string) {
+function useWso2Cloud(projectPath: string, enabled = true) {
     const { rpcClient } = useRpcContext();
     const { platformExtState } = usePlatformExtContext();
     const [isRefreshing, setIsRefreshing] = useState(false);
     const { data, isLoading, refetch } = useQuery({
         queryKey: ["project-devant-metadata", projectPath],
         queryFn: () => rpcClient.getBIDiagramRpcClient().getWorkspaceDevantMetadata(),
-        enabled: platformExtState.isExtInstalled,
+        enabled: enabled && platformExtState.isExtInstalled,
         refetchInterval: 5000,
     });
     const projectMeta = data?.projectsMetadata?.find((meta) => isSamePath(meta.projectPath, projectPath));
@@ -370,7 +395,7 @@ function Wso2CloudBody({ cloud, summary, deployLabel, canDeploy, handleDeploy, g
         <>
             <p>{summary}<LearnMore url={WSO2_CLOUD_DOCS} /></p>
             {hasLocalChanges && <p>Commit and push your changes to redeploy.</p>}
-            <ButtonContainer>
+            <StackedButtons>
                 {hasLocalChanges && (
                     <Button appearance="primary" onClick={() => rpcClient.getCommonRpcClient().executeCommand({ commands: ["workbench.scm.focus"] })}>
                         Open Source Control
@@ -382,14 +407,14 @@ function Wso2CloudBody({ cloud, summary, deployLabel, canDeploy, handleDeploy, g
                     </Button>
                 )}
                 {cloud.isDeployed && (
-                    <>
+                    <ConsoleRow>
                         <Button appearance="secondary" onClick={goToDevant} disabled={cloud.isRefreshing}>Open in Console</Button>
                         {cloud.isRefreshing
                             ? <ProgressRing sx={{ width: 16, height: 16 }} />
                             : <Button appearance="icon" tooltip="Refresh Deployment Status" onClick={cloud.refresh}><Codicon name="refresh" /></Button>}
-                    </>
+                    </ConsoleRow>
                 )}
-            </ButtonContainer>
+            </StackedButtons>
         </>
     );
 }
@@ -546,17 +571,17 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
 
     return (
         <React.Fragment>
-            {platformExtState?.selectedIntegration ? <Title variant="h3">Deployed in WSO2 Cloud</Title> : <Title variant="h3">Deploy to WSO2 Cloud</Title>}
+            {platformExtState?.selectedIntegration ? <Title variant="h3">Deployed in Choreo Cloud</Title> : <Title variant="h3">Deploy to Choreo Cloud</Title>}
             {!hasDeployableArtifact ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can deploy your integration to WSO2 Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can deploy your integration to Choreo Cloud, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     {platformExtState?.selectedIntegration ? (
                         <>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                This integration is deployed in WSO2 Cloud.
+                                This integration is deployed in Choreo Cloud.
                             </Typography>
                             <Button
                                 appearance="secondary"
@@ -570,7 +595,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
                                     mx: "auto"
                                 }}
                             >
-                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to WSO2 Cloud
+                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to Choreo Cloud
                             </Button>
                             <Button
                                 appearance="icon"
@@ -589,7 +614,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
                     ) : (
                         <React.Fragment>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                Deploy your integration in WSO2 Cloud.
+                                Deploy your integration in Choreo Cloud.
                             </Typography>
                             <Button
                                 appearance="primary"
@@ -687,19 +712,58 @@ function monitorItems(options: MonitorItemsOptions): ReactNode[] {
     return (options.agentMode ? [tracing, icp, workflow] : [icp, tracing, workflow]).filter(Boolean);
 }
 
+interface BuilderItemsOptions {
+    enabled: boolean;
+    projectPath: string;
+    projectStructure?: ProjectStructure;
+    noun: string;
+    hasAgents: boolean;
+    hasDeployableIntegration: boolean;
+    isOpen: boolean;
+}
+
+// Agent Builder routes WSO2 Cloud deploys by what the project holds: agents go to Agent Manager, the rest to the Integration Platform.
+function useBuilderDeployItems(options: BuilderItemsOptions) {
+    const { enabled, projectPath, noun, hasAgents, isOpen } = options;
+    const { platformExtState } = usePlatformExtContext();
+    const cloudTarget: DeployTarget = "cloudIntegration";
+    const { data: cloud } = useDeployStatus(cloudTarget, projectPath, enabled && isOpen);
+    const { data: selfHosted } = useDeployStatus("selfHosted", projectPath, enabled && hasAgents && isOpen);
+    const projectTitle = options.projectStructure?.projectTitle || options.projectStructure?.projectName || "";
+    const card = (target: DeployTarget) => (
+        <DeployTargetCard target={target} projectPath={projectPath} projectTitle={projectTitle} noun={noun} active={isOpen}
+            deployDisabledReason={options.hasDeployableIntegration ? undefined : NOT_DEPLOYABLE} />
+    );
+    return (item: ItemFactory): ReactNode[] => {
+        const selfHostedItem = hasAgents && item("agentManager", "Self-Hosted Agent Manager", deployTag(selfHosted), card("selfHosted"));
+        // WSO2 Integrator runs integration deploys, so without it the card is left out, as before.
+        const cloudItem = (hasAgents || platformExtState.isExtInstalled) && item("cloud", "Choreo Cloud", deployTag(cloud), card(cloudTarget));
+        return [cloudItem, selfHostedItem];
+    };
+}
+
 export function DeploymentPanel(props: DeploymentPanelProps) {
     const { projectPath, isInDevant, hasAgents, hasDeployableIntegration, ampTracingEnabled, handleAmpTracing, handleDeploy, goToDevant, isOpen = true } = props;
     const productMode = useProductMode();
-    const agentMode = hasAgents && productMode === ProductMode.AGENT_BUILDER;
+    const builder = productMode === ProductMode.AGENT_BUILDER;
+    const agentMode = hasAgents && builder;
     const noun = agentMode ? "agent" : "integration";
-    const cloud = useWso2Cloud(projectPath);
+    // Agent Builder doesn't list the WSO2 Integrator cloud or MCP publish items.
+    const cloud = useWso2Cloud(projectPath, !builder);
     const { data: agentManager } = useAgentManagerStatus(projectPath, hasAgents && isOpen);
-    const hasMcpService = !!props.projectStructure?.directoryMap?.[DIRECTORY_MAP.SERVICE]?.some((service) => isMcpModule(service.moduleName));
-    const { data: mcpPublish } = useMcpPublishStatus(projectPath, hasMcpService && isOpen);
+    const services = props.projectStructure?.directoryMap?.[DIRECTORY_MAP.SERVICE];
+    const hasMcpService = !!services?.some((service) => isMcpModule(service.moduleName));
+    const hasFoundryService = !!services?.some((service) => service.moduleName === FOUNDRY_MODULE);
+    const hasAgentCoreService = !!services?.some((service) => service.moduleName === AGENTCORE_MODULE);
+    const { data: mcpPublish } = useMcpPublishStatus(projectPath, hasMcpService && isOpen && !builder);
+    const deployNoun = builder && !hasAgents && hasMcpService ? "MCP server" : noun;
     const showWorkflow = props.hasWorkflows || props.workflowImported;
     const workflowRuntime = useWorkflowRuntime(projectPath, showWorkflow && isOpen);
+    const builderItems = useBuilderDeployItems({
+        enabled: builder, projectPath, projectStructure: props.projectStructure, noun: deployNoun, hasAgents, hasDeployableIntegration, isOpen,
+    });
     const itemIn = useDrawerItems(
-        agentMode ? { deploy: "agentManager" } : hasMcpService ? { deploy: "mcpPublish", monitor: "icp" } : { deploy: "cloud", monitor: "icp" });
+        builder ? { deploy: "cloud" } : hasMcpService ? { deploy: "mcpPublish", monitor: "icp" } : { deploy: "cloud", monitor: "icp" });
 
     if (isInDevant) {
         return <DevantDashboard projectStructure={props.projectStructure} handleDeploy={handleDeploy} goToDevant={goToDevant} />;
@@ -711,26 +775,30 @@ export function DeploymentPanel(props: DeploymentPanelProps) {
     );
 
     const cloudStatus = cloud.isDeployed
-        ? { summary: `This ${noun} is deployed on WSO2 Cloud.` }
-        : { summary: `Build and run this ${noun} on WSO2 Cloud, a fully managed platform.`, deployLabel: "Deploy to WSO2 Cloud" };
-    const agentManagerItem = hasAgents && item("agentManager", "WSO2 Agent Manager",
+        ? { summary: `This ${noun} is deployed on Choreo Cloud.` }
+        : { summary: `Build and run this ${noun} on Choreo Cloud, a fully managed platform.`, deployLabel: "Deploy to Choreo Cloud" };
+    const agentManagerItem = hasAgents && item("agentManager", "Choreo Agent Manager",
         agentManagerTag(agentManager), agentManagerSection("deploy"));
-    const cloudItem = cloud.available && item("cloud", "WSO2 Cloud", cloud.isDeployed ? "Deployed" : undefined,
+    const cloudItem = cloud.available && item("cloud", "Choreo Cloud", cloud.isDeployed ? "Deployed" : undefined,
         <Wso2CloudBody cloud={cloud} {...cloudStatus} canDeploy={hasDeployableIntegration && !cloud.isRefreshing}
             handleDeploy={handleDeploy} goToDevant={goToDevant} />);
     const dockerItem = item("docker", "Docker Image", undefined,
         <BuildOption description="Build a container image to deploy on Kubernetes or any container platform."
             label="Build Image" enabled={hasDeployableIntegration} onBuild={props.handleDockerBuild} />);
+    const foundryItem = hasFoundryService && item("foundry", "Microsoft Foundry", undefined,
+        <FoundrySection projectPath={projectPath} active={isOpen} noun={noun} enabled={hasDeployableIntegration} disabledReason={NOT_DEPLOYABLE} />);
+    const agentCoreItem = hasAgentCoreService && item("agentCore", "Amazon Bedrock AgentCore", undefined,
+        <AgentCoreSection projectPath={projectPath} active={isOpen} noun={noun} enabled={hasDeployableIntegration} disabledReason={NOT_DEPLOYABLE} />);
     const vmItem = item("vm", "Virtual Machine", undefined,
         <BuildOption description="Build an executable JAR to run on any server with a Java runtime."
             label="Build JAR" enabled={hasDeployableIntegration} onBuild={props.handleJarBuild} />);
 
-    const mcpPublishItem = hasMcpService && item("mcpPublish", "Host on WSO2 Cloud and Publish to Agent Manager", mcpPublishTag(mcpPublish),
+    const mcpPublishItem = hasMcpService && item("mcpPublish", "Host on Choreo Cloud and Publish to Agent Manager", mcpPublishTag(mcpPublish),
         <McpPublishSection projectPath={projectPath} active={isOpen} cloud={cloud} goToDevant={goToDevant} />);
 
-    const deployItems = agentMode
-        ? [agentManagerItem, mcpPublishItem, cloudItem, dockerItem, vmItem]
-        : [mcpPublishItem, cloudItem, agentManagerItem, dockerItem, vmItem];
+    const deployItems = builder
+        ? [...builderItems(item), foundryItem, agentCoreItem, dockerItem, vmItem]
+        : [mcpPublishItem, cloudItem, agentManagerItem, foundryItem, agentCoreItem, dockerItem, vmItem];
     const monitor = monitorItems({
         ...props, item: itemIn("monitor"), noun, agentMode, linkMode: agentManager?.link?.mode, tracingBody: agentManagerSection("monitor"),
         showWorkflow, workflowRuntime,
@@ -738,7 +806,7 @@ export function DeploymentPanel(props: DeploymentPanelProps) {
 
     return (
         <DrawerSections
-            lead={`Deploy this ${noun} to a managed platform, or package it to run on your own infrastructure.`}
+            lead={`Deploy this ${deployNoun} to a managed platform, or package it to run on your own infrastructure.`}
             deploy={deployItems}
             monitor={monitor}
         />
@@ -768,18 +836,18 @@ function WorkspaceIcpBody({ icp }: { icp: WorkspaceIcpState }) {
 export function workspaceCloudStatus(deployedCount: number, totalCount: number) {
     if (deployedCount === 0) {
         return {
-            summary: "Build and run the integrations in this project on WSO2 Cloud, a fully managed platform.",
-            deployLabel: "Deploy to WSO2 Cloud",
+            summary: "Build and run the integrations in this project on Choreo Cloud, a fully managed platform.",
+            deployLabel: "Deploy to Choreo Cloud",
         };
     }
     if (deployedCount < totalCount) {
         return {
-            summary: `${deployedCount} of ${totalCount} integrations are deployed on WSO2 Cloud.`,
+            summary: `${deployedCount} of ${totalCount} integrations are deployed on Choreo Cloud.`,
             deployLabel: "Deploy Remaining",
             tag: "Partially Deployed",
         };
     }
-    return { summary: "All integrations in this project are deployed on WSO2 Cloud.", tag: "Deployed" };
+    return { summary: "All integrations in this project are deployed on Choreo Cloud.", tag: "Deployed" };
 }
 
 export interface WorkspaceDeploymentPanelProps {
@@ -795,6 +863,9 @@ export function WorkspaceDeploymentPanel({ projectCollection, isInDevant, isICPS
     const icp = useWorkspaceIcp(rpcClient, projectCollection.projects, isICPSupported);
     const itemIn = useDrawerItems({ deploy: "cloud" });
     const item = itemIn("deploy");
+    const builder = useProductMode() === ProductMode.AGENT_BUILDER;
+    const packages = builder ? batchPackages(projectCollection) : [];
+    const batchStatuses = useBatchStatuses(packages);
 
     const { libraryProjectPaths, deployableProjectPaths, undeployedProjectScopes, hasDeployableIntegration } =
         getWorkspaceDeploymentState(projectCollection, cloud.data);
@@ -815,12 +886,17 @@ export function WorkspaceDeploymentPanel({ projectCollection, isInDevant, isICPS
         });
     };
 
-    const cloudItem = cloud.available && item("cloud", "WSO2 Cloud", status.tag,
-        <Wso2CloudBody
-            cloud={{ ...cloud, isDeployed: deployed.length > 0, hasLocalChanges: deployed.some((meta) => meta.hasLocalChanges) }}
-            summary={status.summary} deployLabel={status.deployLabel}
-            canDeploy={undeployedProjectScopes.length > 0 && !cloud.isRefreshing}
-            handleDeploy={handleDeploy} goToDevant={goToDevant} />);
+    const workspaceTitle = projectCollection.workspaceTitle || projectCollection.workspaceName || "";
+    // Agent Builder deploys each package through the deploy wizard, so agents are prepared and attached as one package's deploy does.
+    const cloudItem = builder
+        ? item("cloud", "Choreo Cloud", batchTag(batchStatuses),
+            <BatchDeployCard packages={packages} statuses={batchStatuses} workspaceTitle={workspaceTitle} />)
+        : cloud.available && item("cloud", "Choreo Cloud", status.tag,
+            <Wso2CloudBody
+                cloud={{ ...cloud, isDeployed: deployed.length > 0, hasLocalChanges: deployed.some((meta) => meta.hasLocalChanges) }}
+                summary={status.summary} deployLabel={status.deployLabel}
+                canDeploy={undeployedProjectScopes.length > 0 && !cloud.isRefreshing}
+                handleDeploy={handleDeploy} goToDevant={goToDevant} />);
     const dockerItem = item("docker", "Docker Image", undefined,
         <BuildOption description="Build container images to deploy on Kubernetes or any container platform."
             label="Build Images" enabled={hasDeployableIntegration} onBuild={() => rpcClient.getBIDiagramRpcClient().buildProject(BuildMode.DOCKER)} />);

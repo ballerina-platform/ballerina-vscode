@@ -23,6 +23,7 @@ import { CodeData, ExpressionProperty, getPrimaryInputType, Imports, InputType, 
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { InputMode } from "../..";
 import type { NodeReferenceSelectItem } from "./NodeReferenceSelect";
+import { assistTypes } from "./FieldAssist/fieldKinds";
 import { EditorMode } from "./ExpandedEditor";
 import { EXPANDABLE_MODES } from "./ExpandedEditor/modes/types";
 
@@ -109,6 +110,29 @@ export const buildRequiredRepeatableRule = ({ isRequired, label }: RequiredRuleO
  */
 export const getArrayElementValues = (elements: unknown[]): string[] => {
     return elements.map((element: any) => (typeof element === "string" ? element : String(element?.value ?? "")));
+};
+
+/**
+ * The expression text of a list or map value, written the way the list and map editors write it when the user
+ * switches them to the expression mode (`[1, 2]`, `{ a: 1, b: 2}`). A nested list or map entry is written as its
+ * own text. Any other value is returned as is.
+ */
+export const toExpressionText = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+        return `[${value.map(toEntryText).join(", ")}]`;
+    }
+    if (value !== null && typeof value === "object") {
+        const entries = Object.entries(value as Record<string, unknown>);
+        return `{${entries.map(([key, entry]) => ` ${toMapKeySource(key)}: ${toEntryText(entry)}`).join(",")}}`;
+    }
+    return value;
+};
+
+/** The text of one list element or map entry, held as its text or as the form field holding it. */
+const toEntryText = (entry: unknown): string => {
+    const value = typeof entry === "string" ? entry : (entry as { value?: unknown })?.value;
+    const text = value !== null && typeof value === "object" ? toExpressionText(value) : value;
+    return String(text ?? "").trim();
 };
 
 /**
@@ -241,6 +265,11 @@ export function getPropertyFromFormField(field: FormField): ExpressionProperty {
         }
     }
 }
+
+/** The field as Copilot fills it: by its expression mode's type while it shows a text or number mode. */
+// The language server reads the value as text; a list or map editor holds it as entries.
+export const assistProperty = (field: FormField): ExpressionProperty =>
+    ({ ...getPropertyFromFormField(field), value: String(toExpressionText(field.value) ?? ""), types: assistTypes(field) });
 
 // A static item can be the field's value, so its imports must resolve when the value is checked
 function withStaticItemImports(field: FormField): Imports | undefined {

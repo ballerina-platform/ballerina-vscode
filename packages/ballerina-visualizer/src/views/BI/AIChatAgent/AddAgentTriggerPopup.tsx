@@ -16,6 +16,7 @@
  * under the License.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
 import { AgentTriggerKind, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
@@ -41,6 +42,7 @@ import {
 import { PopupModal, PopupModalStep, PopupModalStepDirection } from '../../../components/PopupModal';
 import { ServiceCreationView } from '../ServiceDesigner/ServiceCreationView';
 import { A2aServerForm } from './A2aServerForm';
+import { AgentScopeProvider, scopeOf, useModuleAgent } from "./agentScope";
 import { AgentEventChannel, AgentKind } from "@wso2/ballerina-core";
 
 const subtitleFor = (agentName: string, channel: CentralChannel | null, agentEvent?: AgentEventChannel) => {
@@ -78,6 +80,11 @@ const SECTIONS: { kind: AgentTriggerKind; title: string; description: string }[]
         kind: "A2A",
         title: "Agent-to-Agent",
         description: "Attach this agent to A2A so other agents can call it over the A2A protocol.",
+    },
+    {
+        kind: "AI_PLATFORM",
+        title: "AI Platforms",
+        description: "Run the agent as a hosted agent on an AI platform.",
     },
     {
         kind: "EVENT",
@@ -121,8 +128,9 @@ const CHANNEL_CODICONS: Record<string, string> = {
     [VOICE_AGENT_ARTIFACT_INFO.moduleName]: "mic",
 };
 
-// The built-in chat and voice channels lead their section; the rest follow by name.
-const PINNED_CHANNELS = ["ai", VOICE_AGENT_ARTIFACT_INFO.moduleName];
+// The built-in chat and voice channels lead their section, and Choreo Agent Manager leads the AI platforms;
+// the rest follow by name.
+const PINNED_CHANNELS = ["ai", VOICE_AGENT_ARTIFACT_INFO.moduleName, "amp"];
 
 const pinRank = (channel: ServiceModel) => {
     const rank = PINNED_CHANNELS.indexOf(channel.moduleName);
@@ -154,6 +162,7 @@ const channelIcon = (channel: ServiceModel) =>
 export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     const { agentName, agentOrgName, agentKind, agentEvent, projectPath, onClose } = props;
     const { rpcClient } = useRpcContext();
+    const agent = useModuleAgent(agentName, agentKind === "durable");
     const { cacheTriggers, setCacheTriggers } = useVisualizerContext();
     const [triggers, setTriggers] = useState<TriggerModelsResponse>(cacheTriggers);
     const [isLoading, setIsLoading] = useState(cacheTriggers.local.length === 0);
@@ -216,7 +225,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
             dismissOnBackdropClick={!channel}
             dismissOnEscape={!channel}
         >
-            {(close) => (
+            {(close, dismiss) => (
                 <PopupModalStep key={channel ? channel.moduleName : "picker"} $direction={direction}>
                     <PopupHeader>
                         {channel && (
@@ -228,11 +237,13 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                             <PopupTitle variant="h2">{channel ? channel.name : "Add Trigger"}</PopupTitle>
                             <PopupSubtitle variant="body2">{subtitleFor(agentName, channel, agentEvent)}</PopupSubtitle>
                         </HeaderTitleContainer>
-                        <CloseButton appearance="icon" onClick={close}>
+                        <AssistHeaderButton />
+                        <CloseButton appearance="icon" onClick={dismiss}>
                             <Codicon name="close" />
                         </CloseButton>
                     </PopupHeader>
                     <PopupContent>
+                        <AgentScopeProvider value={scopeOf(agent, "TRIGGER", close)}>
                         {channel && isA2aChannel(channel) ? (
                             <A2aServerForm
                                 onCreated={close}
@@ -314,6 +325,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                 )}
                             </>
                         )}
+                        </AgentScopeProvider>
                     </PopupContent>
                 </PopupModalStep>
             )}

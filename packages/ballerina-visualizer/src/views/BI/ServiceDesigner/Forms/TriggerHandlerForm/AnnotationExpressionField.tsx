@@ -39,6 +39,7 @@ import {
     FormValues,
     Provider as FormContextProvider,
     evaluateClientRules,
+    getPropertyFromFormField,
     getRecordTypeFields,
     useDiagnosticsStoreState,
 } from "@wso2/ballerina-side-panel";
@@ -49,6 +50,7 @@ import { ConfigureRecordPage } from "../../../HelperPaneNew/Views/RecordConfigMo
 import DynamicModal from "../../../../../components/Modal";
 import { EXPRESSION_EXTRACTION_REGEX } from "../../../../../constants";
 import { calculateExpressionOffsets, convertBalCompletion, removeDuplicateDiagnostics, updateLineRange } from "../../../../../utils/bi";
+import { createRequestGate } from "../../../../../utils/request-gate";
 
 /**
  * The react-hook-form field key every leaf binds to. Each leaf renders its own isolated
@@ -119,6 +121,8 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         const [completions, setCompletions] = useState<CompletionItem[]>([]);
         const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
         const prevCompletionFetchText = useRef<string>("");
+        // completionNow is not cancelled by a newer request, so only the newest response may publish.
+        const completionsGate = useRef(createRequestGate()).current;
 
         // Latest diagnostics for the field, kept so revalidate() can resolve synchronously and so the
         // typing-time debounce and the save-time gate agree on a single source.
@@ -191,12 +195,12 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             isOpen: boolean;
             currentValue?: string;
             recordTypeField?: RecordTypeField;
-            onChangeCallback?: (value: string) => void;
+            onChangeCallback?: (value: string, isUserEdit?: boolean) => void;
         }>({ isOpen: false });
 
         const openRecordConfigPage = useCallback((
             _fieldKey: string, currentValue: string, recordTypeField: RecordTypeField,
-            onChangeCallback: (value: string) => void,
+            onChangeCallback: (value: string, isUserEdit?: boolean) => void,
         ) => {
             setRecordConfigPageState({ isOpen: true, currentValue, recordTypeField, onChangeCallback });
         }, []);
@@ -301,64 +305,82 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         useEffect(() => () => debouncedDiagnostics.cancel(), [debouncedDiagnostics]);
 
         // ----- completions -----
-        const debouncedRetrieveCompletions = useMemo(
-            () => debounce(async (expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => {
+        // Fetches completions for an expression, publishes them to the editor, and returns them. Rejects on RPC failure.
+        const fetchCompletions = useCallback(
+            async (expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => {
                 if (!rpcClient || !filePath) {
                     setCompletions([]);
                     setFilteredCompletions([]);
-                    return;
+                    return [];
                 }
-                try {
-                    let expressionCompletions: CompletionItem[] = [];
-                    const { parentContent, currentContent } = expression
-                        .slice(0, offset)
-                        .match(EXPRESSION_EXTRACTION_REGEX)?.groups ?? {};
-                    const currentContentLower = (currentContent ?? "").toLowerCase();
+                const request = completionsGate.begin();
+                let expressionCompletions: CompletionItem[] = [];
+                const { parentContent, currentContent } = expression
+                    .slice(0, offset)
+                    .match(EXPRESSION_EXTRACTION_REGEX)?.groups ?? {};
+                const currentContentLower = (currentContent ?? "").toLowerCase();
 
-                    if (completions.length > 0 && !triggerCharacter && parentContent === prevCompletionFetchText.current) {
-                        expressionCompletions = completions
+                if (completions.length > 0 && !triggerCharacter && parentContent === prevCompletionFetchText.current) {
+                    expressionCompletions = completions
+                        .filter((c) => c.label.toLowerCase().includes(currentContentLower))
+                        .sort((a, b) => a.sortText.localeCompare(b.sortText));
+                } else {
+                    const { lineOffset, charOffset } = calculateExpressionOffsets(expression, offset);
+                    const response = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow({
+                        filePath,
+                        context: {
+                            expression,
+                            startLine: effectiveTargetLineRange.startLine,
+                            lineOffset,
+                            offset: charOffset,
+                            codedata: undefined,
+                            property,
+                        },
+                        completionContext: {
+                            triggerKind: triggerCharacter ? 2 : 1,
+                            triggerCharacter: triggerCharacter as TriggerCharacter,
+                        },
+                    } as any);
+
+                    const converted: CompletionItem[] = [];
+                    response?.forEach((completion: any) => {
+                        if (completion.detail) {
+                            converted.push(convertBalCompletion(completion));
+                        }
+                    });
+                    if (!completionsGate.isCurrent(request)) {
+                        return converted;
+                    }
+                    setCompletions(converted);
+                    expressionCompletions = triggerCharacter
+                        ? converted
+                        : converted
                             .filter((c) => c.label.toLowerCase().includes(currentContentLower))
                             .sort((a, b) => a.sortText.localeCompare(b.sortText));
-                    } else {
-                        const { lineOffset, charOffset } = calculateExpressionOffsets(expression, offset);
-                        const response = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions({
-                            filePath,
-                            context: {
-                                expression,
-                                startLine: effectiveTargetLineRange.startLine,
-                                lineOffset,
-                                offset: charOffset,
-                                codedata: undefined,
-                                property,
-                            },
-                            completionContext: {
-                                triggerKind: triggerCharacter ? 2 : 1,
-                                triggerCharacter: triggerCharacter as TriggerCharacter,
-                            },
-                        } as any);
-
-                        const converted: CompletionItem[] = [];
-                        response?.forEach((completion: any) => {
-                            if (completion.detail) {
-                                converted.push(convertBalCompletion(completion));
-                            }
-                        });
-                        setCompletions(converted);
-                        expressionCompletions = triggerCharacter
-                            ? converted
-                            : converted
-                                .filter((c) => c.label.toLowerCase().includes(currentContentLower))
-                                .sort((a, b) => a.sortText.localeCompare(b.sortText));
-                    }
-                    prevCompletionFetchText.current = parentContent ?? "";
-                    setFilteredCompletions(expressionCompletions);
-                } catch (error) {
-                    console.error(">>> Error getting annotation expression completions", error);
-                    setCompletions([]);
-                    setFilteredCompletions([]);
                 }
-            }, 250),
+                prevCompletionFetchText.current = parentContent ?? "";
+                setFilteredCompletions(expressionCompletions);
+                return expressionCompletions;
+            },
             [rpcClient, completions, filePath, effectiveTargetLineRange]
+        );
+
+        const clearCompletionsOnError = useCallback((error: unknown) => {
+            console.error(">>> Error getting annotation expression completions", error);
+            setCompletions([]);
+            setFilteredCompletions([]);
+        }, []);
+
+        // Typing stays silent on failure: the lists are cleared and the editor carries on.
+        const debouncedRetrieveCompletions = useMemo(
+            () => debounce(async (expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => {
+                try {
+                    return await fetchCompletions(expression, property, offset, triggerCharacter);
+                } catch (error) {
+                    clearCompletionsOnError(error);
+                }
+            }, 250, { leading: true }), // The first keystroke fetches at once; keystrokes after it are coalesced.
+            [fetchCompletions, clearCompletionsOnError]
         );
         useEffect(() => () => debouncedRetrieveCompletions.cancel(), [debouncedRetrieveCompletions]);
 
@@ -370,6 +392,25 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                 await debouncedRetrieveCompletions.flush();
             }
         }, [debouncedRetrieveCompletions]);
+
+        // The helper pane's field requests return their own response, so they bypass the shared debouncer:
+        // its flush() runs, and returns, whichever call was queued last. A queued call is dropped, as flush() would.
+        // A failure rejects, so the pane can report it.
+        const retrieveCompletionsWithResult = useCallback(async (
+            expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string
+        ): Promise<CompletionItem[] | undefined> => {
+            if (!triggerCharacter) {
+                await handleRetrieveCompletions(expression, property, offset);
+                return undefined;
+            }
+            debouncedRetrieveCompletions.cancel();
+            try {
+                return await fetchCompletions(expression, property, offset, triggerCharacter);
+            } catch (error) {
+                clearCompletionsOnError(error);
+                throw error;
+            }
+        }, [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions, clearCompletionsOnError]);
 
         // ----- helper pane -----
         const handleGetHelperPane = useCallback((
@@ -401,9 +442,9 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                 filteredCompletions,
                 isInModal: true,
                 types: property?.types as any,
-                handleRetrieveCompletions,
+                handleRetrieveCompletions: retrieveCompletionsWithResult,
             } as any);
-        }, [filePath, id, effectiveTargetLineRange, filteredCompletions, property, handleRetrieveCompletions]);
+        }, [filePath, id, effectiveTargetLineRange, filteredCompletions, property, retrieveCompletionsWithResult]);
 
         const handleCompletionItemSelect = useCallback(async (
             _value: string,
@@ -493,7 +534,10 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                     onValidationStateChangeRef.current?.({ isValidating: false });
                     return [...ruleFailures, ...serverFailures];
                 }
-                return [...(await runDiagnostics(current)), ...ruleFailures, ...serverFailures];
+                // Checked against the field's expected type, as while typing, so a value that only compiles on
+                // its own is not cleared at save.
+                return [...(await runDiagnostics(current, getPropertyFromFormField(field))), ...ruleFailures,
+                    ...serverFailures];
             },
         }), [debouncedDiagnostics, getValues, runDiagnostics, applyDiagnostics, field, diagnosticsStore]);
 
@@ -531,7 +575,7 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                             <ConfigureRecordPage
                                 fileName={filePath ?? ""}
                                 targetLineRange={effectiveTargetLineRange}
-                                onChange={(recordValue: string) => recordConfigPageState.onChangeCallback!(recordValue)}
+                                onChange={(recordValue: string, _isRecordConfigureChange: boolean, isUserEdit?: boolean) => recordConfigPageState.onChangeCallback!(recordValue, isUserEdit)}
                                 currentValue={recordConfigPageState.currentValue || ""}
                                 recordTypeField={recordConfigPageState.recordTypeField}
                                 onClose={closeRecordConfigPage}

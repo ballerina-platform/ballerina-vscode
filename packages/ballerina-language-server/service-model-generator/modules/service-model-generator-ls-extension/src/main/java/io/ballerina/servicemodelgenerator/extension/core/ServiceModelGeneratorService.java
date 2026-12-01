@@ -18,6 +18,8 @@
 
 package io.ballerina.servicemodelgenerator.extension.core;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.ballerina.centralconnector.RemoteCentral;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
@@ -40,6 +42,9 @@ import io.ballerina.modelgenerator.commons.ModulePrefixContext;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.modelgenerator.commons.ServiceDeclaration;
+import io.ballerina.modelgenerator.commons.trigger.LibraryMetadataReader;
+import io.ballerina.modelgenerator.commons.trigger.models.ArtifactIcon;
+import io.ballerina.modelgenerator.commons.trigger.models.ArtifactInfo;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerKind;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerUISchemaModel;
 import io.ballerina.projects.Document;
@@ -57,6 +62,10 @@ import io.ballerina.servicemodelgenerator.extension.connector.ModelResolutionExc
 import io.ballerina.servicemodelgenerator.extension.connector.PlatformDependencyEditUtil;
 import io.ballerina.servicemodelgenerator.extension.connector.TriggerModelReader;
 import io.ballerina.servicemodelgenerator.extension.connector.TriggerPropertiesRegistry;
+import io.ballerina.servicemodelgenerator.extension.graphqlcontext.GraphqlContextEditResponse;
+import io.ballerina.servicemodelgenerator.extension.graphqlcontext.GraphqlContextManager;
+import io.ballerina.servicemodelgenerator.extension.graphqlcontext.GraphqlContextRequest;
+import io.ballerina.servicemodelgenerator.extension.graphqlcontext.GraphqlContextResponse;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.Function;
 import io.ballerina.servicemodelgenerator.extension.model.Listener;
@@ -141,6 +150,7 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonSegment;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -179,6 +189,13 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
     // Built once: the registries are immutable, and `validateProperty` runs on a per-keystroke
     // debounce where rebuilding both catalogs per call is pure waste.
     private static final ValidationEngine LIVE_VALIDATION_ENGINE = ValidationEngine.withAllRules();
+    /**
+     * {@link #triggerIcon}'s bala lookups, keyed {@code org/package/module:version}, misses included: the trigger
+     * list asks for every row on every request. Expiring entries let a connector pulled or rebuilt since show
+     * its icon.
+     */
+    private static final Cache<String, Optional<ArtifactInfo.Resolved>> TRIGGER_ARTIFACT_INFO_CACHE =
+            Caffeine.newBuilder().maximumSize(512).expireAfterWrite(Duration.ofMinutes(1)).build();
 
     private final Map<String, TriggerProperty> triggerProperties;
     private LSClientLogger lsClientLogger;
@@ -251,6 +268,19 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 : Optional.empty();
         return new CommonSourceResponse(formattedEdits.orElse(textEdits), null, null, validations,
                 formattedEdits.isPresent() ? Boolean.TRUE : null);
+    }
+
+    /**
+     * The service the codedata points at exactly or, when the range has gone stale, the service containing it if it
+     * is the one the client asked for. An exact match is taken as is, so a client whose recorded name has since been
+     * renamed in source still finds its service.
+     */
+    private static Optional<ServiceDeclarationNode> findService(Codedata codedata, Document document) {
+        NonTerminalNode node = findNonTerminalNode(codedata, document);
+        if (node instanceof ServiceDeclarationNode serviceDeclarationNode) {
+            return Optional.of(serviceDeclarationNode);
+        }
+        return findServiceContaining(codedata, document).filter(service -> isRequestedService(codedata, service));
     }
 
     @Override
@@ -667,20 +697,13 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                         "The source document or semantic model is not available.", null, null, null));
             }
             try {
-                NonTerminalNode node = findNonTerminalNode(request.codedata(), document.get());
-                ServiceDeclarationNode serviceNode;
-                if (node instanceof ServiceDeclarationNode serviceDeclarationNode) {
-                    serviceNode = serviceDeclarationNode;
-                } else {
-                    Optional<ServiceDeclarationNode> enclosingService =
-                            findServiceContaining(request.codedata(), document.get());
-                    if (enclosingService.isEmpty() || !isRequestedService(request.codedata(), enclosingService.get())) {
-                        return new ServiceFromSourceResponse(new ModelResolutionError(
-                                ModelResolutionError.SERVICE_NOT_FOUND,
-                                "No service was found at the selected source range.", null, null, null));
-                    }
-                    serviceNode = enclosingService.get();
+                Optional<ServiceDeclarationNode> requested = findService(request.codedata(), document.get());
+                if (requested.isEmpty()) {
+                    return new ServiceFromSourceResponse(new ModelResolutionError(
+                            ModelResolutionError.SERVICE_NOT_FOUND,
+                            "No service was found at the selected source range.", null, null, null));
                 }
+                ServiceDeclarationNode serviceNode = requested.get();
                 SemanticModel semanticModel = semanticModelOp.get();
                 Service service = ServiceBuilderRouter.getServiceFromSource(serviceNode, project, semanticModel,
                         workspaceManager, request.filePath());
@@ -979,6 +1002,88 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 return new CommonSourceResponse(e);
             }
         });
+    }
+
+    /**
+     * Get the request context of a GraphQL service: the function its {@code contextInit} names, and the module
+     * functions that could be picked instead.
+     *
+     * @param request the service's file and codedata
+     * @return {@link GraphqlContextResponse} with {@code supported} false for a service that is not a GraphQL service,
+     *         and an {@code errorMsg} when the context could not be read
+     */
+    @JsonRequest
+    public CompletableFuture<GraphqlContextResponse> getGraphqlContext(CommonModelFromSourceRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Optional<ResolvedService> resolved = resolveService(request.filePath(), request.codedata());
+                if (resolved.isEmpty()) {
+                    return GraphqlContextResponse.error(new IllegalStateException(
+                            "Could not find the GraphQL service in " + request.filePath()));
+                }
+                ServiceDeclarationNode serviceNode = resolved.get().serviceNode();
+                return GraphqlContextManager.read(serviceNode, resolved.get().semanticModel(),
+                        resolved.get().document()).withBasePath(Utils.getPath(serviceNode.absoluteResourcePath()));
+            } catch (Throwable e) {
+                return GraphqlContextResponse.error(e);
+            }
+        });
+    }
+
+    /**
+     * Get the edits that create, pick or remove a GraphQL service's request context function.
+     *
+     * @param request the service and the action
+     * @return {@link GraphqlContextEditResponse} with the edits, which may span the service's file and functions.bal,
+     *         and a note when the change did less than was asked
+     */
+    @JsonRequest
+    public CompletableFuture<GraphqlContextEditResponse> applyGraphqlContext(
+            GraphqlContextRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Optional<ResolvedService> resolved = resolveService(request.filePath(), request.codedata());
+                if (resolved.isEmpty()) {
+                    return new GraphqlContextEditResponse(Map.of(), null,
+                            "Could not find the GraphQL service to update in " + request.filePath());
+                }
+                return GraphqlContextManager.apply(request.action(),
+                        request.functionName(), Boolean.TRUE.equals(request.deleteFunction()), request.entries(),
+                        Path.of(request.filePath()), resolved.get().serviceNode(), resolved.get().semanticModel(),
+                        resolved.get().document(), this.workspaceManager);
+            } catch (Throwable e) {
+                return GraphqlContextEditResponse.error(e);
+            }
+        });
+    }
+
+    /**
+     * A service declaration with the document and semantic model it was resolved from.
+     *
+     * @param serviceNode   the service declaration
+     * @param document      the document declaring it
+     * @param semanticModel the semantic model of that document's module
+     */
+    private record ResolvedService(ServiceDeclarationNode serviceNode, Document document,
+                                   SemanticModel semanticModel) {
+    }
+
+    /**
+     * Resolves the service the codedata points at, or the service containing it when the range has gone stale.
+     */
+    private Optional<ResolvedService> resolveService(String filePath, Codedata codedata) throws Exception {
+        if (filePath == null || codedata == null || codedata.getLineRange() == null) {
+            return Optional.empty();
+        }
+        Path path = Path.of(filePath);
+        this.workspaceManager.loadProject(path);
+        Optional<Document> document = this.workspaceManager.document(path);
+        Optional<SemanticModel> semanticModel = this.workspaceManager.semanticModel(path);
+        if (document.isEmpty() || semanticModel.isEmpty()) {
+            return Optional.empty();
+        }
+        return findService(codedata, document.get())
+                .map(serviceNode -> new ResolvedService(serviceNode, document.get(), semanticModel.get()));
     }
 
     /**
@@ -1529,9 +1634,11 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
     TriggerBasicInfo toTriggerBasicInfo(TriggerUISchemaModel model) {
         String protocol = getProtocol(model.moduleName());
         String label = model.displayName();
-        String icon = (model.icon() == null || model.icon().isBlank())
+        String iconUrl = (model.icon() == null || model.icon().isBlank())
                 ? CommonUtils.generateIcon(model.orgName(), model.packageName(), model.version())
                 : model.icon();
+        Object icon = triggerIcon(model.orgName(), model.packageName(), model.moduleName(), model.version(),
+                iconUrl);
         // TriggerUISchemaModel.id is a String catalog id and is inconsistently populated across real models
         // (null / numeric / a slug), so it can't be reused as TriggerBasicInfo's int id. Nothing
         // downstream looks a trigger up by this id (the frontend only uses it as a list key, and
@@ -1541,6 +1648,24 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
         return new TriggerBasicInfo(id, label, model.orgName(), model.packageName(), model.moduleName(),
                 model.version(), model.kind(), label, "", protocol, icon,
                 TriggerKind.effectiveOrNull(model.triggerKind(), model.kind()));
+    }
+
+    /**
+     * The icon a trigger card shows: the themed SVGs the connector ships in its own {@code trigger-ui-metadata}
+     * ({@code artifactInfo.icon}), with {@code iconUrl} as their fallback, when its {@code .bala} is available
+     * locally -- the same icon the artifact tree draws for its services. Otherwise the Central package icon URL,
+     * which does not exist for a version not yet published to Central (e.g. a connector built locally).
+     * Resolution is offline and reads only the bala's small metadata files, once a minute at most per module
+     * (see {@link #TRIGGER_ARTIFACT_INFO_CACHE}).
+     */
+    private static Object triggerIcon(String orgName, String packageName, String moduleName, String version,
+                                      String iconUrl) {
+        String key = orgName + "/" + packageName + "/" + moduleName + ":" + version;
+        return TRIGGER_ARTIFACT_INFO_CACHE.get(key, ignored -> LibraryMetadataReader.getInstance()
+                        .getArtifactInfo(new ModuleInfo(orgName, packageName, moduleName, version))
+                        .filter(artifactInfo -> artifactInfo.icon() != null))
+                .<Object>map(artifactInfo -> ArtifactIcon.from(iconUrl, null, artifactInfo))
+                .orElse(iconUrl);
     }
 
     /** The legacy sqlite-index lookup (seeded from {@code service_artifacts.json}), reached only when
@@ -1601,8 +1726,9 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
         String label = triggerProperty.triggerName() != null ? triggerProperty.triggerName() : triggerProperty.name();
         String protocol = getProtocol(triggerProperty.name());
         int id = triggerProperty.name().hashCode();
-        String icon = CommonUtils.generateIcon(triggerProperty.orgName(), triggerProperty.packageName(),
-                triggerProperty.version());
+        Object icon = triggerIcon(triggerProperty.orgName(), triggerProperty.packageName(), triggerProperty.name(),
+                triggerProperty.version(), CommonUtils.generateIcon(triggerProperty.orgName(),
+                        triggerProperty.packageName(), triggerProperty.version()));
         String documentation = triggerProperty.description() != null ? triggerProperty.description() : "";
         return new TriggerBasicInfo(id, label, triggerProperty.orgName(), triggerProperty.packageName(),
                 triggerProperty.name(), triggerProperty.version(), triggerProperty.kind(), label, documentation,

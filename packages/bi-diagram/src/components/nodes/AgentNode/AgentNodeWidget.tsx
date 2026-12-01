@@ -39,10 +39,10 @@ import {
     NODE_WIDTH,
     NodeTypes,
 } from "../../../resources/constants";
-import { Button, Icon, Item, Menu, MenuItem, Popover, ThemeColors, getAIModuleIcon, DefaultLlmIcon } from "@wso2/ui-toolkit";
+import { Button, Icon, ImageWithFallback, Item, Menu, MenuItem, Popover, ThemeColors } from "@wso2/ui-toolkit";
 import { MoreVertIcon } from "../../../resources/icons";
 import { FlowNode, ToolData } from "../../../utils/types";
-import NodeIcon, { A2aIcon, ThemeListener } from "../../NodeIcon";
+import NodeIcon, { A2aIcon, A2aLogoIcon, ThemeListener } from "../../NodeIcon";
 import { AIModelIcon } from "../../AIModelIcon";
 import ConnectorIcon from "../../ConnectorIcon";
 import { DiagnosticsPopUp } from "../../DiagnosticsPopUp";
@@ -53,16 +53,20 @@ import {
     AgentToolTarget,
     AgentUsage,
     agentUsageKey,
-    DEFAULT_MODEL_PROVIDER_LABEL,
+    getModelProviderDisplayName,
     isDefaultModelProviderExpr,
     NodeMetadata,
     isVoiceAgentService,
     resolveBrandIcon,
     resolveEntryTypeGlyph,
     resolveKindDefaultIcon,
+    resolveModuleFromIconUrl,
+    toIconDescriptor,
+    toThemedSvgDataUri,
     triggerScopeNoun,
     VisualizerLocation,
     VOICE_AGENT_MODULE,
+    ChoreoIcon,
 } from "@wso2/ballerina-core";
 
 import { flowDashAnimation, isToolTraceActive, releaseBoxHover, sanitizeAgentData, sanitizeId, toolEntryMatchesTools, usageRowFadeIn, usageRowOpacityIn } from "../agentNodeUtils";
@@ -78,7 +82,7 @@ import {
     showsAddTriggerTile,
 } from "../AgentWidget/agentNodeLayout";
 import { useAgentNodeController } from "../AgentWidget/useAgentNodeController";
-import { getAgentTraceState, matchesUsageEntrypoint } from "../AgentWidget/agentTraceAnimation";
+import { getAgentTraceState, matchesCallingAgent, matchesUsageEntrypoint } from "../AgentWidget/agentTraceAnimation";
 import { ApprovalBadge } from "../AgentWidget/ApprovalBadge";
 
 // No fallback: VS Code only ever sets contrastActiveBorder for HC themes, so this drops entirely elsewhere.
@@ -501,6 +505,19 @@ const USAGE_TEXT_CENTER_Y = 21;
 const USAGE_LINE_GAP = 19;
 const USAGE_ROW_HIT_RIGHT_X = 291;
 const USAGE_ROW_HIT_HEIGHT = 48;
+const USAGE_TILE_CENTER_Y = 24;
+const USAGE_TIGHT_LINE_GAP = 17;
+const TRY_IT_LABEL = "Try-It";
+const USAGE_TRY_IT_WIDTH = 120;
+const USAGE_TRY_IT_HEIGHT = 18;
+
+// Three lines use a tighter pitch so they stay within the trigger tile's height.
+function usageLineYs(lineCount: number): number[] {
+    const tight = lineCount > 2;
+    const center = tight ? USAGE_TILE_CENTER_Y : USAGE_TEXT_CENTER_Y;
+    const gap = tight ? USAGE_TIGHT_LINE_GAP : USAGE_LINE_GAP;
+    return Array.from({ length: lineCount }, (_, i) => center + (i - (lineCount - 1) / 2) * gap);
+}
 const TOOL_LABEL_X = 110;
 const TOOL_ROW_RIGHT_X = 300;
 const TOOL_MENU_SIZE = 24;
@@ -590,8 +607,9 @@ export function UsageIcon(props: { usage: AgentUsage; codedata?: FlowNode["coded
     if (usage.parentAgent) {
         return <Icon name="bi-ai-agent" sx={{ fontSize: 24, width: 24, height: 24 }} />;
     }
+    const icon = toIconDescriptor(usage.icon);
     // A voice service's type carries its import alias, so it is matched on the module instead.
-    const modulePart = isVoiceAgentService(usage.type, usage.icon)
+    const modulePart = isVoiceAgentService(usage.type, icon?.url)
         ? VOICE_AGENT_MODULE
         : usage.type?.includes(":") ? usage.type.split(":")[0] : usage.type;
 
@@ -611,14 +629,22 @@ export function UsageIcon(props: { usage: AgentUsage; codedata?: FlowNode["coded
         );
     }
 
+    // A themed SVG the connector ships in its trigger UI metadata wins over the brand glyph and the
+    // Central package image, as it does in the artifact tree; those remain its fallback.
+    const svgDataUri = toThemedSvgDataUri(icon);
+    if (svgDataUri) {
+        const fallback = <div><UsageIcon usage={{ ...usage, icon: icon?.url }} codedata={codedata} /></div>;
+        return <ImageWithFallback imageUrl={svgDataUri} fallbackEl={fallback} size={24} />;
+    }
+
     const brand = resolveBrandIcon(modulePart);
     if (brand) {
         return <Icon name={brand.glyph} sx={{ fontSize: 24, width: 24, height: 24, ...(brand.color ? { color: brand.color } : {}) }} />;
     }
-    if (usage.icon) {
+    if (icon?.url) {
         return (
             <ConnectorIcon
-                url={usage.icon}
+                url={icon.url}
                 style={{ width: 24, height: 24, fontSize: 24 }}
                 fallbackIcon={
                     <Icon name={resolveKindDefaultIcon(modulePart).glyph} sx={{ fontSize: 24, width: 24, height: 24 }} />
@@ -976,6 +1002,9 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         if (toolType === "MCP Server") {
             agentNode?.onSelectMcpToolkit && agentNode.onSelectMcpToolkit(tool, model.node);
             setAnchorEl(null);
+        } else if (toolType === "A2A Agent") {
+            agentNode?.onSelectA2aToolkit && agentNode.onSelectA2aToolkit(tool, model.node);
+            setAnchorEl(null);
         } else {
             agentNode?.onSelectTool && agentNode.onSelectTool(tool, model.node);
             setAnchorEl(null);
@@ -1132,7 +1161,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     const toolMenuItems = (tool: ToolData): Item[] => {
         const canOpen = agentNode?.canOpenTool?.(tool) ?? true;
         return [
-            ...(canOpen && (agentNode?.onSelectTool || agentNode?.onSelectMcpToolkit) ? [{
+            ...(canOpen && (agentNode?.onSelectTool || agentNode?.onSelectMcpToolkit || agentNode?.onSelectA2aToolkit) ? [{
                 id: "edit",
                 label: "Edit",
                 onClick: () => onToolClick(tool),
@@ -1168,9 +1197,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     const modelProvider = agentInfo?.modelProvider?.presentation;
     const memory = agentInfo?.memory?.presentation;
     const nodeModelIconUrl = modelProvider?.path;
-    const modelProviderName = isDefaultModelProviderExpr(modelProvider?.name)
-        ? DEFAULT_MODEL_PROVIDER_LABEL
-        : modelProvider?.name;
+    const modelProviderName = getModelProviderDisplayName(modelProvider?.name);
     const modelProviderLabel = (modelProviderName?.length ?? 0) > 20
         ? `${modelProviderName!.slice(0, 20)}...`
         : modelProviderName;
@@ -1191,13 +1218,10 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     const canTryTrigger = (usage: AgentUsage) =>
         Boolean(usage.tryIt) && Boolean(agentNode?.onTryTrigger);
 
-    const hasUsageMenu = (usage: AgentUsage) => canTryTrigger(usage) || canDeleteTrigger(usage);
+    const hasUsageMenu = canDeleteTrigger;
 
     const deleteTriggerLabel = (usage: AgentUsage) =>
         `Delete ${triggerScopeNoun(usage.trigger?.scope)}`;
-
-    const tryTriggerLabel = (usage: AgentUsage) =>
-        (usage.type?.split(":")[0] ?? usage.type) === "ai" ? "Chat" : "Try It";
 
     const agentUsageOptions = { canAddTrigger: Boolean(agentNode?.onAddTrigger) };
     const showsAddTile = showsAddTriggerTile(agentWidgetType, agentUsageOptions);
@@ -1224,8 +1248,9 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         enabled: !isTypeDefinition,
         requireEntrypointMatch: false,
     });
-    const isUsageActive = (usage: AgentUsage) =>
-        isAgentNodeActive && matchesUsageEntrypoint(usage, activeEntrypoint);
+    const isUsageActive = (usage: AgentUsage) => isAgentNodeActive && (usage.parentAgent
+        ? matchesCallingAgent(traceAnimation, usage)
+        : matchesUsageEntrypoint(usage, activeEntrypoint));
 
     const toolSectionHeight = getAgentNodeLayoutHeight(model.node, agentWidgetType);
     let containerHeight = getAgentNodeContainerHeight(model.node, agentWidgetType, agentUsageOptions);
@@ -1244,6 +1269,9 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
             >
                 {usages.map((usage: AgentUsage, index: number) => {
                     const isRowActive = isUsageActive(usage);
+                    const showTryIt = canTryTrigger(usage);
+                    const lineYs = usageLineYs(Number(Boolean(usage.serviceLabel)) + 1 + Number(showTryIt));
+                    const labelLine = usage.serviceLabel ? 1 : 0;
                     return (
                     <g
                         key={`${usage.documentUri}-${usage.label}-${index}`}
@@ -1261,11 +1289,11 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             > g {
                                 ${enteringUsages.has(agentUsageKey(usage)) ? usageEnter : ""}
                             }
-                            &:hover .usage-square {
+                            &:hover:not(:has(.usage-try-it:hover)) .usage-square {
                                 stroke: ${NODE_BORDER_SELECTED_COLOR};
                                 ${HIGH_CONTRAST_HOVER_OUTLINE}
                             }
-                            &:hover text {
+                            &:hover:not(:has(.usage-try-it:hover)) text {
                                 fill: ${NODE_BORDER_SELECTED_COLOR};
                                 ${HIGH_CONTRAST_HOVER_OUTLINE}
                             }
@@ -1332,7 +1360,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             {usage.serviceLabel && (
                                 <text
                                     x={USAGE_TEXT_RIGHT_X}
-                                    y={USAGE_TEXT_CENTER_Y - USAGE_LINE_GAP / 2}
+                                    y={lineYs[0]}
                                     textAnchor="end"
                                     fill={ThemeColors.ON_SURFACE_VARIANT}
                                     fontSize="12px"
@@ -1346,7 +1374,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             )}
                             <text
                                 x={USAGE_TEXT_RIGHT_X}
-                                y={usage.serviceLabel ? USAGE_TEXT_CENTER_Y + USAGE_LINE_GAP / 2 : USAGE_TEXT_CENTER_Y}
+                                y={lineYs[labelLine]}
                                 textAnchor="end"
                                 fill={ThemeColors.ON_SURFACE}
                                 fontSize="14px"
@@ -1356,6 +1384,54 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                 {usage.label.length > 20 ? `${usage.label.slice(0, 20)}...` : usage.label}
                                 <title>{[usage.serviceLabel ?? usage.typeLabel, usage.label].filter(Boolean).join(" — ")}</title>
                             </text>
+                            {showTryIt && (
+                                <foreignObject
+                                    x={USAGE_TEXT_RIGHT_X - USAGE_TRY_IT_WIDTH}
+                                    y={lineYs[labelLine + 1] - USAGE_TRY_IT_HEIGHT / 2}
+                                    width={USAGE_TRY_IT_WIDTH}
+                                    height={USAGE_TRY_IT_HEIGHT}
+                                    style={{ pointerEvents: "none" }}
+                                >
+                                    <div css={css`display: flex; justify-content: flex-end; height: 100%;`}>
+                                        <button
+                                            type="button"
+                                            className="usage-try-it"
+                                            data-testid="agent-usage-try-it"
+                                            disabled={readOnly}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                onTryTrigger(usage);
+                                            }}
+                                            css={css`
+                                                display: inline-flex;
+                                                align-items: center;
+                                                gap: 1px;
+                                                padding: 0;
+                                                border: none;
+                                                background: none;
+                                                color: ${ThemeColors.PRIMARY};
+                                                font: 13px GilmerRegular;
+                                                cursor: pointer;
+                                                pointer-events: all;
+                                                &:hover:enabled > span {
+                                                    text-decoration: underline;
+                                                }
+                                                &:disabled {
+                                                    cursor: not-allowed;
+                                                }
+                                                &:focus-visible {
+                                                    outline: 1px solid ${ThemeColors.PRIMARY};
+                                                    outline-offset: 1px;
+                                                }
+                                            `}
+                                        >
+                                            {/* The glyph sits above its em box centre; nudge it onto the cap-height centre. */}
+                                            <Icon name="bi-play" sx={{ width: 16, height: 16, fontSize: 16 }} iconSx={{ fontSize: "16px", position: "relative", top: "1.5px" }} />
+                                            <span>{TRY_IT_LABEL}</span>
+                                        </button>
+                                    </div>
+                                </foreignObject>
+                            )}
 
                             <line
                                 x1="291"
@@ -1445,16 +1521,6 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                     sx={{ padding: 0, borderRadius: 0 }}
                 >
                     <Menu>
-                        {selectedUsage && canTryTrigger(selectedUsage) && (
-                            <MenuItem
-                                key="try-trigger"
-                                item={{
-                                    id: "tryTrigger",
-                                    label: tryTriggerLabel(selectedUsage),
-                                    onClick: () => onTryTrigger(selectedUsage),
-                                }}
-                            />
-                        )}
                         {selectedUsage && canDeleteTrigger(selectedUsage) && (
                             <MenuItem
                                 key="delete-trigger"
@@ -1814,8 +1880,8 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                         style={{ pointerEvents: "none" }}
                     >
                         {isDefaultModelProviderExpr(model.node.properties?.[modelPropertyKey]?.value)
-                            ? <Icon name="bi-wso2" sx={{ fontSize: 24, width: 24, height: 24 }} />
-                            : getAIModuleIcon(modelProvider?.type) ?? (nodeModelIconUrl ? <img src={nodeModelIconUrl} style={{ width: 24, height: 24 }} /> : <DefaultLlmIcon />)}
+                            ? <ChoreoIcon size={24} />
+                            : <AIModelIcon type={modelProvider?.type} iconUrl={nodeModelIconUrl} />}
                     </foreignObject>
 
                     {modelProvider?.name && (
@@ -1862,7 +1928,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                 if (event.detail > 1) {
                                     return;
                                 }
-                                tool.type == "MCP Server" ? onToolClick(tool) : onImplementTool(tool);
+                                tool.type == "MCP Server" || tool.type == "A2A Agent" ? onToolClick(tool) : onImplementTool(tool);
                             }}
                             onContextMenu={(e) => {
                                 if (!readOnly && !toolLocked) {
@@ -1932,11 +1998,16 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                 style={{ pointerEvents: "none" }}
                             >
                                 <div className="connector-icon">
-                                    {tool.type === "Agent" ? (
+                                    {tool.type === "A2A Agent" ? (
+                                        <A2aLogoIcon size={24} />
+                                    ) : tool.type === "Agent" ? (
                                         <Icon name="bi-ai-agent" sx={{ fontSize: "24px" }} />
                                     ) : tool.type === "MCP Server" && !tool.path ? (
                                         // No icon URL until saved; ConnectorIcon draws this glyph once there is one.
                                         <Icon name="bi-mcp" sx={{ width: 24, height: 24, fontSize: 24 }} />
+                                    ) : resolveModuleFromIconUrl(tool.path) === VOICE_AGENT_MODULE ? (
+                                        // A Choreo Cloud knowledge base: the themed mark, since Central's PNG stays dark on dark themes.
+                                        <ChoreoIcon size={24} />
                                     ) : tool.path ? (
                                         <ConnectorIcon
                                             url={tool.path}

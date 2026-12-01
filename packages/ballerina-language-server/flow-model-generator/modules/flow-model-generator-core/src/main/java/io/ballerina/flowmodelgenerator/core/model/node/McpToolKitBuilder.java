@@ -421,7 +421,7 @@ public class McpToolKitBuilder extends NodeBuilder {
             // ```final ai:McpToolKit aiMcpToolkit = new ("http://...")```
             ignoredProperties.add(TOOL_KIT_NAME_PROPERTY);
             sourceBuilder.token().keyword(SyntaxKind.FINAL_KEYWORD).stepOut().newVariable()
-                    .token().keyword(SyntaxKind.CHECK_KEYWORD).keyword(SyntaxKind.NEW_KEYWORD).stepOut()
+                    .checkUnlessUnchecked().token().keyword(SyntaxKind.NEW_KEYWORD).stepOut()
                     .functionParameters(sourceBuilder.flowNode, ignoredProperties)
                     .acceptImport().textEdit(SourceBuilder.SourceKind.STATEMENT, connectionsFilePath, defaultRange);
             return sourceBuilder.build();
@@ -476,7 +476,7 @@ public class McpToolKitBuilder extends NodeBuilder {
             sourceBuilder.flowNode.properties().remove(TYPE_KEY);
             sourceBuilder.flowNode.properties().put(TYPE_KEY, toolKitNameProperty);
             sourceBuilder.token().keyword(SyntaxKind.FINAL_KEYWORD).stepOut().newVariable()
-                    .token().keyword(SyntaxKind.CHECK_KEYWORD).keyword(SyntaxKind.NEW_KEYWORD).stepOut()
+                    .checkUnlessUnchecked().token().keyword(SyntaxKind.NEW_KEYWORD).stepOut()
                     .functionParameters(sourceBuilder.flowNode, ignoredProperties);
 
             Map<Path, List<TextEdit>> result =
@@ -939,9 +939,13 @@ public class McpToolKitBuilder extends NodeBuilder {
             Package dependencyPackage = dependency.packageInstance();
             if (Ai.BALLERINA_ORG.equals(dependencyPackage.packageOrg().value())
                     && Ai.MCP_PACKAGE.equals(dependencyPackage.packageName().value())) {
-                Optional<Module> mcpV2Module = PackageUtil.findModule(dependencyPackage, Ai.MCP_V2_MODULE);
+                // A dependency loaded from cached BIR has no semantic model, so that version is compiled on its own
+                Optional<Package> mcpPackage = PackageUtil.getModulePackage(PackageUtil.getSampleProject(),
+                        Ai.BALLERINA_ORG, Ai.MCP_PACKAGE, dependencyPackage.packageVersion().toString());
+                Optional<Module> mcpV2Module =
+                        mcpPackage.flatMap(mcp -> PackageUtil.findModule(mcp, Ai.MCP_V2_MODULE));
                 if (mcpV2Module.isPresent()) {
-                    return getTypeSource(dependencyPackage, mcpV2Module.get());
+                    return getTypeSource(mcpPackage.get(), mcpV2Module.get());
                 }
             }
         }

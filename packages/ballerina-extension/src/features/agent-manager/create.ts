@@ -26,7 +26,7 @@ import {
     AgentManagerSourceCheck,
     AgentManagerSourceCheckRequest,
 } from "@wso2/ballerina-core";
-import { requireSession } from "./auth";
+import { isCloudSession, requireSession } from "./auth";
 import { usedConfigs } from "./bindings";
 import { api, CONFIG_FILE, DEFAULT_ENVIRONMENT, writeLink } from "./client";
 import { splitConfig } from "./configurables";
@@ -34,7 +34,10 @@ import {
     ensureProject, repoSecretPrefix, saveRepoToken, hasAmpImport, loadConfigFields, prepareHttpInterface, readPackageTitle, readPreparation,
     requireHttpEntryPoint, respond, toResourceName, warnIfDefaultModelProvider,
 } from "./flows";
-import { checkPushed, defaultRemote, githubRemotes, readFacts, remoteRepository, repoDetails } from "./github";
+import { checkPushed, defaultSource, githubRemotes, readFacts, remoteRepository, repoDetails } from "./github";
+
+// Agent Manager on WSO2 Cloud builds public repositories only, so it has no git secrets to offer.
+const listGitSecrets = async () => (isCloudSession(await requireSession()) ? [] : api.listGitSecrets());
 
 export function linkAgent({ projectPath, project, agent }: AgentManagerLinkRequest): Promise<AgentManagerActionResponse> {
     return respond(async () => {
@@ -47,11 +50,13 @@ export function linkAgent({ projectPath, project, agent }: AgentManagerLinkReque
 export async function getCreateForm(projectPath: string): Promise<AgentManagerCreateForm> {
     const remotes = await githubRemotes(projectPath);
     const { modelConfig, mcpConfig } = await usedConfigs(projectPath);
+    const source = await defaultSource(projectPath, remotes);
     const form: AgentManagerCreateForm = {
         projects: [],
         agentName: await readPackageTitle(projectPath),
         remotes,
-        defaultRemote: await defaultRemote(projectPath, remotes),
+        defaultRemote: source.remote,
+        defaultBranch: source.branch,
         appPath: (await readFacts(projectPath)).appPath ?? "/",
         gitSecrets: [],
         tracing: hasAmpImport(projectPath),
@@ -63,7 +68,7 @@ export async function getCreateForm(projectPath: string): Promise<AgentManagerCr
     try {
         requireHttpEntryPoint(projectPath);
         const [session, projects, gitSecrets, fields] = await Promise.all([
-            requireSession(), api.listProjects(), api.listGitSecrets(), loadConfigFields(projectPath),
+            requireSession(), api.listProjects(), listGitSecrets(), loadConfigFields(projectPath),
         ]);
         return { ...form, org: session.org, projects, gitSecrets, fields };
     } catch (error) {
@@ -117,9 +122,7 @@ export function createAgent(request: AgentManagerCreateRequest): Promise<AgentMa
             repoUrl: `https://github.com/${repository}`,
             branch,
             appPath,
-            port: iface.port,
-            basePath: iface.basePath,
-            schemaPath: iface.schemaPath,
+            interface: iface,
             secretRef,
             autoInstrumentation: hasAmpImport(projectPath),
             env: split.env,

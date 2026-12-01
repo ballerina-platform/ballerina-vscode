@@ -16,8 +16,8 @@
  * under the License.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue } from 'react-hook-form';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Control, Controller, FieldValues, UseFormWatch, UseFormSetValue, UseFormTrigger, UseFormResetField } from 'react-hook-form';
 import styled from '@emotion/styled';
 import {
     Button,
@@ -30,7 +30,8 @@ import {
     ThemeColors
 } from '@wso2/ui-toolkit';
 import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButton";
-import { buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode } from './utils';
+import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
+import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
 import { getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
 import { useFieldDiagnostics } from '../Form/useFieldDiagnostics';
@@ -38,24 +39,31 @@ import { WarningBanner } from '../Form/WarningBanner';
 import { CollapsibleDescription } from './CollapsibleDescription';
 import { dedupeMessages } from '../Form/DiagnosticsStore';
 import { FormField, FormExpressionEditorProps, HelperpaneOnChangeOptions } from '../Form/types';
-import { useFormContext, useFormFieldLoadingContext } from '../../context';
+import { useAssistKey, useFormContext, useFormFieldLoadingContext } from '../../context';
 import {
     ExpressionProperty,
     FormDiagnostics,
     getPrimaryInputType,
+    Imports,
     InputType,
+    isDropDownType,
+    isSensitiveField,
     LineRange,
     RecordTypeField,
+    shouldWithhold,
     SubPanel,
     SubPanelView,
     Type
 } from '@wso2/ballerina-core';
-import ReactMarkdown from 'react-markdown';
 import { FieldProvider } from "./FieldContext";
 import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import ModeSwitcher from '../ModeSwitcher';
-import { ExpressionField } from './ExpressionField';
+import { ExpressionField, getEditorConfiguration } from './ExpressionField';
 import { InputMode } from './MultiModeExpressionEditor/ChipExpressionEditor/types';
+import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, reviewNote, runValueActions, useFieldAssist } from './FieldAssist/FieldAssist';
+import { AssistCardFrame, reviewFieldChange, reviseInCard, useAssistHost, usePresence } from './FieldAssist/AssistHost';
+import { HostedFieldPanel, replaceEditorText, switchesToExpression, useFieldThread, whenEditorReplaced } from './FieldAssist/StructuredFieldAssist';
+import { S as AssistStyles } from './FieldAssist/styles';
 import { getInputModeFromTypes } from './MultiModeExpressionEditor/ChipExpressionEditor/utils';
 import { ExpandedEditor } from './ExpandedEditor';
 import { SkeletonBase } from '../Skeletons/styles';
@@ -87,11 +95,20 @@ type diagnosticsFetchContext = {
     diagnosticsFetchedTargetLineRange: LineRange;
 }
 
+/**
+ * Error types react-hook-form raises for its built-in rules. Not `validate`: this editor's
+ * `rules.validate` is always an object, whose failures are named after their key, and `validate` is
+ * what IfForm/MatchForm/ForkForm/PathEditor use for errors they set from outside.
+ */
+const RHF_RULE_ERROR_TYPES = ['required', 'pattern', 'min', 'max', 'minLength', 'maxLength'];
+
 type ExpressionEditorProps = ContextAwareExpressionEditorProps &
     FormExpressionEditorProps & {
         control: Control<FieldValues, any>;
         watch: UseFormWatch<any>;
         setValue: UseFormSetValue<FieldValues>;
+        trigger?: UseFormTrigger<FieldValues>;
+        resetField?: UseFormResetField<FieldValues>;
         targetLineRange?: LineRange;
         fileName: string;
     };
@@ -104,6 +121,12 @@ export namespace S {
         gap: '4px',
         fontFamily: 'var(--font-family)',
         position: 'relative',
+    });
+
+    export const InputHint = styled.div({
+        marginTop: '4px',
+        fontSize: '12px',
+        color: 'var(--vscode-descriptionForeground)'
     });
 
     export const Ribbon = styled.div({
@@ -151,18 +174,23 @@ export namespace S {
     export const Header = styled.div({
         display: 'flex',
         flexDirection: 'column',
-        gap: '4px'
+        gap: '4px',
+        marginBottom: '4px'
     });
 
+    // Bottom-aligned so the mode switcher sits directly on the field it controls.
     export const HeaderRow = styled.div({
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: 'flex-end',
+        gap: '12px',
     });
 
+    // The description stays under the label while the mode switcher beside it sits on the field.
     export const HeaderMain = styled.div({
         flex: 1,
-        minWidth: 0
+        minWidth: 0,
+        alignSelf: 'flex-start'
     });
 
     export const Label = styled.label({
@@ -200,12 +228,14 @@ export namespace S {
         overflow-wrap: anywhere;
     `;
 
+    // Taller than a description line; reaching into the gap keeps the description 8px above the field.
     export const FieldInfoSection = styled.div({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-end',
         gap: '5px',
-        flexShrink: 0
+        flexShrink: 0,
+        marginBottom: '-4px'
     });
 
     export const EditorMdContainer = styled.div`
@@ -363,6 +393,322 @@ export const DataMapperJoinClauseRhsEditor = (props: ContextAwareExpressionEdito
 };
 
 
+// A prompt holds text: a template keeps its text, a string literal becomes text, and any other value an interpolation.
+const promptText = (expression: string): string => {
+    if (!expression.trim()) {
+        return "";
+    }
+    const body = templateBody(expression);
+    const text = stringLiteral(expression.trim());
+    return body ?? (text === undefined ? `\${${expression.trim()}}` : text.replace(/\$\{/g, "${\"${\"}").replace(/`/g, "${\"`\"}"));
+};
+
+const ASSISTED_MODES = [InputMode.EXP, InputMode.TEMPLATE, InputMode.PROMPT, InputMode.RECORD, InputMode.SQL];
+// Lists and maps are edited item by item, so a value from the helper goes in through the field's expression mode.
+const STRUCTURED_MODES = [InputMode.ARRAY, InputMode.TEXT_ARRAY, InputMode.MAP];
+
+// A select or a toggle keeps a listed value; anything else goes in through the expression editor.
+const CHOICE_MODES = [InputMode.SELECT, InputMode.BOOLEAN];
+
+// Which modes take the helper: a text, number, list or map mode only when the field can switch to its expression mode.
+const assistableMode = (inputMode: InputMode, canSwitchToExpression: boolean) =>
+    [...ASSISTED_MODES, ...CHOICE_MODES].includes(inputMode)
+    || ([InputMode.TEXT, InputMode.NUMBER, ...STRUCTURED_MODES].includes(inputMode) && canSwitchToExpression);
+
+function HeaderAssistButton({ inputMode, disabled }: { inputMode: InputMode; disabled?: boolean }) {
+    return [...STRUCTURED_MODES, ...CHOICE_MODES].includes(inputMode) ? <AssistButton disabled={disabled} /> : null;
+}
+
+const choiceValues = (inputMode: InputMode, field: FormField): string[] => inputMode === InputMode.BOOLEAN
+    ? ["true", "false"]
+    : field.types?.filter(isDropDownType).flatMap((type) => type.options.map((option) => option.value)) ?? [];
+
+const NODE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// A node reference select shows any node of its kind by name, including one its list has not loaded, and its own options, e.g. the default model provider.
+const isChoice = (inputMode: InputMode, expression: string, field: FormField): boolean =>
+    inputMode === InputMode.SELECT && field.codedata?.searchNodesKind
+        ? NODE_NAME.test(expression) || nodeOptions(field).includes(expression)
+        : choiceValues(inputMode, field).includes(expression);
+
+const nodeOptions = (field: FormField): string[] =>
+    [...(field.codedata?.staticItems ?? []), ...(field.codedata?.initialItems ?? [])].map((item: { value: string }) => item.value);
+
+// Whether a proposal has to land in the expression editor because this mode can't show it, e.g. orders[0] for a record.
+function needsExpressionEditor(inputMode: InputMode, expression: string, field: FormField): boolean {
+    // Clearing a field, e.g. putting back an empty previous value, keeps its mode.
+    if (!expression.trim()) {
+        return false;
+    }
+    if (CHOICE_MODES.includes(inputMode)) {
+        return !isChoice(inputMode, expression, field);
+    }
+    if (inputMode === InputMode.RECORD) {
+        return !expression.trim().startsWith("{");
+    }
+    if (inputMode === InputMode.SQL) {
+        return !expression.trim().startsWith("`");
+    }
+    if (inputMode === InputMode.TEXT || inputMode === InputMode.NUMBER) {
+        return literalText(inputMode, expression) === undefined;
+    }
+    return STRUCTURED_MODES.includes(inputMode);
+}
+
+// What a proposal looks like in the field's editor, which shows the text inside a literal or template.
+const proposalText = (inputMode: InputMode, expression: string, sanitizedExpression?: (value: string) => string): string => {
+    if (inputMode === InputMode.TEXT || inputMode === InputMode.NUMBER) {
+        return literalText(inputMode, expression) ?? expression;
+    }
+    if (inputMode === InputMode.PROMPT) {
+        return promptText(expression);
+    }
+    if (inputMode === InputMode.SQL) {
+        return getEditorConfiguration(inputMode).serializeValue(expression);
+    }
+    return inputMode === InputMode.TEMPLATE && sanitizedExpression ? sanitizedExpression(expression) : expression;
+};
+
+interface ExpressionFieldAssistProps {
+    field: FormField;
+    fieldKey: string;
+    inputMode: InputMode;
+    readOnly: boolean;
+    watch: (key: string) => any;
+    fieldRef: React.RefObject<HTMLDivElement>;
+    sanitizedExpression?: (value: string) => string;
+    assistExpression?: FormExpressionEditorProps["assistExpression"];
+    abortExpressionAssist?: (requestId: string) => void;
+    runAssistActions?: FormExpressionEditorProps["runAssistActions"];
+    // The expanded editor covers the panel, so the helper shows inline under its larger editor.
+    expanded: boolean;
+    clearDiagnostics: () => void;
+}
+
+const FORM_VALUE_LIMIT = 200;
+
+// The form's other filled-in fields, so the helper can read intent such as a variable's name; secrets stay out.
+function otherFieldValues(fields: FormField[] = [], values: Record<string, unknown>, key: string) {
+    return fields.flatMap((field) => {
+        const raw = values[field.key];
+        const value = (typeof raw === "string" ? raw : raw == null ? "" : JSON.stringify(raw)).trim();
+        const skip = field.key === key || field.hidden || !value || shouldWithhold(value, isSensitiveField(field.label, field.key));
+        return skip ? [] : [{ label: field.label || field.key, value: value.slice(0, FORM_VALUE_LIMIT) }];
+    });
+}
+
+// Lets the header's Copilot read and fill this field in a form with no node schema.
+function useAssistField(hosted: boolean, key: string, field: FormField, value: () => string,
+    apply: (proposal: Proposal, focus?: boolean) => Promise<void>) {
+    const host = useAssistHost();
+    const { partOfParentForm } = useFormContext();
+    const latest = useRef({ field, value, apply });
+    latest.current = { field, value, apply };
+    useEffect(() => {
+        if (!hosted || !host || partOfParentForm) {
+            return;
+        }
+        return host.registerField(key, {
+            label: field.label,
+            description: field.documentation,
+            property: () => assistProperty(latest.current.field),
+            value: () => latest.current.value(),
+            // The form's Copilot writes many fields at once; none of them takes the focus from its thread.
+            apply: (expression, imports) => void latest.current.apply({ expression, imports }, false),
+        });
+    }, [hosted, key, host?.registerField]);
+}
+
+// The form's parts other than this field; none when the form has no helper of its own.
+function otherParts(parts: string[] | undefined, label: string): string[] | undefined {
+    const others = parts?.filter((part) => part !== label);
+    return others?.length ? others : undefined;
+}
+
+// Wires the AI helper to one field: which modes take it, where the panel shows, and how a proposal lands in the editor.
+function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
+    const { field, fieldKey: key, inputMode, readOnly, watch, fieldRef, sanitizedExpression, expanded } = props;
+    const markKey = useAssistKey(key);
+    const { updateImports, form, nodeInfo, fields } = useFormContext();
+    // A list or map mode holds its items, not text; the helper reads and compares the expression they make.
+    const fieldText = (): string => String(toExpressionText(watch(key)) ?? "");
+    const modeSwitcherContext = useModeSwitcherContext();
+    // A text or number field can still take a computed value: it switches to Expression mode when one is applied.
+    const canSwitchToExpression = switchesToExpression(modeSwitcherContext);
+    const recordMode = inputMode === InputMode.RECORD;
+    const assistable = assistableMode(inputMode, canSwitchToExpression);
+    // In a side panel the helper is the panel's Copilot popover, scoped to this field.
+    const host = useAssistHost();
+    const inPopover = !!host && !expanded;
+    const assist = useFieldAssist({
+        thread: host?.fieldThread(markKey),
+        assist: assistable && !readOnly && props.assistExpression
+            ? (input) => props.assistExpression({
+                ...input,
+                key,
+                property: assistProperty(field),
+                // A variable's value takes its type from the form's Type field, as the diagnostics do.
+                variableType: nodeInfo?.kind === "VARIABLE" ? form?.watch("type") : undefined,
+                form: { node: nodeInfo?.kind, fields: otherFieldValues(fields, form?.getValues() ?? {}, key) },
+                formParts: inPopover ? otherParts(host.liveForm()?.parts(), field.label) : undefined,
+                canChangeFlow: inPopover && !!host.liveForm()?.continueInChat,
+            })
+            : undefined,
+        abort: props.abortExpressionAssist,
+        getValue: fieldText,
+        sensitive: isSensitiveField(field.label, key),
+        handOff: inPopover ? (messages, pending) => host.handOff(messages, { key, label: field.label }, pending) : undefined,
+        review: host ? (proposal, request) => writeForReview(proposal, request) : undefined,
+        continueInChat: inPopover ? (request, context) => host.liveForm()?.continueInChat?.(request, `In the ${field.label} field.\n${context}`) : undefined,
+    });
+    // The editor whose button opened the helper: the field itself, or the expanded editor over it.
+    const assistTarget = useRef<HTMLElement | null>(null);
+    // Bumped when a value lands while an expanded editor without a code editor is open, so it reopens on that value.
+    const [expandedRevision, setExpandedRevision] = useState(0);
+    // The field's errors from this render, filled in by fixAction; the panel offers a fix while there are any.
+    const errorsRef = useRef<string[]>([]);
+    errorsRef.current = [];
+    const scope = `field:${markKey}`;
+    const hosted = inPopover && assist.available;
+    // In the expanded editor a Revise continues the thread in the editor's own card.
+    useFieldThread(markKey, field.label, assist, !!host && assist.available, expanded ? () => assist.open || assist.toggle() : undefined);
+    const hostOpen = host?.scope === scope;
+    const openHosted = () => host?.open(scope, field.label);
+    // The expanded editor covers the panel, so no popover from the panel stays open over it.
+    useEffect(() => {
+        if (expanded && host?.scope) {
+            host.close();
+        }
+    }, [expanded]);
+    useEffect(() => {
+        // Another field or the whole form took the popover, or it closed: this thread ends.
+        const { history, proposal, loading, error } = assist.state;
+        if (hosted && host.shownScope !== scope && (assist.open || history.length || proposal || loading || error)) {
+            assist.close();
+        }
+    }, [hosted, host?.shownScope]);
+    const assistContext = useMemo(
+        () => (assist.available ? {
+            open: (from?: HTMLElement, draft?: string) => {
+                assistTarget.current = from ?? null;
+                if (!draft && reviseInCard(host, markKey)) {
+                    return;
+                }
+                if (draft) {
+                    host?.setDraft(draft);
+                }
+                if (!hosted) {
+                    assist.toggle();
+                } else if (hostOpen) {
+                    host.close();
+                } else {
+                    openHosted();
+                }
+            },
+            isOpen: host?.revising === markKey || (hosted ? hostOpen : assist.open),
+        } : undefined),
+        [assist.available, assist.open, hosted, hostOpen, host]
+    );
+    const display = (expression: string) => proposalText(inputMode, expression, sanitizedExpression);
+    // Applied as an edit in the editor, so the value goes through the same change path as typing.
+    const applyProposal = async (proposal: Proposal, focus = true) => {
+        await runValueActions(props.runAssistActions, proposal.actions, fieldText());
+        if (proposal.imports) {
+            updateImports?.(key, proposal.imports);
+        }
+        if (needsExpressionEditor(inputMode, proposal.expression, field)) {
+            const previousEditor = fieldRef.current?.querySelector(".cm-editor");
+            modeSwitcherContext?.onModeChange(InputMode.EXP);
+            whenEditorReplaced(key, previousEditor, (editor) => replaceEditorText(editor, proposal.expression, focus));
+            return;
+        }
+        // The record form reloads its fields from a value set from outside.
+        if (recordMode || CHOICE_MODES.includes(inputMode)) {
+            form?.setValue(key, proposal.expression, { shouldDirty: true, shouldValidate: true });
+            if (!recordMode) {
+                props.clearDiagnostics();
+            }
+            return;
+        }
+        // The expanded editor's code editor when the helper opened over it (a prompt there has none), else the field's; text and template fields take only the text inside the quotes or backticks.
+        const target = assistTarget.current?.closest("[data-expanded-editor]")?.querySelector<HTMLElement>(".cm-editor");
+        replaceEditorText(target ?? fieldRef.current?.querySelector(".cm-editor"), display(proposal.expression), focus);
+        if (expanded && !target) {
+            setExpandedRevision((revision) => revision + 1);
+        }
+    };
+    useAssistField(hosted, key, field, fieldText, applyProposal);
+    // The suggestion lands in the field at once; the card under it keeps, undoes or revises it, as for a form change.
+    const writeForReview = async (proposal: Proposal, request: string) => {
+        const before = fieldText();
+        // A configurable the value names is declared as it lands; Undo removes it with the value.
+        const removeCreated = await runValueActions(props.runAssistActions, proposal.actions, before);
+        await applyProposal({ ...proposal, actions: undefined }, false);
+        reviewFieldChange(host, markKey, {
+            before: display(before),
+            after: display(proposal.expression),
+            // An expression shows as code, as the editor shows it; text as prose.
+            display: inputMode === InputMode.EXP ? "code" : undefined,
+            request,
+            label: field.label,
+            note: reviewNote(proposal, before),
+            handoff: proposal.flowChange,
+            values: { before, after: proposal.expression },
+            revert: () => void applyProposal({ expression: before }, false),
+        }, removeCreated);
+        if (expanded) {
+            assist.close();
+        }
+    };
+    // A value from the field's own Copilot is the user's edit, as typing is, so a form review of the field ends.
+    const replaceWithProposal = async (proposal: Proposal) => {
+        await applyProposal(proposal);
+        host?.dropMark(markKey);
+    };
+    const presence = usePresence(!hosted && assist.open);
+    const assistPanel = hosted ? (
+        <HostedFieldPanel scope={scope} assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+    ) : presence.shown && (
+        // Only the expanded editor has no host; its card sits under the editor, as in the panel.
+        <AssistCardFrame closing={presence.closing} gap headless onClose={assist.close}>
+            <FieldAssistPanel assist={assist} value={fieldText()} onApply={replaceWithProposal} display={display} currentErrors={() => errorsRef.current} />
+        </AssistCardFrame>
+    );
+    const fix = (errorMessages: string[]) => {
+        if (hosted) {
+            openHosted();
+        }
+        assist.fix(errorMessages);
+    };
+    const fixAction = (errorMessages: string[]) => {
+        errorsRef.current = errorMessages;
+        return assist.available && !(hosted ? hostOpen : assist.open) && (
+            <AssistStyles.FixButton type="button" title="Fix with Copilot" onClick={() => fix(errorMessages)}>
+                <Icon name="wand-magic-sparkles-solid" sx={{ width: "12px", height: "12px" }} iconSx={{ fontSize: "12px" }} />
+                Fix
+            </AssistStyles.FixButton>
+        );
+    };
+    return { assistContext, assistPanel, fixAction, expandedRevision };
+}
+
+// Prompt fields get a visible way into the expanded editor; a field's own action takes precedence.
+export const FieldActionLink = ({ field, inputMode, onOpenExpandedMode }: { field: FormField; inputMode: InputMode; onOpenExpandedMode?: () => void }) => {
+    const onClick = field.actionCallback ?? (inputMode === InputMode.PROMPT ? onOpenExpandedMode : undefined);
+    if (!onClick) {
+        return null;
+    }
+    return (
+        <LinkButton onClick={onClick} sx={{ padding: "4px 6px", margin: 0, marginTop: "6px", fontSize: "13px" }}>
+            {field.actionCallback ? field.actionLabel : <><Codicon name="edit" />Open in Prompt Editor</>}
+        </LinkButton>
+    );
+};
+
+// Only a field that can switch to Expression points there for a variable or a calculation.
+const numbersOnlyHint = (canSwitchToExpression: boolean) =>
+    canSwitchToExpression ? "Numbers only. Switch to Expression for a variable or a calculation." : "Numbers only.";
+
 export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const {
         autoFocus,
@@ -376,6 +722,8 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         showHeader = true,
         watch,
         setValue,
+        trigger,
+        resetField,
         fieldKey,
         completions,
         triggerCharacters,
@@ -397,24 +745,28 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         helperPaneZIndex,
         growRange = { start: 1, offset: 9 },
         rawExpression, // original expression
-        sanitizedExpression // sanitized expression that will be rendered in the editor
+        sanitizedExpression, // sanitized expression that will be rendered in the editor
+        assistExpression,
+        abortExpressionAssist,
+        runAssistActions
     } = props as ExpressionEditorProps;
 
     const key = fieldKey ?? field.key;
+    const markKey = useAssistKey(key);
     const readOnly = field.editable === false;
     const defaultHint = getDefaultHint(field);
-    const [formDiagnostics, setFormDiagnostics] = useState(field.diagnostics);
+    // If Form directly  calls ExpressionEditor without setting targetLineRange and fileName through context
+    const { targetLineRange: contextTargetLineRange, fileName: contextFileName, droppedFieldDiagnostics, updateImports } = useFormContext();
+    // The diagnostics the field arrived with, unless a mode switch dropped them along with the value.
+    const arrivedDiagnostics = droppedFieldDiagnostics?.[key] === field.diagnostics ? undefined : field.diagnostics;
+    const [formDiagnostics, setFormDiagnostics] = useState(arrivedDiagnostics);
     const [isExpandedModalOpen, setIsExpandedModalOpen] = useState(false);
 
     // Update formDiagnostics when field.diagnostics changes
     useEffect(() => {
-        setFormDiagnostics(field.diagnostics);
-    }, [field.diagnostics]);
+        setFormDiagnostics(arrivedDiagnostics);
+    }, [arrivedDiagnostics]);
 
-
-
-    // If Form directly  calls ExpressionEditor without setting targetLineRange and fileName through context
-    const { targetLineRange: contextTargetLineRange, fileName: contextFileName } = useFormContext();
     const effectiveTargetLineRange = targetLineRange ?? contextTargetLineRange;
     const effectiveFileName = fileName ?? contextFileName;
 
@@ -484,12 +836,99 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
 
     const isPromptWithDiagnostics = inputMode === InputMode.PROMPT && key !== 'role' && key !== 'instructions';
 
+    const controllerRules = (() => {
+        const expressionSetType = field.types?.find(t => t.fieldType === "EXPRESSION_SET" || t.fieldType === "TEXT_SET");
+        const patternType = field.types?.find(t => t.pattern);
+        const rules: any = {};
+
+        // Only use 'required' if there's no pattern validation (pattern will handle empty values)
+        if (!patternType?.pattern && !expressionSetType?.pattern) {
+            const effectiveRequired = required ?? !field.optional;
+            rules.required = buildRequiredRule({
+                isRequired: !!effectiveRequired,
+                label: field.label
+            });
+        }
+
+        if (expressionSetType?.pattern) {
+            // For EXPRESSION_SET or TEXT_SET (arrays), validate each item
+            rules.validate = {
+                pattern: (value: any) => {
+                    try {
+                        if (!Array.isArray(value)) return true;
+
+                        const regex = new RegExp(expressionSetType.pattern);
+                        for (const item of value) {
+                            if (!regex.test(item)) {
+                                return expressionSetType.patternErrorMessage || "Invalid format";
+                            }
+                        }
+                        return true;
+                    } catch (error) {
+                        console.error(`[${key}] Invalid regex pattern:`, expressionSetType.pattern, error);
+                        return true; // Skip validation if regex is invalid
+                    }
+                },
+                minItems: (value: any) => {
+                    if (!Array.isArray(value)) return true;
+                    const minItems = expressionSetType.minItems ?? 0;
+                    if (minItems > 0 && value.length < minItems) {
+                        return `At least ${minItems} ${minItems > 1 ? 'items are' : 'item is'} required`;
+                    }
+                    return true;
+                }
+            };
+        } else if (patternType?.pattern) {
+            // For non-array fields, validate pattern only in TEXT mode with literal values
+            rules.validate = {
+                pattern: (value: any) => {
+                    try {
+                        const currentMode = inputMode;
+
+                        // Only validate in TEXT mode
+                        if (currentMode !== InputMode.TEXT) {
+                            return true;
+                        }
+
+                        // Skip pattern validation if value contains interpolations (e.g., ${variable})
+                        if (value && typeof value === 'string' && /\$\{[^}]*\}/.test(value)) {
+                            return true;
+                        }
+
+                        // Validate pattern for TEXT mode with literal values
+                        const regex = new RegExp(patternType.pattern);
+                        if (!regex.test(value || '')) {
+                            return patternType.patternErrorMessage || "Invalid format";
+                        }
+
+                        return true;
+                    } catch (error) {
+                        console.error(`[${key}] Invalid regex pattern:`, patternType.pattern, error);
+                        return true; // Skip validation if regex is invalid
+                    }
+                }
+            };
+        }
+
+        // Connector-shipped ERROR rules compose with the pattern/minItems rules above.
+        rules.validate = { ...(rules.validate ?? {}), ...buildValidate(field, activeFieldType) };
+
+        return rules;
+    })();
+    // The error types these rules can raise: react-hook-form names a failing `validate` entry after its
+    // key (`minItems`, `common.validate.max.length#0`), not `validate`. Kept in a ref because CodeMirror
+    // calls the onChange it was built with, whose closure would hold the rules of an earlier render.
+    const ruleErrorTypesRef = useRef<Set<string>>(new Set());
+    ruleErrorTypesRef.current = new Set([...RHF_RULE_ERROR_TYPES, ...Object.keys(controllerRules.validate ?? {})]);
+
     // Use to fetch initial diagnostics
     const previousDiagnosticsFetchContext = useRef<diagnosticsFetchContext>({
         fetchedInitialDiagnostics: false,
         diagnosticsFetchedTargetLineRange: undefined
     });
     const fieldValue = (inputMode === InputMode.PROMPT || inputMode === InputMode.TEMPLATE) && rawExpression ? rawExpression(watch(key)) : watch(key);
+    const [numbersOnly, setNumbersOnly] = useState(false);
+    useEffect(() => setNumbersOnly(false), [fieldValue, inputMode]);
 
     // Initial render
     useEffect(() => {
@@ -520,13 +959,21 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         if (inputMode === InputMode.RECORD && recordTypeField && onOpenRecordConfigPage) {
             const currentValue = watch(key) || '';
             // Create onChange callback that updates the form value
-            const onChangeCallback = (value: string) => {
+            const onChangeCallback = (value: string, isUserEdit?: boolean, imports?: Imports) => {
+                if (imports) {
+                    updateImports?.(key, imports);
+                }
                 if (controllerOnChange) {
                     controllerOnChange(value);
                 } else {
                     setValue(key, value);
                 }
+                // A value the record page generated on opening is where the field starts, not an edit.
+                if (isUserEdit === false) {
+                    resetField?.(key, { defaultValue: value, keepError: true });
+                }
                 setFormDiagnostics([]);
+                revalidateShownError();
                 liveDiagnostics.onValueChange(value);
                 if (getExpressionEditorDiagnostics) {
                     getExpressionEditorDiagnostics(
@@ -553,6 +1000,24 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const handleChangeHelperPaneState = (isOpen: boolean) => {
         setIsHelperPaneOpen(isOpen);
     };
+
+    // Before the first submit the form does not re-check a field on change, so a rule error already
+    // shown (e.g. "Path is required" after a mode switch emptied the field) would outlive the value
+    // typed into it. The error is read from the form, not the render: CodeMirror keeps the onChange
+    // it was built with, whose `error` is from before the rule failed. Only the field's own rules
+    // are re-run; errors set from outside (compiler diagnostics, server validation) keep their
+    // own lifecycle.
+    const revalidateShownError = () => {
+        const error = control.getFieldState(key).error;
+        if (error && ruleErrorTypesRef.current.has(String(error.type))) {
+            void trigger?.(key);
+        }
+    };
+
+    // Text mode does not fetch diagnostics, but a value kept across a switch into it keeps the ones it
+    // had in Expression mode. While they are shown, re-check each edit, or fixing the value would
+    // leave them blocking Save.
+    const showsExpressionDiagnostics = () => control.getFieldState(key).error?.type === 'expression_diagnostic';
 
     const handleSave = async (value: string) => {
         let valueToBeSaved = value;
@@ -600,7 +1065,8 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     };
 
     const handleSaveExpandedMode = (value: string) => {
-        setValue(key, value);
+        setValue(key, value, { shouldDirty: true });
+        revalidateShownError();
         if (field.onValueChange) {
             field.onValueChange(value);
         }
@@ -609,6 +1075,13 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const onOpenExpandedMode = !props.isInExpandedMode && isExpandableMode(inputMode)
         ? handleOpenExpandedMode
         : undefined;
+
+    const fieldRef = useRef<HTMLDivElement>(null);
+    const { assistContext, assistPanel, fixAction, expandedRevision } = useExpressionFieldAssist({
+        field, fieldKey: key, inputMode, readOnly, watch, fieldRef, sanitizedExpression,
+        assistExpression, abortExpressionAssist, runAssistActions, expanded: isExpandedModalOpen,
+        clearDiagnostics: () => setFormDiagnostics([]),
+    });
 
     const documentation = field.documentation
         ? field.documentation.endsWith('.')
@@ -621,7 +1094,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
             {isLoading ? (
                 // 140px is the rendered ModeSwitcher width for any "<mode> / Expression" pair, not its
                 // 112px min-width: both columns size to the longer label, which is normally Expression.
-                <SkeletonBase height="24px" width="140px" style={{ borderRadius: '2px', marginTop: '2px' }} />
+                <SkeletonBase height="24px" width="140px" style={{ borderRadius: 'var(--vscode-cornerRadius-medium, 6px)' }} />
             ) : (
                 <ModeSwitcher
                     fieldKey={field.key}
@@ -629,17 +1102,21 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                     isRecordTypeField={modeSwitcherContext.isRecordTypeField}
                     onChange={modeSwitcherContext.onModeChange}
                     types={modeSwitcherContext.types}
+                    // List and map editors have no toolbar of their own, so the helper's button sits in the field's header.
+                    assist={<HeaderAssistButton inputMode={inputMode} disabled={readOnly} />}
                 />
             )}
         </S.FieldInfoSection>
     ) : null;
 
     return (
+        <FieldAssistContext.Provider value={assistContext}>
         <FieldProvider
             initialField={props.field}
             triggerCharacters={props.triggerCharacters}
         >
             <S.Container
+                ref={fieldRef}
                 id={id}
                 data-testid={`ex-editor-${field.key}`}
             >
@@ -675,9 +1152,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                     ) : (
                                         <S.EditorMdContainer>
                                             {documentation && (
-                                                <CollapsibleDescription>
-                                                    <ReactMarkdown>{documentation}</ReactMarkdown>
-                                                </CollapsibleDescription>
+                                                <CollapsibleDescription text={documentation} />
                                             )}
                                         </S.EditorMdContainer>
                                     )}
@@ -691,89 +1166,11 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                     control={control}
                     name={key}
                     defaultValue={initialValue}
-                    rules={(() => {
-                        const expressionSetType = field.types?.find(t => t.fieldType === "EXPRESSION_SET" || t.fieldType === "TEXT_SET");
-                        const patternType = field.types?.find(t => t.pattern);
-                        const rules: any = {};
-
-                        // Only use 'required' if there's no pattern validation (pattern will handle empty values)
-                        if (!patternType?.pattern && !expressionSetType?.pattern) {
-                            const effectiveRequired = required ?? !field.optional;
-                            rules.required = buildRequiredRule({
-                                isRequired: !!effectiveRequired,
-                                label: field.label
-                            });
-                        }
-
-                        if (expressionSetType?.pattern) {
-                            // For EXPRESSION_SET or TEXT_SET (arrays), validate each item
-                            rules.validate = {
-                                pattern: (value: any) => {
-                                    try {
-                                        if (!Array.isArray(value)) return true;
-
-                                        const regex = new RegExp(expressionSetType.pattern);
-                                        for (const item of value) {
-                                            if (!regex.test(item)) {
-                                                return expressionSetType.patternErrorMessage || "Invalid format";
-                                            }
-                                        }
-                                        return true;
-                                    } catch (error) {
-                                        console.error(`[${key}] Invalid regex pattern:`, expressionSetType.pattern, error);
-                                        return true; // Skip validation if regex is invalid
-                                    }
-                                },
-                                minItems: (value: any) => {
-                                    if (!Array.isArray(value)) return true;
-                                    const minItems = expressionSetType.minItems ?? 0;
-                                    if (minItems > 0 && value.length < minItems) {
-                                        return `At least ${minItems} ${minItems > 1 ? 'items are' : 'item is'} required`;
-                                    }
-                                    return true;
-                                }
-                            };
-                        } else if (patternType?.pattern) {
-                            // For non-array fields, validate pattern only in TEXT mode with literal values
-                            rules.validate = {
-                                pattern: (value: any) => {
-                                    try {
-                                        const currentMode = inputMode;
-
-                                        // Only validate in TEXT mode
-                                        if (currentMode !== InputMode.TEXT) {
-                                            return true;
-                                        }
-
-                                        // Skip pattern validation if value contains interpolations (e.g., ${variable})
-                                        if (value && typeof value === 'string' && /\$\{[^}]*\}/.test(value)) {
-                                            return true;
-                                        }
-
-                                        // Validate pattern for TEXT mode with literal values
-                                        const regex = new RegExp(patternType.pattern);
-                                        if (!regex.test(value || '')) {
-                                            return patternType.patternErrorMessage || "Invalid format";
-                                        }
-
-                                        return true;
-                                    } catch (error) {
-                                        console.error(`[${key}] Invalid regex pattern:`, patternType.pattern, error);
-                                        return true; // Skip validation if regex is invalid
-                                    }
-                                }
-                            };
-                        }
-
-                        // Connector-shipped ERROR rules compose with the pattern/minItems rules above.
-                        rules.validate = { ...(rules.validate ?? {}), ...buildValidate(field, activeFieldType) };
-
-                        return rules;
-                    })()}
+                    rules={controllerRules}
                     render={({ field: { name, value, onChange }, fieldState: { error } }) => {
                         return (
                             <div>
-                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                     <div style={{ flex: 1, minWidth: 0, position: 'relative', cursor: readOnly ? 'not-allowed' : undefined }}>
                                         {isLoading && <SkeletonBase height="28px" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, borderRadius: '2px' }} />}
                                         <div style={{ visibility: isLoading ? 'hidden' : 'visible', opacity: readOnly ? 0.7 : 1 }}>
@@ -801,10 +1198,11 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                         rawExpression ? rawExpression(typeof updatedValue === 'string' ? updatedValue : JSON.stringify(updatedValue)) : updatedValue;
 
                                                     onChange(rawValue);
+                                                    revalidateShownError();
                                                     // Run the connector-shipped rules on this edit (sync client rules
                                                     // now, ls.* debounced) so their messages render live.
                                                     liveDiagnostics.onValueChange(rawValue);
-                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || isPromptWithDiagnostics)) {
+                                                    if (getExpressionEditorDiagnostics && (currentMode === InputMode.EXP || currentMode === InputMode.TEMPLATE || currentMode === InputMode.NUMBER || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
                                                         getExpressionEditorDiagnostics(
                                                             (required ?? !field.optional) || updatedValue !== '',
                                                             typeof rawValue === 'string' ? rawValue : JSON.stringify(rawValue),
@@ -856,6 +1254,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 onNormalizeValue={(normalizedValue: string) => {
                                                     setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
                                                 }}
+                                                onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
                                             />
                                         </div>
@@ -865,7 +1264,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             appearance="icon"
                                             onClick={onRemove}
                                             tooltip="Remove"
-                                            sx={{ marginTop: '2px', flexShrink: 0 }}
+                                            sx={{ flexShrink: 0 }}
                                         >
                                             <Codicon name="trash" sx={{ color: ThemeColors.ERROR }} />
                                         </Button>
@@ -886,27 +1285,32 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                     return (
                                         <>
                                             {errorMessages.length > 0 && (
-                                                <ErrorBanner errorMsg={errorMessages.join('\n')} />
+                                                <ErrorBanner
+                                                    errorMsg={errorMessages.join('\n')}
+                                                    action={String(fieldValue ?? "").trim() ? fixAction(errorMessages) : undefined}
+                                                />
                                             )}
                                             {warningMessages.length > 0 && (
                                                 <WarningBanner warningMsg={warningMessages.join('\n')} />
                                             )}
+                                            {numbersOnly && inputMode === InputMode.NUMBER && <S.InputHint role="status">{numbersOnlyHint(switchesToExpression(modeSwitcherContext))}</S.InputHint>}
                                         </>
                                     );
                                 })()}
-                                {field.actionCallback && (
-                                    <LinkButton
-                                        onClick={field.actionCallback}
-                                        sx={{ padding: "4px 6px", margin: 0, marginTop: "6px", fontSize: "13px" }}
-                                    >
-                                        {field.actionLabel}
-                                    </LinkButton>
-                                )}
+                                {!isExpandedModalOpen && assistPanel}
+                                <FieldActionLink field={field} inputMode={inputMode} onOpenExpandedMode={onOpenExpandedMode} />
                                 {onOpenExpandedMode && toEditorMode(inputMode) && (
                                     <ExpandedEditor
                                         isOpen={isExpandedModalOpen}
+                                        assistPanel={isExpandedModalOpen ? assistPanel : undefined}
+                                        assistKey={markKey}
+                                        revision={expandedRevision}
+                                        errorAction={fixAction}
                                         field={field}
                                         value={watch(key)}
+                                        onNormalizeValue={(normalizedValue: string) => {
+                                            setValue(key, normalizedValue, { shouldDirty: false, shouldValidate: true });
+                                        }}
                                         onChange={async (updatedValue: string, updatedCursorPosition: number) => {
 
                                             // clear field diagnostics
@@ -916,7 +1320,9 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                             const rawValue = (currentMode === InputMode.PROMPT || currentMode === InputMode.TEMPLATE) && rawExpression ? rawExpression(updatedValue) : updatedValue;
 
                                             onChange(rawValue);
-                                            if (getExpressionEditorDiagnostics && (inputMode === InputMode.EXP || inputMode === InputMode.TEMPLATE || isPromptWithDiagnostics)) {
+                                            revalidateShownError();
+                                            liveDiagnostics.onValueChange(rawValue);
+                                            if (getExpressionEditorDiagnostics && (inputMode === InputMode.EXP || inputMode === InputMode.TEMPLATE || isPromptWithDiagnostics || showsExpressionDiagnostics())) {
                                                 getExpressionEditorDiagnostics(
                                                     (required ?? !field.optional) || rawValue !== '',
                                                     rawValue,
@@ -969,5 +1375,6 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                 />
             </S.Container>
         </FieldProvider>
+        </FieldAssistContext.Provider>
     );
 };

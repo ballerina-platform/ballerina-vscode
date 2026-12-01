@@ -338,8 +338,9 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
         } else if (node.typeDescriptor().kind() == SyntaxKind.VAR_TYPE_DESC) {
             typeName = "var";
         } else {
+            // The declared type is written back as the variable's type, so it keeps any error member.
             typeName = CommonUtils.getTypeSymbol(semanticModel, node)
-                    .map(typeSymbol -> CommonUtils.getTypeSignature(semanticModel, typeSymbol, true, moduleInfo))
+                    .map(typeSymbol -> CommonUtils.getTypeSignature(semanticModel, typeSymbol, false, moduleInfo))
                     .orElse(CommonUtils.getVariableName(node));
         }
         return type(typeName, typeLabel, typeDoc, editable, null,
@@ -735,6 +736,11 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
     }
 
     public FormBuilder<T> expressionOrAction(ExpressionNode expressionNode, String expressionDoc, boolean optional) {
+        return expressionOrAction(expressionNode, expressionDoc, optional, null);
+    }
+
+    public FormBuilder<T> expressionOrAction(ExpressionNode expressionNode, String expressionDoc, boolean optional,
+                                             String typeConstraint) {
         propertyBuilder
                 .metadata()
                     .label(Property.EXPRESSION_DOC)
@@ -743,6 +749,7 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
                 .value(expressionNode == null ? "" : expressionNode.toSourceCode())
                 .type()
                     .fieldType(Property.ValueType.ACTION_OR_EXPRESSION)
+                    .ballerinaType(typeConstraint)
                     .selected(true)
                     .stepOut()
                 .optional(optional)
@@ -880,7 +887,7 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
                     .stepOut()
                 .value(node == null ? "" : node.toSourceCode().strip())
                 .type()
-                    .fieldType(Property.ValueType.TEXT)
+                    .fieldType(Property.ValueType.EXPRESSION)
                     .selected(true)
                     .stepOut()
                 .editable();

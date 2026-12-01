@@ -16,9 +16,9 @@
  * under the License.
  */
 
-import { useEffect, useRef, ReactNode } from "react";
+import { useEffect, useRef, useState, ReactNode } from "react";
 import { Button, ThemeColors, Typography } from "@wso2/ui-toolkit";
-import { PanelContainer, NodeList, CardList, ExpressionFormField } from "@wso2/ballerina-side-panel";
+import { PanelContainer, NodeList, CardList, ExpressionFormField, InsertTarget, InsertTargetContext } from "@wso2/ballerina-side-panel";
 import {
     AvailableNode,
     FlowNode,
@@ -27,10 +27,13 @@ import {
     SubPanelView,
     FUNCTION_TYPE,
     EditorConfig,
+    NodeKind,
 } from "@wso2/ballerina-core";
+import { ConnectorIcon, NodeIcon } from "@wso2/bi-diagram";
 import { HelperView } from "../HelperView";
+import { DataBrowserProps, takesPrompts, useValuePicker } from "../DataBrowser";
 import FlowNodeForm from "../Forms/FlowNodeForm";
-import { getContainerTitle, getSubPanelWidth } from "../../../utils/bi";
+import { getContainerTitle, getNodeIcon, getSubPanelWidth } from "../../../utils/bi";
 import styled from "@emotion/styled";
 import { FormSubmitOptions } from ".";
 import { ConnectionConfig, ConnectionCreator, ConnectionSelectionList, ConnectionKind } from "../../../components/ConnectionSelector";
@@ -84,11 +87,14 @@ export enum SidePanelView {
     NEW_TOOL_CUSTOM = "NEW_TOOL_CUSTOM",
     NEW_TOOL_FROM_CONNECTION = "NEW_TOOL_FROM_CONNECTION",
     NEW_TOOL_FROM_FUNCTION = "NEW_TOOL_FROM_FUNCTION",
+    USE_AGENT = "USE_AGENT",
     NEW_TOOL_FROM_AGENT = "NEW_TOOL_FROM_AGENT",
     NEW_TOOL_FROM_AGENT_FORM = "NEW_TOOL_FROM_AGENT_FORM",
     NEW_TOOL_FROM_KNOWLEDGE_BASE = "NEW_TOOL_FROM_KNOWLEDGE_BASE",
     ADD_MCP_SERVER = "ADD_MCP_SERVER",
     EDIT_MCP_SERVER = "EDIT_MCP_SERVER",
+    ADD_REMOTE_AGENT = "ADD_REMOTE_AGENT",
+    EDIT_REMOTE_AGENT = "EDIT_REMOTE_AGENT",
     CONNECTION_CONFIG = "CONNECTION_CONFIG",
     CONNECTION_SELECT = "CONNECTION_SELECT",
     CONNECTION_CREATE = "CONNECTION_CREATE",
@@ -190,15 +196,79 @@ interface PanelManagerProps {
     wso2CloudKbListSection?: ReactNode;
 }
 
-// Saving clears the node and then the view while the panel slides out; it keeps showing what it held instead.
-function useHeldPanel<T>(panel: T, show: boolean, view: SidePanelView, node?: FlowNode): T {
-    const held = useRef(panel);
-    const showable = show && !(view === SidePanelView.FORM && !node);
-    if (showable) {
-        held.current = panel;
+const TITLE_ICON_SIZE = 18;
+
+// A connector action shows its connector's icon, as its canvas node does.
+const formTitleIcon = (view: SidePanelView, node?: FlowNode) => {
+    if (view !== SidePanelView.FORM || !node) {
+        return undefined;
     }
-    return showable ? panel : held.current;
+    const icon = getNodeIcon(node, undefined, undefined, TITLE_ICON_SIZE);
+    const isActionCall = node.codedata.node === "REMOTE_ACTION_CALL" || node.codedata.node === "RESOURCE_ACTION_CALL";
+    return isActionCall
+        ? <ConnectorIcon url={node.metadata.icon} codedata={node.codedata} fallbackIcon={icon}
+            style={{ width: TITLE_ICON_SIZE, height: TITLE_ICON_SIZE, fontSize: TITLE_ICON_SIZE }} />
+        : icon;
+};
+
+// The palette entry that opens each list page, so its header shows the same icon.
+const LIST_PAGE_NODE_KIND: Partial<Record<SidePanelView, NodeKind>> = {
+    [SidePanelView.FUNCTION_LIST]: "FUNCTION",
+    [SidePanelView.WORKFLOW_LIST]: "WORKFLOW_RUN",
+    [SidePanelView.ACTIVITY_LIST]: "ACTIVITY_CALL",
+    [SidePanelView.NP_FUNCTION_LIST]: "NP_FUNCTION",
+    [SidePanelView.DATA_MAPPER_LIST]: "DATA_MAPPER_CALL",
+    [SidePanelView.AGENT_LIST]: "AGENTS",
+    [SidePanelView.MODEL_PROVIDER_LIST]: "MODEL_PROVIDERS",
+    [SidePanelView.MODEL_PROVIDERS]: "MODEL_PROVIDERS",
+    [SidePanelView.VECTOR_STORE_LIST]: "VECTOR_STORES",
+    [SidePanelView.VECTOR_STORES]: "VECTOR_STORES",
+    [SidePanelView.EMBEDDING_PROVIDER_LIST]: "EMBEDDING_PROVIDERS",
+    [SidePanelView.EMBEDDING_PROVIDERS]: "EMBEDDING_PROVIDERS",
+    [SidePanelView.KNOWLEDGE_BASE_LIST]: "KNOWLEDGE_BASES",
+    [SidePanelView.KNOWLEDGE_BASES]: "KNOWLEDGE_BASES",
+    [SidePanelView.WSO2_CLOUD_KB_LIST]: "KNOWLEDGE_BASES",
+    [SidePanelView.DATA_LOADER_LIST]: "DATA_LOADERS",
+    [SidePanelView.DATA_LOADERS]: "DATA_LOADERS",
+    [SidePanelView.CHUNKER_LIST]: "CHUNKERS",
+    [SidePanelView.CHUNKERS]: "CHUNKERS",
+};
+
+const CONNECTION_PAGES = [SidePanelView.CONNECTION_CONFIG, SidePanelView.CONNECTION_SELECT, SidePanelView.CONNECTION_CREATE];
+
+const connectionTitleIcon = (view: SidePanelView, kind?: ConnectionKind) =>
+    kind && CONNECTION_PAGES.includes(view) ? <NodeIcon type={kind} size={TITLE_ICON_SIZE} /> : undefined;
+
+const panelTitleIcon = (view: SidePanelView, node?: FlowNode, kind?: ConnectionKind) =>
+    formTitleIcon(view, node) ?? connectionTitleIcon(view, kind);
+
+const listTitleIcon = (view: SidePanelView) => {
+    const kind = LIST_PAGE_NODE_KIND[view];
+    return kind ? <NodeIcon type={kind} size={TITLE_ICON_SIZE} /> : undefined;
+};
+
+/** What a closing panel keeps showing while it animates out: the last value it had while open. */
+export function useHeldWhileClosing<T>(value: T, open: boolean): T {
+    const held = useRef(value);
+    if (open) {
+        held.current = value;
+    }
+    return open ? value : held.current;
 }
+
+// Saving clears the node and then the view while the panel slides out; it keeps showing what it held instead.
+const useHeldPanel = <T,>(panel: T, show: boolean, view: SidePanelView, node?: FlowNode): T =>
+    useHeldWhileClosing(panel, show && !(view === SidePanelView.FORM && !node));
+
+const formBrowserProps = (
+    fileName: string | undefined,
+    targetLineRange: LineRange | undefined,
+    node: FlowNode | undefined,
+    onSubmitForm: PanelManagerProps["onSubmitForm"]
+): DataBrowserProps | undefined =>
+    fileName && targetLineRange
+        ? { fileName, targetLineRange, codedata: node?.codedata, onSubmitForm, takesPrompts: takesPrompts(Object.values(node?.properties ?? {})) }
+        : undefined;
 
 export function PanelManager(props: PanelManagerProps) {
     const {
@@ -280,6 +350,7 @@ export function PanelManager(props: PanelManagerProps) {
         wso2CloudKbListSection,
     } = props;
     const aiCatalogRefreshIndicator = refreshingAiComponents ? <AiCatalogRefreshIndicator /> : undefined;
+    const [insertTarget, setInsertTarget] = useState<InsertTarget | null>(null);
 
     const findSubPanelComponent = (subPanel: SubPanel) => {
         switch (subPanel.view) {
@@ -327,6 +398,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchFunction?.(searchText, FUNCTION_TYPE.REGULAR)}
                         onAddFunction={onAddFunction}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Functions"}
                         searchPlaceholder={"Search library functions"}
                         searchText={searchText}
@@ -345,6 +417,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchWorkflow?.(searchText, FUNCTION_TYPE.REGULAR)}
                         onAddFunction={onAddWorkflow}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Durable Workflows"}
                         searchPlaceholder={"Search durable workflows"}
                         onBack={canGoBack ? onBack : undefined}
@@ -360,6 +433,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAddFunction={onAddActivity}
                         onAdd={onAddActivityFromConnection}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Activities"}
                         searchPlaceholder={"Search activities"}
                         onBack={canGoBack ? onBack : undefined}
@@ -372,8 +446,6 @@ export function PanelManager(props: PanelManagerProps) {
                         fileName={fileName}
                         onActivityCreated={onActivityFromConnectionCreated}
                         onActivityCreatedReturnToList={onActivityFromConnectionCreatedReturnToList}
-                        onBack={canGoBack ? onBack : undefined}
-                        onClose={onClose}
                     />
                 );
 
@@ -385,6 +457,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchAll?.(searchText, FUNCTION_TYPE.REGULAR)}
                         onAddFunction={onAddNPFunction}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Natural Functions"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
@@ -401,6 +474,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         onAddFunction={onAddDataMapper}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Data Mappers"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
@@ -415,6 +489,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddAgent}
                         addButtonLabel={"Add Agent"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Agents"}
                         searchPlaceholder={"Search agents"}
                         searchText={searchText}
@@ -430,6 +505,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddModelProvider}
                         addButtonLabel={"Add Model Provider"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Model Providers"}
                         searchPlaceholder={"Search model providers"}
                         onSearchTextChange={(searchText) => onSearchModelProvider?.(searchText, FUNCTION_TYPE.REGULAR)}
@@ -458,6 +534,7 @@ export function PanelManager(props: PanelManagerProps) {
                         leadingSection={<AgentManagerModelProviderSection categories={categories} onSelect={onSelectNode} />}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Model Providers"}
                         searchPlaceholder={"Search model providers"}
                         onBack={canGoBack ? onBack : undefined}
@@ -474,6 +551,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddVectorStore}
                         addButtonLabel={"Add Vector Store"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Vector Stores"}
                         searchPlaceholder={"Search vector stores"}
                         onSearchTextChange={(searchText) => onSearchVectorStore?.(searchText, FUNCTION_TYPE.REGULAR)}
@@ -489,6 +567,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSelect={onSelectNode}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Vector Stores"}
                         searchPlaceholder={"Search vector stores"}
                         onBack={canGoBack ? onBack : undefined}
@@ -505,6 +584,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddEmbeddingProvider}
                         addButtonLabel={"Add Embedding Provider"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Embedding Providers"}
                         searchPlaceholder={"Search embedding providers"}
                         onSearchTextChange={(searchText) =>
@@ -522,6 +602,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSelect={onSelectNode}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Embedding Providers"}
                         searchPlaceholder={"Search embedding providers"}
                         onBack={canGoBack ? onBack : undefined}
@@ -538,6 +619,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddVectorKnowledgeBase}
                         addButtonLabel={"Add Knowledge Base"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Knowledge Bases"}
                         searchPlaceholder={"Search knowledge bases"}
                         onSearchTextChange={(searchText) =>
@@ -555,6 +637,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSelect={onSelectNode}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Knowledge Bases"}
                         searchPlaceholder={"Search knowledge bases"}
                         onBack={canGoBack ? onBack : undefined}
@@ -569,7 +652,8 @@ export function PanelManager(props: PanelManagerProps) {
                         categories={[]}
                         onSelect={onSelectNode}
                         onClose={onClose}
-                        title={"WSO2 Cloud Knowledge Bases"}
+                        titleIcon={listTitleIcon(sidePanelView)}
+                        title={"Choreo Cloud Knowledge Bases"}
                         searchPlaceholder={"Search knowledge bases"}
                         onBack={canGoBack ? onBack : undefined}
                         extraSection={wso2CloudKbListSection}
@@ -584,6 +668,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddDataLoader}
                         addButtonLabel={"Add Data Loader"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Data Loaders"}
                         searchPlaceholder={"Search data loaders"}
                         onSearchTextChange={(searchText) =>
@@ -601,6 +686,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSelect={onSelectNode}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Data Loaders"}
                         searchPlaceholder={"Search data loaders"}
                         onBack={canGoBack ? onBack : undefined}
@@ -617,6 +703,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onAdd={onAddChunker}
                         addButtonLabel={"Add Chunker"}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Chunkers"}
                         searchPlaceholder={"Search chunkers"}
                         onSearchTextChange={(searchText) =>
@@ -634,6 +721,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSelect={onSelectNode}
                         extraSection={aiCatalogRefreshIndicator}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"Chunkers"}
                         searchPlaceholder={"Search chunkers"}
                         onBack={canGoBack ? onBack : undefined}
@@ -648,11 +736,14 @@ export function PanelManager(props: PanelManagerProps) {
             case SidePanelView.NEW_TOOL_CUSTOM:
             case SidePanelView.NEW_TOOL_FROM_CONNECTION:
             case SidePanelView.NEW_TOOL_FROM_FUNCTION:
+            case SidePanelView.USE_AGENT:
             case SidePanelView.NEW_TOOL_FROM_AGENT:
             case SidePanelView.NEW_TOOL_FROM_AGENT_FORM:
             case SidePanelView.NEW_TOOL_FROM_KNOWLEDGE_BASE:
             case SidePanelView.ADD_MCP_SERVER:
             case SidePanelView.EDIT_MCP_SERVER:
+            case SidePanelView.ADD_REMOTE_AGENT:
+            case SidePanelView.EDIT_REMOTE_AGENT:
                 return agentEditor ? <AgentEditorPanelContent controller={agentEditor} /> : null;
 
             case SidePanelView.CONNECTION_CONFIG:
@@ -729,9 +820,11 @@ export function PanelManager(props: PanelManagerProps) {
                         openSubPanel={onSubPanel}
                         updatedExpressionField={updatedExpressionField}
                         resetUpdatedExpressionField={onResetUpdatedExpressionField}
-                        //TODO: this should be merged with onSubmit prop
-                        handleOnFormSubmit={onSubmitForm}
+                        // Inserts a field's "+ New Variable" before this node. Kept apart from onSubmit:
+                        // not every form's save can take a variable (see FlowNodeForm).
+                        onSaveNewVariable={onSubmitForm}
                         navigateToPanel={onNavigateToPanel}
+                        onClose={onClose}
                     />
                     </>
                 );
@@ -745,6 +838,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={onSearchTextChange}
                         searchText={searchText}
                         onClose={onClose}
+                        titleIcon={listTitleIcon(sidePanelView)}
                         title={"All Components"}
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
@@ -762,15 +856,20 @@ export function PanelManager(props: PanelManagerProps) {
             case SidePanelView.NEW_TOOL_CUSTOM:
             case SidePanelView.NEW_TOOL_FROM_CONNECTION:
             case SidePanelView.NEW_TOOL_FROM_FUNCTION:
-            case SidePanelView.NEW_TOOL_FROM_AGENT:
+            case SidePanelView.USE_AGENT:
             case SidePanelView.NEW_TOOL_FROM_KNOWLEDGE_BASE:
             case SidePanelView.ADD_MCP_SERVER:
                 return () => agentEditor ? agentEditor.back() : setSidePanelView(SidePanelView.ADD_TOOL);
+            case SidePanelView.NEW_TOOL_FROM_AGENT:
+            case SidePanelView.ADD_REMOTE_AGENT:
+                return () => agentEditor ? agentEditor.back() : setSidePanelView(SidePanelView.USE_AGENT);
             case SidePanelView.NEW_TOOL_FROM_AGENT_FORM:
                 return () => agentEditor ? agentEditor.back() : setSidePanelView(SidePanelView.NEW_TOOL_FROM_AGENT);
             case SidePanelView.CONNECTION_SELECT:
             case SidePanelView.CONNECTION_CREATE:
                 return onBack;
+            case SidePanelView.ACTIVITY_FROM_CONNECTION:
+                return canGoBack ? onBack : undefined;
             case SidePanelView.FORM:
                 return formBackAvailable(showEditForm, canGoBack, selectedNode) ? onBack : undefined;
             default:
@@ -784,6 +883,8 @@ export function PanelManager(props: PanelManagerProps) {
                 return "Configure Memory";
             case SidePanelView.AGENT_MEMORY_STORE:
                 return "Configure Memory Store";
+            case SidePanelView.USE_AGENT:
+                return addToolTitle("AGENT");
             case SidePanelView.NEW_TOOL_FROM_AGENT:
             case SidePanelView.NEW_TOOL_FROM_AGENT_FORM:
                 return addToolTitle("AGENT");
@@ -793,6 +894,10 @@ export function PanelManager(props: PanelManagerProps) {
                 return addToolTitle("MCP");
             case SidePanelView.EDIT_MCP_SERVER:
                 return "Edit MCP Server";
+            case SidePanelView.ADD_REMOTE_AGENT:
+                return addToolTitle("REMOTE_AGENT");
+            case SidePanelView.EDIT_REMOTE_AGENT:
+                return "Edit A2A Agent";
             case SidePanelView.NEW_TOOL_FROM_CONNECTION:
                 return addToolTitle("CONNECTION");
             case SidePanelView.NEW_TOOL_FROM_FUNCTION:
@@ -811,6 +916,7 @@ export function PanelManager(props: PanelManagerProps) {
             ? progressTitle
             : agentPanelTitle ?? getContainerTitle(sidePanelView, selectedNode, selectedClientName,
                 selectedConnectionKind),
+        titleIcon: panelTitleIcon(sidePanelView, selectedNode, selectedConnectionKind),
         content: (
             <Container onClick={onDiscardSuggestions}>
                 {showProgressSpinner && formLoadingNode && <ComponentFormLoader node={formLoadingNode} />}
@@ -827,16 +933,26 @@ export function PanelManager(props: PanelManagerProps) {
     };
     const shown = useHeldPanel(panel, showSidePanel, sidePanelView, selectedNode);
 
+    const subPanelContent = findSubPanelComponent(subPanel);
+    const browserProps = sidePanelView === SidePanelView.FORM && !subPanelContent
+        ? formBrowserProps(fileName, targetLineRange, selectedNode, onSubmitForm)
+        : undefined;
+    const { context: insertContext, picker } = useValuePicker(browserProps, insertTarget, setInsertTarget);
+
     return (
-        <PanelContainer
-            title={shown.title}
-            show={showSidePanel}
-            onClose={onClose}
-            onBack={onBackCallback}
-            subPanelWidth={getSubPanelWidth(subPanel)}
-            subPanel={findSubPanelComponent(subPanel)}
-        >
-            {shown.content}
-        </PanelContainer>
+        <InsertTargetContext.Provider value={insertContext}>
+            {picker}
+            <PanelContainer
+                title={shown.title}
+                titleIcon={shown.titleIcon}
+                show={showSidePanel}
+                onClose={onClose}
+                onBack={onBackCallback}
+                subPanelWidth={getSubPanelWidth(subPanel)}
+                subPanel={subPanelContent}
+            >
+                {shown.content}
+            </PanelContainer>
+        </InsertTargetContext.Provider>
     );
 }

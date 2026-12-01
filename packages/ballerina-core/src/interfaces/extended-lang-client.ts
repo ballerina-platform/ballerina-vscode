@@ -1020,6 +1020,25 @@ export interface BIGetVisibleVariableTypesResponse {
     categories: VisibleType[];
 }
 
+export interface BIGetTypeShapeRequest {
+    filePath: string;
+    // With its module prefix when it comes from a library: orders:CheckoutPaymentIntent.
+    type: string;
+}
+
+export interface FieldShape {
+    // Has fields, an item of a record list, or enum members to open.
+    opens: boolean;
+    values: string[];
+}
+
+export interface BIGetTypeShapeResponse {
+    // Expressions, e.g. "CAPTURE" or orders:PAID; empty when the type allows any value of a kind.
+    values: string[];
+    // Each field of a record type, by name.
+    fields: Record<string, FieldShape>;
+}
+
 export interface BINodeTemplateRequest {
     position: LinePosition;
     filePath: string;
@@ -1356,6 +1375,8 @@ export interface ExpressionEditorContext {
      * (`'type`, `issue\-number`). A plain name such as `issue-number` is then reported instead of accepted.
      */
     sourceFormName?: boolean;
+    // The form field being checked, so a check replaces only that field's earlier one.
+    fieldKey?: string;
 }
 
 export interface ExpressionCompletionsRequest {
@@ -1419,6 +1440,7 @@ export interface VisibleTypesRequest {
     filePath: string;
     position: LinePosition;
     typeConstraint?: string;
+    typedescValue?: boolean; // list only the types a typedesc value can name
 }
 
 export interface VisibleTypeItem {
@@ -1869,10 +1891,14 @@ export interface TypeFunctionModel {
     parameters: Member[];
     restParameter?: Member;
     returnType?: Type | string;
+    returnTypeName?: string;
     refs: string[];
     imports?: Imports;
     isGraphqlId?: boolean;
+    /** GraphQL type of the exposed field in SDL notation (e.g. `[Book!]!`); only set in the GraphQL type model. */
+    graphqlType?: string;
     properties?: { [key: string]: any };
+    codedata?: CodeData;
 }
 
 export interface TypeMetadata {
@@ -1910,6 +1936,8 @@ export interface Member {
     selected?: boolean;
     typeName?: string;
     isGraphqlId?: boolean;
+    /** GraphQL type in SDL notation (e.g. `ID!`); only set in the GraphQL type model. */
+    graphqlType?: string;
 }
 
 export interface GetGraphqlTypeRequest {
@@ -2097,6 +2125,7 @@ export interface UpdateTypeResponse {
     textEdits: {
         [filePath: string]: TextEdit[];
     };
+    errorMsg?: string;
 }
 
 // <-------- Trigger Related ------->
@@ -2504,15 +2533,19 @@ export interface BIInterface extends BaseLangClientInterface {
     getSequenceDiagramModel: (params: SequenceModelRequest) => Promise<SequenceModelResponse>;
     generateServiceFromOAS: (params: ServiceFromOASRequest) => Promise<ServiceFromOASResponse>;
     getExpressionCompletions: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
+    getExpressionCompletionsNow: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
     getConfigVariablesV2: (params: ConfigVariableRequest) => Promise<ConfigVariableResponse>;
     updateConfigVariablesV2: (params: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>;
     deleteConfigVariableV2: (params: DeleteConfigVariableRequestV2) => Promise<DeleteConfigVariableResponseV2>;
     getConfigVariableNodeTemplate: (params: GetConfigVariableNodeTemplateRequest) => Promise<BINodeTemplateResponse>;
     getComponentsFromContent: (params: ComponentsFromContent) => Promise<BallerinaProjectComponents>;
     getSignatureHelp: (params: SignatureHelpRequest) => Promise<SignatureHelpResponse>;
+    getSignatureHelpNow: (params: SignatureHelpRequest) => Promise<SignatureHelpResponse>;
     getVisibleTypes: (params: VisibleTypesRequest) => Promise<VisibleTypesResponse>;
     getFormDiagnostics: (params: FormDiagnosticsRequest) => Promise<FormDiagnosticsResponse>;
     getExpressionDiagnostics: (params: ExpressionDiagnosticsRequest) => Promise<ExpressionDiagnosticsResponse>;
+    checkExpression: (params: ExpressionDiagnosticsRequest) => Promise<ExpressionDiagnosticsResponse>;
+    getExpectedType: (params: ExpressionDiagnosticsRequest) => Promise<{ type?: string }>;
     getOpenApiGeneratedModules: (params: OpenAPIGeneratedModulesRequest) => Promise<OpenAPIGeneratedModulesResponse>
 
     // New Service Designer APIs

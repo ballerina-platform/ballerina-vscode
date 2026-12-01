@@ -315,7 +315,7 @@
                     },
                     "types": [
                       {
-                        "fieldType": "TEXT",
+                        "fieldType": "EXPRESSION",
                         "selected": true
                       }
                     ],
@@ -489,7 +489,7 @@
                     },
                     "types": [
                       {
-                        "fieldType": "TEXT",
+                        "fieldType": "EXPRESSION",
                         "selected": true
                       }
                     ],
@@ -580,7 +580,7 @@
             },
             "types": [
               {
-                "fieldType": "TEXT",
+                "fieldType": "EXPRESSION",
                 "selected": true
               }
             ],
@@ -624,6 +624,7 @@
             "types": [
               {
                 "fieldType": "ACTION_OR_EXPRESSION",
+                "ballerinaType": "string[]",
                 "selected": true
               }
             ],

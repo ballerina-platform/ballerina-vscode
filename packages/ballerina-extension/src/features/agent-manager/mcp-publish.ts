@@ -113,7 +113,7 @@ export async function getMcpPublishStatus(projectPath: string): Promise<AgentMan
             url: saved.url,
             toolCount: endpoint?.capabilities?.tools?.length,
             deployed: endpoint?.environments?.find((env) => env.environmentUuid === environmentId)?.deploymentStatus === "Deployed",
-            consoleUrl: proxyConsoleUrl(session.consoleUrl, session.org, saved.id),
+            consoleUrl: proxyConsoleUrl(session.consoleUrl, session.orgHandle ?? session.org, saved.id),
             upstreamSecurity: upstreamHeader ? "apiKey" : "none",
             upstreamHeader,
         };
@@ -186,17 +186,26 @@ export function fixMcpSource(projectPath: string, step: AgentManagerMcpSourceSte
     });
 }
 
+function writeMcpEndpoint(projectPath: string, port: number): void {
+    const update = withMcpEndpoint(readComponentYaml(projectPath), port);
+    if (update.changed) {
+        const file = path.join(projectPath, COMPONENT_YAML);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, update.content);
+    }
+}
+
 /** Points the WSO2 Cloud endpoint at the MCP listener's root, so clients reach the service at its own path. */
 export function prepareMcpEndpoint(projectPath: string): Promise<AgentManagerActionResponse> {
-    return respond(async () => {
-        const { port } = requireMcpService(projectPath);
-        const update = withMcpEndpoint(readComponentYaml(projectPath), port);
-        if (update.changed) {
-            const file = path.join(projectPath, COMPONENT_YAML);
-            fs.mkdirSync(path.dirname(file), { recursive: true });
-            fs.writeFileSync(file, update.content);
-        }
-    });
+    return respond(async () => writeMcpEndpoint(projectPath, requireMcpService(projectPath).port));
+}
+
+/** Writes the MCP endpoint into component.yaml when the integration has an MCP service with a known port. */
+export function ensureMcpEndpoint(projectPath: string): void {
+    const port = findMcpService(readMcpSources(projectPath))?.port;
+    if (port !== undefined) {
+        writeMcpEndpoint(projectPath, port);
+    }
 }
 
 /**
@@ -226,7 +235,7 @@ export function publishMcpProxy({ projectPath, url, security, header, apiKey }: 
         const headerName = usesKey ? header?.trim() ?? "" : "";
         const key = usesKey ? apiKey?.trim() : undefined;
         if (usesKey && !headerName) {
-            throw new Error("Enter the header WSO2 Cloud reads the API key from.");
+            throw new Error("Enter the header Choreo Cloud reads the API key from.");
         }
         const environmentId = await api.getEnvironmentId(DEFAULT_ENVIRONMENT);
         if (!environmentId) {
@@ -238,7 +247,7 @@ export function publishMcpProxy({ projectPath, url, security, header, apiKey }: 
         const existingEndpoint: McpProxyEndpoint | undefined = existing && (endpointFor(existing, environmentId) ?? existing.endpoints?.[0]);
         const storedHeader = existingEndpoint?.upstream?.main?.auth?.header;
         if (usesKey && !key && !storedHeader) {
-            throw new Error("Enter the API key WSO2 Cloud generated for this MCP server.");
+            throw new Error("Enter the API key Choreo Cloud generated for this MCP server.");
         }
         // Agent Manager merges a stored upstream credential back into every update, so it can't be dropped from here.
         if (!usesKey && storedHeader) {

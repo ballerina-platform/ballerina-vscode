@@ -218,6 +218,33 @@ export const findClassByName = (components: BallerinaProjectComponents, classNam
 };
 
 export async function deleteMcpToolkit(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const { projectPath } = await rpcClient.getVisualizerLocation();
+    const agentManager = rpcClient.getAgentManagerRpcClient();
+    // The configurables an Agent Manager pick generated for it go too, once nothing else reads them; read before, so only those it frees go.
+    const referenced = await agentManager.getReferencedAgentManagerConfigurables({ projectPath }).catch((): string[] => []);
+    await deleteMcpToolkitSource(rpcClient, name);
+    await agentManager.removeUnusedAgentManagerConfigurables({ projectPath, referenced }).catch((): undefined => undefined);
+}
+
+/**
+ * Deletes a remote agent's toolkit variable. The configurables it reads are left alone: the A2A Agent form never
+ * creates any, so each one was written by the user and may be read elsewhere.
+ */
+export async function deleteA2aToolkit(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const moduleNodes = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
+    const variable = moduleNodes.flowModel?.variables?.find(
+        (candidate) => candidate.codedata?.node === "A2A_TOOL_KIT" && candidate.properties.variable?.value === name
+    );
+    if (!variable) {
+        return;
+    }
+    const filePath = (await rpcClient.getVisualizerRpcClient().joinProjectPath({
+        segments: [variable.codedata.lineRange.fileName],
+    })).filePath;
+    await rpcClient.getBIDiagramRpcClient().deleteFlowNode({ filePath, flowNode: variable });
+}
+
+async function deleteMcpToolkitSource(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
     const variableNodes = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
     const mcpVariable = variableNodes.flowModel?.variables?.find(
         (variable) => variable.codedata?.node === "MCP_TOOL_KIT" && variable.properties.variable?.value === name

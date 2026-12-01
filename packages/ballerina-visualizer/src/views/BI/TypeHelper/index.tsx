@@ -16,27 +16,22 @@
  * under the License.
  */
 
-import { FormExpressionEditorRef, HelperPaneHeight, Overlay, ThemeColors } from "@wso2/ui-toolkit";
-
-import { RefObject, useRef } from 'react';
-
-import { debounce } from 'lodash';
-import { useCallback, useState } from 'react';
-import { CodeData, InputType, LineRange, functionKinds, getPrimaryInputType } from '@wso2/ballerina-core';
-import {
-    TypeHelperCategory,
-    TypeHelperComponent,
-    TypeHelperItem,
-    TypeHelperOperator
-} from '@wso2/type-editor';
-import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { filterOperators, filterTypes, getFilteredTypesByKind, getTypeBrowserTypes, getTypes } from '../TypeEditor/utils';
-import { TYPE_HELPER_OPERATORS } from '../TypeEditor/constants';
-import { useMutation } from "@tanstack/react-query";
+import React, { RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import styled from "@emotion/styled";
+import { useMutation } from "@tanstack/react-query";
+import { CodeData, InputType, LineRange, functionKinds, getPrimaryInputType } from "@wso2/ballerina-core";
+import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { TypeHelperItem } from "@wso2/type-editor";
+import { FormExpressionEditorRef, HelperPaneHeight, Overlay, ThemeColors } from "@wso2/ui-toolkit";
 import { LoadingRing } from "../../../components/Loader";
 import { TypeHelperContext } from "../../../constants";
-import styled from "@emotion/styled";
+import { getFilteredTypesByKind, getTypeBrowserTypes, getTypes } from "../TypeEditor/utils";
+import {
+    getTypedescConstraint, getUserDefinedTypeNames, isTypedescField, restrictCurrentModuleTypes
+} from "../../../utils/type-constraint";
+import { TypePicker, TypeSection } from "./TypePicker";
+import { canCreateType, rankTypes, replaceTypeAt, splitTypeQuery, toTypeOptions, typeQueryAt, TypeOption } from "./typeSearch";
 
 const LoadingContainer = styled.div`
     position: absolute;
@@ -47,13 +42,19 @@ const LoadingContainer = styled.div`
     z-index: 5000;
 `;
 
+// Libraries the project does not import yet are searched on the server, once a query narrows them down.
+const LIBRARY_QUERY_MIN = 2;
+const LIBRARY_SEARCH_DELAY_MS = 200;
+// With nothing typed, imported modules can hold hundreds of types; a few show what is there.
+const IMPORTED_PREVIEW = 30;
+
 type TypeHelperProps = {
     fieldKey: string;
     types: InputType[]
     typeBrowserRef: RefObject<HTMLDivElement>;
     filePath: string;
     exprRef: RefObject<FormExpressionEditorRef>;
-    targetLineRange: LineRange;
+    targetLineRange?: LineRange;
     currentType: string;
     currentCursorPosition: number;
     helperPaneHeight: HelperPaneHeight;
@@ -67,6 +68,28 @@ type TypeHelperProps = {
     recordsOnly?: boolean;
 };
 
+const optionKey = (option: TypeOption) => `${option.module ?? ""}:${option.item.name}`;
+
+// While typing: one ranked list, then libraries not imported yet. Otherwise: what is in reach, by where it comes from.
+function buildSections(local: TypeOption[], query: string, libraryOptions: TypeOption[], searching: boolean): TypeSection[] {
+    if (query) {
+        return [
+            { title: "Matches", options: rankTypes(local, query) },
+            { title: "From Libraries", options: rankTypes(libraryOptions, query, 20), note: searching ? "Searching…" : undefined },
+        ];
+    }
+    const imported = local.filter((option) => option.source === "imported");
+    return [
+        { title: "This Integration", options: local.filter((option) => option.source === "project") },
+        { title: "Built-in", options: local.filter((option) => option.source === "builtin") },
+        {
+            title: "Imported",
+            options: imported.slice(0, IMPORTED_PREVIEW),
+            note: imported.length > IMPORTED_PREVIEW ? "Type to narrow" : undefined
+        },
+    ];
+}
+
 const TypeHelperEl = (props: TypeHelperProps) => {
     const {
         fieldKey,
@@ -76,10 +99,8 @@ const TypeHelperEl = (props: TypeHelperProps) => {
         targetLineRange,
         currentType,
         currentCursorPosition,
-        helperPaneHeight,
         onChange,
         changeTypeHelperState,
-        typeBrowserRef,
         updateImports,
         onTypeCreate,
         onCloseCompletions,
@@ -89,205 +110,176 @@ const TypeHelperEl = (props: TypeHelperProps) => {
     } = props;
 
     const { rpcClient } = useRpcContext();
-
-    const [loading, setLoading] = useState<boolean>(false);
-    const [loadingTypeBrowser, setLoadingTypeBrowser] = useState<boolean>(false);
-
-    const [basicTypes, setBasicTypes] = useState<TypeHelperCategory[]>([]);
-    const [importedTypes, setImportedTypes] = useState<TypeHelperCategory[]>([]);
-    const [workspaceTypes, setWorkspaceTypes] = useState<TypeHelperCategory[]>([]);
-    const [filteredBasicTypes, setFilteredBasicTypes] = useState<TypeHelperCategory[]>([]);
-    const [filteredOperators, setFilteredOperators] = useState<TypeHelperOperator[]>([]);
-    const [filteredTypeBrowserTypes, setFilteredTypeBrowserTypes] = useState<TypeHelperCategory[]>([]);
-
-    const fetchedInitialTypes = useRef<boolean>(false);
+    const [visible, setVisible] = useState<TypeOption[]>();
+    const [libraries, setLibraries] = useState<{ query: string; options: TypeOption[] }>();
+    const [searchingLibraries, setSearchingLibraries] = useState(false);
 
     const primaryBallerinaType = getPrimaryInputType(types)?.ballerinaType;
+    const typedescConstraint = getTypedescConstraint(types);
+    // A typedesc's value has to name its type, so it lists only the types it can name.
+    const typedescValue = isTypedescField(types);
+    const isGraphQLContext = typeHelperContext === TypeHelperContext.GRAPHQL_FIELD_TYPE
+        || typeHelperContext === TypeHelperContext.GRAPHQL_INPUT_TYPE;
+    const narrowsToConstraint = !!typedescConstraint && !isGraphQLContext;
+    // A field whose constraint changes, or drops it, fetches its types again.
+    const typesKey = `${primaryBallerinaType ?? ""}|${typedescConstraint ?? ""}|${typedescValue ? "typedesc" : ""}`;
+    const input = exprRef.current?.inputElement;
+    // The field tracks its cursor without re-rendering, so the panel follows the live cursor itself.
+    const [caret, setCaret] = useState(currentCursorPosition);
+    useEffect(() => setCaret(currentCursorPosition), [currentCursorPosition, currentType]);
+    useEffect(() => {
+        if (!input) {
+            return;
+        }
+        const follow = () => setCaret(input.selectionStart ?? input.value.length);
+        input.addEventListener("keyup", follow);
+        input.addEventListener("click", follow);
+        return () => {
+            input.removeEventListener("keyup", follow);
+            input.removeEventListener("click", follow);
+        };
+    }, [input]);
+    const cursor = Math.min(caret ?? currentType.length, currentType.length);
+    const query = typeQueryAt(currentType, cursor);
+    const start = targetLineRange?.startLine;
 
-    const debouncedSearchTypeHelper = useCallback(
-        debounce(async (searchText: string, isType: boolean) => {
-            if (!rpcClient) return;
-
-            if (isType && !fetchedInitialTypes.current) {
-                try {
-                    const isFetchingTypesForDM = primaryBallerinaType === "json";
-                    const isGraphQLContext = typeHelperContext === TypeHelperContext.GRAPHQL_FIELD_TYPE || typeHelperContext === TypeHelperContext.GRAPHQL_INPUT_TYPE;
-                    const types = isGraphQLContext
-                        ? await rpcClient.getServiceDesignerRpcClient().getResourceReturnTypes({
-                            filePath: filePath,
-                            context: typeHelperContext,
-                        })
-                        : await rpcClient.getBIDiagramRpcClient().getVisibleTypes({
-                            filePath: filePath,
-                            position: {
-                                line: targetLineRange.startLine.line,
-                                offset: targetLineRange.startLine.offset
-                            },
-                            ...(primaryBallerinaType && { typeConstraint: primaryBallerinaType })
-                        });
-
-                    const basicTypes = getTypes(types, isFetchingTypesForDM);
-                    setBasicTypes(basicTypes);
-                    setFilteredBasicTypes(basicTypes);
-                    fetchedInitialTypes.current = true;
-
-                    const searchResponse = await rpcClient.getBIDiagramRpcClient().search({
-                        filePath: filePath,
-                        position: targetLineRange,
-                        queryMap: {
-                            q: '',
-                            offset: 0,
-                            limit: 1000
-                        },
-                        searchKind: 'TYPE'
-                    });
-
-                    const workspaceTypes = getFilteredTypesByKind(searchResponse.categories, [functionKinds.CURRENT]);
-                    setWorkspaceTypes(workspaceTypes);
-                    // Additionally fetch imported types 
-                    if (!isGraphQLContext) {
-                        const importedTypes = getFilteredTypesByKind(searchResponse.categories, [functionKinds.IMPORTED]);
-                        setImportedTypes(importedTypes);
-                    }
-
-                } catch (error) {
-                    console.error(error);
-                } finally {
-                    setLoading(false);
-                }
-            } else if (isType) {
-                setFilteredBasicTypes(filterTypes(basicTypes, searchText));
-
-                try {
-                    const response = await rpcClient.getBIDiagramRpcClient().search({
-                        filePath: filePath,
-                        position: targetLineRange,
-                        queryMap: {
-                            q: searchText,
-                            offset: 0,
-                            limit: 1000
-                        },
-                        searchKind: 'TYPE'
-                    });
-
-                    const importedTypes = getFilteredTypesByKind(response.categories, [functionKinds.IMPORTED]);
-                    const workspaceTypes = getFilteredTypesByKind(response.categories, [functionKinds.CURRENT]);
-                    setImportedTypes(importedTypes);
-                    setWorkspaceTypes(workspaceTypes);
-                } catch (error) {
-                    console.error(error);
-                } finally {
-                    setLoading(false);
-                }
-            } else {
-                setFilteredOperators(filterOperators(TYPE_HELPER_OPERATORS, searchText));
-                setLoading(false);
+    // Everything visible from the field, once per open; filtering after that is local, so it keeps up with typing.
+    useEffect(() => {
+        if (!typeHelperState || !rpcClient) {
+            return;
+        }
+        let cancelled = false;
+        // A form with no place in the file yet reads the types visible at module level.
+        const position = { line: start?.line ?? 0, offset: start?.offset ?? 0 };
+        Promise.all([
+            isGraphQLContext
+                ? rpcClient.getServiceDesignerRpcClient().getResourceReturnTypes({ filePath, context: typeHelperContext })
+                : rpcClient.getBIDiagramRpcClient().getVisibleTypes({
+                    filePath,
+                    position,
+                    ...(primaryBallerinaType && { typeConstraint: primaryBallerinaType }),
+                    ...(typedescValue && { typedescValue: true })
+                }),
+            rpcClient.getBIDiagramRpcClient().search({
+                filePath,
+                position: targetLineRange,
+                queryMap: { q: "", offset: 0, limit: 1000 },
+                searchKind: "TYPE"
+            }),
+        ]).then(([basicTypes, search]) => {
+            if (cancelled) {
+                return;
             }
-        }, 150),
-        [basicTypes, filePath, targetLineRange, primaryBallerinaType, typeHelperContext, rpcClient]
-    );
+            // Only a typedesc field narrows the module's own types, to those its constraint allows.
+            const categories = narrowsToConstraint
+                ? restrictCurrentModuleTypes(search.categories, getUserDefinedTypeNames(basicTypes))
+                : search.categories;
+            setVisible([
+                ...(recordsOnly ? [] : toTypeOptions(getTypes(basicTypes, primaryBallerinaType === "json"), "builtin")),
+                ...toTypeOptions(getFilteredTypesByKind(categories, [functionKinds.CURRENT]), "project"),
+                ...(isGraphQLContext ? [] : toTypeOptions(getFilteredTypesByKind(categories, [functionKinds.IMPORTED]), "imported")),
+            ]);
+        }).catch((error) => {
+            console.error(error);
+            setVisible((current) => current ?? []);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [typeHelperState, rpcClient, filePath, start?.line, start?.offset, typesKey]);
 
-    const handleSearchTypeHelper = useCallback(
-        (searchText: string, isType: boolean) => {
-            setLoading(true);
-            debouncedSearchTypeHelper(searchText, isType);
-        },
-        [debouncedSearchTypeHelper, basicTypes]
-    );
-
-    const debouncedSearchTypeBrowser = useCallback(
-        debounce((searchText: string) => {
-            if (rpcClient) {
-                rpcClient
-                    .getBIDiagramRpcClient()
-                    .search({
-                        filePath: filePath,
-                        position: targetLineRange,
-                        queryMap: {
-                            q: searchText,
-                            offset: 0,
-                            limit: 1000
-                        },
-                        searchKind: 'TYPE'
-                    })
-                    .then((response) => {
-                        setFilteredTypeBrowserTypes(getTypeBrowserTypes(response.categories));
-                    })
-                    .finally(() => {
-                        setLoadingTypeBrowser(false);
-                    });
+    useEffect(() => {
+        const typedName = splitTypeQuery(query).name;
+        if (!typeHelperState || isGraphQLContext || typedName.length < LIBRARY_QUERY_MIN || !visible) {
+            setSearchingLibraries(false);
+            return;
+        }
+        let cancelled = false;
+        setSearchingLibraries(true);
+        const timer = setTimeout(async () => {
+            try {
+                const response = await rpcClient.getBIDiagramRpcClient().search({
+                    filePath,
+                    position: targetLineRange,
+                    queryMap: { q: typedName, offset: 0, limit: 50 },
+                    searchKind: "TYPE"
+                });
+                const known = new Set(visible.map(optionKey));
+                const options = toTypeOptions(getTypeBrowserTypes(response.categories), "library").filter((option) =>
+                    option.item.kind !== functionKinds.CURRENT
+                    && option.item.kind !== functionKinds.IMPORTED
+                    && !known.has(optionKey(option)));
+                if (!cancelled) {
+                    setLibraries({ query, options });
+                }
+            } catch (error) {
+                console.error(error);
+            } finally {
+                if (!cancelled) {
+                    setSearchingLibraries(false);
+                }
             }
-        }, 150),
-        [filePath, targetLineRange]
-    );
+        }, LIBRARY_SEARCH_DELAY_MS);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [query, typeHelperState, visible]);
 
-    const handleSearchTypeBrowser = useCallback(
-        (searchText: string) => {
-            setLoadingTypeBrowser(true);
-            debouncedSearchTypeBrowser(searchText);
-        },
-        [debouncedSearchTypeBrowser]
-    );
-
-    const { mutateAsync: addFunction, isPending: isAddingType } = useMutation({
-        mutationFn: (item: TypeHelperItem) =>
-            rpcClient.getBIDiagramRpcClient().addFunction({
-                filePath: filePath,
+    // Adds the type's import when it comes from a module, and returns the text to insert.
+    const { mutateAsync: addType, isPending: isAddingType } = useMutation({
+        mutationFn: async (item: TypeHelperItem) => {
+            const response = await rpcClient.getBIDiagramRpcClient().addFunction({
+                filePath,
                 codedata: item.codedata,
                 kind: item.kind,
-                searchKind: 'TYPE'
-            })
+                searchKind: "TYPE"
+            });
+            if (response?.prefix && response.moduleId) {
+                updateImports(fieldKey, { [response.prefix]: response.moduleId }, item.codedata);
+            }
+            return response?.template ?? "";
+        }
     });
 
-    const handleTypeItemClick = async (item: TypeHelperItem) => {
-        const response = await addFunction(item);
+    const close = () => {
+        onCloseCompletions?.();
+        changeTypeHelperState(false);
+    };
 
-        if (response) {
-            if (response.prefix && response.moduleId) {
-                const importStatement = {
-                    [response.prefix]: response.moduleId
-                };
-                updateImports(fieldKey, importStatement, item.codedata);
+    const pick = async (option: TypeOption) => {
+        try {
+            const insert = option.source === "builtin" ? option.item.insertText : await addType(option.item);
+            if (insert) {
+                const next = replaceTypeAt(currentType, cursor, insert);
+                onChange(next.text, next.cursor);
             }
-            return response.template;
+        } catch (error) {
+            console.error(error);
         }
-
-        return '';
+        close();
     };
 
-    const handleTypeHelperClose = () => {
+    const create = (name: string) => {
         changeTypeHelperState(false);
+        onTypeCreate?.(name);
     };
 
-    const handleTypeCreate = (typeName?: string) => {
-        changeTypeHelperState(false);
-        onTypeCreate?.(typeName || 'MyType');
-    };
+    const local = visible ?? [];
+    const sections = buildSections(local, query, libraries?.query === query ? libraries.options : [], searchingLibraries);
 
     return (
         <>
-            <TypeHelperComponent
-                open={typeHelperState}
-                currentType={currentType}
-                currentCursorPosition={currentCursorPosition}
-                loading={loading}
-                loadingTypeBrowser={loadingTypeBrowser}
-                referenceTypes={recordsOnly ? [] : basicTypes}
-                basicTypes={recordsOnly ? [] : filteredBasicTypes}
-                importedTypes={importedTypes}
-                workspaceTypes={workspaceTypes}
-                operators={recordsOnly ? [] : filteredOperators}
-                typeBrowserTypes={filteredTypeBrowserTypes}
-                typeBrowserRef={typeBrowserRef}
-                typeHelperHeight={helperPaneHeight}
-                onChange={onChange}
-                onSearchTypeHelper={handleSearchTypeHelper}
-                onSearchTypeBrowser={handleSearchTypeBrowser}
-                onTypeItemClick={handleTypeItemClick}
-                onClose={handleTypeHelperClose}
-                onTypeCreate={recordsOnly || !onTypeCreate ? undefined : handleTypeCreate}
-                onCloseCompletions={onCloseCompletions}
-                exprRef={exprRef}
+            <TypePicker
+                query={query}
+                sections={sections}
+                loading={!visible}
+                createName={!recordsOnly && onTypeCreate && canCreateType(query, local) ? query : undefined}
+                input={input}
+                width={input?.getBoundingClientRect().width}
+                onPick={pick}
+                onCreate={onTypeCreate ? create : undefined}
+                onClose={close}
             />
             {isAddingType && createPortal(
                 <>

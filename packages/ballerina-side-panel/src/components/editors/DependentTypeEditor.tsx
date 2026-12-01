@@ -21,6 +21,7 @@ import styled from "@emotion/styled";
 import { SearchBox, CheckBox, Codicon, RequiredFormInput } from "@wso2/ui-toolkit";
 import { FormField } from "../Form/types";
 import { useFormContext } from "../../context";
+import { FIELD_RADIUS } from "./MultiModeExpressionEditor/ChipExpressionEditor/constants";
 import type { Type, Member, RecordSelectorType } from "@wso2/ballerina-core";
 
 // ─── Types ──────────────────────────────────────────────────────
@@ -232,7 +233,7 @@ const Description = styled.div`
 
 const Wrapper = styled.div`
     border: 1px solid var(--vscode-dropdown-border);
-    border-radius: 4px;
+    border-radius: ${FIELD_RADIUS};
     background: var(--vscode-input-background);
 `;
 
@@ -371,8 +372,8 @@ export function DependentTypeEditor(props: DependentTypeEditorProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [field.key, register]);
 
-    // Sync current selection state back to form
-    const syncToForm = useCallback(() => {
+    // Sync current selection state back to form; only a selection the user changed counts as an edit.
+    const syncToForm = useCallback((isUserEdit = false) => {
         if (!data) return;
         const updatedTypes = (field.types ?? []).map((t: any) => {
             if (t.fieldType === "RECORD_FIELD_SELECTOR") {
@@ -381,14 +382,14 @@ export function DependentTypeEditor(props: DependentTypeEditorProps) {
             return t;
         });
         // field.types = updatedTypes;
-        setValue(field.key, updatedTypes, { shouldValidate: true });
+        setValue(field.key, updatedTypes, { shouldValidate: true, shouldDirty: isUserEdit });
     }, [data, field, setValue, rootType, referencedTypes]);
 
     // Force re-render by incrementing a dummy state
     const [, forceUpdate] = useState(0);
     const triggerUpdate = () => {
         forceUpdate(v => v + 1);
-        syncToForm();
+        syncToForm(true);
     };
 
     // Handlers

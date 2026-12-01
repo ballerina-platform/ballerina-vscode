@@ -87,6 +87,7 @@ export interface ExpressionFieldProps {
     isInExpandedMode?: boolean;
     onLoadingStateChange?: (isLoading: boolean) => void;
     onNormalizeValue?: (value: string) => void;
+    onRejectedInput?: () => void;
     disabled?: boolean;
 }
 
@@ -108,6 +109,9 @@ const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
         </Tooltip>
     );
 };
+
+// A nil default is code, not text a user could type; a text field shows it as empty.
+const NIL_DEFAULT = "()";
 
 export const getEditorConfiguration = (inputMode: InputMode) => {
     switch (inputMode) {
@@ -133,6 +137,12 @@ export const getEditorConfiguration = (inputMode: InputMode) => {
             return new ChipExpressionEditorDefaultConfiguration();
     }
 };
+
+/** A Prompt field edits a raw template, but one written as a string template (`string `...``) is edited and saved as one. */
+export function promptEditorConfig(field: FormField, value?: string) {
+    const raw = getPrimaryInputType(field.types)?.ballerinaType === "ai:Prompt" && !value?.trim().startsWith("string `");
+    return raw ? new RawTemplateEditorConfig() : new StringTemplateEditorConfig();
+}
 
 export const ExpressionField: React.FC<ExpressionFieldProps> = (props: ExpressionFieldProps) => {
     const {
@@ -164,6 +174,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
         isInExpandedMode,
         onLoadingStateChange,
         onNormalizeValue,
+        onRejectedInput,
         disabled
     } = props;
 
@@ -238,6 +249,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
     if (inputMode === InputMode.TEXT) {
         return (
             <TextModeEditor
+                autoFocus={autoFocus}
                 getHelperPane={getHelperPane}
                 isExpandedVersion={false}
                 completions={completions}
@@ -252,7 +264,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
                 onRemove={onRemove}
                 isInExpandedMode={isInExpandedMode}
                 configuration={getEditorConfiguration(inputMode)}
-                placeholder={field.placeholder}
+                placeholder={field.placeholder === NIL_DEFAULT ? undefined : field.placeholder}
                 onLoadingStateChange={onLoadingStateChange}
                 onNormalizeValue={onNormalizeValue}
                 disabled={disabled}
@@ -263,6 +275,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
     if (inputMode === InputMode.TEMPLATE) {
         return (
             <TextModeEditor
+                autoFocus={autoFocus}
                 getHelperPane={getHelperPane}
                 isExpandedVersion={false}
                 completions={completions}
@@ -288,6 +301,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
     if (inputMode === InputMode.PROMPT) {
         return (
             <TextModeEditor
+                autoFocus={autoFocus}
                 getHelperPane={getHelperPane}
                 isExpandedVersion={false}
                 completions={completions}
@@ -301,7 +315,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
                 onOpenExpandedMode={onOpenExpandedMode}
                 onRemove={onRemove}
                 isInExpandedMode={isInExpandedMode}
-                configuration={getPrimaryInputType(field.types)?.ballerinaType === "ai:Prompt" ? new RawTemplateEditorConfig() : new StringTemplateEditorConfig()}
+                configuration={promptEditorConfig(field, value)}
                 placeholder={field.placeholder}
                 onLoadingStateChange={onLoadingStateChange}
                 onNormalizeValue={onNormalizeValue}
@@ -329,6 +343,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
                 placeholder={field.placeholder}
                 onLoadingStateChange={onLoadingStateChange}
                 onNormalizeValue={onNormalizeValue}
+                onRejectedInput={onRejectedInput}
             />
 
         );
@@ -360,6 +375,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
     return (
         <ChipExpressionEditorComponent
             key={inputMode}
+            autoFocus={autoFocus}
             getHelperPane={getHelperPane}
             isExpandedVersion={false}
             completions={completions}

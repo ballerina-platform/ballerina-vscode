@@ -16,9 +16,10 @@
  * under the License.
  */
 
+import { FIELD_BORDER, FIELD_RADIUS } from "../../MultiModeExpressionEditor/ChipExpressionEditor/constants";
 import React, { useState, useRef, useEffect } from "react";
 import styled from "@emotion/styled";
-import { ThemeColors, Icon, Switch } from "@wso2/ui-toolkit";
+import { ThemeColors, Icon } from "@wso2/ui-toolkit";
 import { EditorView } from "prosemirror-view";
 import {
     toggleBold,
@@ -47,16 +48,18 @@ import {
 } from "../../MultiModeExpressionEditor/RichTextTemplateEditor/plugins/tablePlugin";
 import { HelperPaneToggleButton } from "../../MultiModeExpressionEditor/ChipExpressionEditor/components/HelperPaneToggleButton";
 import { LinkDialog } from "./LinkDialog";
+import { ViewModeSwitch } from "./ViewModeSwitch";
 import { TableDialog } from "./TableDialog";
 
 const ToolbarContainer = styled.div`
+    container-type: inline-size;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4px;
     padding: 8px 12px;
-    border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px 4px 0 0;
+    border: 1px solid var(--field-changed-border, ${FIELD_BORDER});
+    border-radius: ${FIELD_RADIUS} ${FIELD_RADIUS} 0 0;
     flex-wrap: wrap;
     font-family: GilmerMedium;
 `;
@@ -137,7 +140,7 @@ const DropdownMenu = styled.div<{ isOpen: boolean }>`
     min-width: 120px;
     background-color: var(--vscode-dropdown-background);
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px;
+    border-radius: ${FIELD_RADIUS};
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
     z-index: 1000;
     display: ${(props: { isOpen: boolean }) => props.isOpen ? 'block' : 'none'};
@@ -212,10 +215,6 @@ interface RichTemplateMarkdownToolbarProps {
         isOpen: boolean;
         onClick: () => void;
     };
-    onEnhanceClick: () => void;
-    isEnhancing: boolean;
-    isInPreviewMode?: boolean;
-    isEditorEmpty?: boolean;
 }
 
 export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, RichTemplateMarkdownToolbarProps>(({
@@ -223,11 +222,7 @@ export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, Rich
     isSourceView = false,
     onToggleView,
     hideHelperPaneToggle = false,
-    helperPaneToggle,
-    onEnhanceClick,
-    isEnhancing,
-    isInPreviewMode = false,
-    isEditorEmpty = false
+    helperPaneToggle
 }, ref) => {
     const [, forceUpdate] = React.useReducer(x => x + 1, 0);
     const [currentHeadingLevel, setCurrentHeadingLevel] = useState(1);
@@ -545,31 +540,10 @@ export const RichTemplateMarkdownToolbar = React.forwardRef<HTMLDivElement, Rich
                     </DropdownMenu>
                 </SplitButtonContainer>
 
-                <ToolbarDivider />
-
-                <ToolbarButton
-                    title={isEditorEmpty ? "Generate Prompt with AI" : "Enhance Prompt with AI"}
-                    disabled={!editorView || isEnhancing || isInPreviewMode}
-                    onClick={onEnhanceClick}
-                    onMouseDown={handleMouseDown}
-                >
-                    <Icon name="wand-magic-sparkles-solid" sx={{ width: "16px", height: "16px", fontSize: "16px" }} />
-                </ToolbarButton>
             </ToolbarButtonGroup>
 
             {onToggleView && (
-                <Switch
-                    checked={isSourceView}
-                    leftLabel="Preview"
-                    rightLabel="Source"
-                    onChange={onToggleView}
-                    checkedColor="var(--vscode-button-background)"
-                    checkedBorder="1px solid color-mix(in srgb, var(--vscode-dropdown-border) 75%, transparent)"
-                    enableTransition={false}
-                    sx={{
-                        borderColor: ThemeColors.OUTLINE_VARIANT
-                    }}
-                />
+                <ViewModeSwitch isSourceView={isSourceView} onToggle={onToggleView} />
             )}
 
             <LinkDialog

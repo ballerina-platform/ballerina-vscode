@@ -34,14 +34,14 @@ import { Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { ConnectorIcon } from "@wso2/bi-diagram";
 import ConnectionConfigView from "../ConnectionConfigView";
 import { getFormProperties } from "../../../../utils/bi";
-import { ExpressionEditorDevantProps, ExpressionFormField, FormValues, MarkdownDescription } from "@wso2/ballerina-side-panel";
+import { ExpressionEditorDevantProps, ExpressionFormField, FormValues, MarkdownDescription, UnsavedChangesContext, useUnsavedChangesScope, AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { HelperView } from "../../HelperView";
 import { DownloadIcon } from "../../../../components/DownloadIcon";
 import { FormSubmitOptions } from "../../FlowDiagram";
 import { cloneDeep } from "lodash";
 import { URI, Utils } from "vscode-uri";
-import { PopupOverlay, PopupContainer, PopupHeader as ConfigHeader, BackButton, HeaderTitleContainer as ConfigTitleContainer, PopupTitle, PopupSubtitle as ConfigSubtitle, CloseButton } from "../styles";
+import { PopupOverlay, ConnectionPopupContainer, PopupHeader as ConfigHeader, BackButton, HeaderTitleContainer as ConfigTitleContainer, PopupTitle, PopupSubtitle as ConfigSubtitle, CloseButton } from "../styles";
 
 const ConnectorInfoCard = styled.div`
     display: flex;
@@ -158,8 +158,12 @@ const ConfigContent = styled.div<{ hasFooterButton?: boolean }>`
     display: flex;
     flex-direction: column;
     overflow: ${(props: { hasFooterButton?: boolean }) => props.hasFooterButton ? "hidden" : "auto"};
-    padding: 0 16px ${(props: { hasFooterButton?: boolean }) => props.hasFooterButton ? "0" : "24px"} 16px;
+    padding: 0 24px 24px;
     min-height: 0;
+    /* The popup pads the form, as modal popups do, so the form and its Data Browser end on the same line. */
+    & .side-panel-body {
+        padding: 0 4px;
+    }
 `;
 
 const FormContainer = styled.div<{}>`
@@ -223,14 +227,15 @@ export interface ConnectionConfigurationPopupProps {
 }
 
 export function ConnectionConfigurationPopup(props: ConnectionConfigurationPopupProps) {
+    const { scope: unsavedChangesScope, confirmDiscard } = useUnsavedChangesScope();
     const { selectedConnector, onClose, onBack } = props;
 
     return (
-        <>
+        <UnsavedChangesContext.Provider value={unsavedChangesScope}>
             <PopupOverlay sx={{ background: `${ThemeColors.SURFACE_CONTAINER}`, opacity: `0.5` }} />
-            <PopupContainer>
+            <ConnectionPopupContainer>
                 <ConfigHeader>
-                    <BackButton appearance="icon" onClick={onBack}>
+                    <BackButton appearance="icon" onClick={() => confirmDiscard(onBack)}>
                         <Codicon name="chevron-left" />
                     </BackButton>
                     <ConfigTitleContainer>
@@ -239,14 +244,15 @@ export function ConnectionConfigurationPopup(props: ConnectionConfigurationPopup
                             Configure connection settings for this connector
                         </ConfigSubtitle>
                     </ConfigTitleContainer>
-                    <CloseButton appearance="icon" onClick={() => onClose()}>
+                    <AssistHeaderButton />
+                    <CloseButton appearance="icon" onClick={() => confirmDiscard(() => onClose())}>
                         <Codicon name="close" />
                     </CloseButton>
                 </ConfigHeader>
 
                 <ConnectionConfigurationForm {...props} />
-            </PopupContainer>
-        </>
+            </ConnectionPopupContainer>
+        </UnsavedChangesContext.Provider>
     );
 }
 

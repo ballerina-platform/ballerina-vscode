@@ -36,7 +36,7 @@ jest.mock("@wso2/ballerina-core", () => ({
     ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
     // Seeded, so the orb never goes asking the host for the product mid-test.
     seededProductMode: () => "integrator",
-    assistantName: () => "WSO2 Integrator Copilot",
+    assistantName: () => "Choreo Integrator Copilot",
     shortAssistantName: () => "Integrator Copilot",
     assistantTagline: () => "",
 }));
@@ -237,6 +237,21 @@ describe("AgentStatusOrb hide", () => {
 
         rpc.notify(IDLE);
 
+        expect(orb()).not.toBeNull();
+        expect(miniChat()).toBeNull();
+    });
+
+    it("leaves a prompt to the chat panel on a view with no room for the orb, and never replays it on the mini chat", () => {
+        render(true);
+        const prompt = createMiniChatPrompt("Add a listener on port 8081");
+
+        let handled = true;
+        act(() => {
+            handled = requestMiniChatOpen(prompt);
+        });
+
+        expect(handled).toBe(false);
+        render(false);
         expect(orb()).not.toBeNull();
         expect(miniChat()).toBeNull();
     });

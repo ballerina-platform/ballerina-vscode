@@ -48,7 +48,7 @@ import {
     FocusFlowDiagramView,
     ProductMode,
 } from "@wso2/ballerina-core";
-import { PanelContainer } from "@wso2/ballerina-side-panel";
+import { PanelContainer, useConfirmDiscard } from "@wso2/ballerina-side-panel";
 import { ConnectionConfig, ConnectionCreator, ConnectionSelectionList } from "../../../components/ConnectionSelector";
 import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
@@ -85,12 +85,14 @@ import { getNodeTemplateForConnection } from "../FlowDiagram/utils";
 import { View, ProgressRing, ProgressIndicator, ThemeColors, CompletionItem } from "@wso2/ui-toolkit";
 import { EXPRESSION_EXTRACTION_REGEX } from "../../../constants";
 import { ConnectionKind } from "../../../components/ConnectionSelector";
-import { SidePanelView } from "../FlowDiagram/PanelManager";
+import { SidePanelView, useHeldWhileClosing } from "../FlowDiagram/PanelManager";
 import { PanelOverlayProvider } from "../FlowDiagram/context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "../FlowDiagram/PanelOverlayRenderer";
+import { AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
 import { createPromptHelperPane } from "./utils";
 import { useAssistantName, useProductMode } from "../../../hooks/useProductMode";
 import { useAgentDeletion } from "../AgentBuilderOverview/DeleteAgentDialog";
+import { createRequestGate } from "../../../utils/request-gate";
 
 const USAGE_REFETCH_WINDOW_MS = 600;
 
@@ -165,6 +167,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     const showEditForm = useRef<boolean>(false);
 
     const prevCompletionFetchText = useRef<string>();
+    // completionNow is not cancelled by a newer request, so only the newest response may publish.
+    const completionsGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const triggerCompletionOnNextRequest = useRef<boolean>(false);
@@ -808,6 +812,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 offset: number,
                 triggerCharacter?: string
             ) => {
+                const request = completionsGate.begin();
                 let expressionCompletions: CompletionItem[] = [];
                 const { parentContent, currentContent } = value
                     .slice(0, offset)
@@ -827,7 +832,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                         .sort((a, b) => a.sortText.localeCompare(b.sortText));
                 } else {
                     const { lineOffset, charOffset } = calculateExpressionOffsets(value, offset);
-                    let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions({
+                    let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow({
                         filePath: filePath,
                         context: {
                             expression: value,
@@ -855,6 +860,9 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                             convertedCompletions.push(convertBalCompletion(completion));
                         }
                     });
+                    if (!completionsGate.isCurrent(request)) {
+                        return;
+                    }
                     setCompletions(convertedCompletions);
 
                     if (triggerCharacter) {
@@ -874,7 +882,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 prevCompletionFetchText.current = parentContent ?? "";
                 setFilteredCompletions(expressionCompletions);
             },
-            250
+            250,
+            { leading: true } // The first keystroke fetches at once; keystrokes after it are coalesced.
         ),
         [rpcClient, completions, filePath, selectedNode]
     );
@@ -1061,6 +1070,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     }, [agentEditor.view, agentPanel]);
 
     const isAgentPanelOpen = agentPanel !== "NONE" || showConnectionPanel || agentEditor.view !== "NONE";
+    const confirmDiscard = useConfirmDiscard();
     const handleOverlayClick = () => {
         if (showConnectionPanel) {
             handleCloseConnectionPanel();
@@ -1140,7 +1150,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             embedded,
             overlay: {
                 visible: isAgentPanelOpen,
-                onClickOverlay: handleOverlayClick,
+                onClickOverlay: () => confirmDiscard(handleOverlayClick),
             },
             agentNode: agentEditor.diagramCallbacks,
             aiAssistantName: assistantName,
@@ -1183,10 +1193,16 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             return undefined;
         }
         const backViews: AgentEditorView[] =
-            ["NEW_TOOL_CUSTOM", "NEW_TOOL_CONNECTION", "NEW_TOOL_FUNCTION", "ADD_MCP", "NEW_TOOL_AGENT",
+            ["NEW_TOOL_CUSTOM", "NEW_TOOL_CONNECTION", "NEW_TOOL_FUNCTION", "ADD_MCP", "ADD_A2A", "USE_AGENT", "NEW_TOOL_AGENT",
                 "NEW_TOOL_AGENT_FORM", "NEW_TOOL_KNOWLEDGE_BASE"];
         return backViews.includes(agentEditor.view) ? agentEditor.back : undefined;
     })();
+
+    const closeAgentPanel = showConnectionPanel ? handleCloseConnectionPanel
+        : agentPanel !== "NONE" ? handleCloseAgentPanel : () => agentEditor.cancel();
+    const providerPart = connectionView === SidePanelView.CONNECTION_CREATE ? "NEW_MODEL_PROVIDER" : "MODEL_PROVIDER";
+    const agentScope = scopeOf(agentDeclRef.current ?? agentEditor.agentNode,
+        showConnectionPanel ? providerPart : agentPanel === "FORM" ? "AGENT" : agentEditor.view, closeAgentPanel);
 
     const renderAgentPanelContent = () => {
         if (showConnectionPanel) {
@@ -1253,6 +1269,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         return agentEditor.view !== "NONE" ? <AgentEditorPanelContent controller={agentEditor} /> : null;
     };
 
+    const heldPanel = useHeldWhileClosing({ title: agentPanelTitle, content: isAgentPanelOpen ? renderAgentPanelContent() : null }, isAgentPanelOpen);
+
     return (
         <PanelOverlayProvider>
             <View>
@@ -1269,18 +1287,17 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 </Container>
             </View>
 
-            {isAgentPanelOpen && (
+            <AgentScopeProvider value={agentScope}>
                 <PanelContainer
-                    title={agentPanelTitle}
-                    show={true}
-                    onClose={showConnectionPanel ? handleCloseConnectionPanel
-                        : agentPanel !== "NONE" ? handleCloseAgentPanel : () => agentEditor.cancel()}
+                    title={heldPanel.title}
+                    show={isAgentPanelOpen}
+                    onClose={closeAgentPanel}
                     onBack={agentPanelOnBack}
                 >
-                    {renderAgentPanelContent()}
+                    {heldPanel.content}
                 </PanelContainer>
-            )}
-            <PanelOverlayRenderer />
+                <PanelOverlayRenderer />
+            </AgentScopeProvider>
             {agentDeletion.dialog}
         </PanelOverlayProvider>
     );

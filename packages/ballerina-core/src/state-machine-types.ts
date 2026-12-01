@@ -21,7 +21,7 @@ import { NodePosition, STNode } from "@wso2/syntax-tree";
 import { Command } from "./interfaces/ai-panel";
 import { LinePosition } from "./interfaces/common";
 import { ProjectInfo, ProjectMigrationResult, Type } from "./interfaces/extended-lang-client";
-import { DIRECTORY_MAP, ProjectStructureArtifactResponse, ProjectStructureResponse } from "./interfaces/bi";
+import { DIRECTORY_MAP, FlowNode, ProjectStructureArtifactResponse, ProjectStructureResponse } from "./interfaces/bi";
 import { SCOPE, ArtifactData, DataMapperMetadata } from "./interfaces/shared-types";
 import { DiagnosticEntry, DocumentationGeneratorIntermediaryState, SourceFile, CodeContext, FileAttatchment, SkillEnableStage } from "./rpc-types/ai-panel/interfaces";
 
@@ -34,8 +34,8 @@ export enum ProductMode {
 
 const ASSISTANT_NAMES: Record<ProductMode, string> = {
     [ProductMode.BALLERINA]: 'Ballerina Copilot',
-    [ProductMode.INTEGRATOR]: 'WSO2 Integrator Copilot',
-    [ProductMode.AGENT_BUILDER]: 'WSO2 Agent Builder Copilot'
+    [ProductMode.INTEGRATOR]: 'Choreo Integrator Copilot',
+    [ProductMode.AGENT_BUILDER]: 'Choreo Agent Builder Copilot'
 };
 
 export function assistantName(mode: ProductMode): string {
@@ -43,7 +43,7 @@ export function assistantName(mode: ProductMode): string {
 }
 
 export function productName(mode: ProductMode): string {
-    return mode === ProductMode.AGENT_BUILDER ? 'WSO2 Agent Builder' : 'WSO2 Integrator';
+    return mode === ProductMode.AGENT_BUILDER ? 'Choreo Agent Builder' : 'Choreo Integrator';
 }
 
 const SHORT_ASSISTANT_NAMES: Record<ProductMode, string> = {
@@ -281,6 +281,8 @@ export interface ConfigurationCollectorMetadata {
 
 export interface AgentMetadata {
     configurationCollector?: ConfigurationCollectorMetadata;
+    // The agent a view was opened from, e.g. the agent whose tool the Agent Tool page edits.
+    agent?: FlowNode;
 }
 
 export interface ApprovalOverlayState {
@@ -1211,7 +1213,8 @@ export enum LoginMethod {
 export interface BIIntelSecrets {
     accessToken: string;
     expiresAt?: number;  // Unix timestamp in milliseconds
-    region?: string;
+    /** The WSO2 Cloud environment (prod, prod-eu, stage, dev) whose Copilot backend issued the token, when it came from the WSO2 Cloud token exchange. */
+    cloudEnv?: string;
 }
 
 export interface AnthropicKeySecrets {
@@ -1316,6 +1319,9 @@ export interface TraceAnimationEvent {
     toolNames: string[];
     activeToolName?: string;
     activeToolKitName?: string;
+    // Separates parallel calls of one tool, and runs of one agent in different traces
+    toolCallId?: string;
+    traceId?: string;
     spanId: string;
     active: boolean;
     systemInstructions?: string;

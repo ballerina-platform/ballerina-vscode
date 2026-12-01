@@ -144,6 +144,7 @@ public class CommonUtils {
     private static final String UNKNOWN_TYPE = "Unknown Type";
     private static final String AI = "ai";
     private static final String AGENT = "Agent";
+    private static final String A2A_TOOL_KIT_CLASS_NAME = "A2aToolKit";
     private static final String AGENT_TOOL = "AgentTool";
     public static final String CONNECTOR_TYPE = "connectorType";
     public static final String PERSIST = "persist";
@@ -294,7 +295,10 @@ public class CommonUtils {
 
             String typeName = matcher.group(4);
 
-            if (moduleInfo == null || !modPart.equals(moduleInfo.packageName())) {
+            // A dotted package name such as `foo.bar` has a last segment that differs from the package name, so the
+            // current module is matched by its org and full name too.
+            if (moduleInfo == null || !(modPart.equals(moduleInfo.packageName())
+                    || (orgPart.equals(moduleInfo.org()) && fullModulePart.equals(moduleInfo.moduleName())))) {
                 if (allocator != null) {
                     // The allocator may hand back something other than the natural segment, which is what keeps
                     // two modules ending in the same segment from rendering under one qualifier. The qualifier is
@@ -591,7 +595,17 @@ public class CommonUtils {
         }
     }
 
-    private static Optional<Document> findDocument(Project project, Location location, String moduleName) {
+    /**
+     * Finds the document a location points into, within one module of the package when {@code moduleName} is given.
+     * A file name shared by documents in different modules is resolved through the module; an ambiguous match
+     * returns empty.
+     *
+     * @param project    the project to search
+     * @param location   the location, e.g. a symbol's
+     * @param moduleName the owning module's name, or {@code null} to search every module
+     * @return the document, if exactly one matches
+     */
+    public static Optional<Document> findDocument(Project project, Location location, String moduleName) {
         String locationFileName = location.lineRange().fileName().replace('\\', '/');
         List<Document> exactMatches = new ArrayList<>();
         List<Document> suffixMatches = new ArrayList<>();
@@ -1554,6 +1568,20 @@ public class CommonUtils {
         return classSymbol != null && hasAiTypeInclusion(classSymbol, ST_MEMORY_STORE_TYPE_NAME);
     }
 
+    /**
+     * Checks if the symbol is the {@code ai:A2aToolKit} class, which connects an agent to a remote A2A agent.
+     *
+     * @param symbol the class or the type of a variable
+     * @return true if the symbol is the ai module's A2aToolKit class
+     */
+    public static boolean isAiA2aToolKit(Symbol symbol) {
+        ClassSymbol classSymbol = symbol instanceof TypeSymbol typeSymbol
+                && getRawType(typeSymbol) instanceof ClassSymbol rawClass ? rawClass : getClassSymbol(symbol);
+        return classSymbol != null && classSymbol.nameEquals(A2A_TOOL_KIT_CLASS_NAME)
+                && classSymbol.getModule()
+                .map(module -> isAiModule(module.id().orgName(), module.id().packageName())).orElse(false);
+    }
+
     public static boolean isAiMcpBaseToolKit(Symbol symbol) {
         ClassSymbol classSymbol = getClassSymbol(symbol);
         return classSymbol != null && hasAiTypeInclusion(classSymbol, MCP_BASE_TOOL_KIT_TYPE_NAME);
@@ -1894,10 +1922,8 @@ public class CommonUtils {
             return value;
         }
 
-        String content = exprNode.content().size() == 1
-                ? exprNode.content().get(0).toString().trim()
-                : exprNode.toString().trim();
-
+        // The content is text as typed, so its leading and trailing spaces are kept.
+        String content = exprNode.content().stream().map(Node::toString).collect(Collectors.joining());
         return DOUBLE_QUOTE + escapeContent(content) + DOUBLE_QUOTE;
     }
 

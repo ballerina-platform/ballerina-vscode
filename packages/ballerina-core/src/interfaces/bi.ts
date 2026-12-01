@@ -20,7 +20,7 @@ import { NodePosition } from "@wso2/syntax-tree";
 import { LinePosition } from "./common";
 import { Diagnostic as VSCodeDiagnostic } from "vscode-languageserver-types";
 import { ValueTypeConstraint } from "../rpc-types/ai-agent/interfaces";
-import { Type } from "./extended-lang-client";
+import { IconDescriptor, Type } from "./extended-lang-client";
 import { AgentTriggerDeletionScope, ValidationResult, ValidationRule } from "./service";
 
 export type { NodePosition };
@@ -193,12 +193,15 @@ export type AgentUsage = {
     functionName?: string; // raw path or remote function name, matched against a trace's entrypoint
     type?: string; // "http:Service", "automation", ...
     typeLabel?: string; // "GraphQL Service", "AI Chat Service", ...
-    icon?: string;
+    icon?: IconDescriptor | string; // the service's icon descriptor; a bare string is a legacy icon URL
     documentUri: string;
     position: NodePosition;
     trigger?: AgentUsageTrigger;
     tryIt?: AgentUsageTryIt;
     parentAgent?: boolean;
+    // A parent agent's role and the tools it runs this agent with, matched against a traced call
+    agentRole?: string;
+    toolNames?: string[];
     channel?: string;
 };
 
@@ -325,6 +328,7 @@ export interface BaseType {
     patternErrorMessage?: string; // custom error message when pattern validation fails
     validations?: ValidationRule[]; // connector-shipped rules scoped to this type member (generalises pattern/patternErrorMessage)
     extensions?: string[];
+    typedesc?: string; // the typedesc a TYPE input stands for, set only on a typedesc's type editor
 }
 
 export interface EnumOptions {
@@ -758,6 +762,7 @@ export type NodeKind =
     | "CHUNKER"
     | "CHUNKERS"
     | "MCP_TOOL_KIT"
+    | "A2A_TOOL_KIT"
     | "NEW_CONNECTION"
     | "NEW_DATA"
     | "NP_FUNCTION"
@@ -857,6 +862,8 @@ export type ConfigVariable = {
 export type FormDiagnostics = {
     key: string;
     diagnostics: VSCodeDiagnostic[];
+    /** The check did not run (e.g. the language server call failed), so `diagnostics` says nothing about the value. */
+    checkFailed?: boolean;
 };
 
 export type CompletionInsertText = {

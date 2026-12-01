@@ -88,6 +88,10 @@ public class DurableAgentRunBuilder extends CallBuilder {
     public static final String MAX_EVENT_WAITS_LABEL = "Maximum Event Waits";
     public static final String MAX_EVENT_WAITS_DOC = "How many events a run may wait for before it fails (default 50)";
     public static final String VERBOSE_KEY = "verbose";
+    // The declaration's configuration fields and their types, for the template and for a declaration read back.
+    public static final Map<String, String> CONFIGURATION_TYPES = Map.of(INPUT_TYPE_KEY, "typedesc<json>",
+            RESULT_TYPE_KEY, "typedesc<anydata>", MAX_ITER_KEY, "int", EVENT_TIMEOUT_KEY, "workflow:Duration",
+            MAX_EVENT_WAITS_KEY, "int");
 
     public static final String ROLE_LABEL = "Role";
     public static final String ROLE_DOC = "Define the agent's primary function";
@@ -182,11 +186,15 @@ public class DurableAgentRunBuilder extends CallBuilder {
     private void setConfigurationProperties() {
         addCustomProperty(MODEL_KEY, "Model", "The model provider used for the agent's LLM calls",
                 MODEL_TYPE, true, "");
-        addCustomProperty(INPUT_TYPE_KEY, INPUT_TYPE_LABEL, INPUT_TYPE_DOC, "typedesc<json>", false, "");
-        addCustomProperty(RESULT_TYPE_KEY, RESULT_TYPE_LABEL, RESULT_TYPE_DOC, "typedesc<anydata>", false, "");
-        addCustomProperty(MAX_ITER_KEY, MAX_ITER_LABEL, MAX_ITER_DOC, "int", false, "");
-        addCustomProperty(EVENT_TIMEOUT_KEY, EVENT_TIMEOUT_LABEL, EVENT_TIMEOUT_DOC, "workflow:Duration", false, "");
-        addCustomProperty(MAX_EVENT_WAITS_KEY, MAX_EVENT_WAITS_LABEL, MAX_EVENT_WAITS_DOC, "int", false, "");
+        addCustomProperty(INPUT_TYPE_KEY, INPUT_TYPE_LABEL, INPUT_TYPE_DOC, CONFIGURATION_TYPES.get(INPUT_TYPE_KEY),
+                false, "");
+        addCustomProperty(RESULT_TYPE_KEY, RESULT_TYPE_LABEL, RESULT_TYPE_DOC, CONFIGURATION_TYPES.get(RESULT_TYPE_KEY),
+                false, "");
+        addCustomProperty(MAX_ITER_KEY, MAX_ITER_LABEL, MAX_ITER_DOC, CONFIGURATION_TYPES.get(MAX_ITER_KEY), false, "");
+        addCustomProperty(EVENT_TIMEOUT_KEY, EVENT_TIMEOUT_LABEL, EVENT_TIMEOUT_DOC,
+                CONFIGURATION_TYPES.get(EVENT_TIMEOUT_KEY), false, "");
+        addCustomProperty(MAX_EVENT_WAITS_KEY, MAX_EVENT_WAITS_LABEL, MAX_EVENT_WAITS_DOC,
+                CONFIGURATION_TYPES.get(MAX_EVENT_WAITS_KEY), false, "");
     }
 
     private void addCustomProperty(String key, String label, String doc, String ballerinaType, boolean required,

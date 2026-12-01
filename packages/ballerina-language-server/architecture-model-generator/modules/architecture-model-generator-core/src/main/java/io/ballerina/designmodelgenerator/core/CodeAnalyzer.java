@@ -105,6 +105,7 @@ import io.ballerina.designmodelgenerator.core.model.Workflow;
 import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil;
 import io.ballerina.modelgenerator.commons.A2aExecutorTypes;
+import io.ballerina.modelgenerator.commons.GraphqlTypeMapper;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.trigger.LibraryMetadataReader;
 import io.ballerina.modelgenerator.commons.trigger.models.ArtifactIcon;
@@ -132,10 +133,13 @@ public class CodeAnalyzer extends NodeVisitor {
     private final IntermediateModel intermediateModel;
     private IntermediateModel.FunctionModel currentFunctionModel;
     private IntermediateModel.ServiceModel currentServiceModel;
+    private boolean isGraphqlService;
     private final Path rootPath;
     private final ConnectionFinder connectionFinder;
     private IntermediateModel.ServiceClassModel currentServiceClass;
     private String serviceClassName;
+    // The class whose members are being visited (any class definition), so its methods are keyed per class.
+    private String currentClassName;
     private Workflow currentWorkflow;
     // Enclosing if/match/fork/loop constructs of the statement being visited, outermost first.
     private final Deque<AgentCall.Group> agentCallGroups = new ArrayDeque<>();
@@ -185,7 +189,9 @@ public class CodeAnalyzer extends NodeVisitor {
             currentServiceClass = new IntermediateModel.ServiceClassModel(serviceClassName);
             intermediateModel.serviceClassModelMap.put(serviceClassName, currentServiceClass);
         }
+        currentClassName = classDefinitionNode.className().text();
         classDefinitionNode.members().forEach(member -> member.accept(this));
+        currentClassName = null;
         serviceClassName = null;
         currentServiceClass = null;
     }
@@ -236,6 +242,8 @@ public class CodeAnalyzer extends NodeVisitor {
                 displayName, absoluteResourcePath, sortText, getLocation(lineRange));
         serviceModel.serviceType = serviceType;
         this.currentServiceModel = serviceModel;
+        this.isGraphqlService = serviceSymbol.isPresent()
+                && GraphqlTypeMapper.isGraphqlService((ServiceDeclarationSymbol) serviceSymbol.get());
         intermediateModel.serviceModelMap.put(String.valueOf(lineRange.hashCode()), serviceModel);
 
         for (ExpressionNode expressionNode : serviceDeclarationNode.expressions()) {
@@ -281,16 +289,27 @@ public class CodeAnalyzer extends NodeVisitor {
         }
         serviceDeclarationNode.members().forEach(member -> member.accept(this));
         this.currentServiceModel = null;
+        this.isGraphqlService = false;
     }
 
     @Override
     public void visit(FunctionDefinitionNode functionDefinitionNode) {
+        // A method of an object constructed inside a function body (e.g. a `service object {}` returned from a
+        // resource) is part of that function, not a member of the enclosing service or a function of its own.
+        if (this.currentFunctionModel != null) {
+            functionDefinitionNode.functionBody().accept(this);
+            return;
+        }
         String functionName = functionDefinitionNode.functionName().text().trim();
         this.currentFunctionModel = new IntermediateModel.FunctionModel(functionName);
         if (this.currentServiceModel != null) {
             Optional<Symbol> symbol = this.semanticModel.symbol(functionDefinitionNode);
             if (symbol.isPresent()) {
                 MethodSymbol methodSymbol = (MethodSymbol) symbol.get();
+                if (this.isGraphqlService) {
+                    this.currentFunctionModel.graphqlField =
+                            GraphqlFieldResolver.resolve(functionDefinitionNode, methodSymbol);
+                }
                 if (functionDefinitionNode.kind() == SyntaxKind.RESOURCE_ACCESSOR_DEFINITION) {
                     this.currentFunctionModel.path = CommonUtils.getResourcePathStr(semanticModel,
                             (ResourceMethodSymbol) methodSymbol);
@@ -301,6 +320,10 @@ public class CodeAnalyzer extends NodeVisitor {
                     this.currentServiceModel.otherFunctions.put(functionName, this.currentFunctionModel);
                 }
             }
+        } else if (this.currentClassName != null) {
+            this.currentFunctionModel.ownerClass = this.currentClassName;
+            intermediateModel.functionModelMap.put(
+                    IntermediateModel.methodKey(this.currentClassName, functionName), this.currentFunctionModel);
         } else {
             intermediateModel.functionModelMap.put(functionDefinitionNode.functionName().text(),
                     this.currentFunctionModel);

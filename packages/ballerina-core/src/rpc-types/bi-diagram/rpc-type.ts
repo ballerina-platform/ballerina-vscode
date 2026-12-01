@@ -34,6 +34,8 @@ import {
     ConfigVariableResponse,
     SignatureHelpRequest,
     SignatureHelpResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     VisibleTypesRequest,
@@ -138,6 +140,12 @@ import {
     EndOfFileRequest,
     RecordsInWorkspaceMentions,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    FoundryImageResponse,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
+    AgentCoreImageResponse,
     DevantMetadata,
     WorkspaceDevantMetadata,
     GeneratedClientSaveResponse,
@@ -183,7 +191,9 @@ export const getProjectComponents: RequestType<void, ProjectComponentsResponse> 
 export const createComponent: RequestType<ComponentRequest, CreateComponentResponse> = { method: `${_preFix}/createComponent` };
 export const handleReadmeContent: RequestType<ReadmeContentRequest, ReadmeContentResponse> = { method: `${_preFix}/handleReadmeContent` };
 export const getVisibleVariableTypes: RequestType<BIGetVisibleVariableTypesRequest, BIGetVisibleVariableTypesResponse> = { method: `${_preFix}/getVisibleVariableTypes` };
+export const getTypeShape: RequestType<BIGetTypeShapeRequest, BIGetTypeShapeResponse> = { method: `${_preFix}/getTypeShape` };
 export const getExpressionCompletions: RequestType<ExpressionCompletionsRequest, ExpressionCompletionsResponse> = { method: `${_preFix}/getExpressionCompletions` };
+export const getExpressionCompletionsNow: RequestType<ExpressionCompletionsRequest, ExpressionCompletionsResponse> = { method: `${_preFix}/getExpressionCompletionsNow` };
 export const getDataMapperCompletions: RequestType<ExpressionCompletionsRequest, ExpressionCompletionsResponse> = { method: `${_preFix}/getDataMapperCompletions` };
 export const getConfigVariablesV2: RequestType<ConfigVariableRequest, ConfigVariableResponse> = { method: `${_preFix}/getConfigVariablesV2` };
 export const updateConfigVariablesV2: RequestType<UpdateConfigVariableRequestV2, UpdateConfigVariableResponseV2> = { method: `${_preFix}/updateConfigVariablesV2` };
@@ -200,6 +210,12 @@ export const startInlineAgentChat: NotificationType<InlineAgentChatRequest> = { 
 export const cleanupAgentChatServices: RequestType<void, boolean> = { method: `${_preFix}/cleanupAgentChatServices` };
 export const getSignatureHelp: RequestType<SignatureHelpRequest, SignatureHelpResponse> = { method: `${_preFix}/getSignatureHelp` };
 export const buildProject: NotificationType<BuildMode> = { method: `${_preFix}/buildProject` };
+export const getFoundryImage: RequestType<FoundryImageRequest, FoundryImageResponse> = { method: `${_preFix}/getFoundryImage` };
+// A request, not a notification: it resolves once the build ends, so the panel can hold off a second build.
+export const buildFoundryImage: RequestType<FoundryBuildRequest, void> = { method: `${_preFix}/buildFoundryImage` };
+export const getAgentCoreImage: RequestType<AgentCoreImageRequest, AgentCoreImageResponse> = { method: `${_preFix}/getAgentCoreImage` };
+// A request, not a notification: it resolves once the build ends, so the panel can hold off a second build.
+export const buildAgentCoreImage: RequestType<AgentCoreBuildRequest, void> = { method: `${_preFix}/buildAgentCoreImage` };
 export const runProject: NotificationType<void> = { method: `${_preFix}/runProject` };
 export const getVisibleTypes: RequestType<VisibleTypesRequest, VisibleTypesResponse> = { method: `${_preFix}/getVisibleTypes` };
 export const addBreakpointToSource: NotificationType<BreakpointRequest> = { method: `${_preFix}/addBreakpointToSource` };

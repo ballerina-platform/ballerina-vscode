@@ -16,13 +16,15 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, useRef } from "react";
 import styled from "@emotion/styled";
 import { ConfigProperties, ConfigVariable, DIRECTORY_MAP, getPrimaryInputType, isSamePath, LineRange, ListenerModel, ModelResolutionError, NodePosition, ProjectStructureArtifactResponse, PropertyModel, ServiceModel } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography, View, ViewContent } from "@wso2/ui-toolkit";
+import { BrowserViewContent } from "../DataBrowser";
+import { AssistActionEntry, AssistAsk, UnsavedChangesContext, useReportUnsavedChanges } from "@wso2/ballerina-side-panel";
+import { Button, Codicon, Icon, LinkButton, ProgressRing, SidePanelBody, SplitView, TabPanel, ThemeColors, TreeView, TreeViewItem, Typography } from "@wso2/ui-toolkit";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 import ListenerConfigForm from "./Forms/ListenerConfigForm";
 import { ServiceEditView } from "./ServiceEditView";
 import { LoadingContainer } from "../../styles";
@@ -32,11 +34,46 @@ import { ConnectorUpgradeBanner } from "./components/ConnectorUpgradeBanner";
 import { POPUP_IDS, useModalStack } from "../../../Context";
 import { ServiceModelError } from "./ServiceModelError";
 
+const LISTENERS_TITLE = "Attached Listeners";
+
+// Laid out like VS Code's Settings: sections and fields share the sticky title's left edge, and labels are semibold.
 const Container = styled.div`
     width: 100%;
-    padding: 10px 0px 10px 8px;
-    height: calc(100vh - 220px);
+    padding: 0px 0px 10px 20px;
+    box-sizing: border-box;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    & .side-panel-body {
+        padding-inline: 0;
+        padding-top: 8px;
+    }
+    & .side-panel-body label {
+        font-weight: 600;
+    }
+`;
+
+// Matches the sticky title, which is a toolkit h2 with these margins.
+const SectionTitle = styled(Typography)`
+    margin: 32px 0 0;
+    color: var(--vscode-foreground);
+`;
+
+// Every tree row keeps one height and a border, so selecting one changes only its outline and weight.
+const treeItemSx = (selected: boolean) => ({
+    display: 'flex',
+    alignItems: 'center',
+    height: '25px',
+    boxSizing: 'border-box',
+    border: `1px solid ${selected ? 'var(--vscode-focusBorder)' : 'transparent'}`,
+    borderRadius: '4px',
+});
+
+const SubsectionTitle = styled.h3`
+    margin: 24px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--vscode-foreground);
 `;
 
 
@@ -52,9 +89,10 @@ const TitleContent = styled.div`
 `;
 
 
+// As wide as the service form above, which ServiceConfigForm caps at 600px.
 const AccordionContainer = styled.div`
-    width: 587px;
-    margin-left: 16px;
+    width: 100%;
+    max-width: 600px;
     & h4 {
         margin: 7px 0px;
     }
@@ -67,7 +105,7 @@ const ServiceConfigureListenerEditViewContainer = styled.div`
     display: "flex";
     flex-direction: "column";
     gap: 10;
-    margin: 0 20px 20px 0;
+    margin: 0 0 20px 0;
 `;
 
 const ListenerConfigHeader = styled.div`
@@ -76,7 +114,6 @@ const ListenerConfigHeader = styled.div`
     align-items: center;
     justify-content: space-between;
     margin-bottom: 10px;
-    width: 568px;
 `;
 
 
@@ -133,6 +170,13 @@ namespace S {
         }
     `;
 }
+
+// The project names a service by its kind and path, e.g. "HTTP Service - /orders", so the nearest one of that name in the file is the one that moved.
+function movedService(services: ProjectStructureArtifactResponse[], last: ProjectStructureArtifactResponse): ProjectStructureArtifactResponse | undefined {
+    const distance = (artifact: ProjectStructureArtifactResponse) => Math.abs(artifact.position.startLine - last.position.startLine);
+    return services.filter((artifact) => artifact.name === last.name && isSamePath(artifact.path, last.path)).sort((a, b) => distance(a) - distance(b))[0];
+}
+
 export interface ServiceConfigureProps {
     projectPath: string;
     filePath: string;
@@ -233,6 +277,10 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     const [formValidityMap, setFormValidityMap] = useState<{ [key: string]: boolean }>({});
     const hasDiagnostics = Object.values(formValidityMap).some(isValid => !isValid);
     const hasDirtyChanges = Object.values(dirtyFormMap).some(isDirty => isDirty);
+    // Save Changes writes the source without submitting the forms, so the page reports its edits and the forms do not.
+    useReportUnsavedChanges(hasDirtyChanges);
+    const unsavedChanges = useContext(UnsavedChangesContext);
+    const formsScope = useMemo(() => unsavedChanges && { ...unsavedChanges, report: (): void => undefined }, [unsavedChanges]);
 
     const handleFormValidityChange = useCallback((formKey: string, isValid: boolean) => {
         setFormValidityMap(prev => {
@@ -257,6 +305,36 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
     useEffect(() => {
         fetchService(position);
     }, [position]);
+
+    const handedOffRef = useRef(false);
+    const editedHere = () => { handedOffRef.current = false; };
+    const dirtyRef = useRef(dirtyFormMap);
+    dirtyRef.current = dirtyFormMap;
+    const serviceArtifactRef = useRef<ProjectStructureArtifactResponse>();
+    const updateRef = useRef(0);
+    // A change made elsewhere, e.g. by the Copilot chat, can move the service; unsaved edits stay unless the chat took them over.
+    const keepsEdits = () => Object.values(dirtyRef.current).some(Boolean) && !handedOffRef.current;
+    useEffect(() => rpcClient.onProjectContentUpdated(async () => {
+        const last = serviceArtifactRef.current;
+        if (!last || keepsEdits()) {
+            return;
+        }
+        const update = ++updateRef.current;
+        const structure = await rpcClient.getBIDiagramRpcClient().getProjectStructure();
+        const service = movedService(structure?.projects.flatMap((project) => project.directoryMap[DIRECTORY_MAP.SERVICE] ?? []) ?? [], last);
+        // A later notification answers for this one.
+        if (!service || update !== updateRef.current) {
+            return;
+        }
+        // A notification can come before the project structure has the edit; its stale range holds no service then.
+        const { startLine, startColumn, endLine, endColumn } = service.position;
+        const lineRange = { startLine: { line: startLine, offset: startColumn }, endLine: { line: endLine, offset: endColumn } };
+        const found = await rpcClient.getServiceDesignerRpcClient().getServiceModelFromCode({ filePath: props.filePath, codedata: { lineRange } });
+        if (found?.service && update === updateRef.current && !keepsEdits()) {
+            handedOffRef.current = false;
+            setPosition({ ...service.position });
+        }
+    }), [rpcClient]);
 
     useEffect(() => {
         if (props.listenerName) {
@@ -324,7 +402,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
             const serviceSection = visibleSections.find(s => s.isService);
             if (serviceSection && serviceSection.ratio > 0.05) {
                 newVisibleSection = 'service';
-                newTitle = `${getDisplayServiceName(serviceModel)} Configuration`;
+                newTitle = getDisplayServiceName(serviceModel);
             } else {
                 // Get all visible listeners
                 const visibleListenerIds = visibleSections
@@ -338,10 +416,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
 
                     if (firstVisibleListener) {
                         newVisibleSection = firstVisibleListener.id;
-                        const displayName = firstVisibleListener.name.includes(":")
-                            ? getReadableListenerName(firstVisibleListener.name)
-                            : firstVisibleListener.name;
-                        newTitle = `Configuration for ${displayName}`;
+                        newTitle = LISTENERS_TITLE;
                     }
                 }
             }
@@ -439,7 +514,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                     }
                     // Set the service model
                     setServiceModel(res.service);
-                    setConfigTitle(`${getDisplayServiceName(res.service)} Configuration`);
+                    setConfigTitle(getDisplayServiceName(res.service));
                     // Set the current identifier from the service name
                     if (res.service.name && !currentIdentifier) {
                         setCurrentIdentifier(res.service.name);
@@ -503,6 +578,9 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
             const projectPath = location.projectPath;
             rpcClient.getBIDiagramRpcClient().getProjectStructure().then((res) => {
                 const project = res.projects.find(project => isSamePath(project.projectPath, projectPath));
+                const start = service?.codedata?.lineRange?.startLine?.line;
+                serviceArtifactRef.current = project?.directoryMap[DIRECTORY_MAP.SERVICE]
+                    ?.find((artifact) => isSamePath(artifact.path, props.filePath) && artifact.position?.startLine === start) ?? serviceArtifactRef.current;
                 const projectListeners = project?.directoryMap[DIRECTORY_MAP.LISTENER] || [];
                 const listenersToSet: ProjectStructureArtifactResponse[] = [];
                 const listenerPropertyModel = service?.properties?.listener;
@@ -720,8 +798,25 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
         rpcClient.getVisualizerRpcClient().goBack({ identifier: currentIdentifier });
     }
 
+    // A request from the page's Copilot opens the form on a new listener and hands the request to that form's Copilot.
+    const openAttachListener = (assistRequest?: string) => addModal(
+        <AttachListenerModal
+            filePath={props.filePath}
+            orgName={serviceModel.orgName}
+            packageName={serviceModel.packageName}
+            version={serviceModel.version}
+            moduleName={serviceModel.moduleName}
+            type={existingListenerType}
+            removeDeprecated={serviceModel.moduleName === "ftp" && !!serviceModel.properties?.annotServiceConfig}
+            onAttachListener={handleOnAttachListener}
+            attachedListeners={getAttachedListenerNames(serviceModel.properties?.listener)}
+            assistRequest={assistRequest}
+        />
+        , POPUP_IDS.ATTACH_LISTENER, "Attach Listener", undefined, 480);
+
     return (
-        <View>
+        <AssistView onHandedOff={() => { handedOffRef.current = true; }}>
+            <UnsavedChangesContext.Provider value={formsScope}>
             <TopNavigationBar projectPath={props.projectPath} />
             {!serviceModel && isServiceLoading && (
                 <LoadingContainer>
@@ -737,10 +832,12 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                 serviceModel && (
                     <>
                         <TitleBar title={`${getDisplayServiceName(serviceModel)} Configuration`} subtitle="Configure and manage service details" onBack={handleGoBack} />
-                        <ViewContent padding>
+                        <BrowserViewContent padding>
                             <ConnectorUpgradeBanner orgName={serviceModel.orgName} packageName={serviceModel.packageName} />
-                            <div style={{ height: 'calc(100vh - 220px)' }}>
-                                <div style={{ width: "auto" }}>
+                            {/* The negative margin runs the split through ViewContent's bottom padding, so the divider reaches the page bottom. */}
+                            {/* An edit after a hand-off is the user's again, so a later project update must not reload over it. */}
+                            <div style={{ flex: 1, minHeight: 0, marginBottom: -20 }} onKeyDownCapture={editedHere} onPointerDownCapture={editedHere}>
+                                <div style={{ height: '100%' }}>
                                     <SplitView defaultWidths={[20, 80]}>
                                         {/* Left side tree view */}
                                         <div id={`package-treeview`} style={{ padding: "10px 0 50px 0" }}>
@@ -749,11 +846,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                     id="service"
                                                     onSelect={handleOnServiceSelect}
                                                     selectedId={serviceModel.name}
-                                                    sx={{
-                                                        border: !selectedListener
-                                                            ? '1px solid var(--vscode-focusBorder)'
-                                                            : 'none'
-                                                    }}
+                                                    sx={treeItemSx(!selectedListener)}
                                                 >
                                                     <Typography
                                                         variant="body3"
@@ -796,16 +889,12 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                                 key={listener.id}
                                                                 id={listener.id}
                                                                 sx={{
+                                                                    ...treeItemSx(selectedListener === listener.id),
                                                                     backgroundColor: 'transparent',
                                                                     paddingLeft: '35px',
-                                                                    height: '25px',
                                                                     overflow: 'hidden',
                                                                     textOverflow: 'ellipsis',
                                                                     whiteSpace: 'nowrap',
-                                                                    boxSizing: 'border-box',
-                                                                    border: selectedListener === listener.id
-                                                                        ? '1px solid var(--vscode-focusBorder)'
-                                                                        : 'none'
                                                                 }}
                                                                 selectedId={listener.id}
                                                             >
@@ -836,7 +925,7 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                             )}
                                         </div>
                                         {/* Right side view */}
-                                        <div style={{ height: '100%' }}>
+                                        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                                             <>
                                                 <div
                                                     id="TitleDiv"
@@ -874,11 +963,17 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                                     <div ref={serviceRef} data-section-id="service">
                                                                         <ServiceEditView
                                                                             filePath={props.filePath}
-                                                                            position={props.position}
+                                                                            position={position}
                                                                             onChange={handleServiceChange}
                                                                             onDirtyChange={(isDirty, filePath, position) => handleFormDirtyChange(filePath, position, true, isDirty)}
                                                                             onValidityChange={(isValid) => handleFormValidityChange('service', isValid)}
                                                                         />
+                                                                    </div>
+                                                                )}
+                                                                {listeners.length > 0 && (
+                                                                    // The sticky title says the same once the listeners reach the top, so this one keeps its place unseen.
+                                                                    <div style={{ visibility: visibleSection === 'service' ? 'visible' : 'hidden' }}>
+                                                                        <SectionTitle variant="h2">{LISTENERS_TITLE}</SectionTitle>
                                                                     </div>
                                                                 )}
                                                                 {listeners.map((listener) => (
@@ -891,10 +986,8 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                                         data-section-id={listener.id}
                                                                     >
                                                                         <div>
-                                                                            {/* Only show the listener header if it's not the currently visible section in the sticky title */}
-                                                                            {visibleSection !== listener.id && (
-                                                                                <ListenerConfigHeader>
-                                                                                    <Typography variant="h2" sx={{ marginBottom: '10px', marginTop: '10px' }}>Configuration for {listener.name.includes(":") ? getReadableListenerName(listener.name) : listener.name} </Typography>
+                                                                            <ListenerConfigHeader>
+                                                                                    <SubsectionTitle>{listener.name.includes(":") ? getReadableListenerName(listener.name) : listener.name}</SubsectionTitle>
                                                                                     {/* Add detach button to the listener configuration only if there are more than one listener attached */}
                                                                                     {listeners.length > 1 && (
                                                                                         <Button appearance="secondary" onClick={() => {
@@ -902,7 +995,6 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                                                         }}> <Codicon name="trash" /></Button>
                                                                                     )}
                                                                                 </ListenerConfigHeader>
-                                                                            )}
                                                                             <ServiceConfigureListenerEditView
                                                                                 filePath={listener.path}
                                                                                 position={listener.position}
@@ -918,21 +1010,15 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                                                 ))}
                                                                 {/* Add a button to attach a new listener and when clicked, open a new modal to select a listener if multiple listener are allowed */}
                                                                 {listenerType === "MULTIPLE" && (
-                                                                    <LinkButton sx={{ marginTop: '10px', marginLeft: '18px' }} onClick={() => {
-                                                                        addModal(
-                                                                            <AttachListenerModal
-                                                                                filePath={props.filePath}
-                                                                                orgName={serviceModel.orgName}
-                                                                                packageName={serviceModel.packageName}
-                                                                                version={serviceModel.version}
-                                                                                moduleName={serviceModel.moduleName}
-                                                                                type={existingListenerType}
-                                                                                removeDeprecated={serviceModel.moduleName === "ftp" && !!serviceModel.properties?.annotServiceConfig}
-                                                                                onAttachListener={handleOnAttachListener}
-                                                                                attachedListeners={getAttachedListenerNames(serviceModel.properties?.listener)}
-                                                                            />
-                                                                            , POPUP_IDS.ATTACH_LISTENER, "Attach Listener", 600, 500);
-                                                                    }}> <Codicon name="add" /> Attach Listener</LinkButton>
+                                                                    <>
+                                                                        <AssistActionEntry
+                                                                            id="attachListener"
+                                                                            label="Attach Listener"
+                                                                            description="Opens a form that creates a new listener, e.g. on another port, and attaches it to this service."
+                                                                            open={openAttachListener}
+                                                                        />
+                                                                        <LinkButton sx={{ marginTop: '10px' }} onClick={() => openAttachListener()}> <Codicon name="add" /> Attach Listener</LinkButton>
+                                                                    </>
                                                                 )}
                                                             </div>
                                                         )}
@@ -943,10 +1029,11 @@ export function ServiceConfigureView(props: ServiceConfigureProps) {
                                     </SplitView>
                                 </div>
                             </div>
-                        </ViewContent >
+                        </BrowserViewContent>
                     </>
                 )}
-        </View >
+            </UnsavedChangesContext.Provider>
+        </AssistView >
     );
 }
 
@@ -968,6 +1055,8 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
     const { filePath, position, onChange, onDirtyChange, setListenerType, onValidityChange, isAttachedListener = false, listenerName } = props;
     const { rpcClient } = useRpcContext();
     const [listenerModel, setListenerModel] = useState<ListenerModel>(undefined);
+    // A model read from source remounts the form, so edits the page saved without submitting stop counting as unsaved.
+    const [loadCount, setLoadCount] = useState(0);
 
     const [saving, setSaving] = useState<boolean>(false);
 
@@ -977,7 +1066,12 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
         const lineRange: LineRange = { startLine: { line: position.startLine, offset: position.startColumn }, endLine: { line: position.endLine, offset: position.endColumn } };
         rpcClient.getServiceDesignerRpcClient().getListenerModelFromCode({ filePath, codedata: { lineRange } }).then(res => {
             console.log("Editing Listener Model: ", res.listener)
+            // A listener the project structure does not list yet has no range of its own; a later update brings it.
+            if (!res.listener?.properties) {
+                return;
+            }
             setListenerModel(res.listener);
+            setLoadCount((count) => count + 1);
             setListenerTypeFromProperties(res.listener.properties);
         })
     }, [position]);
@@ -1024,6 +1118,7 @@ function ServiceConfigureListenerEditView(props: ServiceConfigureListenerEditVie
             }
             {listenerModel &&
                 <ListenerConfigForm
+                    key={loadCount}
                     listenerModel={listenerModel}
                     filePath={filePath}
                     onSubmit={onSubmit}
@@ -1067,11 +1162,26 @@ namespace S {
         padding: 0px;
     `;
 
+    // The shared TabPanel offers no hook for its tab strip, so the strip is reached as the panel's first child.
+    export const Tabs = styled.div`
+        height: 100%;
+        & > div > div:first-of-type {
+            border-radius: var(--vscode-cornerRadius-medium, 6px);
+        }
+    `;
+
     export const TabContainer = styled.div`
         height: 100%;
         overflow: hidden;
         display: flex;
         flex-direction: column;
+    `;
+
+    export const EmptyText = styled.p`
+        margin: 16px 0 0;
+        font-size: 14px;
+        text-align: center;
+        color: var(--vscode-descriptionForeground);
     `;
 
     export const LoadingContainer = styled.div`
@@ -1095,11 +1205,17 @@ interface AttachListenerModalProps {
     removeDeprecated?: boolean;
     attachedListeners: string[];
     onAttachListener: (listenerName: string) => Promise<void>;
+    assistRequest?: string;
 }
 
 function AttachListenerModal(props: AttachListenerModalProps) {
 
     const [activeTab, setActiveTab] = useState<"existing" | "new">("existing");
+    useEffect(() => {
+        if (props.assistRequest) {
+            handleTabChange("new");
+        }
+    }, []);
     const { rpcClient } = useRpcContext();
 
     const [existingListeners, setExistingListeners] = useState<string[]>([]);
@@ -1107,6 +1223,8 @@ function AttachListenerModal(props: AttachListenerModalProps) {
     const [isLoading, setIsLoading] = useState<boolean>(false);
 
     const [attachingListener, setAttachingListener] = useState<string | undefined>(undefined);
+    // Whether the project has listeners of this kind that are all on this service already.
+    const [allAttached, setAllAttached] = useState(false);
 
 
     const [listenerModel, setListenerModel] = useState<ListenerModel>(undefined);
@@ -1118,7 +1236,14 @@ function AttachListenerModal(props: AttachListenerModalProps) {
             moduleName: props.moduleName,
             removeDeprecated: props.removeDeprecated
         }).then(res => {
-            setExistingListeners(res.listeners.filter(listener => !props.attachedListeners.includes(listener)).filter(listener => !listener.includes("+")));
+            const listeners = res.listeners.filter(listener => !listener.includes("+"));
+            const available = listeners.filter(listener => !props.attachedListeners.includes(listener));
+            setExistingListeners(available);
+            setAllAttached(listeners.length > 0);
+            // Nothing to pick, so the form opens on creating one.
+            if (available.length === 0) {
+                handleTabChange("new");
+            }
         }).finally(() => {
             setIsLoading(false);
         });
@@ -1178,7 +1303,7 @@ function AttachListenerModal(props: AttachListenerModalProps) {
     };
 
     return (
-        <>
+        <S.Tabs>
             <TabPanel
                 views={[
                     {
@@ -1204,7 +1329,7 @@ function AttachListenerModal(props: AttachListenerModalProps) {
                 ]}
                 currentViewId={activeTab}
                 onViewChange={handleTabChange}
-                childrenSx={{ padding: '10px', height: '100%', overflow: 'hidden' }}
+                childrenSx={{ padding: '10px 0 0', height: '100%', overflow: 'hidden' }}
             >
                 <S.TabContainer id="existing" data-testid="existing-tab">
 
@@ -1218,8 +1343,12 @@ function AttachListenerModal(props: AttachListenerModalProps) {
 
                     {!isLoading && existingListeners.length === 0 && (
                         <S.LoadingContainer>
-                            <Typography variant="h4" sx={{ marginTop: '16px', textAlign: 'center' }}>No existing listeners found</Typography>
-                            <LinkButton sx={{ marginTop: '10px' }} onClick={() => {
+                            <S.EmptyText>
+                                {allAttached
+                                    ? `All ${props.moduleName} listeners are already attached to this service.`
+                                    : `No ${props.moduleName} listeners in this project yet.`}
+                            </S.EmptyText>
+                            <LinkButton sx={{ marginTop: '4px' }} onClick={() => {
                                 handleTabChange("new");
                             }}> <Codicon name="add" /> Create New Listener</LinkButton>
                         </S.LoadingContainer>
@@ -1260,6 +1389,7 @@ function AttachListenerModal(props: AttachListenerModalProps) {
                             <Typography variant="h3" sx={{ marginTop: '16px' }}>Loading...</Typography>
                         </S.LoadingContainer>
                     )}
+                    {props.assistRequest && <AssistAsk request={props.assistRequest} />}
                     {!isLoading && listenerModel && (
                         <ListenerConfigForm
                             listenerModel={listenerModel}
@@ -1267,10 +1397,11 @@ function AttachListenerModal(props: AttachListenerModalProps) {
                             onSubmit={onCreateNewListener}
                             formSubmitText={attachingListener ? "Saving..." : "Save"}
                             isSaving={!!attachingListener}
+                            inModal
                         />
                     )}
                 </S.TabContainer>
             </TabPanel>
-        </>
+        </S.Tabs>
     );
 }

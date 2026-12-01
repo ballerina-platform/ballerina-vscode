@@ -162,7 +162,7 @@
             },
             "types": [
               {
-                "fieldType": "TEXT",
+                "fieldType": "EXPRESSION",
                 "selected": true
               }
             ],
@@ -213,7 +213,7 @@
                 "selected": true
               }
             ],
-            "value": "MultiResult",
+            "value": "MultiResult|error",
             "placeholder": "var",
             "optional": false,
             "editable": true,

@@ -100,11 +100,12 @@ import {
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { HeldViewContext } from "../../../Context";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
-import { ExpressionFormField, Category as PanelCategory, S } from "@wso2/ballerina-side-panel";
+import { AgentPart, AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
+import { ExpressionFormField, Category as PanelCategory, S, useConfirmDiscard } from "@wso2/ballerina-side-panel";
 import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE, PAGINATED_LIBRARY_SECTIONS } from "../../../utils/function-pagination";
 import { useFunctionPaginationController } from "../../../utils/useFunctionPaginationController";
 import { settleLibrarySection, withLibrarySections } from "../../../utils/useFunctionPagination";
-import { cloneDeep, debounce } from "lodash";
+import { cloneDeep, debounce, isEqual } from "lodash";
 import { createFlowModelRefresher } from "./flowModelRefresh";
 import { reanchorInsertion } from "./insertionAnchor";
 import { ConnectionKind } from "../../../components/ConnectionSelector";
@@ -118,6 +119,8 @@ import { requestMiniChatOpen } from "../../../components/AgentStatusOrb/shared";
 import { AgentEditorView, useAgentEditorController, useStableFlow } from "../AIChatAgent/useAgentEditorController";
 import { useAssistantName } from "../../../hooks/useProductMode";
 import { CloudKnowledgeBasePage } from "../Connection/DevantConnections/CloudKnowledgeBasePage";
+import { prepareDevantKnowledgeBase } from "../Connection/DevantConnections/devant-kb-utils";
+import { errorMessageOf } from "../Connection/DevantConnections/utils";
 
 const STALE_INPUT_RELEASE_MS = 10000;
 
@@ -163,6 +166,8 @@ type NodePromptLaunchOptions = {
 };
 
 const SIDE_PANEL_DEFAULT_ERROR_MESSAGE = "Error while performing the action.";
+const CLOUD_KB_NODE_MISSING_ERROR =
+    "The Choreo Cloud knowledge base connector could not be found. Open Add Knowledge Base again and retry.";
 
 // The form node kind behind each capability of the durable agent box. A capability type with
 // no entry here has no form, and is refused rather than routed to whichever branch happened
@@ -174,6 +179,30 @@ const DURABLE_CAPABILITY_NODE_KINDS: Record<string, string> = {
     humanTask: "DURABLE_AGENT_HUMAN_TASK",
     peer: "DURABLE_AGENT_PEER",
 };
+
+// The agent part a model provider panel sets: the agent's own provider, or one being created for it.
+const MODEL_PROVIDER_PARTS: Partial<Record<SidePanelView, AgentPart>> = {
+    [SidePanelView.CONNECTION_CONFIG]: "MODEL_PROVIDER",
+    [SidePanelView.CONNECTION_CREATE]: "NEW_MODEL_PROVIDER",
+};
+
+// The part each durable agent form sets; other panels on the declaration canvas are opened from one of them.
+const DURABLE_FORM_PARTS: Record<string, AgentPart> = {
+    DURABLE_AGENT_RUN: "AGENT",
+    DURABLE_AGENT_ADD_ACTIVITY: "ACTIVITY",
+    DURABLE_AGENT_REGISTER_TOOL: "TOOL",
+    DURABLE_AGENT_HUMAN_TASK: "HUMAN_TASK",
+    DURABLE_AGENT_REGISTER_EVENT: "EVENT",
+    DURABLE_AGENT_PEER: "PEER",
+};
+
+const durablePart = (view: SidePanelView, node: FlowNode | undefined): AgentPart =>
+    (view === SidePanelView.FORM && DURABLE_FORM_PARTS[node?.codedata?.node ?? ""])
+    || (view === SidePanelView.ACTIVITY_FROM_CONNECTION && "ACTIVITY") || "NESTED";
+
+// On a durable agent's declaration canvas every panel belongs to its agent box.
+const durableScope = (flow: Flow | undefined, providerPart: AgentPart | undefined, view: SidePanelView, node: FlowNode | undefined, close: () => void) =>
+    scopeOf(findDurableAgentBox(flow), providerPart ?? durablePart(view, node), close);
 
 // AI component pickers resolve templates from Central, so selecting one shows a full-panel loader.
 const AI_COMPONENT_PICKER_VIEWS: SidePanelView[] = [
@@ -771,13 +800,55 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         }
     };
 
+    // Connects to an existing WSO2 Cloud knowledge base service and opens its pre-filled create form.
+    const handleCreateDevantKnowledgeBase = async (node: AvailableNode, item: MarketplaceItem) => {
+        // Close or Back while WSO2 Cloud connects wins over the form or error.
+        const superseded = beginPanelNav();
+        setShowProgressIndicator(true);
+        pushToNavigationStack(sidePanelView, categories, selectedNodeRef.current, selectedClientName.current);
+        try {
+            const flowNode = await prepareDevantKnowledgeBase({
+                rpcClient,
+                platformRpcClient,
+                platformExtState,
+                item,
+                node,
+                projectPath,
+                target: targetRef.current.startLine,
+                fileName: model?.fileName,
+            });
+            // The connection exists in WSO2 Cloud either way, so the list is refreshed even when superseded.
+            platformRpcClient.refreshConnectionList();
+            if (superseded()) {
+                return;
+            }
+            selectedNodeRef.current = flowNode;
+            nodeTemplateRef.current = flowNode;
+            showEditForm.current = false;
+            isCreatingNewVectorKnowledgeBase.current = true; // reuse KB post-create navigation
+            setSidePanelView(SidePanelView.FORM);
+            setShowSidePanel(true);
+        } catch (error) {
+            console.error(">>> Error setting up WSO2 Cloud knowledge base", error);
+            if (superseded()) {
+                return;
+            }
+            showConnectorError(errorMessageOf(error));
+        } finally {
+            setShowProgressIndicator(false);
+        }
+    };
+
     // "Create new" on the WSO2 Cloud KB intermediate page: open a blank CloudKnowledgeBase form
     // (manual entry, no Devant service pre-selected). Mirrors the generic node-template -> form path.
     const handleCreateNewCloudKnowledgeBase = async () => {
         const kbCodedata = cloudKbNodeRef.current?.codedata;
         if (!kbCodedata) {
+            showConnectorError(CLOUD_KB_NODE_MISSING_ERROR);
             return;
         }
+        // As for an existing knowledge base: Close or Back while the template loads wins.
+        const superseded = beginPanelNav();
         setShowProgressIndicator(true);
         pushToNavigationStack(sidePanelView, categories, selectedNodeRef.current, selectedClientName.current);
         try {
@@ -786,6 +857,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 filePath: model?.fileName,
                 id: kbCodedata,
             });
+            if (superseded()) {
+                return;
+            }
             if ((response as any)?.errorMsg) {
                 showConnectorError((response as any).errorMsg);
                 return;
@@ -798,6 +872,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             setShowSidePanel(true);
         } catch (error) {
             console.error(">>> Error opening WSO2 Cloud knowledge base form", error);
+            if (superseded()) {
+                return;
+            }
             showConnectorError();
         } finally {
             setShowProgressIndicator(false);
@@ -1065,8 +1142,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                 typeof currentSelectedNode?.properties?.variable?.value === "string"
                             ) {
                                 const updatedSelectedNode = searchNodesByStartLine(model.flowModel.nodes, currentSelectedNode?.codedata.lineRange.startLine);
-                                if (updatedSelectedNode
-                                        && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node) {
+                                if (isOpenNodeAt(updatedSelectedNode, currentSelectedNode, model.flowModel.nodes)
+                                        // Kept while its source is unchanged, so a write elsewhere leaves its form's values.
+                                        && !isEqual(updatedSelectedNode.codedata, currentSelectedNode.codedata)) {
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
                                 }
@@ -1195,8 +1273,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             return;
         }
         const matchingNode = findNodeByStartLine(model, openNode.codedata.lineRange.startLine);
-        if (matchingNode && matchingNode.id !== openNode.id
-                && matchingNode.codedata?.node === openNode.codedata?.node) {
+        if (isOpenNodeAt(matchingNode, openNode, model.nodes) && matchingNode.id !== openNode.id) {
             selectedNodeRef.current = matchingNode;
             changeTargetRange(matchingNode.codedata.lineRange);
         }
@@ -1248,6 +1325,15 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const findNodeWithName = (node: FlowNode, name: string) => {
         return node?.properties?.variable?.value === name;
     }
+
+    // Matched on start line: a variable written above the open one starts there now, while a rename leaves no node with the old name.
+    const isOpenNodeAt = (match: FlowNode | undefined, open: FlowNode, nodes: FlowNode[]): boolean => {
+        if (!match || match.codedata?.node !== open.codedata?.node) {
+            return false;
+        }
+        const name = open.properties?.variable?.value;
+        return typeof name !== "string" || findNodeWithName(match, name) || !flattenNodes(nodes).some((node) => findNodeWithName(node, name));
+    };
 
     const findNodeWithStartLine = (node: FlowNode, startLine: LinePosition) => {
         return (
@@ -1328,6 +1414,24 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             return flattened[index + 1];
         }
         return undefined;
+    };
+
+    // Found by name, as the LS may write it after a blank line; the first at or after the open node, as another block can declare the same name.
+    const followInsertedVariable = (nodes: FlowNode[], name: string) => {
+        const from = selectedNodeRef.current?.codedata?.lineRange?.startLine?.line ?? 0;
+        const named = flattenNodes(nodes).filter((node) => findNodeWithName(node, name));
+        const newNode = named.find((node) => node.codedata.lineRange.startLine.line >= from) ?? named[named.length - 1];
+        if (!newNode) {
+            console.error(">>> Inserted node not found in updated flow model");
+            return;
+        }
+        if (!selectedNodeRef.current?.codedata?.isNew) {
+            const nextNode = getNodeAfter(newNode, nodes);
+            nextNode && changeTargetRange(nextNode.codedata.lineRange);
+        } else if (targetLineRange) {
+            const end = newNode.codedata.lineRange.endLine;
+            changeTargetRange({ ...targetLineRange, startLine: end, endLine: end });
+        }
     };
 
     const resetNodeSelectionStates = () => {
@@ -1419,6 +1523,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         }, 10000);
     };
 
+    const confirmDiscard = useConfirmDiscard();
     const handleOnCloseSidePanel = () => {
         panelNavEpochRef.current += 1;
         void settlePendingSetup(nodeTemplateRef.current, false);
@@ -2796,39 +2901,12 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                             return;
                         }
 
-                        let newTargetLineRange = targetLineRange;
-                        if (!selectedNodeRef.current?.codedata?.isNew) {
-                            const insertedVariableNode = searchNodesByStartLine(
-                                updatedModel.flowModel.nodes,
-                                selectedNodeRef.current.codedata.lineRange.startLine
-                            );
-                            if (!insertedVariableNode) {
-                                console.error(">>> Inserted node not found in updated flow model");
-                                return;
-                            }
-                            const updatedSelectedNode = getNodeAfter(insertedVariableNode, updatedModel.flowModel.nodes);
-                            if (!updatedSelectedNode) {
-                                console.error(">>> Selected node not found in updated flow model");
-                                return;
-                            }
-                            newTargetLineRange = updatedSelectedNode.codedata.lineRange;
-                        } else {
-                            const newNode = searchNodesByName(
-                                updatedModel.flowModel.nodes,
-                                nodeToSubmit.properties?.variable?.value as string
-                            );
-                            if (!newNode || !newTargetLineRange) {
-                                console.error(">>> New node or targetLineRange missing after helper-pane update");
-                                return;
-                            }
-                            newTargetLineRange.startLine = newNode.codedata.lineRange.endLine;
-                            newTargetLineRange.endLine = newNode.codedata.lineRange.endLine;
-                        }
-
-                        if (newTargetLineRange) {
-                            changeTargetRange(newTargetLineRange);
-                        }
+                        followInsertedVariable(updatedModel.flowModel.nodes, nodeToSubmit.properties?.variable?.value as string);
+                        // The open form checks against the expression editor's copy of the file, which missed this write.
+                        await rpcClient.getBIDiagramRpcClient().formDidOpen({ filePath: model.fileName }).catch((): undefined => undefined);
                         shouldUpdateLineRangeRef.current = false;
+                        // A helper-pane write raises no content notification, so the canvas would keep the old flow.
+                        getFlowModel();
                     }
                     updatedNodeRef.current = updatedNode;
                     if (options?.postUpdateCallBack) {
@@ -4261,11 +4339,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             NEW_TOOL_CUSTOM: SidePanelView.NEW_TOOL_CUSTOM,
             NEW_TOOL_CONNECTION: SidePanelView.NEW_TOOL_FROM_CONNECTION,
             NEW_TOOL_FUNCTION: SidePanelView.NEW_TOOL_FROM_FUNCTION,
+            USE_AGENT: SidePanelView.USE_AGENT,
             NEW_TOOL_AGENT: SidePanelView.NEW_TOOL_FROM_AGENT,
             NEW_TOOL_AGENT_FORM: SidePanelView.NEW_TOOL_FROM_AGENT_FORM,
             NEW_TOOL_KNOWLEDGE_BASE: SidePanelView.NEW_TOOL_FROM_KNOWLEDGE_BASE,
             ADD_MCP: SidePanelView.ADD_MCP_SERVER,
             EDIT_MCP: SidePanelView.EDIT_MCP_SERVER,
+            ADD_A2A: SidePanelView.ADD_REMOTE_AGENT,
+            EDIT_A2A: SidePanelView.EDIT_REMOTE_AGENT,
         };
         const view = agentEditor.view;
         if (view !== "NONE") {
@@ -4405,6 +4486,11 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const displayModel = useStableFlow(shownModel, agentOnlyView);
     displayModelRef.current = displayModel;
 
+    const providerPart = showSidePanel && selectedConnectionKind === "MODEL_PROVIDER" ? MODEL_PROVIDER_PARTS[sidePanelView] : undefined;
+    const agentScope = agentOnlyView
+        ? durableScope(displayModel, providerPart, sidePanelView, selectedNodeRef.current, handleOnCloseSidePanel)
+        : scopeOf(agentEditor.agentNode, providerPart ?? agentEditor.view, handleOnCloseSidePanel);
+
     // The diagram props are memoised without the handlers, so the page's callbacks are read through refs.
     const onFlowSavedRef = useRef(onFlowSaved);
     onFlowSavedRef.current = onFlowSaved;
@@ -4514,7 +4600,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             overlay: {
                 visible: selectedNodeId !== undefined || topNodeRef.current !== undefined || hasDraft
                     || showSidePanel,
-                onClickOverlay: handleOnCloseSidePanel,
+                onClickOverlay: () => confirmDiscard(handleOnCloseSidePanel),
             },
             isUserAuthenticated,
             aiAssistantName: assistantName,
@@ -4552,6 +4638,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 </Container>
             </View>
 
+            <AgentScopeProvider value={agentScope}>
             <PanelManager
                 showSidePanel={showSidePanel}
                 sidePanelView={sidePanelView}
@@ -4637,11 +4724,19 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         : undefined
                 }
                 wso2CloudKbListSection={
-                    <CloudKnowledgeBasePage onCreateNew={handleCreateNewCloudKnowledgeBase} />
+                    <CloudKnowledgeBasePage
+                        onCreateNew={handleCreateNewCloudKnowledgeBase}
+                        onSelectExisting={(item) =>
+                            cloudKbNodeRef.current
+                                ? handleCreateDevantKnowledgeBase(cloudKbNodeRef.current, item)
+                                : showConnectorError(CLOUD_KB_NODE_MISSING_ERROR)
+                        }
+                    />
                 }
             />
 
             <PanelOverlayRenderer />
+            </AgentScopeProvider>
 
             {showAddAgentPopup && (
                 <AddAgentPopupLayer>

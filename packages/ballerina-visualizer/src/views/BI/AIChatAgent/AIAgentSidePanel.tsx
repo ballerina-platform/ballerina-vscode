@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription } from "@wso2/ballerina-side-panel";
+import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription, isNodeTypeField, UnsavedChangesContext, useUnsavedChangesScope, AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import {
     BIAvailableNodesRequest,
     Category,
@@ -47,7 +47,7 @@ import {
     getPrimaryInputType,
     FieldType,
 } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, TextField, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
 import {
     convertBICategoriesToSidePanelCategories,
@@ -61,12 +61,13 @@ import { RelativeLoader } from "../../../components/RelativeLoader";
 import styled from "@emotion/styled";
 import { URI, Utils } from "vscode-uri";
 import { cloneDeep } from "lodash";
-import { buildAgentToolFields, buildApprovalToolData, createRequiresApprovalField, createToolInputFields, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, prepareToolInputFields, stripCodeFences, stripCodeFencesInline, updateToolParameters } from "./formUtils";
+import { buildAgentToolFields, buildApprovalToolData, createRequiresApprovalField, createToolInputFields, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, prepareToolInputFields, isInferredResultTypeField, stripCodeFences, stripCodeFencesInline, updateToolParameters, withMappedValue } from "./formUtils";
 import { createApprovalFunctionActions } from "./approvalFunctionActions";
 import { ImplementationBadge } from "../../../components/ImplementationBadge";
 import { FUNCTION_CALL, KNOWLEDGE_BASE_CALL, METHOD_CALL, REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
 import { NewToolSelectionMode } from "./NewTool";
-import { buildOAuthFields, fetchOAuthConfigProperties, toAgentToolReference, toAgentToolsCategory, ZERO_LINE_RANGE } from "./utils";
+import { buildOAuthFields, fetchOAuthConfigProperties, toAgentToolReference, toAgentToolsCategory } from "./utils";
+import { useEndOfFile } from "../../../hooks/useEndOfFile";
 import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE, PAGINATED_LIBRARY_SECTIONS } from "../../../utils/function-pagination";
 import { settleLibrarySection, withLibrarySections } from "../../../utils/useFunctionPagination";
 import { useFunctionPaginationController } from "../../../utils/useFunctionPaginationController";
@@ -82,6 +83,7 @@ import {
     displayResourcePath,
 } from "../Connection/ConnectorBrowser";
 import { KnowledgeBaseBrowser } from "./KnowledgeBaseBrowser";
+import { DependencyNameField } from "./DependencyNameField";
 import {
     INCLUDE_CONTEXT_KEY,
     RESULT_TYPE_GROUP,
@@ -407,6 +409,7 @@ const INITIAL_FIELDS: FormField[] = [
 ];
 
 export function AIAgentSidePanel(props: BIFlowDiagramProps) {
+    const { scope: connectionPopupScope, confirmDiscard: confirmConnectionPopupDiscard } = useUnsavedChangesScope();
     const { agentNode, projectPath, onSubmit, mode = NewToolSelectionMode.ALL, onViewChange, onAgentToolCreated, onExistingToolSelect, onCancel, connectionDependency } = props;
     const { rpcClient } = useRpcContext();
     const dependencyMode = Boolean(connectionDependency);
@@ -467,6 +470,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
     } = useFunctionPaginationController();
     const selectedNodeRef = useRef<AvailableNode>(undefined);
     const agentFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), agentNode?.codedata?.lineRange?.fileName || "agents.bal").fsPath);
+    const agentFileEnd = useEndOfFile(agentFilePath.current);
     const functionFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), "functions.bal").fsPath);
     const parameterFieldsRef = useRef<ToolParameterItem[]>([]);
     const oauthConfigPropertiesRef = useRef<{ key: string; property: Property }[]>([]);
@@ -846,10 +850,8 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
 
     const isResultTypeField = (field: FormField) =>
         field.key === "type"
-        || field.key === "targetType"
-        || field.key === "rowType"
-        || field.codedata?.kind === "PARAM_FOR_TYPE_INFER"
-        || getPrimaryInputType(field.types)?.fieldType === "TYPE";
+        || isInferredResultTypeField(field)
+        || isNodeTypeField(field);
 
     const buildGroupedInputFields = (toolInputFields: FormField[], parameterFields: FormField[]): FormField[] =>
         [
@@ -926,7 +928,8 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                 }
                 functionParameterFields = convertConfig(functionNodeTemplate.flowNode.properties, ["variable", "checkError"], false);
                 functionParameterFields.forEach((field, idx) => {
-                    if (getPrimaryInputType(field.types)?.fieldType === "TYPE") {
+                    // The tool's return type. A typedesc parameter is a TYPE field too, but it is an argument to map.
+                    if (isNodeTypeField(field)) {
                         functionParameterFields[idx].documentation = "The data type this tool will return to the agent.";
                         return;
                     }
@@ -1377,7 +1380,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                     if (key === "parameters") return; // already handled above
                     const formValue = data[key];
                     if (formValue !== undefined && props[key]) {
-                        props[key] = { ...props[key], value: formValue };
+                        props[key] = withMappedValue(props[key], key, formValue, formImports);
                     }
                 });
             }
@@ -1398,10 +1401,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                 Object.keys(newProperties).forEach((key) => {
                     const paramValue = data[key];
                     if (paramValue !== undefined && newProperties[key]) {
-                        newProperties[key] = {
-                            ...newProperties[key],
-                            value: paramValue
-                        };
+                        newProperties[key] = withMappedValue(newProperties[key], key, paramValue, formImports);
                     }
                     // Update resourcePath for RESOURCE_ACTION_CALL nodes
                     if (toolNodeId === RESOURCE_ACTION_CALL) {
@@ -1580,7 +1580,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                     />
                 )}
             {isConnectionPopupOpen && createPortal(
-                <>
+                <UnsavedChangesContext.Provider value={connectionPopupScope}>
                     <PopupOverlay
                         sx={{
                             background: ThemeColors.SURFACE_CONTAINER,
@@ -1603,12 +1603,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                     sidePanelView === SidePanelView.CONNECTION_CONFIG) && (
                                         <BackButton
                                             appearance="icon"
-                                            onClick={() => navigateConnectionModal(
+                                            onClick={() => confirmConnectionPopupDiscard(() => navigateConnectionModal(
                                                 sidePanelView === SidePanelView.CONNECTOR_SELECT
                                                     ? SidePanelView.CONNECTION_METHOD
                                                     : SidePanelView.CONNECTOR_SELECT,
                                                 "backward"
-                                            )}
+                                            ))}
                                             disabled={depSaving || depConnectorLoading}
                                         >
                                             <Codicon name="arrow-left" />
@@ -1633,9 +1633,10 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                             && "Configure connection settings for this agent."}
                                     </PopupSubtitle>
                                 </HeaderTitleContainer>
+                                <AssistHeaderButton />
                                 <CloseButton
                                     appearance="icon"
-                                    onClick={() => setSidePanelView(SidePanelView.NODE_LIST)}
+                                    onClick={() => confirmConnectionPopupDiscard(() => setSidePanelView(SidePanelView.NODE_LIST))}
                                     disabled={depSaving || depConnectorLoading}
                                 >
                                     <Codicon name="close" />
@@ -1738,11 +1739,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                                     </Typography>
                                                     <ReadOnlyValue>{depClientType}</ReadOnlyValue>
                                                 </ReadOnlyField>
-                                                <TextField
-                                                    label="Input Name"
+                                                <DependencyNameField
+                                                    location={{ fileName: agentFilePath.current, startLine: targetRef.current.startLine }}
+                                                    clientType={depClientType}
                                                     value={depName}
-                                                    errorMsg={depNameError}
-                                                    onTextChange={(value: string) => { setDepName(value); setDepNameError(""); }}
+                                                    error={depNameError}
+                                                    onChange={(value: string) => { setDepName(value); setDepNameError(""); }}
                                                 />
                                             </DependencyFormContainer>
                                         )}
@@ -1790,14 +1792,14 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                             )}
                         </PopupModalStep>
                     </AgentConnectionPopupContainer>
-                </>,
+                </UnsavedChangesContext.Provider>,
                 document.body
             )}
             {sidePanelView === SidePanelView.TOOL_FORM && (
                 <ArtifactForm
                     preserveFieldOrder={false}
                     fileName={agentFilePath.current}
-                    targetLineRange={ZERO_LINE_RANGE}
+                    targetLineRange={agentFileEnd}
                     fields={fields}
                     recordTypeFields={recordTypeFields}
                     onSubmit={handleToolSubmit}

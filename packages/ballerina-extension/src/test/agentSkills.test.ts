@@ -23,8 +23,8 @@ jest.mock("../features/ai/utils/ai-client", () => ({
     ANTHROPIC_SONNET: "sonnet",
     getAnthropicClient: jest.fn(),
     getProviderModelOptions: jest.fn(),
+    toAIRequestError: (error: unknown) => error,
 }));
-jest.mock("../features/ai/service/prompt-enhancement/promptEnhancement", () => ({ toAIRequestError: (error: unknown) => error }));
 jest.mock("../features/ai/service/evaluation-queries/evaluationQueries", () => ({ getAgentInfo: jest.fn() }));
 // The real module pulls in a websocket library that jest cannot load; only this helper is used here.
 jest.mock("@wso2/ballerina-core", () => ({

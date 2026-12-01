@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DiagramEngine, DiagramModel } from '@projectstorm/react-diagrams';
 import { NavigationWrapperCanvasWidget, ProgressRing, ThemeColors } from '@wso2/ui-toolkit';
 import { createEntitiesEngine, entityModeller } from './utils';
@@ -28,9 +28,8 @@ import './resources/assets/font/fonts.css';
 import { dagreEngine } from './resources/constants';
 import { DesignDiagramContext } from './components/common';
 import { DiagramControls } from './components/Controls/DiagramControls';
-import { OverlayLayerModel } from './components/OverlayLoader';
 import { FilteringInfoBanner } from './components/FilteringInfoBanner';
-import { Type } from '@wso2/ballerina-core';
+import { Type, TypeFunctionModel } from '@wso2/ballerina-core';
 import { focusToNode } from './utils/utils';
 import { graphqlModeller } from './utils/model-mapper/entityModelMapper';
 
@@ -47,6 +46,11 @@ interface TypeDiagramProps {
     onTypeEdit: (typeId: string, isGraphqlRoot?: boolean) => void;
     onTypeDelete: (typeId: string) => void;
     verifyTypeDelete: (typeId: string) => Promise<boolean>;
+    onOperationSelect?: (operation: TypeFunctionModel) => void;
+    /** Whether the GraphQL service has a request context, which its root node then indicates. */
+    hasRequestContext?: boolean;
+    /** Opens the request context editor; offered on the GraphQL root node when given. */
+    onOpenRequestContext?: () => void;
 }
 
 export interface ModelResult {
@@ -54,24 +58,50 @@ export interface ModelResult {
     isFirstLevelDependenciesFiltered?: boolean;
 }
 
+/**
+ * A fingerprint of what the diagram draws: the types and their members, without the source positions that every
+ * edit above them shifts.
+ */
+export function structureOf(typeModel: Type[], rootService?: Type): string {
+    return JSON.stringify({ typeModel, rootService }, (key, value) => key === "lineRange" ? undefined : value);
+}
+
 export function TypeDiagram(props: TypeDiagramProps) {
-    const { typeModel, showProblemPanel, selectedNodeId, goToSource, focusedNodeId, readonly, updateFocusedNodeId, rootService, isGraphql, verifyTypeDelete } = props;
+    const { typeModel, showProblemPanel, selectedNodeId, goToSource, focusedNodeId, readonly, updateFocusedNodeId, rootService, isGraphql, verifyTypeDelete, onOperationSelect, hasRequestContext, onOpenRequestContext } = props;
 
     const [diagramEngine] = useState<DiagramEngine>(createEntitiesEngine());
     const [diagramModel, setDiagramModel] = useState<DiagramModel>(undefined);
     const [hasDiagnostics, setHasDiagnostics] = useState<boolean>(false);
     const [selectedDiagramNode, setSelectedDiagramNode] = useState<string>(selectedNodeId);
     const [isFirstLevelFiltered, setIsFirstLevelFiltered] = useState<boolean>(false);
+    const drawnFocusedNode = useRef<string>();
+    const fitOnLayout = useRef(true);
+
+    // What the diagram shows, without where each type sits in source: an edit elsewhere in a file (adding an
+    // annotation, say) moves every line range below it but changes nothing on the canvas.
+    const drawnStructure = useRef<string>();
+    const drawnFocus = useRef<string>();
+    // A refresh in place keeps the positions it carries over, so only a draw is laid out.
+    const needsLayout = useRef(false);
 
     useEffect(() => {
-        drawDiagram(focusedNodeId);
+        const structure = structureOf(typeModel, rootService);
+        const unchanged = drawnStructure.current === structure && drawnFocus.current === focusedNodeId
+            && !!diagramEngine.getModel();
+        drawnStructure.current = structure;
+        drawnFocus.current = focusedNodeId;
+        if (unchanged) {
+            refreshInPlace();
+        } else {
+            drawDiagram(focusedNodeId);
+        }
     }, [typeModel, focusedNodeId, rootService]);
 
     useEffect(() => {
         setSelectedDiagramNode(selectedNodeId);
     }, [selectedNodeId]);
 
-    const drawDiagram = (focusedNode?: string) => {
+    const drawDiagram = (focusedNode?: string, fit?: boolean) => {
 
         let diagramModel: DiagramModel;
 
@@ -88,31 +118,59 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
 
         if (diagramModel) {
-            // Setup initial model
-            diagramModel.addLayer(new OverlayLayerModel());
+            const previousModel = diagramEngine.getModel();
+            fitOnLayout.current = fit || !previousModel || focusedNode !== drawnFocusedNode.current;
+            if (!fitOnLayout.current) {
+                diagramModel.setZoomLevel(previousModel.getZoomLevel());
+                diagramModel.setOffset(previousModel.getOffsetX(), previousModel.getOffsetY());
+            }
+            drawnFocusedNode.current = focusedNode;
+            needsLayout.current = true;
             diagramEngine.setModel(diagramModel);
             setDiagramModel(diagramModel);
-
-            // Layout and focus handling
-            setTimeout(() => {
-                dagreEngine.redistribute(diagramEngine.getModel());
-
-                if (selectedNodeId) {
-                    const selectedModel = diagramEngine.getModel().getNode(selectedNodeId);
-                    focusToNode(selectedModel, diagramEngine.getModel().getZoomLevel(), diagramEngine);
-                } else if (diagramEngine?.getCanvas()?.getBoundingClientRect) {
-                    diagramEngine.zoomToFitNodes({ margin: 10, maxZoom: 1 });
-                }
-
-                // Cleanup and refresh
-                diagramEngine.getModel().removeLayer(
-                    diagramEngine.getModel().getLayers().find(layer => layer instanceof OverlayLayerModel)
-                );
-                diagramEngine.setModel(diagramModel);
-                diagramEngine.repaintCanvas();
-            }, 300);
         }
     }
+
+    // Nodes measure themselves when they mount, so laying out here places them before the first paint.
+    useLayoutEffect(() => {
+        if (!diagramModel || !needsLayout.current) {
+            return;
+        }
+        needsLayout.current = false;
+        dagreEngine.redistribute(diagramModel);
+        if (selectedNodeId) {
+            focusToNode(diagramModel.getNode(selectedNodeId), diagramModel.getZoomLevel(), diagramEngine);
+        } else if (fitOnLayout.current && diagramEngine.getCanvas()?.clientWidth) {
+            diagramEngine.zoomToFitNodes({ margin: 10, maxZoom: 1 });
+        }
+        diagramEngine.repaintCanvas();
+    }, [diagramModel]);
+
+    /**
+     * Rebuilds the model from the latest types, so every node carries current source positions, while keeping the
+     * view exactly as it is: each node stays where it was, and the zoom and scroll are kept. No loading overlay and no
+     * re-layout, so a change that does not touch the schema does not flicker the canvas.
+     */
+    const refreshInPlace = () => {
+        const current = diagramEngine.getModel();
+        const next = isGraphql && rootService
+            ? graphqlModeller(rootService, typeModel)
+            : entityModeller(typeModel, focusedNodeId).model;
+        if (!current || !next) {
+            return;
+        }
+        next.getNodes().forEach((node) => {
+            const previous = current.getNode(node.getID());
+            if (previous) {
+                node.setPosition(previous.getX(), previous.getY());
+            }
+        });
+        next.setZoomLevel(current.getZoomLevel());
+        next.setOffset(current.getOffsetX(), current.getOffsetY());
+        diagramEngine.setModel(next);
+        setDiagramModel(next);
+        diagramEngine.repaintCanvas();
+    };
 
     // const defaultOrg = useRef<string>('');
 
@@ -144,11 +202,14 @@ export function TypeDiagram(props: TypeDiagramProps) {
         onEditNode: onTypeEdit,
         goToSource,
         onNodeDelete,
-        verifyTypeDelete
+        verifyTypeDelete,
+        onOperationSelect,
+        hasRequestContext,
+        onOpenRequestContext
     }
 
     const refreshDiagram = () => {
-        drawDiagram(focusedNodeId);
+        drawDiagram(focusedNodeId, true);
     };
 
     return (

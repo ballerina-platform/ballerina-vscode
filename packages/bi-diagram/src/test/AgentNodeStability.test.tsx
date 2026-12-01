@@ -19,6 +19,7 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { NodeMetadata } from "@wso2/ballerina-core";
 import { Diagram } from "../components/Diagram";
 import { Flow } from "../utils/types";
 
@@ -40,6 +41,7 @@ const agentFlow = (): Flow => ({
                         position: { startLine: 6, startColumn: 4, endLine: 9, endColumn: 5 },
                         trigger: { serviceName: "/math-tutor", documentUri: "main.bal", listeners: [],
                             position: { startLine: 5, startColumn: 0, endLine: 12, endColumn: 1 } },
+                        tryIt: { basePath: "/math-tutor", listener: { name: "httpListener" } },
                     }],
                 },
             },
@@ -55,7 +57,9 @@ const props = {
     onAddComment: jest.fn(), goToSource: jest.fn(), openView: jest.fn(),
 };
 
-const GEOMETRY_TESTIDS = ["agent-node", "agent-usage-column", "agent-usage-row", "agent-usage-menu", "agent-add-trigger"];
+const GEOMETRY_TESTIDS = [
+    "agent-node", "agent-usage-column", "agent-usage-row", "agent-usage-menu", "agent-usage-try-it", "agent-add-trigger",
+];
 
 async function geometryOf(readOnly: boolean): Promise<Record<string, number>> {
     const dom = render(<Diagram model={agentFlow()} {...props} agentNode={agentNode} readOnly={readOnly} />);
@@ -82,5 +86,25 @@ describe("the agent node's footprint does not depend on transient state", () => 
         expect(loading["agent-add-trigger"]).toBe(1);
         expect(loading["agent-usage-row"]).toBe(1);
         expect(loading["agent-usage-menu"]).toBe(1);
+        expect(loading["agent-usage-try-it"]).toBe(1);
+    });
+});
+
+describe("the agent node's tool icons", () => {
+    it("draws the themed Choreo mark for a Choreo Cloud knowledge base tool, not its Central image", async () => {
+        const flow = agentFlow();
+        (flow.nodes[0].metadata.data as NodeMetadata).agentInfo!.tools = [{
+            name: "retrieveTool",
+            type: "Knowledge Base",
+            path: "https://bcentral-packageicons.azureedge.net/images/ballerinax_ai.wso2.integration_1.2.1.png",
+        }];
+        const dom = render(<Diagram model={flow} {...props} agentNode={agentNode} />);
+        await waitFor(() => expect(dom.container.querySelector("[data-testid='agent-node']")).toBeTruthy(),
+            { timeout: 10000 });
+
+        const toolIcon = dom.container.querySelector(".connector-icon");
+        expect(toolIcon?.querySelector('svg[aria-label="Choreo"]')).not.toBeNull();
+        expect(toolIcon?.querySelector("img")).toBeNull();
+        dom.unmount();
     });
 });

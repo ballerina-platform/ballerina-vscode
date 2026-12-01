@@ -31,6 +31,7 @@ import { getRequirementAnalysisCodeGenPrefix, getRequirementAnalysisTestGenPrefi
 import { CONCURRENCY_CODING_RULES } from "./concurrency-rules";
 import { extractRequirementsDocument } from "./np/requirements";
 import { GLOB_TOOL_NAME, GREP_TOOL_NAME } from "./tools/project-search";
+import { NIL_RULES } from "./nil-rules";
 import { BALLERINA_RUN_TOOL_NAME } from "./tools/ballerina-run";
 import { BALLERINA_STOP_TOOL_NAME } from "./tools/ballerina-stop";
 import { getSkillsGuidanceSection } from "./skills";
@@ -209,6 +210,7 @@ ${getLanglibInstructions()}
 
 ## Code Structure
 ${profile.automationRule}- Define required configurables for the query. Use only string, int, byte, float, decimal, boolean types (or arrays of them) in configurable variables — never a langlib-qualified numeric subtype (e.g. \`int:Signed32\`, \`int:Unsigned16\`), even if a connector's client method parameter uses one; those are not supported as configurable types and fail at runtime. Widen to the base type and cast when calling the client. Never assign hardcoded default values to configurables.
+- Name every configurable that a connector client's init takes after the client's variable name and the full path of the init field it fills, every record level included (\`retryConfig.count\` gives \`RetryConfigCount\`), in camel case, even where a library's docs name it otherwise: \`configurable string slackClientAuthToken = ?;\` for \`final slack:Client slackClient = check new ({auth: {token: slackClientAuthToken}});\`.
 - Initialize any necessary clients with the correct configuration based on the retrieved libraries at the module level (before any function or service declarations).
 - Implement the main function OR service to address the query requirements.
 - Paths the user asks a service to expose are the exact URLs its callers use, except where a loaded skill sets the service's paths. An \`http\` resource's URL is its service base path followed by its resource path, so any base path other than \`/\` changes every URL the user named. For a new \`http\` service, write \`service /\` and put each full path on its resource, unless the user sets a base path. Keep an existing service's base path unless the user asks to change it, since changing it moves every URL the service already serves.
@@ -237,6 +239,9 @@ When a connector authenticates via an OAuth2 refresh-token grant that includes a
 - In a loop over independent items (files, messages, rows) where items should be skipped, do NOT \`check\` the per-item work: \`check\` exits the whole loop, and so does an \`on fail\` attached to the loop itself. Capture the error and continue instead: \`error? result = processItem(item); if result is error { log:printError("Skipped item", 'error = result); continue; }\`. Keep \`check\` for failures that should abort all the work.
 
 ${DATA_BINDING_CODING_RULES}
+
+## Nil and optional fields
+${NIL_RULES}
 
 ${profile.moduleInitRules}
 

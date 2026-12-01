@@ -39,6 +39,9 @@ export {
 // Re-export from webview
 export { getWebview, webviewFrame } from './webview';
 
+// Re-export from dataBrowser
+export { openDataBrowser, pickFromDataBrowser } from './dataBrowser';
+
 // Re-export from artifacts
 export { addArtifact, clickArtifactCard, createArtifactAndGetWebview, enableICP, submitArtifactCreation, domClick } from './artifacts';
 
@@ -52,4 +55,4 @@ export { verifyGeneratedSource, verifyRecordFields } from './verification';
 export { logStep } from './progress';
 
 // Re-export constants
-export { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_NAME, DEFAULT_PROJECT_FOLDER_NAME, BI_SIDEBAR_VIEW_ID } from './constants';
+export { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_NAME, DEFAULT_PROJECT_FOLDER_NAME, BI_SIDEBAR_VIEW_ID, WI_ACTIVITY_LABELS, wiActivitySelector } from './constants';

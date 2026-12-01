@@ -16,12 +16,14 @@
  * under the License.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import { FIELD_BORDER } from "../MultiModeExpressionEditor/ChipExpressionEditor/constants";
+import React, { useState, useEffect, useContext } from "react";
 import { createPortal } from "react-dom";
 import styled from "@emotion/styled";
-import { ThemeColors, Divider, Typography, CompletionItem, FnSignatureDocumentation, HelperPaneHeight } from "@wso2/ui-toolkit";
+import { keyframes } from "@emotion/react";
+import { ThemeColors, Typography, CompletionItem, FnSignatureDocumentation, HelperPaneHeight, Icon } from "@wso2/ui-toolkit";
 import { FormField, HelperpaneOnChangeOptions } from "../../Form/types";
-import { EditorMode, AIStatusLabel } from "./modes/types";
+import { EditorMode } from "./modes/types";
 import { TextMode } from "./modes/TextMode";
 import { PromptMode } from "./modes/PromptMode";
 import { ExpressionMode } from "./modes/ExpressionMode";
@@ -32,6 +34,12 @@ import { DiagnosticMessage } from "@wso2/ballerina-core";
 import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { FieldError } from "react-hook-form";
 import { SimpleStringMode } from "./modes/SimpleStringMode";
+import { FieldAssistContext } from "../FieldAssist/FieldAssist";
+import { useInsertTargetContext } from "../../../context/insertTarget";
+import { useAssistHost, useExclusivePopover, usePresence } from "../FieldAssist/AssistHost";
+import { AssistMark } from "../FieldAssist/AssistMark";
+import { DataBrowserResizeHandle } from "../../DataBrowserResizeHandle";
+import { EASE_OUT, fade, fadeOut } from "../FieldAssist/styles";
 
 interface ExpandedPromptEditorProps {
     isOpen: boolean;
@@ -40,6 +48,8 @@ interface ExpandedPromptEditorProps {
     onClose: () => void;
     onSave: (value: string) => void;
     onChange: (updatedValue: string, updatedCursorPosition: number) => void;
+    // Writes a value the editor rewrote on its own (no edit), so the field does not count as changed.
+    onNormalizeValue?: (value: string) => void;
     // Optional mode override (if not provided, will be auto-detected)
     mode?: EditorMode;
     // Expression mode specific props
@@ -65,9 +75,24 @@ interface ExpandedPromptEditorProps {
     inputMode?: InputMode;
     readOnly?: boolean;
     zIndex?: number;
+    // The field's AI helper, shown under the editor while the expanded editor covers the field.
+    assistPanel?: React.ReactNode;
+    // Offers a fix for the errors under the editor, as the field's own banner does.
+    errorAction?: (errorMessages: string[]) => React.ReactNode;
+    // A new revision remounts the editor on the current value, for editors that read it only once.
+    revision?: number;
+    // The field's key in the Copilot host: its review card and changed styling move here while the editor is open.
+    assistKey?: string;
 }
 
-const ModalContainer = styled.div`
+const boxIn = keyframes`from { opacity: 0; transform: scale(0.97); }`;
+const boxOut = keyframes`to { opacity: 0; transform: scale(0.98); }`;
+// The Data Browser opens and closes like the Copilot card, sideways.
+const asideIn = keyframes`from { width: 0; margin-right: 0; opacity: 0; }`;
+const asideOut = keyframes`to { width: 0; margin-right: 0; opacity: 0; }`;
+
+const ModalContainer = styled.div<{ closing: boolean }>`
+    animation: ${({ closing }) => closing ? fadeOut : fade} ${({ closing }) => closing ? 120 : 160}ms ${EASE_OUT} forwards;
     position: fixed;
     top: 0;
     left: 0;
@@ -78,10 +103,17 @@ const ModalContainer = styled.div`
     justify-content: center;
     align-items: center;
     background-color: color-mix(in srgb, ${ThemeColors.SECONDARY_CONTAINER} 70%, transparent);
-    font-family: GilmerRegular;
+    font-family: var(--vscode-font-family);
 `;
 
-const ModalBox = styled.div`
+const ModalBox = styled.div<{ closing: boolean; sizing?: "grow" | "shrink" }>`
+    animation: ${({ closing }) => closing ? boxOut : boxIn} ${({ closing }) => closing ? 120 : 180}ms ${EASE_OUT} forwards;
+    /* Only while the browser toggles: a transition would make the native resize lag the pointer. */
+    transition: ${({ sizing }) => sizing ? `width ${sizing === "grow" ? 180 : 120}ms ${EASE_OUT}` : "none"};
+    @media (prefers-reduced-motion: reduce) {
+        animation-name: ${({ closing }) => closing ? fadeOut : fade};
+        transition: none;
+    }
     width: 1000px;
     max-width: 95vw;
     min-width: 800px;
@@ -93,7 +125,7 @@ const ModalBox = styled.div`
     flex-direction: column;
     overflow: auto;
     padding: 8px 8px;
-    border-radius: 3px;
+    border-radius: var(--vscode-cornerRadius-xLarge, 12px);
     background-color: ${ThemeColors.SURFACE_DIM};
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.2);
     z-index: 2001;
@@ -104,37 +136,89 @@ const ModalHeaderSection = styled.header`
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-inline: 16px;
+    /* The minimize glyph is inset 7px in its box; 9px puts its edge on the browser card's edge. */
+    padding: 0 9px 0 16px;
     margin-bottom: 4px;
 `;
 
+const HeaderActions = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 4px;
+`;
+
 const ModalContent = styled.div`
+    --field-radius: var(--vscode-cornerRadius-large, 8px);
     flex: 1;
+    min-width: 0;
     overflow-y: hidden;
-    padding: 8px 18px 16px;
+    /* Same inset as the header and the browser card, so the editor lines up with both. */
+    padding: 8px 16px 16px;
     display: flex;
     flex-direction: column;
 `;
 
-const MinimizeButton = styled.div`
-    cursor: pointer;
-    width: 20px;
-    height: 20px;
+const ModalBody = styled.div`
+    flex: 1;
+    min-height: 0;
+    display: flex;
+`;
+
+// The card carries the border and radius; the browser inside inherits the radius and fills it.
+const BrowserAside = styled.aside<{ closing: boolean }>`
+    animation: ${({ closing }) => closing ? asideOut : asideIn} ${({ closing }) => closing ? 120 : 180}ms ${EASE_OUT} ${({ closing }) => closing ? "forwards" : "backwards"};
+    @media (prefers-reduced-motion: reduce) {
+        animation-name: ${({ closing }) => closing ? fadeOut : fade};
+    }
+    position: relative;
+    width: var(--data-browser-width);
+    flex-shrink: 0;
+    margin: 8px 16px 16px 0;
+    box-sizing: border-box;
+    border: 1px solid ${FIELD_BORDER};
+    border-radius: var(--vscode-cornerRadius-large, 8px);
+    overflow: hidden;
+    & > * {
+        position: absolute;
+        inset: 0;
+    }
+    /* Full width and pinned right while the aside grows, so it is uncovered in place rather than slid or squeezed. */
+    & > :last-child {
+        left: auto;
+        width: calc(var(--data-browser-width) - 2px);
+    }
+`;
+
+// The editor and its review card; the changed-field styling reaches the editor through this box.
+const ReviewedField = styled.div`
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+`;
+
+// A step below the toolbar's 32px buttons: secondary actions, but a comparable glyph size.
+const HeaderButton = styled.button<{ active?: boolean }>`
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.7;
-    transition: opacity 0.2s ease, background-color 0.2s ease;
-    border-radius: 2px;
-
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: var(--vscode-cornerRadius-small, 4px);
+    color: ${ThemeColors.ON_SURFACE};
+    background-color: ${({ active }) => (active ? "var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground))" : "transparent")};
+    cursor: pointer;
     &:hover {
-        opacity: 1;
-        background-color: var(--vscode-editor-inactiveSelectionBackground);
+        background-color: var(--vscode-toolbar-hoverBackground);
     }
-
+    &:focus-visible {
+        outline: 1px solid var(--vscode-focusBorder);
+    }
     svg {
-        width: 16px;
-        height: auto;
+        width: 18px;
+        height: 18px;
     }
 `;
 
@@ -146,20 +230,8 @@ const TitleWrapper = styled.div`
 
     h3 {
         margin: 0;
+        font-family: GilmerRegular;
     }
-`;
-
-const AIPill = styled.span`
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 10px;
-    font-size: 12px;
-    font-weight: 700;
-    border-radius: 4px;
-    border: 1px solid color-mix(in srgb, var(--vscode-button-background) 40%, transparent);
-    background-color: color-mix(in srgb, var(--vscode-button-background) 10%, transparent);
-    color: var(--vscode-button-background);
-    white-space: nowrap;
 `;
 
 /**
@@ -173,12 +245,42 @@ const MODE_COMPONENTS: Record<EditorMode, React.ComponentType<any>> = {
     [InputMode.SIMPLE_TEXT]: SimpleStringMode
 };
 
+const noop = () => undefined;
+
+// The Data Browser beside the editor: folded each time the editor opens, and the box glides while it toggles.
+function useBrowserAside(isOpen: boolean) {
+    const browser = useInsertTargetContext()?.browser;
+    const [shown, setShown] = useState(false);
+    const presence = usePresence(!!browser && shown);
+    const [sizing, setSizing] = useState<"grow" | "shrink">();
+    const toggle = () => {
+        setSizing(shown ? "shrink" : "grow");
+        setShown(!shown);
+    };
+    useEffect(() => {
+        if (isOpen) {
+            setShown(false);
+        }
+    }, [isOpen]);
+    return { browser, shown: !!browser && shown, presence, sizing, toggle, settle: () => setSizing(undefined) };
+}
+
+function BrowserButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+    const label = shown ? "Hide Data Browser" : "Show Data Browser";
+    return (
+        <HeaderButton type="button" active={shown} aria-pressed={shown} title={label} aria-label={label} onClick={onToggle}>
+            <Icon name="bi-variable" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
+        </HeaderButton>
+    );
+}
+
 export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
     isOpen,
     field,
     value,
     onClose,
     onChange,
+    onNormalizeValue,
     onSave,
     mode: propMode,
     completions,
@@ -192,7 +294,11 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
     formDiagnostics,
     inputMode,
     readOnly,
-    zIndex = 2100
+    zIndex = 2100,
+    assistPanel,
+    errorAction,
+    revision,
+    assistKey
 }) => {
     const promptFields = ["instructions", "role"];
 
@@ -205,17 +311,34 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
         defaultMode = InputMode.PROMPT;
     }
 
+    const aside = useBrowserAside(isOpen);
+    // Opening over the form closes its value picker and other anchored popovers.
+    useExclusivePopover(isOpen, noop);
     const [mode, setMode] = useState<EditorMode>(defaultMode);
     const [mouseDownTarget, setMouseDownTarget] = useState<EventTarget | null>(null);
-    const [aiStatus, setAIStatus] = useState<AIStatusLabel>(null);
-    const handleAIStatusChange = useCallback((status: AIStatusLabel) => setAIStatus(status), []);
 
     useEffect(() => {
         setMode(defaultMode);
     }, [defaultMode]);
 
-    const handleMinimize = () => {
-        onClose();
+    const assist = useContext(FieldAssistContext);
+    const host = useAssistHost();
+    const setExpandedKey = host?.setExpandedKey;
+    useEffect(() => {
+        if (!isOpen || !assistKey || !setExpandedKey) {
+            return;
+        }
+        setExpandedKey(assistKey);
+        return () => setExpandedKey((current) => (current === assistKey ? undefined : current));
+    }, [isOpen, assistKey, setExpandedKey]);
+    const [closing, setClosing] = useState(false);
+    // The exit animation plays first; the modal unmounts when it ends.
+    const handleMinimize = () => setClosing(true);
+    const handleAnimationEnd = (e: React.AnimationEvent) => {
+        if (closing && e.target === e.currentTarget) {
+            setClosing(false);
+            onClose();
+        }
     };
 
     const handleBackdropMouseDown = (e: React.MouseEvent) => {
@@ -230,6 +353,21 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
         setMouseDownTarget(null);
     };
 
+    // Document-level so it still fires after an inner control closes; inner controls mark the Escape they use.
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
+                e.preventDefault();
+                handleMinimize();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, [isOpen]);
+
     if (!isOpen) return null;
 
     // Get the current mode component
@@ -241,6 +379,7 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
         onChange: onChange,
         field,
         readOnly,
+        errorAction,
         // Props for prompt mode
         ...(mode === InputMode.PROMPT && {
             completions,
@@ -253,7 +392,7 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
             error,
             formDiagnostics,
             inputMode,
-            onAIStatusChange: handleAIStatusChange
+            onNormalizeValue
         }),
         // Props for expression mode
         ...(mode === InputMode.EXP && {
@@ -288,25 +427,55 @@ export const ExpandedEditor: React.FC<ExpandedPromptEditorProps> = ({
     const targetEl = document.getElementById("visualizer-container");
 
     return targetEl ? createPortal(
-        <ModalContainer style={{ zIndex }} onMouseDown={handleBackdropMouseDown} onClick={handleBackdropClick}>
-            <ModalBox style={{ zIndex }} onClick={(e) => e.stopPropagation()}>
+        <ModalContainer closing={closing} style={{ zIndex }} onMouseDown={handleBackdropMouseDown} onClick={handleBackdropClick} onAnimationEnd={handleAnimationEnd}>
+            <ModalBox
+                data-expanded-editor
+                closing={closing}
+                sizing={aside.sizing}
+                style={{ zIndex, width: aside.shown ? "min(1340px, 95vw)" : undefined }}
+                onClick={(e) => e.stopPropagation()}
+                onTransitionEnd={(e) => e.target === e.currentTarget && aside.settle()}
+            >
                 <ModalHeaderSection>
                     <TitleWrapper>
                         <Typography variant="h3">{field.label}</Typography>
-                        {aiStatus && (
-                            <AIPill>{aiStatus}</AIPill>
-                        )}
                     </TitleWrapper>
-                    <MinimizeButton onClick={handleMinimize} title="Minimize">
-                        <MinimizeIcon />
-                    </MinimizeButton>
+                    <HeaderActions>
+                        {assist && (
+                            <HeaderButton
+                                type="button"
+                                active={assist.isOpen}
+                                aria-pressed={assist.isOpen}
+                                title="Fill this field with Copilot"
+                                aria-label="Fill this field with Copilot"
+                                onClick={(event) => assist.open(event.currentTarget)}
+                            >
+                                <Icon name="bi-ai-chat" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
+                            </HeaderButton>
+                        )}
+                        {aside.browser && <BrowserButton shown={aside.shown} onToggle={aside.toggle} />}
+                        <HeaderButton type="button" onClick={handleMinimize} title="Minimize" aria-label="Minimize">
+                            <MinimizeIcon />
+                        </HeaderButton>
+                    </HeaderActions>
                 </ModalHeaderSection>
-                <div style={{ padding: "0 16px" }}>
-                    <Divider sx={{ margin: 0 }} />
-                </div>
-                <ModalContent>
-                    <ModeComponent {...modeProps} />
-                </ModalContent>
+                <ModalBody>
+                    <ModalContent>
+                        <ReviewedField>
+                            <ReviewedField>
+                                <ModeComponent key={revision} {...modeProps} />
+                            </ReviewedField>
+                            {assistKey && <AssistMark fieldKey={assistKey} expanded />}
+                        </ReviewedField>
+                        {assistPanel}
+                    </ModalContent>
+                    {aside.browser && aside.presence.shown && (
+                        <BrowserAside closing={aside.presence.closing}>
+                            <DataBrowserResizeHandle />
+                            {aside.browser}
+                        </BrowserAside>
+                    )}
+                </ModalBody>
             </ModalBox>
         </ModalContainer>,
         targetEl

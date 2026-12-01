@@ -490,12 +490,15 @@ public class AiUtils {
             return original;
         }
         boolean isPromptValue = defaultToPrompt || isBacktickTemplateValue(original.value());
+        // A string template stays a string in Prompt mode, so it is checked as one; a bare template is an ai:Prompt
+        String promptType = !defaultToPrompt && isStringTemplateValue(original.value()) && acceptsString(original)
+                ? "string" : AI_PROMPT_TYPE;
         List<PropertyType> updatedTypes = new ArrayList<>();
-        updatedTypes.add(new PropertyType(Property.ValueType.PROMPT, AI_PROMPT_TYPE, null, null, null, null,
+        updatedTypes.add(new PropertyType(Property.ValueType.PROMPT, promptType, null, null, null, null,
                 null, isPromptValue));
         for (PropertyType type : original.types()) {
             updatedTypes.add(new PropertyType(type.fieldType(), type.ballerinaType(), type.scope(), type.options(),
-                    type.template(), type.typeMembers(), type.recordSelectorType(),
+                    type.template(), type.typeMembers(), type.recordSelectorType(), type.typedesc(),
                     isPromptValue ? false : type.selected()));
         }
         return new Property(
@@ -520,12 +523,22 @@ public class AiUtils {
         );
     }
 
+    private static boolean isStringTemplateValue(Object value) {
+        return value instanceof String str && str.trim().matches("(?s)^string\\s*`.*`$");
+    }
+
+    private static boolean acceptsString(Property property) {
+        return property.types().stream().filter(type -> type.ballerinaType() != null)
+                .flatMap(type -> List.of(type.ballerinaType().split("\\|")).stream())
+                .map(String::trim)
+                .anyMatch(member -> member.equals("string") || member.equals("anydata"));
+    }
+
     private static boolean isBacktickTemplateValue(Object value) {
         if (!(value instanceof String str)) {
             return false;
         }
-        String trimmed = str.trim();
-        return trimmed.startsWith("`") || trimmed.matches("(?s)^string\\s*`.*`$");
+        return str.trim().startsWith("`") || isStringTemplateValue(str);
     }
 
     public static void setOptionalPropertiesAdvanced(NodeBuilder nodeBuilder) {
@@ -1533,10 +1546,10 @@ public class AiUtils {
 
     private static String buildLabel(String moduleName, String className) {
         if (Ai.WSO2_MODEL_PROVIDER_NAME.equals(className)) {
-            return "Default Model Provider (WSO2)";
+            return "Default Model Provider (Choreo)";
         }
         if (Ai.WSO2_EMBEDDING_PROVIDER_NAME.equals(className)) {
-            return "Default Embedding Provider (WSO2)";
+            return "Default Embedding Provider (Choreo)";
         }
 
         int lastDot = moduleName.lastIndexOf('.');

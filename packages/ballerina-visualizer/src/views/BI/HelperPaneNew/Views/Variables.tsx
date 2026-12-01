@@ -38,17 +38,17 @@ import { BreadcrumbNavigation } from "../Components/BreadcrumbNavigation"
 
 type VariablesPageProps = {
     fileName: string;
-    debouncedRetrieveCompletions?: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<void>;
+    debouncedRetrieveCompletions?: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<CompletionItem[] | void>;
     onChange: (value: string, isRecordConfigureChange: boolean, shouldKeepHelper?: boolean) => void;
     targetLineRange: LineRange;
     anchorRef: React.RefObject<HTMLDivElement>;
-    handleOnFormSubmit?: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions, openDMInPopup?: boolean) => void;
+    onSaveNewVariable?: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void;
     selectedType?: ResolvedType;
     filteredCompletions: CompletionItem[];
     currentValue: string;
     recordTypeField?: RecordTypeField;
     isInModal?: boolean;
-    handleRetrieveCompletions: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<void>;
+    handleRetrieveCompletions: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<CompletionItem[] | void>;
     onClose?: () => void;
     inputMode?: InputMode;
 }
@@ -95,8 +95,64 @@ export const VariableItem = ({ item, onItemSelect, onMoreIconClick, hideArrow }:
     );
 };
 
+export const newVariableNode = (type?: string): FlowNode => ({
+    codedata: {
+        node: 'VARIABLE',
+        isNew: true,
+    },
+    flags: 0,
+    id: "31",
+    metadata: {
+        label: 'Declare Variable',
+        description: 'New variable with type'
+    },
+    properties: {
+        variable: {
+            metadata: {
+                label: "Name",
+                description: "Name of the variable",
+            },
+            types: [{ fieldType: "IDENTIFIER", selected: false }],
+            value: "var1",
+            optional: false,
+            editable: true,
+            advanced: false,
+            hidden: false,
+        },
+        type: {
+            metadata: {
+                label: "Type",
+                description: "Type of the variable",
+            },
+            types: [{ fieldType: "TYPE", selected: false }],
+            value: type,
+            placeholder: "var",
+            optional: false,
+            editable: true,
+            advanced: false,
+            hidden: false,
+        },
+        expression: {
+            metadata: {
+                label: "Expression",
+                description: "Expression of the variable",
+            },
+            types: [{ fieldType: "ACTION_OR_EXPRESSION", selected: false }],
+            value: "",
+            optional: true,
+            editable: true,
+            advanced: false,
+            hidden: false,
+        },
+    },
+    returning: false,
+    branches: []
+});
+
 export const Variables = (props: VariablesPageProps) => {
-    const { fileName, targetLineRange, onChange, onClose, handleOnFormSubmit, selectedType, filteredCompletions, currentValue, isInModal, handleRetrieveCompletions, inputMode } = props;
+    const { fileName, targetLineRange, onChange, onClose, onSaveNewVariable, selectedType, filteredCompletions, currentValue, isInModal, handleRetrieveCompletions, inputMode } = props;
+    // "+ New Variable" is offered only when the host form supplies `onSaveNewVariable` to save it through.
+    const offerNewVariable = Boolean(onSaveNewVariable);
     const [searchValue, setSearchValue] = useState<string>("");
     const { rpcClient } = useRpcContext();
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -159,7 +215,7 @@ export const Variables = (props: VariablesPageProps) => {
             ? updatedNode.properties.variable.value
             : "";
         newNodeNameRef.current = varName;
-        handleOnFormSubmit?.(
+        onSaveNewVariable?.(
             updatedNode,
             {
                 view: editorConfig?.view,
@@ -265,59 +321,7 @@ export const Variables = (props: VariablesPageProps) => {
     }
 
 
-    const selectedNode: FlowNode = {
-        codedata: {
-            node: 'VARIABLE',
-            isNew: true,
-        },
-        flags: 0,
-        id: "31",
-        metadata: {
-            label: 'Declare Variable',
-            description: 'New variable with type'
-        },
-        properties: {
-            variable: {
-                metadata: {
-                    label: "Name",
-                    description: "Name of the variable",
-                },
-                types: [{ fieldType: "IDENTIFIER", selected: false }],
-                value: "var1",
-                optional: false,
-                editable: true,
-                advanced: false,
-                hidden: false,
-            },
-            type: {
-                metadata: {
-                    label: "Type",
-                    description: "Type of the variable",
-                },
-                types: [{ fieldType: "TYPE", selected: false }],
-                value: selectedType?.value,
-                placeholder: "var",
-                optional: false,
-                editable: true,
-                advanced: false,
-                hidden: false,
-            },
-            expression: {
-                metadata: {
-                    label: "Expression",
-                    description: "Expression of the variable",
-                },
-                types: [{ fieldType: "ACTION_OR_EXPRESSION", selected: false }],
-                value: "",
-                optional: true,
-                editable: true,
-                advanced: false,
-                hidden: false,
-            },
-        },
-        returning: false,
-        branches: []
-    };
+    const selectedNode = newVariableNode(selectedType?.value);
 
     const findNodeWithName = (node: FlowNode, name: string) => {
         return node?.properties?.variable?.value === name;
@@ -377,7 +381,7 @@ export const Variables = (props: VariablesPageProps) => {
             </ScrollableContainer>
 
             <Divider sx={{ margin: "0px" }} />
-            {!isInModal && (
+            {!isInModal && offerNewVariable && (
                 <div style={{ margin: '4px 0' }}>
                     <FooterButtons onClick={handleAddNewVariable} title="New Variable" />
                 </div>

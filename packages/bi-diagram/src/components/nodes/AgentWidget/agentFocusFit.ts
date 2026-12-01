@@ -88,14 +88,15 @@ export interface AgentFocusFitInput {
     contentLeft: number;
     contentTop: number;
     embedded: boolean;
+    zoomPct?: number;
 }
 
 export function fitAgentFocus(input: AgentFocusFitInput): AgentFocusFitTarget {
-    const { canvasWidth, canvasHeight, contentWidth, contentHeight, contentLeft, contentTop, embedded } = input;
+    const { canvasWidth, canvasHeight, contentWidth, contentHeight, contentLeft, contentTop, embedded, zoomPct } = input;
     const fitWidthPct = ((canvasWidth - AGENT_FOCUS_FIT_PADDING * 2) / contentWidth) * 100;
     const fitHeightPct = ((canvasHeight - AGENT_FOCUS_FIT_PADDING_Y * 2) / contentHeight) * 100;
     const wanted = Math.min(fitWidthPct, Math.max(fitHeightPct, AGENT_FOCUS_READABLE_ZOOM));
-    const targetZoomPct = Math.min(100, Math.max(AGENT_FOCUS_MIN_ZOOM, wanted));
+    const targetZoomPct = zoomPct ?? Math.min(100, Math.max(AGENT_FOCUS_MIN_ZOOM, wanted));
     const zoom = targetZoomPct / 100;
     const targetOffsetX = canvasWidth / 2 - (contentLeft + contentWidth / 2) * zoom;
     const verticalBias = embedded ? 0 : 40;
@@ -119,11 +120,26 @@ function measureNodesY(diagramEngine: DiagramEngine, nodes: NodeModel[]): { top:
     return { top, bottom };
 }
 
+/** Jumps finite animations (e.g. a row sliding in) to their end so a measurement sees where they land; returns the undo. */
+function settleAnimations(element: Element): () => void {
+    const restores = element.getAnimations({ subtree: true })
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => {
+            const time = animation.currentTime;
+            animation.currentTime = animation.effect.getComputedTiming().endTime;
+            return () => {
+                animation.currentTime = time;
+            };
+        });
+    return () => restores.forEach((restore) => restore());
+}
+
 export function computeAgentFocusFit(
     canvas: HTMLElement,
     diagramEngine: DiagramEngine,
     nodes: NodeModel[],
-    embedded: boolean
+    embedded: boolean,
+    keepZoom = false
 ): AgentFocusFitTarget | null {
     const agentNode = findAgentFocusNode(nodes);
     if (!agentNode) {
@@ -138,6 +154,7 @@ export function computeAgentFocusFit(
 
     const model = diagramEngine.getModel();
     const currentZoom = model.getZoomLevel() / 100;
+    const restoreAnimations = settleAnimations(nodeElement);
     const nodeRect = nodeElement.getBoundingClientRect();
     const span = measureNodesY(diagramEngine, nodes);
     const topLeft = diagramEngine.getRelativeMousePoint({ clientX: nodeRect.left, clientY: span.top });
@@ -148,6 +165,7 @@ export function computeAgentFocusFit(
     const contentLeft = ink
         ? diagramEngine.getRelativeMousePoint({ clientX: ink.left, clientY: nodeRect.top }).x
         : topLeft.x;
+    restoreAnimations();
 
     const { width: canvasWidth, height: canvasHeight } = canvas.getBoundingClientRect();
 
@@ -155,7 +173,10 @@ export function computeAgentFocusFit(
         return null;
     }
 
-    return fitAgentFocus({ canvasWidth, canvasHeight, contentWidth, contentHeight, contentLeft, contentTop: topLeft.y, embedded });
+    return fitAgentFocus({
+        canvasWidth, canvasHeight, contentWidth, contentHeight, contentLeft, contentTop: topLeft.y, embedded,
+        zoomPct: keepZoom ? model.getZoomLevel() : undefined,
+    });
 }
 
 /** CSS-transform animation instead of per-frame setZoomLevel/setOffset, which desyncs link routing. */

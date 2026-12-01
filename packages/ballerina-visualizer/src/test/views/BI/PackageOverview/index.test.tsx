@@ -48,7 +48,7 @@ jest.mock("@wso2/ballerina-core", () => ({
     isMcpModule: jest.requireActual("../../../../../../ballerina-core/src/utils/identifier-utils").isMcpModule,
     isSamePath: (a: string, b: string) => a === b,
     ProductMode: { INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
-    assistantName: () => "WSO2 Integrator Copilot",
+    assistantName: () => "Choreo Integrator Copilot",
     shortAssistantName: () => "Integrator Copilot",
     // Read by DeploymentPanel's useProductMode; a seeded mode skips its RPC fallback.
     seededProductMode: () => "integrator",
@@ -216,6 +216,8 @@ function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc 
             useLocalWorkflowRuntime,
         }),
         getAiPanelRpcClient: () => ({ showSignInAlert: async () => false }),
+        getPlatformRpcClient: () => ({}),
+        getAgentManagerRpcClient: () => ({}),
         getAgentChatRpcClient: () => ({
             getTracingStatus: async (): Promise<TraceStatus> => ({ enabled: false, provider: undefined }),
             onTracingStatusChanged: jest.fn(),

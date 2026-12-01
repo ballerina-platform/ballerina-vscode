@@ -25,9 +25,10 @@ import { getAppliedRenames } from './appliedRenames';
 import Form from '../Form';
 import { FormField, FormValues, HelperpaneOnChangeOptions } from '../Form/types';
 import { useFormContext } from '../../context';
-import { InputType, RecordTypeField, TextEdit } from '@wso2/ballerina-core';
+import { ExpressionProperty, FormDiagnostics, InputType, RecordTypeField, TextEdit, getPrimaryInputType } from '@wso2/ballerina-core';
 import { HelperPaneHeight } from '@wso2/ui-toolkit';
 import { FormExpressionEditorRef } from '@wso2/ui-toolkit';
+import { AssistMark } from '../editors/FieldAssist/AssistMark';
 
 export interface ParamProps {
     propertyKey: string;
@@ -36,10 +37,11 @@ export interface ParamProps {
     onSave: (param: Parameter) => void | Promise<void>;
     onCancelEdit: (param?: Parameter) => void;
     openRecordEditor?: (open: boolean) => void;
+    markKey?: string;
 }
 
 export function ParamEditor(props: ParamProps) {
-    const { propertyKey, parameter, paramFields, onSave, onCancelEdit, openRecordEditor } = props;
+    const { propertyKey, parameter, paramFields, onSave, onCancelEdit, openRecordEditor, markKey } = props;
     const { expressionEditor, targetLineRange, fileName } = useFormContext();
 
     const onCompletionItemSelect = async (value: string, fieldKey: string, additionalTextEdits?: TextEdit[]) => {
@@ -101,6 +103,36 @@ export function ParamEditor(props: ParamProps) {
     const [fields, setFields] = useState<FormField[]>(paramFields);
     const [isSaving, setIsSaving] = useState(false);
 
+    // The host only knows its top-level fields and drops other keys, so a param's type is checked as this
+    // param field: the host then finds its codedata and the imports the type helper recorded under it. Only
+    // the type is mapped; default values would be checked at the function's start line and misreport an
+    // earlier param as undefined.
+    const getExpressionFormDiagnostics = (
+        showDiagnostics: boolean,
+        expression: string,
+        fieldKey: string,
+        property: ExpressionProperty,
+        setDiagnosticsInfo: (diagnostics: FormDiagnostics) => void,
+        shouldUpdateNode?: boolean,
+        variableType?: string
+    ) => {
+        const fieldType = getPrimaryInputType(fields.find((f) => f.key === fieldKey)?.types)?.fieldType;
+        const isTypeField = fieldType === "ACTION_TYPE" || fieldType === "TYPE";
+        if (!isTypeField) {
+            setDiagnosticsInfo({ key: fieldKey, diagnostics: [] });
+            return;
+        }
+        return expressionEditor?.getExpressionFormDiagnostics?.(
+            showDiagnostics,
+            expression,
+            propertyKey,
+            property,
+            (diagnostics) => setDiagnosticsInfo({ ...diagnostics, key: fieldKey }),
+            shouldUpdateNode,
+            variableType
+        );
+    };
+
     useEffect(() => {
         setFields(paramFields);
     }, [paramFields]);
@@ -146,6 +178,7 @@ export function ParamEditor(props: ParamProps) {
                     referenceTypes: expressionEditor?.referenceTypes,
                     retrieveVisibleTypes: expressionEditor?.retrieveVisibleTypes,
                     getTypeHelper: getTypeHelper,
+                    getExpressionFormDiagnostics: getExpressionFormDiagnostics,
                     helperPaneHeight: expressionEditor?.helperPaneHeight
                 }}
                 submitText={parameter.key ? 'Save' : 'Add'}
@@ -155,6 +188,7 @@ export function ParamEditor(props: ParamProps) {
                 preserveOrder={true}
                 isSaving={isSaving}
             />
+            {markKey && <AssistMark fieldKey={markKey} />}
         </EditorContainer >
     );
 }

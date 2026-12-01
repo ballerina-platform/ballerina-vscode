@@ -27,6 +27,8 @@ import {
     CDResourceFunction,
     CDService,
     CDWorkflow,
+    getModelProviderDisplayName,
+    IconDescriptor,
     isVoiceAgentService,
     SCHEDULE_MODULE,
     scheduledRunFunctions,
@@ -93,7 +95,7 @@ function agentNodeId(filePath: string, startLine: number): string {
 
 const MODEL_PROVIDER_KIND = "Model Provider";
 const DEFAULT_MODEL_PROVIDER_TYPE = "Wso2ModelProvider";
-const DEFAULT_MODEL_PROVIDER_LABEL = "Default WSO2 Model Provider";
+const DEFAULT_MODEL_PROVIDER_LABEL = "Default Choreo Model Provider";
 
 function buildModelProvider(connection: CDConnection | undefined): TopologyModelProvider | undefined {
     const provider = connection?.modelProvider;
@@ -101,7 +103,7 @@ function buildModelProvider(connection: CDConnection | undefined): TopologyModel
         return undefined;
     }
     const fallback = provider.type === DEFAULT_MODEL_PROVIDER_TYPE ? DEFAULT_MODEL_PROVIDER_LABEL : provider.type;
-    return { label: provider.symbol ?? fallback, type: provider.type, icon: provider.icon };
+    return { label: getModelProviderDisplayName(provider.symbol) ?? fallback, type: provider.type, icon: provider.icon };
 }
 
 function buildMemory(connection: CDConnection | undefined): TopologyMemoryStore | undefined {
@@ -230,7 +232,7 @@ function durableToolFacts(workflow: CDWorkflow | undefined): ToolFacts {
 
 function durableModelProvider(workflow: CDWorkflow | undefined, uuidToConnection: Map<string, CDConnection>): TopologyModelProvider | undefined {
     const provider = (workflow?.connections ?? []).map((uuid) => uuidToConnection.get(uuid)).find((connection) => connection?.kind === MODEL_PROVIDER_KIND);
-    return provider ? { label: provider.symbol, type: provider.typeName ?? "", icon: provider.icon } : undefined;
+    return provider ? { label: getModelProviderDisplayName(provider.symbol), type: provider.typeName ?? "", icon: provider.icon } : undefined;
 }
 
 function durablePeople(workflow: CDWorkflow | undefined): TopologyRole[] {
@@ -354,12 +356,13 @@ interface EntryLabels {
     title: string;
     subtitle: string;
     glyphType: string;
-    icon?: string;
+    icon?: IconDescriptor;
 }
 
 function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
-    const icon = toIconDescriptor(service.icon)?.url;
-    if (isVoiceAgentService(service.type, icon)) {
+    // The whole descriptor is kept so a connector-shipped themed SVG still reaches the glyph.
+    const icon = toIconDescriptor(service.icon);
+    if (isVoiceAgentService(service.type, icon?.url)) {
         return {
             title: service.absolutePath ? serviceLabel(service) : VOICE_SERVICE_LABEL,
             subtitle: VOICE_CHAT_LABEL,
@@ -369,7 +372,7 @@ function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
     }
     const modulePrefix = (service.type ?? "").split(":")[0] || "http";
     if (modulePrefix === A2A_MODULE) {
-        return { title: "A2A", subtitle: "Agent-to-Agent", glyphType: modulePrefix, icon: toIconDescriptor(service.icon)?.url };
+        return { title: "A2A", subtitle: "Agent-to-Agent", glyphType: modulePrefix, icon };
     }
     if (modulePrefix === SCHEDULE_MODULE) {
         const listener = (model.listeners ?? []).find((candidate) => candidate.attachedServices?.includes(service.uuid));
@@ -379,7 +382,7 @@ function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
         title: serviceLabel(service),
         subtitle: modulePrefix === AI_MODULE ? "Agent Chat" : service.type || `${modulePrefix}:Service`,
         glyphType: modulePrefix,
-        icon: toIconDescriptor(service.icon)?.url,
+        icon,
     };
 }
 

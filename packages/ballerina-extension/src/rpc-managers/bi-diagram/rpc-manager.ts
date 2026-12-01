@@ -49,6 +49,8 @@ import {
     BIFlowModelResponse,
     BIGetEnclosedFunctionRequest,
     BIGetEnclosedFunctionResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     BIModuleNodesRequest,
@@ -72,6 +74,12 @@ import {
     BallerinaProject,
     BreakpointRequest,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    FoundryImageResponse,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
+    AgentCoreImageResponse,
     ClassFieldModifierRequest,
     ComponentRequest,
     ConfigVariableRequest,
@@ -203,11 +211,14 @@ import { DebugProtocol } from "vscode-debugprotocol";
 import { selectIntegrationType as pickIntegrationType } from "../../features/devant/integration-type";
 import { extension } from "../../BalExtensionContext";
 import { notifyCurrentWebview } from "../../RPCLayer";
-import { OLD_BACKEND_URL } from "../../features/ai/utils";
+import { getOldBackendUrl } from "../../features/ai/utils";
 import { fetchWithAuth } from "../../features/ai/utils/ai-client";
 import { getCurrentBIProject } from "../../features/config-generator/configGenerator";
 import { BreakpointManager } from "../../features/debugger/breakpoint-manager";
+import { buildFoundryImage, defaultFoundryImageReference } from "../../features/foundry/build";
+import { buildAgentCoreImage, defaultAgentCoreImageReference } from "../../features/agentcore/build";
 import { declaresDefaultModelProvider } from "./defaultModelProvider";
+import { findPackageRoot } from "../../features/project/dependency-lock";
 import { StateMachine, updateView } from "../../stateMachine";
 import { getAccessToken, getLoginMethod } from "../../utils/ai/auth";
 import { getCompleteSuggestions } from '../../utils/ai/completions';
@@ -288,6 +299,18 @@ function setTomlSectionField(filePath: string, section: string, field: string, v
         (doc as any)[section] = { [field]: value };
     }
     fs.writeFileSync(filePath, toml.stringify(doc), "utf-8");
+}
+
+// The language server computes Config.toml edits from the file on disk, so unsaved edits would shift them.
+async function saveConfigTomls(configFilePath: string): Promise<void> {
+    const root = findPackageRoot(configFilePath);
+    const files = root ? [path.join(root, "Config.toml"), path.join(root, "tests", "Config.toml")] : [];
+    const saved = await Promise.all(workspace.textDocuments
+        .filter((document) => document.isDirty && files.some((file) => isSamePath(document.uri.fsPath, file)))
+        .map((document) => document.save()));
+    if (saved.includes(false)) {
+        throw new Error("Couldn't save Config.toml, so its configurable values were not changed. Save it and try again.");
+    }
 }
 
 export class BiDiagramRpcManager implements BIDiagramAPI {
@@ -371,6 +394,17 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         console.log(">>> requesting bi source code from ls", params);
         try {
             this.ensureTargetFileExists(params.filePath);
+            if (params?.isConnector) {
+                // The LS computes a connection's Config.toml edits from disk, so unsaved editor text must reach it first.
+                const saved = await Promise.all(workspace.textDocuments
+                    .filter((document) => document.isDirty && path.basename(document.fileName) === "Config.toml")
+                    .map((document) => document.save()));
+                if (saved.includes(false)) {
+                    const errorMessage = "Config.toml has unsaved changes that could not be saved.";
+                    window.showErrorMessage(`Failed to save changes: ${errorMessage}`);
+                    return { artifacts: [], error: errorMessage };
+                }
+            }
             const model = await StateMachine.langClient().getSourceCode(
                 { ...params, formatted: true }
             );
@@ -394,8 +428,16 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             }
 
             if (params?.isConnector) {
+                // A connection save can also write config.bal and Config.toml; only the connection's own artifact answers it.
                 const artifacts = await updateSourceCode({
-                    textEdits: model.textEdits, description: this.getSourceDescription(params), preformatted: model.formatted
+                    textEdits: model.textEdits,
+                    artifactData: {
+                        artifactType: DIRECTORY_MAP.CONNECTION,
+                        identifier: params.flowNode.properties?.variable?.value?.toString()
+                    },
+                    description: this.getSourceDescription(params),
+                    skipUpdateViewOnTomlUpdate: true,
+                    preformatted: model.formatted
                 });
                 return { artifacts };
             }
@@ -995,7 +1037,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     };
                     console.log(">>> request ai suggestion", { request: requestBody });
                     // generate new nodes
-                    const response = await fetchWithAuth(OLD_BACKEND_URL + "/inline/generation", requestOptions);
+                    const response = await fetchWithAuth(getOldBackendUrl() + "/inline/generation", requestOptions);
                     if (!response.ok) {
                         console.log(">>> ai completion api call failed ", response.status);
                         console.log(">>> ai completion api call failed ", response);
@@ -1115,6 +1157,10 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
+    async getExpressionCompletionsNow(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
+        return StateMachine.langClient().getExpressionCompletionsNow(params);
+    }
+
     async getDataMapperCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
         return new Promise((resolve, reject) => {
             StateMachine.langClient()
@@ -1150,6 +1196,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 // Create config.bal if it doesn't exist
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
+            await saveConfigTomls(params.configFilePath);
             const response = await StateMachine.langClient().updateConfigVariablesV2(req) as UpdateConfigVariableResponseV2;
             await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
             resolve(response);
@@ -1157,16 +1204,15 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: DeleteConfigVariableRequestV2 = params;
-            if (!fs.existsSync(params.configFilePath)) {
-                // Create config.bal if it doesn't exist
-                writeBallerinaFileDidOpen(params.configFilePath, "\n");
-            }
-            const response = await StateMachine.langClient().deleteConfigVariableV2(req) as DeleteConfigVariableResponseV2;
-            await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion' });
-            resolve(response);
-        });
+        if (!fs.existsSync(params.configFilePath)) {
+            // Create config.bal if it doesn't exist
+            writeBallerinaFileDidOpen(params.configFilePath, "\n");
+        }
+        await saveConfigTomls(params.configFilePath);
+        const response = await StateMachine.langClient().deleteConfigVariableV2(params) as DeleteConfigVariableResponseV2;
+        // Deleting the last configurable leaves config.bal with no artifacts, so its publish is empty.
+        await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion', skipPayloadCheck: true });
+        return response;
     }
 
     async getConfigVariableNodeTemplate(params: GetConfigVariableNodeTemplateRequest): Promise<BINodeTemplateResponse> {
@@ -1557,6 +1603,10 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
+    async getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return StateMachine.langClient().getTypeShape(params);
+    }
+
     async checkDockerAvailability(): Promise<boolean> {
         return new Promise((resolve) => {
             const { exec } = require('child_process');
@@ -1613,10 +1663,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             return;
         }
 
-        // Get Ballerina home path from settings
-        const config = workspace.getConfiguration('ballerina');
-        const ballerinaHome = config.get<string>('home');
-        const balCmd = ballerinaHome ? path.join(ballerinaHome, 'bin', 'bal') : 'bal';
+        const balCmd = this.balCommand();
         const buildCommand = docker ? `${balCmd} build --cloud="docker"` : `${balCmd} build`;
 
         // Run the build command scoped to the resolved project directory so that
@@ -1638,6 +1685,69 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             await tasks.executeTask(task);
         } catch (error) {
             window.showErrorMessage(`Failed to build Ballerina package: ${error}`);
+        }
+    }
+
+    // The `bal` executable, from the configured Ballerina home when one is set.
+    private balCommand(): string {
+        const ballerinaHome = workspace.getConfiguration('ballerina').get<string>('home');
+        return ballerinaHome ? path.join(ballerinaHome, 'bin', 'bal') : 'bal';
+    }
+
+    // Both Foundry calls take the panel's package rather than the build target runBallerinaBuildTask resolves:
+    // that follows the active editor, and is the workspace root (which has no [package]) on the workspace overview.
+    async getFoundryImage({ projectPath }: FoundryImageRequest): Promise<FoundryImageResponse> {
+        if (!projectPath) {
+            return { error: 'No Ballerina project found.' };
+        }
+        try {
+            return { imageReference: defaultFoundryImageReference(projectPath) };
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
+    async buildFoundryImage(params: FoundryBuildRequest): Promise<void> {
+        if (!(await this.checkDockerAvailability())) {
+            window.showErrorMessage('Docker is not available. Please install Docker to build Docker images.');
+            return;
+        }
+        if (!params.projectPath) {
+            window.showErrorMessage('No Ballerina project found.');
+            return;
+        }
+        try {
+            await buildFoundryImage(params.projectPath, this.balCommand(), params.imageReference.trim(), { tracing: params.tracing });
+        } catch (error) {
+            window.showErrorMessage(`Failed to build the Microsoft Foundry image: ${error instanceof Error ? error.message : error}`);
+        }
+    }
+
+    // As the Foundry calls, both AgentCore calls take the panel's package rather than the active editor's.
+    async getAgentCoreImage({ projectPath }: AgentCoreImageRequest): Promise<AgentCoreImageResponse> {
+        if (!projectPath) {
+            return { error: 'No Ballerina project found.' };
+        }
+        try {
+            return { imageReference: defaultAgentCoreImageReference(projectPath) };
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
+    async buildAgentCoreImage(params: AgentCoreBuildRequest): Promise<void> {
+        if (!(await this.checkDockerAvailability())) {
+            window.showErrorMessage('Docker is not available. Please install Docker to build Docker images.');
+            return;
+        }
+        if (!params.projectPath) {
+            window.showErrorMessage('No Ballerina project found.');
+            return;
+        }
+        try {
+            await buildAgentCoreImage(params.projectPath, this.balCommand(), params.imageReference.trim(), { tracing: params.tracing });
+        } catch (error) {
+            window.showErrorMessage(`Failed to build the Amazon Bedrock AgentCore image: ${error instanceof Error ? error.message : error}`);
         }
     }
 
@@ -1982,6 +2092,11 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 .updateType({ filePath, type: params.type, description: "" })
                 .then(async (updateTypeResponse: UpdateTypeResponse) => {
                     console.log(">>> update type response", updateTypeResponse);
+                    if (updateTypeResponse.errorMsg) {
+                        // The type was rejected, so there are no edits to apply.
+                        reject(new Error(updateTypeResponse.errorMsg));
+                        return;
+                    }
                     await updateSourceCode({ textEdits: updateTypeResponse.textEdits, description: 'Type Update', identifier: params.type.name });
                     resolve(updateTypeResponse);
                 }).catch((error) => {
@@ -2056,7 +2171,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     async promptGithubCopilotAuthNotificaiton(): Promise<void> {
         //TODO: Prevent multiple notifications
         vscode.window.showInformationMessage(
-            'WSO2 Integrator supports visual completions with GitHub Copilot.',
+            'Choreo Integrator supports visual completions with GitHub Copilot.',
             'Authorize using GitHub Copilot'
         ).then(selection => {
             if (selection === 'Authorize using GitHub Copilot') {
@@ -2077,7 +2192,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         };
         console.log(">>> request ai suggestion", { request: requestBody });
         // generate new nodes
-        const response = await fetchWithAuth(OLD_BACKEND_URL + "/completion", requestOptions);
+        const response = await fetchWithAuth(getOldBackendUrl() + "/completion", requestOptions);
         if (!response.ok) {
             console.log(">>> ai completion api call failed ", response);
             return new Promise((resolve) => {

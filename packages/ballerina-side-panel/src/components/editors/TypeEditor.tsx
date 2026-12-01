@@ -18,32 +18,34 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Codicon,
     ErrorBanner,
     FormExpressionEditor,
     FormExpressionEditorRef,
     HelperPaneHeight,
     Icon,
     RequiredFormInput,
-    ThemeColors,
     Tooltip,
-    Typography,
     CompletionItem,
 } from "@wso2/ui-toolkit";
 import { FormField } from "../Form/types";
 import { useFormContext } from "../../context";
+import { useDiagnosticsStore } from "../Form/DiagnosticsStore";
 import { Controller } from "react-hook-form";
 import { S } from "./ExpressionEditor";
 import { buildRequiredRule } from "./utils";
 import { buildValidate } from "../Form/validationRules";
 import { debounce } from "lodash";
-import styled from "@emotion/styled";
 import ReactMarkdown from "react-markdown";
 import { NodeProperties } from "@wso2/ballerina-core";
 import TypeModeSwitcher, { TypeInputMode } from "../TypeModeSwitcher";
-import { canOfferTypeCreation } from "./typeCreationGate";
+import { useTypeDiagnostics } from "./useTypeDiagnostics";
+import { WarningBanner } from "../Form/WarningBanner";
 
 import { FieldTypeChip } from "./FieldTypeChip";
+import ModeSwitcher from "../ModeSwitcher";
+import { useModeSwitcherContext } from "./ModeSwitcherContext";
+import { Ribbon } from "./MultiModeExpressionEditor/ChipExpressionEditor/components/FxButton";
+import { FieldBorderScope } from "./MultiModeExpressionEditor/ChipExpressionEditor/styles";
 interface TypeEditorProps {
     field: FormField;
     openRecordEditor?: (open: boolean, newType?: string | NodeProperties) => void;
@@ -56,20 +58,10 @@ interface TypeEditorProps {
     onBlur?: () => void | Promise<void>;
 }
 
-const Ribbon = styled.div({
-    backgroundColor: ThemeColors.PRIMARY,
-    opacity: 0.6,
-    width: '24px',
-    height: `calc(100% - 6.5px)`,
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    borderTopLeftRadius: '2px',
-    borderBottomLeftRadius: '2px',
-    borderRight: 'none',
-    marginTop: '3.75px',
-    paddingTop: '6px',
-    cursor: 'pointer'
+// The ribbon carries the left corners when present.
+const textAreaSx = (hasRibbon: boolean) => ({
+    paddingInline: '0',
+    ...(hasRibbon && { '& vscode-text-area::part(control)': { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 } })
 });
 
 const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
@@ -77,7 +69,6 @@ const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
         <Tooltip content="Add Type" containerSx={{ cursor: 'default' }}>
             <Ribbon onClick={onClick}>
                 <Icon name="bi-type" sx={{
-                    color: ThemeColors.ON_PRIMARY,
                     fontSize: '12px',
                     width: '12px',
                     height: '12px'
@@ -87,20 +78,8 @@ const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
     );
 };
 
-const getDefaultCompletion = (newType: string) => {
-    return (
-        <S.TitleContainer data-testid="add-type-completion">
-            <Codicon name="add" />
-            <Typography variant="body3" sx={{ fontWeight: 600 }}>
-                Add Type: {newType}
-            </Typography>
-        </S.TitleContainer>
-    )
-}
-
 export function TypeEditor(props: TypeEditorProps) {
     const { field,
-        openRecordEditor,
         openFormTypeEditor,
         isContextTypeEditorSupported,
         handleOnFieldFocus,
@@ -109,8 +88,10 @@ export function TypeEditor(props: TypeEditorProps) {
     } = props;
     const { form, expressionEditor } = useFormContext();
     const { control } = form;
+    // Set when the field offers another mode besides the type editor, such as the expression mode of a typedesc.
+    const modeSwitcherContext = useModeSwitcherContext();
+    const showModeSwitcher = modeSwitcherContext?.isModeSwitcherEnabled && !field.hideModeSwitcher;
     const {
-        types,
         referenceTypes,
         helperPaneOrigin: typeHelperOrigin,
         helperPaneHeight: typeHelperHeight,
@@ -118,16 +99,15 @@ export function TypeEditor(props: TypeEditorProps) {
         getTypeHelper,
         onFocus,
         onBlur,
-        onCompletionItemSelect,
         onSave,
-        onCancel
+        onCancel,
+        checkTypeDiagnostics
     } = expressionEditor;
 
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const typeBrowserRef = useRef<HTMLDivElement>(null);
 
     const cursorPositionRef = useRef<number | undefined>(undefined);
-    const [showDefaultCompletion, setShowDefaultCompletion] = useState<boolean>(false);
     const [focused, setFocused] = useState<boolean>(false);
     const [isTypeEditorHovered, setIsTypeEditorHovered] = useState<boolean>(false);
     const [typeInputMode, setTypeInputMode] = useState<TypeInputMode>(isContextTypeEditorSupported ? TypeInputMode.GUIDED : undefined);
@@ -158,30 +138,13 @@ export function TypeEditor(props: TypeEditorProps) {
         setFocused(false);
         // Trigger actions on blur
         await onBlur?.();
-        setShowDefaultCompletion(undefined);
         // Trigger the on Blur from parent
         await props.onBlur?.();
-    };
-
-    const handleCompletionSelect = async (value: string) => {
-        // Trigger actions on completion select
-        await onCompletionItemSelect?.(value, field.key);
-
-        // Set cursor position
-        const cursorPosition = exprRef.current?.shadowRoot?.querySelector('textarea')?.selectionStart;
-        cursorPositionRef.current = cursorPosition;
-        setShowDefaultCompletion(false);
     };
 
     const handleCancel = () => {
         onCancel?.();
         handleChangeTypeHelperState(false);
-        setShowDefaultCompletion(false);
-    }
-
-    const handleDefaultCompletionSelect = (value: string | NodeProperties) => {
-        openRecordEditor?.(true, value);
-        handleCancel();
     }
 
     const handleTypeEdit = (value: string) => {
@@ -189,6 +152,22 @@ export function TypeEditor(props: TypeEditorProps) {
     };
 
     const debouncedTypeEdit = debounce(handleTypeEdit, 300);
+
+    const diagnosticsStore = useDiagnosticsStore();
+    const diagnosticsStoreRef = useRef(diagnosticsStore);
+    diagnosticsStoreRef.current = diagnosticsStore;
+    const { validateType, typeErrorMessage, typeWarningMessage } = useTypeDiagnostics(field, {
+        enabled: !!checkTypeDiagnostics,
+        warnOnModuleQualified: true,
+    });
+
+    // Any field replacement from the host re-checks a type with a finding, since "Add Type" passes back the same value.
+    // Keep the dependency on `field`, not `field.value`, or the created type keeps its stale error.
+    useEffect(() => {
+        if (diagnosticsStoreRef.current?.getField(field.key).compiler.length) {
+            validateType(form.getValues(field.key));
+        }
+    }, [field]);
 
     const handleChangeTypeHelperState = (isOpen: boolean) => {
         setIsTypeHelperOpen(isOpen);
@@ -259,6 +238,8 @@ export function TypeEditor(props: TypeEditorProps) {
         }
     }, [exprRef.current]);
 
+    const showRibbon = !isContextTypeEditorSupported || typeInputMode === TypeInputMode.ADVANCED;
+
     return (
         <S.Container
             onMouseEnter={() => setIsTypeEditorHovered(true)}
@@ -267,21 +248,32 @@ export function TypeEditor(props: TypeEditorProps) {
             <S.HeaderContainer>
                 <S.Header style={{ width: '100%' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '8px', width: '100%' }}>
-                        <div style={{ flex: 1 }}>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
                             <S.LabelContainer>
                                 <S.Label>{field.label}</S.Label>
                                 {!field.optional && <RequiredFormInput />}
                                 <FieldTypeChip types={field.types} />
                             </S.LabelContainer>
-                            <S.EditorMdContainer>
-                                {field.documentation && <ReactMarkdown>{field.documentation}</ReactMarkdown>}
-                            </S.EditorMdContainer>
+                            {field.documentation && (
+                                <S.EditorMdContainer>
+                                    <ReactMarkdown>{field.documentation}</ReactMarkdown>
+                                </S.EditorMdContainer>
+                            )}
                         </div>
-                        <div style={{ flexShrink: 0 }}>
+                        <div style={{ flexShrink: 0, display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
                             {(focused || isTypeEditorHovered) && isContextTypeEditorSupported && openFormTypeEditor && (
                                 <TypeModeSwitcher
                                     value={typeInputMode}
                                     onChange={handleModeChange}
+                                />
+                            )}
+                            {showModeSwitcher && (
+                                <ModeSwitcher
+                                    fieldKey={field.key}
+                                    value={modeSwitcherContext.inputMode}
+                                    isRecordTypeField={modeSwitcherContext.isRecordTypeField}
+                                    onChange={modeSwitcherContext.onModeChange}
+                                    types={modeSwitcherContext.types}
                                 />
                             )}
                         </div>
@@ -297,25 +289,23 @@ export function TypeEditor(props: TypeEditorProps) {
                     validate: buildValidate(field)
                 }}
                 render={({ field: { name, value, onChange }, fieldState: { error } }) => (
-                    <div>
+                    <FieldBorderScope>
                         <FormExpressionEditor
                             key={field.key}
                             ref={exprRef}
                             anchorRef={typeBrowserRef}
                             name={name}
-                            startAdornment={
-                                (!isContextTypeEditorSupported || (isContextTypeEditorSupported
-                                    && typeInputMode === TypeInputMode.ADVANCED)) ?
-                                    <EditorRibbon onClick={toggleTypeHelperPaneState} /> :
-                                    undefined
-                            }
-                            completions={types}
-                            showDefaultCompletion={canOfferTypeCreation(showDefaultCompletion, openRecordEditor)}
-                            getDefaultCompletion={() => getDefaultCompletion(value)}
+                            startAdornment={showRibbon ? <EditorRibbon onClick={toggleTypeHelperPaneState} /> : undefined}
+                            // The type panel lists and filters types itself, so the editor's own dropdown stays empty.
+                            completions={[]}
                             value={value}
                             ariaLabel={field.label}
                             onChange={async (updatedValue: string, updatedCursorPosition: number) => {
                                 if (updatedValue === value) {
+                                    // A type just created under this name comes back unchanged; check it again.
+                                    if (typeErrorMessage || typeWarningMessage) {
+                                        validateType(updatedValue);
+                                    }
                                     return;
                                 }
 
@@ -327,30 +317,17 @@ export function TypeEditor(props: TypeEditorProps) {
                                     void form.trigger?.(field.key);
                                 }
                                 debouncedTypeEdit(updatedValue);
+                                validateType(updatedValue);
                                 field.onValueChange?.(updatedValue);
                                 cursorPositionRef.current = updatedCursorPosition;
 
-                                // Set show default completion
                                 const typeExists = referenceTypes.find((type) => type.label === updatedValue);
                                 handleNewTypeSelected && handleNewTypeSelected(typeExists ? typeExists : updatedValue)
-                                const validTypeForCreation = updatedValue.match(/^[a-zA-Z_'][a-zA-Z0-9_]*$/);
-                                if (updatedValue && !typeExists && validTypeForCreation) {
-                                    setShowDefaultCompletion(true);
-                                } else {
-                                    setShowDefaultCompletion(false);
+                                // The editor closes its helper on every key; the type panel stays open and filters as you type.
+                                if (!(isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED)) {
+                                    handleChangeTypeHelperState(true);
                                 }
-
-                                // Retrieve types
-                                await retrieveVisibleTypes(
-                                    updatedValue,
-                                    updatedCursorPosition,
-                                    false,
-                                    field.types,
-                                    field.key
-                                );
                             }}
-                            onCompletionSelect={handleCompletionSelect}
-                            onDefaultCompletionSelect={() => handleDefaultCompletionSelect(value)}
                             onFocus={() => handleFocus(value)}
                             enableExIcon={false}
                             isHelperPaneOpen={isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED ? false : isTypeHelperOpen}
@@ -363,14 +340,19 @@ export function TypeEditor(props: TypeEditorProps) {
                             onCancel={handleCancel}
 
                             autoFocus={autoFocus}
-                            sx={{ paddingInline: '0' }}
+                            sx={textAreaSx(showRibbon)}
                             helperPaneZIndex={40001}
                         />
-                        {error?.message && <ErrorBanner errorMsg={error.message.toString()} />}
-                        {(!error?.message) && formDiagnostics && formDiagnostics.length > 0 && (
+                        {(error?.message || typeErrorMessage) && (
+                            <ErrorBanner errorMsg={error?.message?.toString() || typeErrorMessage} />
+                        )}
+                        {!error?.message && !typeErrorMessage && typeWarningMessage && (
+                            <WarningBanner warningMsg={typeWarningMessage} />
+                        )}
+                        {(!error?.message && !typeErrorMessage && !typeWarningMessage) && formDiagnostics && formDiagnostics.length > 0 && (
                             <ErrorBanner errorMsg={formDiagnostics.map(d => d.message).join('\n')} />
                         )}
-                    </div>
+                    </FieldBorderScope>
                 )}
             />
         </S.Container>
