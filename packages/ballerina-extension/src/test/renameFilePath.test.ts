@@ -120,8 +120,37 @@ describe("textEditsBetween", () => {
         expect(textEditsBetween("a\nb", "a\nb")).toEqual([]);
     });
 
-    it("returns undefined when the changed part of the file is too large to diff", () => {
+    it("diffs a large file whose rename changes little of it", () => {
+        const file = (name: string) => Array.from({ length: 20000 }, (_, i) => `int v${i} = ${i % 50 === 0 ? name : "1"};`).join("\n");
+        const edits = textEditsBetween(file("httpClient"), file("pc"))!;
+        expect(edits).toHaveLength(400);
+        expect(apply(file("httpClient"), edits)).toBe(file("pc"));
+    });
+
+    it("returns undefined when the change is too large to diff", () => {
         const lines = (tag: string) => Array.from({ length: 1001 }, (_, i) => `${tag}${i}`).join("\n");
         expect(textEditsBetween(lines("a"), lines("b"))).toBeUndefined();
     });
+});
+
+// The side panel's rename log moves a form's ranges through these edits; its corpus holds them as textEditsBetween
+// gives them, with the nodes they must keep covering. Pinning them here keeps the two corpora one.
+// Corpus: ballerina-side-panel/src/test/fixtures/formatted-renames/issue-*.json.
+interface FormattedRenameCase { name: string; before: string; after: string; edits: RenameTextEdit[]; }
+const formattedRenames: FormattedRenameCase[] = loadFixtures<{ cases: FormattedRenameCase[] }>(
+    path.resolve(__dirname, "../../../ballerina-side-panel/src/test"), "fixtures", "formatted-renames"
+).flatMap((fixture) => fixture.data.cases);
+
+describe("textEditsBetween over the side panel's formatted-rename corpus", () => {
+    it("has cases", () => {
+        expect(formattedRenames.length).toBeGreaterThan(0);
+    });
+
+    it.each(formattedRenames.map((c) => [c.name, c] as const))(
+        "INVARIANT: gives the edits the side panel's log is tested with, and they turn the file before into the file after: %s",
+        (_name, c) => {
+            expect(textEditsBetween(c.before, c.after)).toEqual(c.edits);
+            expect(apply(c.before, c.edits)).toBe(c.after);
+        }
+    );
 });

@@ -2302,7 +2302,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 );
                 if ("error" in result) {
                     window.showErrorMessage(`Could not rename ${params.configurableName}: ${result.error}`);
-                    return { renamed: false, textEdits: [] };
+                    return { renamed: false, textEdits: [], exact: true };
                 }
                 configTomlEdits = result.edits;
             }
@@ -2334,22 +2334,24 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 }
             }
             if (!hasEdits) {
-                return { renamed: false, textEdits: [] };
+                return { renamed: false, textEdits: [], exact: true };
             }
             // The edits in the renamed file let a form move the ranges it read before the rename (its node's and its
             // other identifiers'). Saving the rename also formats the whole document, so they are read off the file
-            // before and after; the LS's rename edits stand in when the formatting moved text between lines.
+            // before and after. The LS's rename edits stand in when a read fails, the diff is too large, or it is
+            // empty (the file read after the update did not show the rename yet); they leave out the formatting, so
+            // the response says they are not exact and a form reads its ranges again rather than trust them.
             const textAfter = textBefore !== undefined ? await readDocumentText(filePath) : undefined;
             const changed = textBefore !== undefined && textAfter !== undefined
                 ? textEditsBetween(textBefore, textAfter)
                 : undefined;
-            // An empty diff means the file read after the update did not show the rename yet; the LS's edits stand in.
-            const textEdits = (changed?.length ? changed : renamedFileEdits(
+            const exact = !!changed?.length;
+            const textEdits = (exact ? changed : renamedFileEdits(
                 'changes' in workspaceEdit ? workspaceEdit.changes : undefined,
                 filePath,
                 (uri) => Uri.parse(uri).fsPath
             )) as TextEdit[];
-            return { renamed: true, textEdits };
+            return { renamed: true, textEdits, exact };
         } catch (error) {
             console.error('Error in renameIdentifier:', error);
             throw error;

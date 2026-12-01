@@ -37,6 +37,7 @@ export { InputMode } from "./MultiModeExpressionEditor/ChipExpressionEditor/type
 export { HelperPaneMenuItem } from "./MultiModeExpressionEditor/ChipExpressionEditor/ChipExpressionDefaultConfig";
 export { getEditorConfiguration } from "./ExpressionField";
 export { IdentifierRenameLog } from "./identifierRenames";
+export { useTrustedRange } from "./useTrustedRange";
 export { ExpandedEditor } from "./ExpandedEditor";
 export { getInputModeFromTypes } from "./MultiModeExpressionEditor/ChipExpressionEditor/utils";
 export { NodeReferenceSelectEditor } from "./MultiModeExpressionEditor/NodeReferenceSelectEditor/NodeReferenceSelectEditor";

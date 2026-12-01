@@ -236,6 +236,51 @@ describe("IdentifierRenameLog over the rename corpus", () => {
     );
 });
 
+// Saving a rename formats the document too, which can join, split, add or remove lines. The extension reads the
+// edits off the file before and after (textEditsBetween); the corpus holds what it gives for each case, and the
+// extension's tests check it still gives exactly those.
+// Corpus: fixtures/formatted-renames/issue-*.json.
+interface FormattedRenameCase {
+    name: string;
+    before: string;
+    after: string;
+    edits: { range: { start: { line: number; character: number }; end: { line: number; character: number } }; newText: string }[];
+    nodes: { before: string; after: string }[];
+}
+const formattedRenames: FormattedRenameCase[] = loadFixtures<{ cases: FormattedRenameCase[] }>(
+    __dirname, "fixtures", "formatted-renames"
+).flatMap((fixture) => fixture.data.cases);
+
+/** Where `snippet` is in `text`, across lines: its first occurrence. */
+const locateAcrossLines = (text: string, snippet: string, fileName: string): LineRange => {
+    const from = text.indexOf(snippet);
+    if (from < 0) {
+        throw new Error(`"${snippet}" is not in the source:\n${text}`);
+    }
+    const at = (index: number) => {
+        const lines = text.slice(0, index).split("\n");
+        return { line: lines.length - 1, offset: lines[lines.length - 1].length };
+    };
+    return { fileName, startLine: at(from), endLine: at(from + snippet.length) };
+};
+
+describe("IdentifierRenameLog over the formatted-rename corpus", () => {
+    it("has cases", () => {
+        expect(formattedRenames.length).toBeGreaterThan(0);
+    });
+
+    it.each(formattedRenames.flatMap((c) => c.nodes.map((node) => [c.name, node.after, c, node] as const)))(
+        "INVARIANT: the host's range covers the node where the source now has it, and is trusted: %s (%s)",
+        (_name, _node, c, node) => {
+            const log = new IdentifierRenameLog();
+            const host = log.trackHostRange(locateAcrossLines(c.before, node.before, "main.bal"))!;
+            log.complete(log.begin(), renameEditsFromTextEdits("main.bal", c.edits));
+            expect(log.current(host)).toEqual(locateAcrossLines(c.after, node.after, "main.bal"));
+            expect(log.isTrusted(host)).toBe(true);
+        }
+    );
+});
+
 describe("IdentifierRenameLog", () => {
     const rename = { fileName: "data_mappings.bal", line: 4, offset: 9, delta: -10 };
 
@@ -342,6 +387,55 @@ describe("IdentifierRenameLog", () => {
         log.record(rename);
         expect(log.current(name)).toEqual(range(9, "toEmp"));
         expect(log.current(person)).toEqual(range(22, "person"));
+    });
+
+    // The LS's edits alone leave out the formatting, which may have moved lines: a range read before
+    // may then cover something else, and is not to be saved at until it is read again.
+    it("does not trust a range moved by a rename whose edits are not exact, until it is read again", () => {
+        const log = new IdentifierRenameLog();
+        const person = personRange();
+        log.track(person);
+        log.complete(log.begin(), rename, false);
+        expect(log.isTrusted(person)).toBe(false);
+        const fresh = range(22, "person");
+        log.track(fresh);
+        expect(log.isTrusted(fresh)).toBe(true);
+        expect(log.isTrusted(undefined)).toBe(true);
+    });
+
+    // An edit from the middle of a node into what follows it leaves no place in the new text that is
+    // the node's end: the end goes to the end of the new text, and the range is not trusted.
+    it("does not trust a range an edit replaced text across, and keeps it from running past the edit", () => {
+        const log = new IdentifierRenameLog();
+        const node: LineRange = { fileName: "main.bal", startLine: { line: 0, offset: 0 }, endLine: { line: 1, offset: 10 } };
+        log.track(node);
+        // Old (1, 5) to (2, 3) replaced by "xy".
+        log.record({ fileName: "main.bal", line: 1, offset: 5, endLine: 2, endOffset: 3, delta: 0, newLines: 0, lastLineLength: 2 });
+        expect(log.current(node)).toEqual({ ...node, endLine: { line: 1, offset: 7 } });
+        expect(log.isTrusted(node)).toBe(false);
+    });
+
+    // Text inserted right at a range's end (a blank line the formatter adds after the node) or right at its start
+    // (indentation) belongs outside it.
+    it("keeps text inserted at a range's end after it, and at its start before it", () => {
+        const insert = (line: number, offset: number, text: string) =>
+            renameEditsFromTextEdits("main.bal", [{ newText: text, range: { start: { line, character: offset }, end: { line, character: offset } } }]);
+        const node: LineRange = { fileName: "main.bal", startLine: { line: 2, offset: 0 }, endLine: { line: 2, offset: 10 } };
+        expect(shiftRangeForRenames(node, [insert(2, 10, "\n")])).toEqual(node);
+        expect(shiftRangeForRenames(node, [insert(2, 0, "    ")]))
+            .toEqual({ ...node, startLine: { line: 2, offset: 4 }, endLine: { line: 2, offset: 14 } });
+    });
+
+    it("tells its subscribers when a rename gets its edits", () => {
+        const log = new IdentifierRenameLog();
+        const listener = jest.fn();
+        const stop = log.subscribe(listener);
+        log.complete(log.begin(), rename);
+        log.record(rename);
+        expect(listener).toHaveBeenCalledTimes(2);
+        stop();
+        log.record(rename);
+        expect(listener).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -572,5 +666,50 @@ describe("IdentifierEditor in-place renames", () => {
 
         expect(log.current(fresh)).toBe(fresh);
         expect(log.current(stale)).toEqual(fresh);
+    });
+
+    // After a rename the log could not follow, the next identifier's range may be on another identifier: renaming
+    // there could rename the wrong one, so the form says it can't, and asks the LS for nothing.
+    it("does not rename at a range a rename that left out the formatting may have moved", async () => {
+        const renameIdentifier = jest.fn(async () => ({
+            renamed: true,
+            exact: false,
+            textEdits: [{ newText: "toEmp", range: { start: { line: 4, character: 9 }, end: { line: 4, character: 24 } } }],
+        }));
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                renameIdentifier,
+                getExpressionDiagnostics: jest.fn(async () => ({ diagnostics: [] })),
+            }),
+        };
+        const fields = [
+            identifierField("functionName", "transformPerson", nameRange()),
+            identifierField("person", "person", personRange()),
+        ];
+        const log = new IdentifierRenameLog();
+        log.trackFields(fields);
+
+        renderWithForm(
+            <TestRpcContext.Provider value={{ rpcClient }}>
+                {fields.map((field) => <IdentifierEditor key={field.key} field={field} />)}
+            </TestRpcContext.Provider>,
+            { defaultValues: { functionName: "transformPerson", person: "person" }, renameLog: log }
+        );
+
+        await renameTo("functionName", 0, "toEmp");
+        fireEvent.click(document.querySelectorAll('[title="Rename"]')[1]);
+        const input = await waitFor(() => {
+            const editing = document.querySelector("vscode-text-field#person:not([readonly])");
+            expect(editing).not.toBeNull();
+            return editing!;
+        });
+        (input as HTMLInputElement).value = "p";
+        fireEvent.input(input);
+        await act(async () => {
+            fireEvent.click(screen.getByText("Save"));
+        });
+
+        await waitFor(() => expect(screen.getByText(/Could not rename person\. .*reopen the form/)).toBeTruthy());
+        expect(renameIdentifier).toHaveBeenCalledTimes(1);
     });
 });

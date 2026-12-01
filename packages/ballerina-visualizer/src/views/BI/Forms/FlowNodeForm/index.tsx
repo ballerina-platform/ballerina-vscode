@@ -69,6 +69,7 @@ import {
     getTypeCompletionSearchText,
     getInputModeFromTypes,
     IdentifierRenameLog,
+    useTrustedRange,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -412,6 +413,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     /** targetLineRange moved by the in-place renames made in this form since it was read. */
     const currentTargetLineRange = (): LineRange =>
         renameLogRef.current.current(trackedTargetLineRange) ?? targetLineRange;
+    // A rename changed the source in a way the log could not follow (it got only the LS's edits, or an edit replaced
+    // text across one of the node's ends): the moved range may not cover the node, and saving could overwrite what
+    // follows it. Saving stays blocked until the form is opened again and reads the node afresh.
+    const rangeTrusted = useTrustedRange(renameLogRef.current, trackedTargetLineRange);
+    const saveBlocked = renamingConfigurable || rangeUnresolved || !rangeTrusted;
     const [typeEditorState, setTypeEditorState] = useState<FlowNodeTypeEditorState>({ isOpen: false, newTypeValue: "" });
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,
     // also when it sits inside a sub-form (a Data Waits entry) whose values live in a nested form.
@@ -920,7 +926,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const handleOnSubmit = (data: FormValues, dirtyFields: any) => {
         // Not the values: a connection's can hold its configurables' values from Config.toml.
         console.log(">>> FlowNodeForm handleOnSubmit");
-        if (renamingConfigurableRef.current || rangeUnresolvedRef.current) {
+        if (renamingConfigurableRef.current || rangeUnresolvedRef.current
+            || !renameLogRef.current.isTrusted(trackedTargetLineRange)) {
             return;
         }
         if (node && targetLineRange) {
@@ -2608,7 +2615,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     visualizableField={visualizableField}
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
-                    disableSaveButton={disableSaveButton || renamingConfigurable || rangeUnresolved}
+                    disableSaveButton={disableSaveButton || saveBlocked}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}
@@ -2792,7 +2799,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     visualizableField={visualizableField}
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
-                    disableSaveButton={disableSaveButton || renamingConfigurable || rangeUnresolved}
+                    disableSaveButton={disableSaveButton || saveBlocked}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}

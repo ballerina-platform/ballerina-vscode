@@ -181,10 +181,17 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
         const lineRange = renameLog?.current(field.lineRange) ?? field.lineRange;
         // The source still has the old name: keep editing rather than show, log or keep (on
         // cancel) a name the source does not have.
-        const failRename = () => {
+        const failRename = (reason = "") => {
             saveButtonClicked.current = false;
-            setIdentifierErrorMsg(`Could not rename ${field.label ?? "the identifier"}.`);
+            setIdentifierErrorMsg(`Could not rename ${field.label ?? "the identifier"}.${reason}`);
         };
+        // An earlier rename changed the source in a way the form could not follow, so the range may now be on
+        // another identifier: renaming there could rename the wrong one.
+        if (renameLog && !renameLog.isTrusted(field.lineRange)) {
+            failRename(" The source changed after the form was opened; reopen the form to rename it.");
+            setIsSaving(false);
+            return;
+        }
         // The rename takes its place in the log before the source changes: a host that reads the source
         // again while it is in flight passes a range the rename has already moved.
         const slot = renameLog?.begin() ?? -1;
@@ -204,11 +211,14 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
             }
             // The extension host writes every rename through toSourceIdentifier; keep the form value in step with it
             const sourceName = toSourceIdentifier(String(tempValue));
-            // The LS's edits move every range the form read before the rename, references on the
-            // same line included. Without them, fall back to the one edit at the identifier.
+            // The rename's edits move every range the form read before it, references on the same line and
+            // lines the formatting joined or split included. Without them, fall back to the one edit at the
+            // identifier. Either way, edits the host says leave out some of what changed (the LS's alone, without
+            // the formatting) make those ranges untrusted.
+            const exact = response.exact !== false;
             const edits = renameEditsFromTextEdits(lineRange?.fileName, response.textEdits);
             if (edits.length > 0) {
-                renameLog?.complete(slot, edits);
+                renameLog?.complete(slot, edits, exact);
             } else if (lineRange?.startLine && typeof field.value === "string") {
                 // Both names as the source has them (issue\-number), so the shift matches the edit
                 renameLog?.complete(slot, {
@@ -216,7 +226,7 @@ export function IdentifierEditor(props: IdentifierEditorProps) {
                     line: lineRange.startLine.line,
                     offset: lineRange.startLine.offset,
                     delta: sourceName.length - field.value.length
-                });
+                }, exact);
             }
 
             setValue(field.key, sourceName);

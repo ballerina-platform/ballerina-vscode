@@ -32,6 +32,8 @@ const PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'in_place_rename_pro
 const CONNECTIONS_FILE = path.join(newProjectPath, 'connections.bal');
 const AUTOMATION_FILE = path.join(newProjectPath, 'automation.bal');
 const FUNCTIONS_FILE = path.join(newProjectPath, 'functions.bal');
+// Not formatted: the first rename formats it, which removes blank lines and so moves what follows them.
+const CLIENTS_FILE = path.join(newProjectPath, 'clients.bal');
 
 /** Puts a project file back as the template has it, before a test opens the artifact it holds. */
 function resetFromTemplate(file: string): void {
@@ -119,12 +121,12 @@ export default function createTests() {
         }
 
         /** Renames the connection in place through the name field's Rename control. */
-        async function renameInPlace(from: string, to: string): Promise<void> {
+        async function renameInPlace(from: string, to: string, file = CONNECTIONS_FILE): Promise<void> {
             if (await renameField(artifactWebView, 'variable', to) === 'failed') {
                 throw new Error(`Renaming ${from} -> ${to} failed in the form: "Could not rename"`);
             }
             // The rename is written straight to the source, before the form is saved.
-            await waitForFile(CONNECTIONS_FILE, (src) => src.includes(` ${to} = check new`) && !src.includes(` ${from} = check new`),
+            await waitForFile(file, (src) => new RegExp(`\\s${to} =`).test(src) && !src.includes(` ${from} `),
                 `the in-place rename ${from} -> ${to}`);
         }
 
@@ -178,6 +180,47 @@ export default function createTests() {
             const expected = 'final http:Client pc = check new ("https://foo.bar/shorter"); // renamed to a shorter name';
             if (!declarations(src).includes(expected) || declarations(src).length !== 2) {
                 throw new Error(`Expected the line:\n${expected}\nGot:\n${declarations(src).join('\n')}`);
+            }
+        });
+
+        // clients.bal is not formatted: the rename formats it, removing two of the blank lines above the connection, so
+        // the connection moves up two lines as well as getting shorter. A save at the range read at load, or at one
+        // moved by the rename's edits alone, writes over the wrong lines.
+        test('Rename a connection the formatting moves up, then update it', async () => {
+            logStep('Rename spacedClient -> sc in place, change the url, Update Connection');
+            await openConnection('spacedClient');
+            await renameInPlace('spacedClient', 'sc', CLIENTS_FILE);
+            await updateUrl('"https://foo.bar/moved"');
+
+            const src = await waitForFile(CLIENTS_FILE, (s) => s.includes('https://foo.bar/moved'), 'the updated url');
+            logStep(`clients.bal after save:\n${src}`);
+            const lines = src.split(/\r?\n/).map((line) => line.trimEnd());
+            const expected = [
+                'import ballerina/http;',
+                '',
+                'final http:Client sc = check new ("https://foo.bar/moved"); // moved up by the formatting',
+                'final http:Client splitClient =',
+                '    check new ("https://foo.bar/split"); // on two lines',
+            ];
+            if (lines.filter(Boolean).length !== 4 || expected.some((line, i) => lines[i] !== line)) {
+                throw new Error(`Expected clients.bal to start:\n${expected.join('\n')}\nGot:\n${src}`);
+            }
+        });
+
+        // A declaration over two lines: the range spans them, and the save must replace both, not one.
+        test('Rename a connection declared over two lines, then update it', async () => {
+            logStep('Rename splitClient -> sp in place, change the url, Update Connection');
+            await openConnection('splitClient');
+            await renameInPlace('splitClient', 'sp', CLIENTS_FILE);
+            await updateUrl('"https://foo.bar/two-lines"');
+
+            const src = await waitForFile(CLIENTS_FILE, (s) => s.includes('https://foo.bar/two-lines'), 'the updated url');
+            logStep(`clients.bal after save:\n${src}`);
+            // The save may write the declaration on one line or two; what matters is that it replaced all of it.
+            const words = src.replace(/\s+/g, ' ').trim();
+            const declaration = /final http:Client sp = check new \("https:\/\/foo\.bar\/two-lines"\); \/\/ on two lines$/;
+            if (!declaration.test(words) || (src.match(/check new/g) ?? []).length !== 2 || src.includes('foo.bar/split')) {
+                throw new Error(`Unexpected clients.bal after save:\n${src}`);
             }
         });
 

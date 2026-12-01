@@ -78,63 +78,102 @@ export function sameFile(a: string | undefined, b: string | undefined): boolean 
     return absolute.endsWith("/" + relative.replace(/^\.\//, ""));
 }
 
+/** Which end of a range a position is: text inserted right at it belongs outside the range either way. */
+type Side = "start" | "end";
+
+/** A range moved through renames, and whether that can be relied on. */
+interface MappedRange {
+    range: LineRange;
+    /** False when an edit replaced text across one of its ends, or left its end before its start. */
+    certain: boolean;
+}
+
+/** A position moved through edits; `certain` is false when an edit replaced the text around it. */
+interface MappedPosition {
+    position: LinePosition;
+    certain: boolean;
+}
+
+const isBefore = (a: LinePosition, b: LinePosition): boolean =>
+    a.line < b.line || (a.line === b.line && a.offset < b.offset);
+
 /**
- * Where a position is after one edit. A position before the edit's end (or inside what it replaced) stays.
- * One on the edit's last line, after it, follows the new text; one on a later line moves by the lines the
- * edit added or removed.
+ * Where a position is after one edit. One before the edit stays and one after it follows the new text: on the edit's
+ * last line it keeps its distance from the edit's end, and on a later line it moves by the lines the edit added or
+ * removed. Text inserted right at a position goes before a range's start and after its end, outside the range. A
+ * position inside the text the edit replaced has no counterpart in the new text: a start goes to the edit's start
+ * and an end to the end of the new text, and the result is not certain.
  */
-const mapThroughEdit = (position: LinePosition, edit: AppliedRename): LinePosition => {
-    const endLine = edit.endLine ?? edit.line;
-    const endOffset = edit.endOffset ?? edit.offset + 1;
-    if (position.line < endLine || (position.line === endLine && position.offset < endOffset)) {
-        return position;
+const mapThroughEdit = ({ position, certain }: MappedPosition, edit: AppliedRename, side: Side): MappedPosition => {
+    const start = { line: edit.line, offset: edit.offset };
+    const end = { line: edit.endLine ?? edit.line, offset: edit.endOffset ?? edit.offset + 1 };
+    const isInsertion = !isBefore(start, end);
+    const atStart = position.line === start.line && position.offset === start.offset;
+    // Before the edit; or at the start of text it replaces, which the position's range begins or ends at; or at
+    // text inserted after a range's end.
+    if (isBefore(position, start) || (atStart && (!isInsertion || side === "end"))) {
+        return { position, certain };
     }
     const newLines = edit.newLines ?? 0;
-    if (position.line > endLine) {
-        const lines = newLines - (endLine - edit.line);
-        return lines === 0 ? position : { ...position, line: position.line + lines };
-    }
     // The length of the new text's last line; for a one-line edit, the replaced length plus the change.
-    const lastLineLength = edit.lastLineLength ?? (endOffset - edit.offset) + edit.delta;
-    const line = edit.line + newLines;
-    const offset = (newLines === 0 ? edit.offset : 0) + lastLineLength + (position.offset - endOffset);
-    return line === position.line && offset === position.offset ? position : { ...position, line, offset };
+    const lastLineLength = edit.lastLineLength ?? (end.offset - start.offset) + edit.delta;
+    const newEnd = { line: start.line + newLines, offset: (newLines === 0 ? start.offset : 0) + lastLineLength };
+    if (isBefore(position, end)) {
+        return { position: { ...position, ...(side === "start" ? start : newEnd) }, certain: false };
+    }
+    if (position.line > end.line) {
+        const lines = newLines - (end.line - start.line);
+        return lines === 0 ? { position, certain } : { position: { ...position, line: position.line + lines }, certain };
+    }
+    const offset = newEnd.offset + (position.offset - end.offset);
+    return newEnd.line === position.line && offset === position.offset
+        ? { position, certain }
+        : { position: { ...position, line: newEnd.line, offset }, certain };
 };
 
 /**
  * Where a position is after a rename's edits, all in the coordinates before it. They are applied from the end
  * of the file back, so each edit's coordinates still hold when it is applied.
  */
-const shiftPosition = (position: LinePosition, edits: AppliedRename[]): LinePosition => {
+const shiftPosition = (position: LinePosition, edits: AppliedRename[], side: Side): MappedPosition => {
     if (!position) {
-        return position;
+        return { position, certain: true };
     }
     return [...edits]
-        // At one start, the edit that reaches further first: a replacement there, then a line inserted before it.
+        // At one start, the edit that reaches further first: a replacement there, then text inserted before it.
         .sort((a, b) => b.line - a.line || b.offset - a.offset
             || (b.endLine ?? b.line) - (a.endLine ?? a.line) || (b.endOffset ?? b.offset + 1) - (a.endOffset ?? a.offset + 1))
-        .reduce(mapThroughEdit, position);
+        .reduce<MappedPosition>((mapped, edit) => mapThroughEdit(mapped, edit, side), { position, certain: true });
 };
+
+/** shiftRangeForRenames, saying also whether the range it gives can be relied on. */
+function mapRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): MappedRange {
+    return renames.reduce<MappedRange>(({ range: current, certain }, rename) => {
+        const edits = rename.filter((edit) => sameFile(current.fileName, edit.fileName));
+        if (edits.length === 0) {
+            return { range: current, certain };
+        }
+        const startLine = shiftPosition(current.startLine, edits, "start");
+        const endLine = shiftPosition(current.endLine, edits, "end");
+        const inOrder = !startLine.position || !endLine.position || !isBefore(endLine.position, startLine.position);
+        return {
+            range: startLine.position === current.startLine && endLine.position === current.endLine
+                ? current
+                : { ...current, startLine: startLine.position, endLine: endLine.position },
+            certain: certain && startLine.certain && endLine.certain && inOrder,
+        };
+    }, { range, certain: true });
+}
 
 /**
  * Moves a range through renames applied after it was read, in the order they were applied. Renaming a
  * function moves its parameters, renaming a parameter moves the ones after it, a reference on the same line
  * (a default such as `f(int a, int b = a, string c)`) moves what follows it too, and lines the formatting
- * added or removed move what comes after them. Each rename's edits are in the coordinates the previous
- * rename left.
+ * joined, split, added or removed move what comes after them. Each rename's edits are in the coordinates the
+ * previous rename left.
  */
 export function shiftRangeForRenames(range: LineRange, renames: AppliedRenameEdits[]): LineRange {
-    return renames.reduce((current, rename) => {
-        const edits = rename.filter((edit) => sameFile(current.fileName, edit.fileName));
-        if (edits.length === 0) {
-            return current;
-        }
-        const startLine = shiftPosition(current.startLine, edits);
-        const endLine = shiftPosition(current.endLine, edits);
-        return startLine === current.startLine && endLine === current.endLine
-            ? current
-            : { ...current, startLine, endLine };
-    }, range);
+    return mapRangeForRenames(range, renames).range;
 }
 
 /** A rename's text edits (what it changed in the file) as the log keeps them. */
@@ -181,6 +220,9 @@ const sameRange = (a: LineRange, b: LineRange): boolean =>
  */
 export class IdentifierRenameLog {
     private readonly renames: AppliedRenameEdits[] = [];
+    /** The places of renames whose edits may leave out some of what changed (see complete). */
+    private readonly inexact = new Set<number>();
+    private readonly listeners = new Set<() => void>();
     private readonly trackedFrom = new WeakMap<object, number>();
     private hostRange: LineRange | undefined;
 
@@ -235,18 +277,28 @@ export class IdentifierRenameLog {
         return this.renames.length - 1;
     }
 
-    /** Gives a rename begun earlier its edits: what it changed, or a single edit at the identifier. */
-    complete(slot: number, rename: AppliedRename | AppliedRename[]) {
+    /**
+     * Gives a rename begun earlier its edits: what it changed, or a single edit at the identifier.
+     *
+     * `exact`: the edits are everything the rename changed in the file, the formatting after it included. When they
+     * are not (the LS's rename edits alone, or the one edit at the identifier), a range read before the rename can
+     * no longer be relied on: see isTrusted.
+     */
+    complete(slot: number, rename: AppliedRename | AppliedRename[], exact = true) {
         if (slot >= 0 && slot < this.renames.length) {
             this.renames[slot] = asEdits(rename);
+            this.setExact(slot, exact);
+            this.notify();
         }
     }
 
-    /** Logs one rename made now: what it changed, or a single edit at the identifier when that is not known. */
-    record(rename: AppliedRename | AppliedRename[]) {
+    /** Logs one rename made now: what it changed, or a single edit at the identifier (see complete for `exact`). */
+    record(rename: AppliedRename | AppliedRename[], exact = true) {
         const edits = asEdits(rename);
         if (edits.length > 0) {
             this.renames.push(edits);
+            this.setExact(this.renames.length - 1, exact);
+            this.notify();
         }
     }
 
@@ -254,5 +306,43 @@ export class IdentifierRenameLog {
     current(range: LineRange | undefined): LineRange | undefined {
         const from = range ? this.trackedFrom.get(range) : undefined;
         return from === undefined ? range : shiftRangeForRenames(range, this.renames.slice(from));
+    }
+
+    /**
+     * Whether `current` can be relied on for a range: every rename since it was read gave all it changed, and none
+     * replaced text across one of the range's ends. A range that can't is not to be written to, or renamed at, until
+     * it is read again; an untracked range is taken as it is.
+     */
+    isTrusted(range: LineRange | undefined): boolean {
+        const from = range ? this.trackedFrom.get(range) : undefined;
+        if (from === undefined) {
+            return true;
+        }
+        for (let slot = from; slot < this.renames.length; slot++) {
+            if (this.inexact.has(slot)) {
+                return false;
+            }
+        }
+        return mapRangeForRenames(range, this.renames.slice(from)).certain;
+    }
+
+    /** Calls `listener` whenever a rename is logged with its edits; returns the call that stops it. */
+    subscribe(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    }
+
+    private setExact(slot: number, exact: boolean) {
+        if (exact) {
+            this.inexact.delete(slot);
+        } else {
+            this.inexact.add(slot);
+        }
+    }
+
+    private notify() {
+        this.listeners.forEach((listener) => listener());
     }
 }

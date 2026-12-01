@@ -29,6 +29,7 @@ import {
     FormField,
     FormImports,
     IdentifierRenameLog,
+    useTrustedRange,
 } from "@wso2/ballerina-side-panel";
 import { convertNodePropertiesToFormFields, getFormProperties, getImportsForFormFields } from "../../../../utils/bi";
 import { cloneDeep } from "lodash";
@@ -119,6 +120,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
 
     const { rpcClient } = useRpcContext();
     const { addModal, closeModal, popModal } = useModalStack();
+    // A rename the log could not follow leaves the node's range unreliable: saving waits until the form reopens.
+    const rangeTrusted = useTrustedRange(renameLog, targetLineRange);
     const [knowledgeBaseFields, setKnowledgeBaseFields] = useState<FormField[]>([]);
     const [formImports, setFormImports] = useState<FormImports>({});
     const [isFormValid, setIsFormValid] = useState(true);
@@ -246,6 +249,9 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     };
 
     const handleSubmit = async () => {
+        if (renameLog && !renameLog.isTrusted(targetLineRange)) {
+            return;
+        }
         try {
             setSaving(true);
             const knowledgeBaseNode = mergeFormDataWithFlowNode(knowledgeBaseFormValues,
@@ -305,7 +311,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 nestedForm={!footerActionButton}
                                 footerActionButton={footerActionButton}
                                 onSubmit={handleSubmit}
-                                disableSaveButton={!isFormValid}
+                                disableSaveButton={!isFormValid || !rangeTrusted}
                                 isSaving={showProgressIndicator || saving}
                                 onChange={(fieldKey, value, allValues) => {
                                     updateNodePropertyValue(fieldKey, value);
