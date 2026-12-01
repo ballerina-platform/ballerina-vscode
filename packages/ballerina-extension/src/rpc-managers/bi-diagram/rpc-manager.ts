@@ -181,6 +181,8 @@ import {
     UpdateProjectTitleRequest,
     UpdatePackageTitleRequest,
     DeclarationReferencesRequest,
+    ExpressionHighlightsRequest,
+    ExpressionHighlightsResponse,
     DeclarationReferencesResponse,
     SyntaxTreeResponse,
     SuggestedProjectDefaultsResponse,
@@ -253,6 +255,7 @@ import { getRepoRoot, hasContextYaml as hasReadableContextYaml } from "../platfo
 import { notifyOnIdentifierUpdated } from "../../RPCLayer";
 import { openView } from "../../stateMachine";
 import { detectEol } from "../../features/ai/utils/eol-utils";
+import { getExpressionHighlights } from "../../features/editor-support/expression-highlights";
 
 function ensureGitignoreEntry(projectRoot: string): void {
     const gitignorePath = path.join(projectRoot, '.gitignore');
@@ -2931,6 +2934,15 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         } catch (error) {
             console.error(">>> failed to find references of a declaration", error);
             return {};
+        }
+    }
+
+    async getExpressionHighlights(params: ExpressionHighlightsRequest): Promise<ExpressionHighlightsResponse> {
+        try {
+            return { highlights: await getExpressionHighlights(params.expression, params.kind) };
+        } catch (error) {
+            console.error(">>> Error highlighting expression", error);
+            return { highlights: [] };
         }
     }
 

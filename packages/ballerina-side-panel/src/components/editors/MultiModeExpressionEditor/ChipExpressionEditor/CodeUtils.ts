@@ -959,7 +959,7 @@ export const buildNeedTokenRefetchListner = (onTrigger: () => void) => {
 }
 
 export const buildOnChangeListner = (
-    onTrigeer: (newValue: string, cursor: CursorInfo) => void,
+    onTrigeer: (newValue: string, cursor: CursorInfo, typed: boolean) => void,
     containerRef?: React.RefObject<HTMLElement>
 ) => {
     const onChangeListner = EditorView.updateListener.of((update) => {
@@ -984,7 +984,7 @@ export const buildOnChangeListner = (
                 position: cursorPos,
                 isFlipped
             };
-            onTrigeer(newValue, cursorInfo);
+            onTrigeer(newValue, cursorInfo, update.transactions.some(tr => tr.isUserEvent("input.type") || tr.isUserEvent("delete")));
         }
     });
     return onChangeListner;

@@ -349,3 +349,23 @@ export interface DeclarationReference {
 export interface DeclarationReferencesResponse {
     references?: DeclarationReference[];
 }
+
+/** A type field holds a type descriptor, whose bare names the grammar alone reads as variables. */
+export type ExpressionHighlightKind = "expression" | "type";
+
+export interface ExpressionHighlightsRequest {
+    expression: string;
+    kind?: ExpressionHighlightKind;
+}
+
+/** A run of the expression drawn in one theme colour; offsets are into the request's text. */
+export interface ExpressionHighlight {
+    start: number;
+    end: number;
+    color: string;
+    fontStyle?: string;
+}
+
+export interface ExpressionHighlightsResponse {
+    highlights: ExpressionHighlight[];
+}

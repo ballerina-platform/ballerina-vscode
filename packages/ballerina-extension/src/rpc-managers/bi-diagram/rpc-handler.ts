@@ -201,7 +201,9 @@ import {
     updateProjectTitle,
     updatePackageTitle,
     DeclarationReferencesRequest,
-    getDeclarationReferences
+    getDeclarationReferences,
+    ExpressionHighlightsRequest,
+    getExpressionHighlights
 } from "@wso2/ballerina-core";
 import { Messenger } from "vscode-messenger";
 import { BiDiagramRpcManager } from "./rpc-manager";
@@ -312,5 +314,6 @@ export function registerBiDiagramRpcHandlers(messenger: Messenger) {
     messenger.onRequest(updateProjectTitle, (args: UpdateProjectTitleRequest) => rpcManger.updateProjectTitle(args));
     messenger.onRequest(updatePackageTitle, (args: UpdatePackageTitleRequest) => rpcManger.updatePackageTitle(args));
     messenger.onRequest(getDeclarationReferences, (args: DeclarationReferencesRequest) => rpcManger.getDeclarationReferences(args));
+    messenger.onRequest(getExpressionHighlights, (args: ExpressionHighlightsRequest) => rpcManger.getExpressionHighlights(args));
     messenger.onRequest(getSuggestedProjectDefaults, (args: { isInProject: boolean }) => rpcManger.getSuggestedProjectDefaults(args));
 }

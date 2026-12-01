@@ -116,6 +116,14 @@ module.exports = {
         path.resolve(__dirname, 'node_modules', 'pako', 'dist', 'pako.min.js'),
       ],
       outputRelativePath: path.join('..', 'resources', 'jslibs', 'webviewCommons.js')
-    })
+    }),
+    // The TextMate tokenizer that colours expression fields loads this at runtime; node_modules is not packaged.
+    {
+      apply(compiler) {
+        compiler.hooks.afterEmit.tap('CopyOnigWasm', () => {
+          fs.copyFileSync(require.resolve('vscode-oniguruma/release/onig.wasm'), path.resolve(__dirname, 'dist', 'onig.wasm'));
+        });
+      }
+    }
   ]
 };

@@ -26,6 +26,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { sql } from "@codemirror/lang-sql";
 import { EditorState } from "@codemirror/state";
 import { stringLiteral, stringLiteralText } from "@wso2/ballerina-core";
+import type { ExpressionHighlightKind } from "@wso2/ballerina-core";
 
 
 const customSqlHighlightStyle = HighlightStyle.define([
@@ -250,6 +251,36 @@ export class ExpressionModeEditorConfig extends ChipExpressionEditorDefaultConfi
     }
     getHelperInsertionWrap(doc: string, pos: number): HelperInsertionWrap {
         return getHelperInsertionWrap(doc, pos);
+    }
+    getHighlightKind(): ExpressionHighlightKind {
+        return "expression";
+    }
+}
+
+type Adornment = ReturnType<ChipExpressionEditorDefaultConfiguration["getAdornment"]>;
+
+// A Type field: plain source coloured as a type, where the type picker is the only helper.
+export class TypeModeEditorConfig extends ChipExpressionEditorDefaultConfiguration {
+    constructor(private readonly adornment: Adornment, private readonly hasTypeHelper: boolean) {
+        super();
+    }
+    showHelperPane(): boolean {
+        return this.hasTypeHelper;
+    }
+    keepsHelperOpenWhileTyping(): boolean {
+        return this.hasTypeHelper;
+    }
+    showChips(): boolean {
+        return false;
+    }
+    acceptsInserts(): boolean {
+        return false;
+    }
+    getAdornment(): Adornment {
+        return this.adornment;
+    }
+    getHighlightKind(): ExpressionHighlightKind {
+        return "type";
     }
 }
 

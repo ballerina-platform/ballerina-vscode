@@ -67,6 +67,8 @@ import { InputMode } from "../types";
 import { AssistButton } from "../../../FieldAssist/FieldAssist";
 import { useInsertTarget, useInsertTargetContext } from "../../../../../context/insertTarget";
 import { composeHelperInsertion, NO_WRAP } from "../stringContext";
+import { expressionHighlighting } from "../expressionHighlights";
+import { useRpcContext } from "@wso2/ballerina-rpc-client";
 
 export type ChipExpressionEditorComponentProps = {
     autoFocus?: boolean;
@@ -123,6 +125,7 @@ const editorRadius = (hasAdornment: boolean) =>
 
 export const ChipExpressionEditorComponent = (props: ChipExpressionEditorComponentProps) => {
     const { configuration = new ChipExpressionEditorConfig() } = props;
+    const { rpcClient } = useRpcContext();
     const normalizedValue = coerceChipEditorValue(props.value);
     const editorRef = useRef<HTMLDivElement>(null);
     const helperPaneRef = useRef<HTMLDivElement>(null);
@@ -203,7 +206,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         setIsTokenUpdateScheduled(true);
     });
 
-    const handleChangeListner = buildOnChangeListner((newValue, cursor) => {
+    const handleChangeListner = buildOnChangeListner((newValue, cursor, typed) => {
         completionsFetchScheduledRef.current = true;
         props.onChange(configuration.deserializeValue(newValue), cursor.position.to);
         const textBeforeCursor = newValue.slice(0, cursor.position.to);
@@ -211,7 +214,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         const isTrigger = lastNonSpaceChar === '+' || lastNonSpaceChar === ':';
         const isRangeSelection = cursor.position.to !== cursor.position.from;
 
-        if (newValue === '' || isTrigger || isRangeSelection) {
+        if (newValue === '' || isTrigger || isRangeSelection || (typed && configuration.keepsHelperOpenWhileTyping())) {
             setHelperPaneState({ isOpen: true, top: cursor.top, left: cursor.left, isFlipped: cursor.isFlipped });
         } else {
             setHelperPaneState({ isOpen: false, top: 0, left: 0 });
@@ -263,6 +266,9 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
 
         if (options.closeHelperPane) {
             setHelperPaneState(prev => ({ ...prev, isOpen: false }));
+        }
+        if (options?.replaceFullText && value === view.state.doc.toString()) {
+            return;
         }
 
         // Use saved selection if available, otherwise fall back to current selection
@@ -348,6 +354,10 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
             doc: configuration.serializeValue(normalizedValue ?? ""),
             extensions: [
                 ...(configuration.getPlugins()),
+                ...(configuration.getHighlightKind() && rpcClient
+                    ? [expressionHighlighting(async (expression) => (await rpcClient.getBIDiagramRpcClient()
+                        .getExpressionHighlights({ expression, kind: configuration.getHighlightKind() })).highlights)]
+                    : []),
                 history(),
                 dropCursor(),
                 insertDropHandler,
@@ -534,7 +544,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     });
 
     const showToggle = props.showHelperPaneToggle !== false && props.isExpandedVersion;
-    const adornment = !props.isInExpandedMode && !props.hideFxButton && configuration.getAdornment()({ onClick: () => openPickerRef.current?.() });
+    const adornment = !props.isInExpandedMode && !props.hideFxButton && configuration.getAdornment()({ onClick: () => openPickerRef.current?.() || handleKeyboardToggle() });
 
     return (
         <>

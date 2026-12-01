@@ -157,6 +157,9 @@ import {
     DeclarationReferencesRequest,
     DeclarationReferencesResponse,
     getDeclarationReferences,
+    ExpressionHighlightsRequest,
+    ExpressionHighlightsResponse,
+    getExpressionHighlights,
     VerifyTypeDeleteRequest,
     VerifyTypeDeleteResponse,
     VisibleTypesRequest,
@@ -694,5 +697,9 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     getDeclarationReferences(params: DeclarationReferencesRequest): Promise<DeclarationReferencesResponse> {
         return this._messenger.sendRequest(getDeclarationReferences, HOST_EXTENSION, params);
+    }
+
+    getExpressionHighlights(params: ExpressionHighlightsRequest): Promise<ExpressionHighlightsResponse> {
+        return this._messenger.sendRequest(getExpressionHighlights, HOST_EXTENSION, params);
     }
 }
