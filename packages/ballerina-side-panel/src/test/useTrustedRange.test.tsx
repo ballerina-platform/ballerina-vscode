@@ -73,17 +73,24 @@ describe("useTrustedRange", () => {
         expect(result.current).toBe(true);
     });
 
-    it("stops listening to the log when unmounted", () => {
+    // Through the log's public API: the stop function subscribe returned is called on unmount. (React drops
+    // updates to an unmounted hook, so a listener left behind would not show in its result.)
+    it("stops following the log when unmounted", () => {
         const log = new IdentifierRenameLog();
-        const subscribe = jest.spyOn(log, "subscribe");
+        const stopped = jest.fn();
+        const subscribe = log.subscribe.bind(log);
+        jest.spyOn(log, "subscribe").mockImplementation((listener) => {
+            const stop = subscribe(listener);
+            return () => {
+                stopped();
+                stop();
+            };
+        });
         const { unmount } = renderHook(() => useTrustedRange(log, nodeRange()));
-        const unsubscribe = subscribe.mock.results[0].value as () => void;
-        const listeners = (log as unknown as { listeners: Set<() => void> }).listeners;
-        expect(listeners.size).toBe(1);
-        expect(typeof unsubscribe).toBe("function");
+        expect(stopped).not.toHaveBeenCalled();
 
         unmount();
 
-        expect(listeners.size).toBe(0);
+        expect(stopped).toHaveBeenCalledTimes(1);
     });
 });

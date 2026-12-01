@@ -16,30 +16,107 @@
  * under the License.
  */
 
-// wso2/product-integrator#3093: after an in-place rename in a flow node's form, the model refresh gave the form the
-// refreshed copy of its node (a new id), which remounted the form, dropped what was typed since the rename, and
-// left the new form at the range read before the rename. The form follows its own renames, so a refresh leaves
-// its node as it is.
+// wso2/product-integrator#3093. The flow diagram drives an InPlaceRenameTracker from four places: the open form
+// reporting its own renames (FlowNodeForm's onInPlaceRenameChange), the extension's rename broadcast
+// (onIdentifierUpdated), the refreshes that swap the selected node for its copy, and the submit / panel close.
+// These sequences are the ones the diagram goes through; that the diagram makes these calls is covered end to end
+// (ballerina-extension e2e in-place-rename.spec.ts, "Flow diagram: rename a variable in place, then save the node").
 
-import { keepsFormNodeOnRefresh } from "../../../../views/BI/FlowDiagram/formRefresh";
+import { InPlaceRenameTracker } from "../../../../views/BI/FlowDiagram/formRefresh";
 
-describe("keepsFormNodeOnRefresh (#3093)", () => {
-    const node = { id: "35982", codedata: { node: "VARIABLE" } };
+interface Node { id: string; }
 
-    it("keeps the node of a form that renamed it in place", () => {
-        expect(keepsFormNodeOnRefresh(node, node)).toBe(true);
+describe("InPlaceRenameTracker (#3093)", () => {
+    const opened: Node = { id: "35982" };
+    const refreshed: Node = { id: "35986" };
+    const refreshedAgain: Node = { id: "35990" };
+
+    // The form renames, the broadcast arrives while the rename is in flight, and the refresh swaps the node.
+    it("keeps the panel on the node the form was opened with across the refreshes after its own rename", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.identifierUpdated();
+        tracker.setFormRenaming(false, opened);
+        tracker.replaceSelected(opened, refreshed);
+
+        expect(tracker.panelNode(refreshed)).toBe(opened);
+        expect(tracker.keepsFormRange(refreshed)).toBe(true);
+
+        tracker.replaceSelected(refreshed, refreshedAgain);
+        expect(tracker.panelNode(refreshedAgain)).toBe(opened);
     });
 
-    it("lets a refresh update a form that renamed nothing", () => {
-        expect(keepsFormNodeOnRefresh(node, undefined)).toBe(false);
+    // The refresh can land before the broadcast: the form reported the rename when it began, so the order does not
+    // matter.
+    it("keeps the node when the refresh lands before the rename is reported", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.replaceSelected(opened, refreshed);
+        tracker.identifierUpdated();
+        tracker.setFormRenaming(false, refreshed);
+
+        expect(tracker.panelNode(refreshed)).toBe(opened);
     });
 
-    // A rename made while another node's form was open says nothing about this one.
-    it("lets a refresh update a form other than the one that renamed", () => {
-        expect(keepsFormNodeOnRefresh(node, { id: "35982", codedata: { node: "VARIABLE" } })).toBe(false);
+    it("keeps following across a second rename made after a refresh", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.setFormRenaming(false, opened);
+        tracker.replaceSelected(opened, refreshed);
+        tracker.setFormRenaming(true, refreshed);
+        tracker.identifierUpdated();
+        tracker.setFormRenaming(false, refreshed);
+        tracker.replaceSelected(refreshed, refreshedAgain);
+
+        expect(tracker.panelNode(refreshedAgain)).toBe(opened);
     });
 
-    it("keeps nothing when no form is open", () => {
-        expect(keepsFormNodeOnRefresh(undefined, undefined)).toBe(false);
+    // A type renamed in the type editor while the form is open: it is not in the form's log, so the form gives up
+    // its node to the refresh and the submit patches its range, as before.
+    it("lets the refresh give the form its node after a rename the form did not make", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.identifierUpdated();
+        tracker.replaceSelected(opened, refreshed);
+
+        expect(tracker.panelNode(refreshed)).toBe(refreshed);
+        expect(tracker.keepsFormRange(refreshed)).toBe(false);
+    });
+
+    it("gives up the form's node when another rename is reported after its own", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.setFormRenaming(false, opened);
+        tracker.replaceSelected(opened, refreshed);
+        tracker.identifierUpdated();
+
+        expect(tracker.panelNode(refreshed)).toBe(refreshed);
+        expect(tracker.keepsFormRange(refreshed)).toBe(false);
+    });
+
+    it("stops following when another node is selected", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.setFormRenaming(false, opened);
+        const other: Node = { id: "40000" };
+
+        expect(tracker.panelNode(other)).toBe(other);
+        expect(tracker.keepsFormRange(other)).toBe(false);
+    });
+
+    it("stops following once the form is closed", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        tracker.setFormRenaming(true, opened);
+        tracker.setFormRenaming(false, opened);
+        tracker.replaceSelected(opened, refreshed);
+        tracker.release();
+
+        expect(tracker.panelNode(refreshed)).toBe(refreshed);
+        expect(tracker.keepsFormRange(refreshed)).toBe(false);
+    });
+
+    it("follows nothing when no form is open", () => {
+        const tracker = new InPlaceRenameTracker<Node>();
+        expect(tracker.panelNode(undefined)).toBeUndefined();
+        expect(tracker.keepsFormRange(undefined)).toBe(false);
     });
 });

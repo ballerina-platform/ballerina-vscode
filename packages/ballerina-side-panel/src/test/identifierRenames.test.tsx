@@ -449,16 +449,18 @@ describe("IdentifierRenameLog", () => {
         expect(log.isPending(slot)).toBe(false);
     });
 
-    it("tells its subscribers when a rename gets its edits", () => {
+    // A host learns both that a rename of its own is under way (isRenaming) and when it has its edits.
+    it("tells its subscribers when a rename begins and when it gets its edits", () => {
         const log = new IdentifierRenameLog();
-        const listener = jest.fn();
-        const stop = log.subscribe(listener);
-        log.complete(log.begin(), rename);
+        const renaming: boolean[] = [];
+        const stop = log.subscribe(() => renaming.push(log.isRenaming()));
+        const slot = log.begin();
+        log.complete(slot, rename);
         log.record(rename);
-        expect(listener).toHaveBeenCalledTimes(2);
+        expect(renaming).toEqual([true, false, false]);
         stop();
         log.record(rename);
-        expect(listener).toHaveBeenCalledTimes(2);
+        expect(renaming).toHaveLength(3);
     });
 });
 

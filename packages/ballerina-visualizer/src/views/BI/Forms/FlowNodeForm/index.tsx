@@ -203,6 +203,11 @@ interface FlowNodeFormProps {
     isGraphql?: boolean;
     submitText?: string;
     onSubmit: (node?: FlowNode, editorConfig?: EditorConfig, formImports?: FormImports, rawFormValues?: FormValues) => void;
+    /**
+     * Called when an in-place rename (IdentifierEditor) of this form's begins (true) and when it ends (false), so the
+     * host can tell the form's own renames from other ones it hears about.
+     */
+    onInPlaceRenameChange?: (renaming: boolean) => void;
     showProgressIndicator?: boolean;
     subPanelView?: SubPanelView;
     openSubPanel?: (subPanel: SubPanel) => void;
@@ -355,6 +360,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         showProgressIndicator,
         isGraphql,
         onSubmit,
+        onInPlaceRenameChange,
         subPanelView,
         openSubPanel,
         updatedExpressionField,
@@ -418,6 +424,19 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     // text across one of the node's ends): the moved range may not cover the node, and saving could overwrite what
     // follows it. Saving stays blocked until the form is opened again and reads the node afresh.
     const rangeTrusted = useTrustedRange(renameLogRef.current, trackedTargetLineRange);
+    // Tells the host when an in-place rename of this form's is in flight (see onInPlaceRenameChange).
+    const onInPlaceRenameChangeRef = useRef(onInPlaceRenameChange);
+    onInPlaceRenameChangeRef.current = onInPlaceRenameChange;
+    useEffect(() => {
+        const log = renameLogRef.current;
+        let renaming = false;
+        return log.subscribe(() => {
+            if (log.isRenaming() !== renaming) {
+                renaming = log.isRenaming();
+                onInPlaceRenameChangeRef.current?.(renaming);
+            }
+        });
+    }, []);
     const saveBlocked = renamingConfigurable || rangeUnresolved || !rangeTrusted;
     const [typeEditorState, setTypeEditorState] = useState<FlowNodeTypeEditorState>({ isOpen: false, newTypeValue: "" });
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,

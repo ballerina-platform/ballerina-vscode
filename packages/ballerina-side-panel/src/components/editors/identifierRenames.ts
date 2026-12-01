@@ -284,6 +284,7 @@ export class IdentifierRenameLog {
     begin(): number {
         this.renames.push([]);
         this.pending.add(this.renames.length - 1);
+        this.notify();
         return this.renames.length - 1;
     }
 
@@ -361,7 +362,7 @@ export class IdentifierRenameLog {
         return mapRangeForRenames(range, this.renames.slice(from)).certain;
     }
 
-    /** Calls `listener` whenever a rename is logged with its edits; returns the call that stops it. */
+    /** Calls `listener` whenever a rename begins or is logged with its edits; returns the call that stops it. */
     subscribe(listener: () => void): () => void {
         this.listeners.add(listener);
         return () => {

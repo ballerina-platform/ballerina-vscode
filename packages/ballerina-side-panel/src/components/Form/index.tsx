@@ -1417,7 +1417,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                 </S.FormDiagnosticsContainer>
             )}
             {saveBlockedReason && (
-                <S.FormDiagnosticsContainer data-testid="form-save-blocked">
+                <S.FormDiagnosticsContainer data-testid="form-save-blocked" role="status">
                     <Banner type="warning" icon={<Codicon name="warning" />} message={saveBlockedReason} />
                 </S.FormDiagnosticsContainer>
             )}
