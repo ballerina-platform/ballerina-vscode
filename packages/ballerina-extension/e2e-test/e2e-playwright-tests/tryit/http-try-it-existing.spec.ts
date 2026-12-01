@@ -19,7 +19,7 @@ import { expect, test } from '@playwright/test';
 import * as path from 'path';
 import * as os from 'os';
 import fs from 'fs';
-import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, domClick, initTest, logStep, newProjectPath, page, toggleNotifications } from '../utils/helpers';
+import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, domClick, initTest, logStep, newProjectPath, page, runPaletteCommand, toggleNotifications } from '../utils/helpers';
 import { switchToIFrame } from '@wso2/playwright-vscode-tester';
 
 type WebView = NonNullable<Awaited<ReturnType<typeof switchToIFrame>>>;
@@ -98,7 +98,7 @@ async function openServiceDesignerForExistingService(webview: WebView) {
 /**
  * Runs every cell of the open notebook. In a narrow notebook editor, such as the split one in the 1024x720
  * Windows runner window, VS Code moves "Run All" from the toolbar into its "..." menu; then run the same
- * command from the palette, typing only once the palette is open.
+ * command from the palette.
  */
 async function runAllNotebookCells(): Promise<void> {
     const runAll = page.page.getByRole('button', { name: /Run All/i }).first();
@@ -106,13 +106,7 @@ async function runAllNotebookCells(): Promise<void> {
         await runAll.click({ force: true });
         return;
     }
-    await page.page.keyboard.press(os.platform() === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P');
-    const input = page.page.locator('.quick-input-widget input').first();
-    await input.waitFor({ state: 'visible', timeout: 10000 });
-    await input.fill('>Notebook: Run All');
-    await page.page.locator('.quick-input-widget .monaco-list-row', { hasText: 'Notebook: Run All' }).first()
-        .waitFor({ state: 'visible', timeout: 10000 });
-    await page.page.keyboard.press('Enter');
+    await runPaletteCommand(page.page, 'Notebook: Run All');
 }
 
 /**

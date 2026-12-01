@@ -25,6 +25,7 @@ import { descendants, killPids, killProcessTree, ProcessEntry } from './processT
 import { getWebview } from './webview';
 import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_FOLDER_NAME, DEFAULT_PROJECT_NAME } from './constants';
 import { waitForBISidebarTreeView } from './sidebar';
+import { runPaletteCommand } from './palette';
 
 /** Runtime test workspace lives under e2e-test/data (sibling of e2e-playwright-tests). */
 export const dataFolder = path.join(__dirname, '..', '..', '..', 'data');
@@ -306,16 +307,23 @@ export function reapAllProcessesSeenUnderVSCode(): number {
 }
 
 // Windows cannot delete a folder a running process holds open, so wiping dataFolder while the
-// reused window still has the workspace open fails with EBUSY. Kills VS Code and everything it
-// spawned, and clears the handles so initTest takes the fresh-launch branch.
-function closeVSCodeBeforeWipe(): void {
+// reused window still has the workspace open fails with EBUSY. Closes VS Code, which also finishes
+// writing the session video; kills it and everything it spawned only if the close hangs. Then
+// clears the handles so initTest takes the fresh-launch branch.
+async function closeVSCodeBeforeWipe(): Promise<void> {
     let electronPid: number | undefined;
     try {
         electronPid = vscode?.process?.()?.pid;
     } catch {
         electronPid = undefined;
     }
-    if (electronPid) {
+    rememberProcessesUnderVSCode();
+    const closed = await withTimeout(vscode!.close(), 15000, 'VS Code did not close within 15 s')
+        .then(() => true, (error) => {
+            console.log(`  ⚠️ ${(error as Error).message}; killing it`);
+            return false;
+        });
+    if (!closed && electronPid) {
         killProcessTree(electronPid, descendants(electronPid));
     }
     reapAllProcessesSeenUnderVSCode();
@@ -325,7 +333,7 @@ function closeVSCodeBeforeWipe(): void {
 
 async function reloadWindow(): Promise<void> {
     rememberProcessesUnderVSCode();
-    await page.executePaletteCommand('Reload Window');
+    await runPaletteCommand(page.page, 'Reload Window');
     await page.page.waitForTimeout(3000).catch(() => undefined);
     page = new ExtendedPage(await vscode!.firstWindow({ timeout: 60000 }));
     reapProcessesLeftBehind();
@@ -602,7 +610,7 @@ export function initTest(newProject: boolean = true, skipProjectCreation: boolea
 
         if (process.platform === 'win32' && vscode) {
             console.log('  🪟 Closing VS Code before wiping the data folder (Windows cannot delete open files)');
-            closeVSCodeBeforeWipe();
+            await closeVSCodeBeforeWipe();
         }
 
         if (!vscode || !page) {

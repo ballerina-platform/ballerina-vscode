@@ -69,9 +69,13 @@ export class Diagram {
      * After a save the diagram fetches the flow model again at 0, 1.5, 4 and 8 s, and is read-only
      * while each fetch runs: a + clicked then does nothing. Clicks until the side panel opens.
      * A panel counts only after a click that went through: one showing after a failed click was already open.
+     * `force` clicks go through even under an open panel, so first wait up to 15 s for a panel still open, such as
+     * a form closing after its Save, to close; otherwise it would count as opened by the click.
      * Each click gets 5 s for its panel to open, so a slow panel is not clicked again while it opens.
      */
     private async clickUntilSidePanelOpens(click: () => Promise<unknown>, what: string): Promise<void> {
+        await this.frame().getByTestId('side-panel').filter({ visible: true }).first()
+            .waitFor({ state: 'hidden', timeout: 15000 }).catch(() => undefined);
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
             const clicked = await click().then(() => true, () => false);

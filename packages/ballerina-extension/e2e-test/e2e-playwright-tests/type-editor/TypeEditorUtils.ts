@@ -214,7 +214,8 @@ export class TypeEditorUtils {
         }
         // The new type's node can appear before its save finishes, and the save closes the type
         // panel when it does, including a panel this click had just opened. Wait for the saved form to close.
-        await this.webView.getByRole('button', { name: 'Save', exact: true }).first()
+        // By test id: while the save runs the button reads "Saving...", which a name match would miss.
+        await this.webView.getByTestId('type-create-save').first()
             .waitFor({ state: 'hidden', timeout: 60000 });
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on this button.
