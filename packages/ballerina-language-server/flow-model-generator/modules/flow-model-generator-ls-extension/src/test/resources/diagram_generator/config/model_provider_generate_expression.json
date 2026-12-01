@@ -226,7 +226,8 @@
                       "offset": 40
                     }
                   },
-                  "references": 1
+                  "references": 1,
+                  "filePath": "model_provider_generate_expression.bal"
                 }
               }
             },

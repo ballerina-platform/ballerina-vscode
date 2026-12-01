@@ -61,6 +61,7 @@ public class ModelGeneratorTest extends AbstractLSTest {
         boolean fileNameEquality = testFileName != null && balFileName.equals(testFileName.getAsString());
         JsonObject modifiedDiagram = jsonModel.deepCopy();
         modifiedDiagram.addProperty("fileName", balFileName);
+        normalizeFilePaths(modifiedDiagram);
 
         boolean flowEquality = modifiedDiagram.equals(testConfig.diagram());
         if (!fileNameEquality || !flowEquality) {
@@ -69,6 +70,23 @@ public class ModelGeneratorTest extends AbstractLSTest {
 //            updateConfig(configJsonPath, updatedConfig);
             compareJsonElements(modifiedDiagram, testConfig.diagram());
             Assert.fail(String.format("Failed test: '%s' (%s)", testConfig.description(), configJsonPath));
+        }
+    }
+
+    private static void normalizeFilePaths(JsonElement element) {
+        if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(ModelGeneratorTest::normalizeFilePaths);
+            return;
+        }
+        if (!element.isJsonObject()) {
+            return;
+        }
+        for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
+            if ("filePath".equals(entry.getKey()) && entry.getValue().isJsonPrimitive()) {
+                entry.setValue(new JsonPrimitive(Path.of(entry.getValue().getAsString()).getFileName().toString()));
+            } else {
+                normalizeFilePaths(entry.getValue());
+            }
         }
     }
 
