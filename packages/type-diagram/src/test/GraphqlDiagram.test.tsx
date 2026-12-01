@@ -116,6 +116,12 @@ describe("GraphQL diagram", () => {
     describe("a field whose resolver can return an error", () => {
         const errorNotes = () => screen.queryAllByTestId("graphql-error-note").map((note) => note.textContent);
 
+        // Hover the row and wait for its tooltip, so the note is checked as the user sees it.
+        async function revealErrorNote(row: Element) {
+            fireEvent.mouseMove(row);
+            await waitFor(() => expect(screen.getByTestId("graphql-error-note")).toBeVisible());
+        }
+
         test("shows a muted |error after its type, keeps its SDL definition plain, and says what an error does",
             async () => {
                 const failing = { ...operations[0], graphqlReturnsError: true };
@@ -125,6 +131,7 @@ describe("GraphQL diagram", () => {
                 expect(row).toBeDefined();
                 expect(within(row as HTMLElement).getByText(GRAPHQL_ERROR_SUFFIX).tagName).toBe("SPAN");
                 expect(findDefinition(failing.name).textContent).not.toContain("error");
+                await revealErrorNote(row);
                 expect(errorNotes()).toEqual([describeGraphqlResolverError(failing.graphqlType)]);
                 for (const operation of operations.slice(1)) {
                     expect(findFieldRow(rowText(operation))).toBeDefined();
@@ -135,6 +142,7 @@ describe("GraphQL diagram", () => {
             const failing = { ...operations[0], graphqlType: operations[0].graphqlType.replace(/!$/, ""),
                 graphqlReturnsError: true };
             await renderGraphqlDiagram({ ...rootService, functions: [failing, ...operations.slice(1)] });
+            await revealErrorNote(findFieldRow(rowText(failing) + GRAPHQL_ERROR_SUFFIX));
             expect(errorNotes()).toEqual([describeGraphqlResolverError(failing.graphqlType)]);
             expect(errorNotes()[0]).toContain("The field is then null");
         }, 15000);
@@ -145,7 +153,9 @@ describe("GraphQL diagram", () => {
             const failingOwner = { ...owner, functions: [{ ...field, graphqlReturnsError: true }, ...rest] };
             await renderGraphqlDiagram(rootService, refs.map((ref) => ref === owner ? failingOwner : ref));
 
-            expect(findFieldRow(field.name + field.graphqlType + GRAPHQL_ERROR_SUFFIX)).toBeDefined();
+            const row = findFieldRow(field.name + field.graphqlType + GRAPHQL_ERROR_SUFFIX);
+            expect(row).toBeDefined();
+            await revealErrorNote(row);
             expect(errorNotes()).toEqual([describeGraphqlResolverError(field.graphqlType, owner.name)]);
         }, 15000);
     });
