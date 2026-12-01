@@ -1,0 +1,94 @@
+name: CodeQL
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          # A no-build Java scan resolves too few calls and types, so compile the LS.
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config: |
+            paths-ignore:
+              - '**/test/**'
+              - '**/tests/**'
+              - '**/__tests__/**'
+              - '**/*.test.ts'
+              - '**/*.test.tsx'
+              - '**/e2e-playwright-tests/**'
+              - '**/e2e-test/**'
+
+      - name: Set up JDK 25
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4
+        with:
+          distribution: 'temurin'
+          java-version: 25.0.4
+
+      - name: Setup Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Compile the language server
+        if: matrix.language == 'java-kotlin'
+        working-directory: packages/ballerina-language-server
+        env:
+          packageUser: ${{ github.actor }}
+          packagePAT: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew compileJava --no-build-cache
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  report:
+    name: CodeQL high-severity alerts
+    needs: analyze
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: read
+    steps:
+      # Prints the count only: run logs are public, and the alert details stay in the
+      # Security tab, which only maintainers can see. Without a ref, the alerts API
+      # returns only default-branch alerts.
+      - name: Count open high and critical alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          count=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?tool_name=CodeQL&state=open&ref=${REF}&per_page=100" \
+            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number' | wc -l | tr -d ' ')
+          echo "Open high or critical CodeQL alerts: ${count}"
+          echo "### Open high or critical CodeQL alerts: ${count}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Details: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/code-scanning" >> "$GITHUB_STEP_SUMMARY"

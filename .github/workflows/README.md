@@ -19,6 +19,7 @@ workflow because the extension manifest owns the shared extension/LS version.
 | `pull-request.yml` | PRs + manual | Detects changes with `dorny/paths-filter`; if anything build-relevant changed, runs `reusable-build.yml` which builds the entire chain (LS via Gradle, then all TS packages and the extension VSIX via rush) in a single job. Windows LS tests run without coverage (`-PskipCoverage`). |
 | `release-pre-release.yml` | manual dispatch | Builds either a timestamped pre-release or the release version authored in the extension manifest. Its `githubRelease` input creates a GitHub Release with the VSIX and LS jar and publishes the matching `io.ballerina:ballerina-language-server` package. Real releases also perform the release branch/PR handling. |
 | `publish-vsix.yml` | manual dispatch | Publishes a built VSIX (passed by `workflowRunId`) to VSCode Marketplace + OpenVSX |
+| `codeql.yml` | manual + `workflow_call` | CodeQL static analysis of the TypeScript source (no build) and the Java language server source (compiled with Gradle). Results go to the repository's Security tab, and the run summary shows the number of open high and critical alerts. `schedule.yml` calls it on every nightly run; it does not gate the nightly tag yet. |
 | `cache-cleanup.yml` | PR closed + manual | Generic — usable as-is |
 | `sync-main-with-releases.yml` | PR merged to a `*.*.x` line branch | Opens an auto-sync PR back to `main` |
 

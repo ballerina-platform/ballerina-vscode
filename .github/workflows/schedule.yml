@@ -597,6 +597,16 @@ jobs:
       # The Tag job needs Build, so a failing integration test stops the nightly tag.
       runIntegrationTests: ${{ !inputs.skipLSTests }}
 
+  # Scans the triggering commit (main for scheduled runs), so alerts are tracked against
+  # that branch. Report-only: it does not gate the nightly tag yet.
+  codeql:
+    name: CodeQL
+    uses: ./.github/workflows/codeql.yml
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+
   # Keep a stable ref for the most recent nightly that passed every validation job. The
   # 'nightly' tag and the 'nightly' release are both overwritten each run — no nightly
   # history is kept. The release attaches the VSIX to that tag, so consumers reach it by
