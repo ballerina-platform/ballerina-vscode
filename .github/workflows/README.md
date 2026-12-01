@@ -251,13 +251,12 @@ as an output so the matrix and `Report`'s download/aggregation loops read the sa
 Windows-only aggregation failure into a warning, so `needs.E2E.result` stays `success` and the chat
 notification does not fire on a Windows failure. Windows results still reach the step summary and the
 `e2e-metrics` history — `aggregate-e2e-results.js` runs once per platform, and every history row now
-carries an `os` field (absent on rows written before this). It is not a gate yet because Windows
-hosted runners still lose their connection mid-run, for a reason not yet known. A lost leg uploads
-nothing, so as a gate it would fail `Report` and fire the notification with no test at fault. While
-the tests run, `run-e2e-group` writes one line of memory and process counts per minute into the test
-step's log (`sample-resources.ps1`), so a lost leg's log shows its state before the loss. Tests that
-cannot pass on Windows yet are skipped there with `test.skip(process.platform === 'win32', …)` and a
-comment giving the reason; remove the skip with the fix.
+carries an `os` field (absent on rows written before this). It is not a gate yet because Windows hosted
+runners still lose their connection mid-run, for a reason not yet known. A lost leg uploads nothing, so
+as a gate it would fail `Report` and fire the notification with no test at fault. GitHub keeps no log
+for a lost job either. Tests that cannot pass on Windows yet are skipped there with
+`test.skip(process.platform === 'win32', …)` and a comment giving the reason; remove the skip with the
+fix.
 
 There are three places that let Windows through, and making it a gate means reverting all three: the
 `continue-on-error` expression on the `E2E` job, the `windows` branch in `Report`'s download loop, and

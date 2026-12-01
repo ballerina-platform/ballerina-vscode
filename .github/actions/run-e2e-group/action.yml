@@ -73,18 +73,9 @@ runs:
         # captures its own failure screenshots (setup.ts) and session video (test.list.ts)
         # on both platforms; only the whole-session record.mp4 is Linux-only.
         if [ "$RUNNER_OS" = "Windows" ]; then
-          # Diagnostic: Windows legs lose their runner mid-run, so the resource samples are
-          # written into this step's log while the tests run (see sample-resources.ps1).
-          # Remove this and the "Log processes left after the tests" step once the cause of
-          # the lost runners is known and Windows gates the scheduled run.
-          pwsh -NoProfile -File "$GITHUB_ACTION_PATH/sample-resources.ps1" &
-          sampler=$!
           cd packages/ballerina-extension
-          status=0
-          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP" || status=$?
-          touch "$RUNNER_TEMP/stop-resource-sampler"
-          kill "$sampler" 2>/dev/null || true
-          exit "$status"
+          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP"
+          exit
         fi
         export $(dbus-launch)
         export DISPLAY=:98.0
@@ -152,8 +143,9 @@ runs:
 
     # Windows only, diagnostic: Windows legs have lost their runner, and one failed every later step with
     # 0xC0000142 (a process could not start), after integration runs whose bal/java processes the suite's
-    # teardown does not track. Logs what is still running, so a leak shows up by name and count.
-    # Remove together with the resource sampler in the first-attempt step (see the comment there).
+    # teardown does not track. Logs what is still running, so a leak shows up by name and count. A leg
+    # whose runner is lost keeps no log at all, so this only covers legs that finish. Remove it once the
+    # cause of the lost runners is known and Windows gates the scheduled run.
     - name: Log processes left after the tests
       if: always() && runner.os == 'Windows'
       continue-on-error: true
