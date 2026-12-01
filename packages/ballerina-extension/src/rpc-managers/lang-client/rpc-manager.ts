@@ -177,10 +177,7 @@ export class LangClientRpcManager implements LangClientAPI {
     }
 
     async updateFileContent(params: UpdateFileContentRequest): Promise<UpdateFileContentResponse> {
-        return new Promise(async (resolve) => {
-            const status = await modifyFileContent(params);
-            resolve({ status });
-        });
+        return { status: await modifyFileContent(params) };
     }
 
     async getTypeFromExpression(params: TypeFromExpressionParams): Promise<TypesFromExpressionResponse> {

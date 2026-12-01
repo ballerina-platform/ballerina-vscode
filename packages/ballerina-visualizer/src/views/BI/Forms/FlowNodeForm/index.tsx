@@ -17,6 +17,7 @@
  */
 
 import { validateWorkflowAudience } from "./workflowAudienceValidation";
+import { usePromptVariableEditor } from "./PromptVariableEditor";
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import {
     EVENT_TYPE,
@@ -68,6 +69,7 @@ import {
     ExpressionEditorDevantProps,
     getTypeCompletionSearchText,
     getInputModeFromTypes,
+    Context as FormContext,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -375,9 +377,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     // Renaming a configurable the connection uses across the project can make the connection's source longer or
     // shorter; the range it is saved at is then read again. A different range given to the form starts over from it.
     const [rangeAfterRename, setRangeAfterRename] = useState<{ from: LineRange; range: LineRange }>();
-    const targetLineRange = rangeAfterRename && isSameLineRange(rangeAfterRename.from, initialTargetLineRange)
-        ? rangeAfterRename.range
-        : initialTargetLineRange;
+    const renamedTargetLineRange =
+        rangeAfterRename && isSameLineRange(rangeAfterRename.from, initialTargetLineRange)
+            ? rangeAfterRename.range
+            : initialTargetLineRange;
     // While a configurable is renamed, the connection's source is changing under the form: saving it then would
     // write it over a range that is about to be stale, so the form isn't saved until the rename is done.
     const [renamingConfigurable, setRenamingConfigurable] = useState(false);
@@ -400,7 +403,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const [visualizableField, setVisualizableField] = useState<VisualizableField>();
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
 
-    const fields = useMemo(() => {
+    const overriddenFields = useMemo(() => {
         if (!props.fieldOverrides || baseFields.length === 0) {
             return baseFields;
         }
@@ -412,6 +415,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             return field;
         });
     }, [baseFields, props.fieldOverrides]);
+    const { fields, targetLineRange, renderPromptVariableEditor, onFieldChange: onPromptFieldChange } =
+        usePromptVariableEditor(overriddenFields, renamedTargetLineRange, node?.codedata?.lineRange?.fileName);
 
     /* Expression editor related state and ref variables */
     const assistantName = useAssistantName();
@@ -1185,9 +1190,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 setFormDiagnostics(prev => prev.length > 0 ? [] : prev);
             }
             void retypeDependentFields(fieldKey, value);
+            onPromptFieldChange(fieldKey, value);
             onChange?.(fieldKey, value, allValues);
         },
-        [onChange, retypeDependentFields]
+        [onChange, retypeDependentFields, onPromptFieldChange]
     );
 
 
@@ -2895,6 +2901,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         />
                     </DynamicModal>
                 )}
+            {renderPromptVariableEditor && (
+                // The prompt editor reads the expression tokens that render interpolations as chips from here.
+                <FormContext.Provider value={{ expressionEditor } as React.ContextType<typeof FormContext>}>
+                    {renderPromptVariableEditor(expressionEditor)}
+                </FormContext.Provider>
+            )}
         </EditorContext.Provider>
     );
 });

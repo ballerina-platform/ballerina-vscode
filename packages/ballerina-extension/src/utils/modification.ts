@@ -63,7 +63,7 @@ export async function modifyFileContent(params: UpdateFileContentRequest): Promi
         }
     }
 
-    return false;
+    return true;
 }
 
 /**
