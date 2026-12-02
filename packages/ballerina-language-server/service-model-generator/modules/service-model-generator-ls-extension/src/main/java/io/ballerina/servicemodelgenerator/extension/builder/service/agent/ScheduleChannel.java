@@ -323,7 +323,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
     }
 
     private static List<String> timesOfDay() {
-        return IntStream.range(0, 48).mapToObj(half -> LocalTime.of(half / 2, half % 2 * 30).toString()).toList();
+        return IntStream.range(0, 48).mapToObj(half -> LocalTime.MIDNIGHT.plusMinutes(half * 30L).toString()).toList();
     }
 
     private static List<String> daysOfWeek() {
