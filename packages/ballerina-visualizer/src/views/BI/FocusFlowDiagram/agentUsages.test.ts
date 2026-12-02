@@ -167,7 +167,7 @@ describe("findAgentUsages", () => {
     it("finds the calling resource function and main(), and nothing else", () => {
         const usages = findAgentUsages(model, { filePath: AGENTS_BAL, startLine: 4 });
 
-        expect(usages.map((u) => u.label)).toEqual(["POST /chat", "main"]);
+        expect(usages.map((u) => u.label)).toEqual(["POST /chat", "Automation"]);
         expect(usages[0]).toMatchObject({
             serviceLabel: "HTTP Service · /mathService",
             type: "http:Service",
@@ -231,7 +231,7 @@ describe("findAgentUsages", () => {
             startLine: 999,
             symbol: "mathTutorAgent",
         });
-        expect(usages.map((u) => u.label)).toEqual(["POST /chat", "main"]);
+        expect(usages.map((u) => u.label)).toEqual(["POST /chat", "Automation"]);
     });
 
     it("returns nothing when the agent is not in the model", () => {
@@ -594,7 +594,7 @@ describe("rail ordering", () => {
         findAgentUsages(model, { filePath: AGENTS_BAL, startLine: 4 }).map((usage) => usage.label);
 
     it("groups rows by channel, and orders the channels by name", () => {
-        expect(labelsOf(scatteredChannels)).toEqual(["Agent Chat", "onAssigned", "onReopened", "main"]);
+        expect(labelsOf(scatteredChannels)).toEqual(["Agent Chat", "onAssigned", "onReopened", "Automation"]);
     });
 
     it("does not depend on the order the design model happens to list services in", () => {
@@ -616,7 +616,7 @@ describe("rail ordering", () => {
             ],
         } as unknown as CDModel;
 
-        expect(labelsOf(swapped)).toEqual(["onReopened", "onAssigned", "main"]);
+        expect(labelsOf(swapped)).toEqual(["onReopened", "onAssigned", "Automation"]);
     });
 });
 
@@ -1274,7 +1274,7 @@ describe("findDurableAgentUsages", () => {
             ["POST /conversations", "HTTP Service · /agent", "http:Service", undefined],
             ["POST /conversations/[string id]/messages", "HTTP Service · /agent", "http:Service", "chat"],
             ["POST /cases/[string caseId]/submit", "HTTP Service · /agent", "http:Service", "chat"],
-            ["main", "Automation", "automation", undefined],
+            ["Automation", undefined, "automation", undefined],
             ["orderAgent", "used as a peer by", "agent", undefined],
         ]);
         expect(usages[1]).toMatchObject({ documentUri: SERVICES_BAL, position: { startLine: 6, startColumn: 0 }, trigger: undefined, tryIt: undefined });

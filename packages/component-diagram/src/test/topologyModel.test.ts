@@ -686,7 +686,7 @@ describe("buildTopology", () => {
         });
 
         expect(graph.handlers).toHaveLength(1);
-        expect(graph.entries[0]).toMatchObject({ kind: "automation", glyphType: "automation", title: "main", subtitle: "automation" });
+        expect(graph.entries[0]).toMatchObject({ kind: "automation", glyphType: "automation", title: "Automation", subtitle: "" });
         // An automation has no rows to draw, so its edge leaves the card's own port.
         expect(graph.edges[0].sourceId).toBe(graph.entries[0].id);
     });
@@ -827,7 +827,7 @@ describe("buildTopology", () => {
 
         const graph = buildTopology({ model: modelOf([agent], [wired, idle], automation), agents: [artifact("helpAgent", AGENTS_BAL, 1)] });
 
-        expect(graph.entries.map((entry) => [entry.title, entry.handlers.some((handler) => handler.wired)])).toEqual([["main", false], ["/help", true], ["/ops", false]]);
+        expect(graph.entries.map((entry) => [entry.title, entry.handlers.some((handler) => handler.wired)])).toEqual([["Automation", false], ["/help", true], ["/ops", false]]);
         expect(graph.edges).toHaveLength(1);
         expect(graph.wiredNothing).toBe(false);
     });

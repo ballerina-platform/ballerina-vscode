@@ -65,6 +65,11 @@ public interface AgentTriggerChannel {
         return true;
     }
 
+    /** Whether the channel is a Ballerina package that its form and source are resolved against. */
+    default boolean isPackage() {
+        return true;
+    }
+
     default Optional<ServiceInitModel> initModel(GetServiceInitModelContext context) {
         return Optional.empty();
     }
@@ -137,8 +142,12 @@ public interface AgentTriggerChannel {
     String INDENT = "    ";
 
     static Value instructionsField(String description, String defaultValue) {
+        return instructionsField("Instructions", description, defaultValue);
+    }
+
+    static Value instructionsField(String label, String description, String defaultValue) {
         return new Value.ValueBuilder()
-                .metadata("Instructions", description)
+                .metadata(label, description)
                 .types(List.of(PropertyType.types(Value.FieldType.DOC_TEXT, "string")))
                 .enabled(true)
                 .editable(true)

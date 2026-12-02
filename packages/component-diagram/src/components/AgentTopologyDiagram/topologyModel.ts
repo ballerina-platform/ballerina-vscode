@@ -603,19 +603,21 @@ function buildServiceEntries(model: CDModel, uuidToNodeId: Map<string, string>):
     return { entries, handlers };
 }
 
+const AUTOMATION_TITLE = "Automation";
+
 function buildAutomationEntry(model: CDModel, uuidToNodeId: Map<string, string>): { entry: TopologyEntryNode; handler: Handler } | undefined {
     const automation: CDAutomation | undefined = model.automation;
     if (!automation) {
         return undefined;
     }
     const entryId = `automation::${agentNodeId(automation.location.filePath, automation.location.startLine.line)}`;
-    const handler = buildHandler(entryId, { label: "main" }, automation.location.filePath, automation, uuidToNodeId, delegatedAgentUuids(model));
+    const handler = buildHandler(entryId, { label: AUTOMATION_TITLE }, automation.location.filePath, automation, uuidToNodeId, delegatedAgentUuids(model));
     return {
         entry: {
             id: entryId,
             kind: "automation",
-            title: "main",
-            subtitle: "automation",
+            title: AUTOMATION_TITLE,
+            subtitle: "",
             glyphType: "automation",
             filePath: automation.location.filePath,
             position: automation.location.startLine,

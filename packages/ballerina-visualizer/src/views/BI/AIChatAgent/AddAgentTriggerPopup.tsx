@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { AgentTriggerEdit, AgentTriggerKind, DIRECTORY_MAP, PropertyModel, SCHEDULE_MODULE, ServiceInitModel, ServiceModel, TriggerModelsResponse, deriveBasePath, hasBlockingValidationErrors, isSamePath } from '@wso2/ballerina-core';
+import { AgentTriggerEdit, AgentTriggerKind, DIRECTORY_MAP, SCHEDULE_MODULE, ServiceModel, TriggerModelsResponse, deriveBasePath, isSamePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
 
 import { useVisualizerContext } from '../../../Context';
@@ -162,14 +162,6 @@ const AUTOMATION_CHANNEL = {
 
 const isAutomation = (channel: ServiceModel) => channel.moduleName === AUTOMATION_MODULE;
 
-const hiddenValue = (value?: string) => ({ value, enabled: true }) as PropertyModel;
-
-const automationModel = (agentName: string, agentOrgName?: string, agentKind?: AgentKind) => ({
-    id: AUTOMATION_MODULE, displayName: AUTOMATION_CARD.displayName, description: "", orgName: "ballerina",
-    packageName: AUTOMATION_MODULE, moduleName: AUTOMATION_MODULE, version: "", type: AUTOMATION_MODULE, icon: "",
-    properties: { agentName: hiddenValue(agentName), agentOrg: hiddenValue(agentOrgName), agentKind: hiddenValue(agentKind) },
-}) as ServiceInitModel;
-
 const channelIcon = (channel: ServiceModel) =>
     channel.moduleName === SCHEDULE_MODULE || isAutomation(channel)
         ? <Icon name={isAutomation(channel) ? "bi-task" : "bi-clock"} iconSx={{ fontSize: "24px", width: "24px", height: "24px" }} />
@@ -253,17 +245,6 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
             setAutomationHasCode(Boolean(main) && main.endLine - main.startLine > 1);
         })();
     }, [rpcClient]);
-
-    const addAutomation = async (close: () => void) => {
-        const res = await rpcClient.getServiceDesignerRpcClient().createServiceAndListener({
-            filePath: "", serviceInitModel: automationModel(agentName, agentOrgName, agentKind),
-        });
-        if (res?.error || hasBlockingValidationErrors(res?.validationErrors)) {
-            console.error(">>> Could not add the automation", res?.error ?? res?.validationErrors);
-            return;
-        }
-        close();
-    };
 
     const sections = useMemo(
         () => SECTIONS
@@ -380,9 +361,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                                             || (isAutomation(option) && automationHasCode)}
                                                         tooltip={isAutomation(option) && automationHasCode
                                                             ? AutomationAlreadyExistsTooltip : undefined}
-                                                        onClick={() => isAutomation(option)
-                                                            ? void addAutomation(close)
-                                                            : showChannel(option, "forward")}
+                                                        onClick={() => showChannel(option, "forward")}
                                                     />
                                                 ))}
                                             </CardGrid>

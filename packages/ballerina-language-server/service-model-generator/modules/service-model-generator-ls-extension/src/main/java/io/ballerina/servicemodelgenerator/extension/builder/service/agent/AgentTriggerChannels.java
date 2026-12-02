@@ -78,6 +78,11 @@ public final class AgentTriggerChannels {
                 : trigger.withAgentTrigger(channel.kind().name(), channel.deletionScope().name());
     }
 
+    public static boolean isPackageless(String orgName, String moduleName) {
+        AgentTriggerChannel channel = bespoke(orgName, moduleName);
+        return channel != null && !channel.isPackage();
+    }
+
     public static String kindOf(String orgName, String moduleName, String triggerKind) {
         AgentTriggerChannel channel = listedChannel(orgName, moduleName, triggerKind);
         return channel == null ? null : channel.kind().name();

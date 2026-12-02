@@ -24,7 +24,9 @@ import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
 import io.ballerina.projects.Project;
+import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
+import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.util.Utils;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 import org.eclipse.lsp4j.TextEdit;
@@ -68,6 +70,21 @@ public class AutomationChannel implements AgentTriggerChannel {
     }
 
     @Override
+    public boolean isPackage() {
+        return false;
+    }
+
+    @Override
+    public Optional<ServiceInitModel> initModel(GetServiceInitModelContext context) {
+        ServiceInitModel model = new ServiceInitModel(MODULE_NAME, "Automation",
+                "Run the agent once when the integration starts.", context.orgName(), context.packageName(),
+                MODULE_NAME, context.version(), MODULE_NAME, "");
+        model.addProperty(INSTRUCTIONS, AgentTriggerChannel.instructionsField("Query",
+                "Sent to the agent when the integration starts.", DEFAULT_INSTRUCTIONS));
+        return Optional.of(model);
+    }
+
+    @Override
     public String serviceBlock(AgentTriggerContext context) {
         throw new UnsupportedOperationException("An automation writes a main function, not a service");
     }
@@ -79,7 +96,7 @@ public class AutomationChannel implements AgentTriggerChannel {
                 formValues.getOrDefault("agentOrg", ORG_NAME), formValues.get("agentKind"), formValues, null, null,
                 runShape);
         String body = agent.withAgentAnswer(BODY,
-                AgentPromptBuilder.promptExpression(null, DEFAULT_INSTRUCTIONS, "", List.of()));
+                AgentPromptBuilder.promptExpression(formValues.get(INSTRUCTIONS), DEFAULT_INSTRUCTIONS, "", List.of()));
         List<String> imports = Stream.concat(Stream.of("ballerina/log"), runShape.importRefs().stream()).toList();
         return Optional.of(findMain(context.project())
                 .map(main -> fillMain(main, body, imports))

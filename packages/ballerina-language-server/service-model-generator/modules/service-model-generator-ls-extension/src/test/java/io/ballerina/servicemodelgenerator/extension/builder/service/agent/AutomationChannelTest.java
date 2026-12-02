@@ -21,7 +21,9 @@ package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.Module;
 import io.ballerina.projects.directory.SingleFileProject;
+import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
+import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 import org.eclipse.lsp4j.TextEdit;
 import org.testng.Assert;
@@ -70,6 +72,20 @@ public class AutomationChannelTest {
         Assert.assertTrue(text.contains("string answer = check newsAgent.run(string `Do the task and report "
                 + "the result.`);"), text);
         Assert.assertTrue(text.contains("log:printInfo(\"Agent answer\", answer = answer);"), text);
+    }
+
+    @Test
+    public void testTheFormAsksOnlyForInstructionsAndUsesThem() throws IOException {
+        ServiceInitModel form = channel.initModel(new GetServiceInitModelContext("ballerina", "automation",
+                "automation", "", null, null, null, false, "newsAgent", "ballerina")).orElseThrow();
+        Assert.assertEquals(form.getProperties().keySet(), java.util.Set.of(AgentTriggerChannel.INSTRUCTIONS));
+        AddServiceInitModelContext context = contextFor("import ballerina/ai;\n");
+        String text = channel.ownEdits(context, Map.of("agentName", "newsAgent", AgentTriggerChannel.INSTRUCTIONS,
+                "Summarize today's leads."), AgentRunShape.UNKNOWN).orElseThrow().values().iterator().next()
+                .stream().map(TextEdit::getNewText).reduce("", String::concat);
+        Assert.assertTrue(text.contains("newsAgent.run(string `Summarize today's leads.`)"), text);
+        Assert.assertFalse(AgentTriggerChannels.isPackageless("ballerina", "task"));
+        Assert.assertTrue(AgentTriggerChannels.isPackageless("ballerina", "automation"));
     }
 
     @Test

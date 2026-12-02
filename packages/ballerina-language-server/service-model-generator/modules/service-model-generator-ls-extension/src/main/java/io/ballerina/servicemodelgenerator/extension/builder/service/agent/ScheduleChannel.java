@@ -135,7 +135,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
         if (edit) {
             model.addProperty(EDIT_LISTENER, hidden(editing));
         } else {
-            model.addProperty(INSTRUCTIONS, AgentTriggerChannel.instructionsField(
+            model.addProperty(INSTRUCTIONS, AgentTriggerChannel.instructionsField("Query",
                     "Sent to the agent on each run.", DEFAULT_INSTRUCTIONS));
         }
         model.addProperty(REPEAT, repeatChoice(read));

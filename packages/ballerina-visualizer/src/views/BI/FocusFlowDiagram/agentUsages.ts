@@ -400,9 +400,8 @@ export function findAgentUsages(
     const automation = model.automation;
     if (automation && runsAgent(automation, uuid, delegated)) {
         usages.push({
-            label: automation.displayName || automation.name,
+            label: "Automation",
             type: "automation",
-            typeLabel: "Automation",
             documentUri: automation.location.filePath,
             position: toPosition(automation.location),
         });
@@ -467,9 +466,8 @@ export function findDurableAgentUsages(model: CDModel, agent: AgentRef, triggerS
     const automation = model.automation;
     if (automation?.workflows?.includes(uuid)) {
         usages.push({
-            label: automation.displayName || automation.name,
+            label: "Automation",
             type: "automation",
-            typeLabel: "Automation",
             documentUri: automation.location.filePath,
             position: toPosition(automation.location),
         });
