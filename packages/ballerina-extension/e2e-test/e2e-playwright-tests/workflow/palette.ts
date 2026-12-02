@@ -129,19 +129,24 @@ export async function openPaletteBelow(webview: Frame, nodeText: string): Promis
         for (let attempt = 0; attempt < 3; attempt++) {
             await emptyNodeButton.click({ force: true, timeout: 5000 })
                 .catch(() => emptyNodeButton.dispatchEvent('click', undefined, { timeout: 5000 }).catch(() => undefined));
-            if (await paletteOpens(webview, 5000)) {
+            if (await paletteOpens(webview, 15000)) {
                 await sidePanel.init();
                 return sidePanel;
             }
         }
     }
     await node.waitFor({ state: 'visible', timeout: 60000 });
-    const nodeBox = await node.boundingBox();
-    if (!nodeBox) {
-        throw new Error(`node '${nodeText}' has no position`);
-    }
-    const nodeBottom = nodeBox.y + nodeBox.height;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // Right after a save the diagram can draw an empty Start-to-End flow for up to ~30 s before the saved node
+    // appears, and a + clicked on that flow opens nothing. Keep trying until the real diagram is back, measuring
+    // the node again each round since the layout changes when it is.
+    const edgeDeadline = Date.now() + 90000;
+    while (Date.now() < edgeDeadline) {
+        const nodeBox = await node.boundingBox();
+        if (!nodeBox) {
+            await page.page.waitForTimeout(1000);
+            continue;
+        }
+        const nodeBottom = nodeBox.y + nodeBox.height;
         // The edge leaving the node starts at or just above its label and runs on below it.
         for (const edge of await webview.locator('[data-testid^="diagram-link-"]').all()) {
             const box = await edge.boundingBox();
@@ -151,14 +156,17 @@ export async function openPaletteBelow(webview: Frame, nodeText: string): Promis
             const buttonId = ((await edge.getAttribute('data-testid')) ?? '').replace('diagram-link-', 'link-add-button-');
             const button = webview.locator(`[data-testid="${buttonId}"]`).first();
             // Hovered by position: an edge path can measure fine yet count as invisible to Playwright.
-            await page.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            // Move off the edge first: a hover that landed while the diagram was still reloading drew no +, and
+            // a move to the same point fires no new hover, so every later round would find no + either.
+            await page.page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2);
+            await page.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
             // The + is drawn on hover; give it time to render before falling back to a click on the edge.
             if (await button.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
                 await button.click({ force: true, timeout: 3000 }).catch(() => page.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2));
             } else {
                 await page.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
             }
-            if (await paletteOpens(webview, 3000)) {
+            if (await paletteOpens(webview, 10000)) {
                 await sidePanel.init();
                 return sidePanel;
             }
