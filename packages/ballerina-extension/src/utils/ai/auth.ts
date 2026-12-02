@@ -23,7 +23,7 @@ import { AuthCredentials, BIIntelSecrets, LoginMethod, AnthropicAwsSecrets } fro
 import { type TokenExchangeRequest, isCloudError } from '@wso2/wso2-cloud-client';
 import { type CloudSessionOptions, describeCloudAccess, getCloudEnvName, getPlatformGate, readCloudAccess, withPlatformAPI } from '../cloud-auth';
 import { jwtDecode, JwtPayload } from 'jwt-decode';
-import { copilotName, WI_EXTENSION_ID } from '../config';
+import { copilotName, isCopilotCloudSignInEnabled, WI_EXTENSION_ID } from '../config';
 
 export const TOKEN_NOT_AVAILABLE_ERROR_MESSAGE = "Access token is not available.";
 export const TOKEN_REFRESH_ONLY_SUPPORTED_FOR_BI_INTEL = "Token refresh is only supported for BI Intelligence authentication";
@@ -166,8 +166,13 @@ export const isDevantUserLoggedIn = async (): Promise<boolean> => {
     }
 };
 
-/** Whether this WSO2 Cloud deployment has a Copilot token exchange to sign in through. */
-export const isCopilotTokenExchangeAvailable = (): boolean => !!getCopilotTokenExchangeUrl();
+/**
+ * Whether Copilot can be signed in to with a Choreo Cloud account: the deployment has a token
+ * exchange, and the sign-in is not switched off for this host (it is, by default, in the cloud
+ * editor — see {@link isCopilotCloudSignInEnabled}).
+ */
+export const isCopilotTokenExchangeAvailable = (): boolean =>
+    isCopilotCloudSignInEnabled() && !!getCopilotTokenExchangeUrl();
 
 /** How many times a Copilot token is exchanged for a WSO2 Cloud region that changes while it is. */
 const MAX_COPILOT_EXCHANGE_ATTEMPTS = 3;
@@ -178,10 +183,13 @@ const MAX_COPILOT_EXCHANGE_ATTEMPTS = 3;
  */
 export const copilotTokenEnv = (secrets: BIIntelSecrets): string => secrets.cloudEnv ?? "prod";
 
-/** Thrown where this WSO2 Cloud deployment has no Copilot token exchange to sign in through. */
+/**
+ * Thrown where Copilot cannot be signed in to with a Choreo Cloud account: the deployment has no
+ * token exchange, or the sign-in is switched off for this host (the cloud editor, by default).
+ */
 export class CopilotTokenExchangeUnavailableError extends Error {
     constructor() {
-        super(`Signing in to ${copilotName()} with Choreo Cloud is not available for this Choreo Cloud deployment.`);
+        super(`Signing in to ${copilotName()} with Choreo Cloud is not available here. Use your own AI provider instead.`);
         this.name = "CopilotTokenExchangeUnavailableError";
     }
 }

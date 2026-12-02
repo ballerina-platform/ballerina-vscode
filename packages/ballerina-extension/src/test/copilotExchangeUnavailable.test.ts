@@ -32,7 +32,7 @@ jest.mock("../utils/cloud-auth", () => ({
 }));
 jest.mock("../features/ai/utils", () => ({ getCopilotTokenExchangeUrl: () => "https://eu.example.com/copilot/auth-api/v1.0/auth/token-exchange" }));
 jest.mock("../BalExtensionContext", () => ({ extension: {} }));
-jest.mock("../utils/config", () => ({ copilotName: () => "Copilot", WI_EXTENSION_ID: "wso2.wso2-integrator" }));
+jest.mock("../utils/config", () => ({ copilotName: () => "Copilot", WI_EXTENSION_ID: "wso2.wso2-integrator", isCopilotCloudSignInEnabled: () => true }));
 jest.mock("@wso2/ballerina-core", () => ({ LoginMethod: { BI_INTEL: "biIntel" } }));
 
 import { CopilotTokenExchangeUnavailableError, exchangeForCopilotToken } from "../utils/ai/auth";

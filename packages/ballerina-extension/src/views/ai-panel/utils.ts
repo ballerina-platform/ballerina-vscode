@@ -47,7 +47,7 @@ import {
     vertexSignInFailureMessage,
 } from './modelAccess';
 import { WICommandIds } from '@wso2/wso2-platform-core';
-import { copilotName } from '../../utils/config';
+import { copilotName, isCopilotCloudSignInEnabled } from '../../utils/config';
 
 const LEGACY_ACCESS_TOKEN_SECRET_KEY = 'BallerinaAIUser';
 const LEGACY_REFRESH_TOKEN_SECRET_KEY = 'BallerinaAIRefreshToken';
@@ -61,8 +61,16 @@ export const checkToken = async (): Promise<AuthCredentials | undefined> => {
             // First check if we have stored credentials
             const credentials = await getAccessToken();
             if (credentials) {
-                resolve(credentials);
-                return;
+                // A Choreo Cloud sign-in this host no longer offers (the cloud editor, unless the
+                // setting turns it back on) is dropped rather than left in place: nothing could
+                // refresh its token, and keeping it would hold the person on Copilot while the
+                // sign-in view that would let them pick a provider is never shown.
+                if (credentials.loginMethod === LoginMethod.BI_INTEL && !isCopilotCloudSignInEnabled()) {
+                    await clearAuthCredentials();
+                } else {
+                    resolve(credentials);
+                    return;
+                }
             }
 
             // No stored credentials - check if user is logged into Devant. This check is silent, so a

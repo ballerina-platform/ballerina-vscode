@@ -107,6 +107,8 @@ export interface AIPanelAPI {
     // ==================================
     getLoginMethod: () => Promise<LoginMethod>;
     isPlatformExtensionAvailable: () => Promise<boolean>;
+    /** Whether the sign-in view offers signing in to Copilot with a Choreo Cloud account. */
+    isCopilotCloudSignInAvailable: () => Promise<boolean>;
     getDefaultPrompt: () => Promise<AIPanelPrompt>; //starting args
     getAIMachineSnapshot: () => Promise<AIMachineSnapshot>; //login state machine
     clearInitialPrompt: () => void; //starting args

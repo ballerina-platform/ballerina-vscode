@@ -18,7 +18,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "@emotion/styled";
+import { useQuery } from "@tanstack/react-query";
 import { ChatNotify, MigrationProgressEvent } from "@wso2/ballerina-core";
+import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { useBiWsContext } from "../wsManager/WsClientContext";
 import AgentStreamView from "../../AIPanel/components/AgentStreamView";
 import type { StreamEntry, StreamItem } from "../../AIPanel/components/AgentStreamView";
@@ -402,6 +404,16 @@ export function WizardAIEnhancementView({ projectCount, isMultiProject, onFinish
     const [errorMessage, setErrorMessage] = useState<string | undefined>();
     const [progress, setProgress] = useState<MigrationProgressEvent | null>(null);
     const [loginMethod, setLoginMethod] = useState<LoginMethod>("none");
+
+    // The Choreo Cloud sign-in is not offered everywhere — not in the cloud editor, unless
+    // `ballerina.copilot.cloudSignIn.enabled` turns it on — and where it is not, this panel offers
+    // the person's own AI providers alone, as the Copilot sign-in view does.
+    const { rpcClient } = useRpcContext();
+    const { data: isCloudSignInAvailable } = useQuery({
+        queryKey: ["copilot-cloud-sign-in-availability"],
+        queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotCloudSignInAvailable(),
+    });
+    const offerCloudSignIn = isCloudSignInAvailable === true;
 
     // Anthropic credentials
     const [anthropicApiKey, setAnthropicApiKey] = useState("");
@@ -850,15 +862,17 @@ export function WizardAIEnhancementView({ projectCount, isMultiProject, onFinish
                             </SignInMessage>
                             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                                 <div style={{ display: "flex", gap: "8px" }}>
-                                    <ActionButton variant="primary" onClick={handleSignIn}>
-                                        <span className="codicon codicon-account" />
-                                        Login using Choreo Integration Platform
-                                    </ActionButton>
+                                    {offerCloudSignIn && (
+                                        <ActionButton variant="primary" onClick={handleSignIn}>
+                                            <span className="codicon codicon-account" />
+                                            Login using Choreo Integration Platform
+                                        </ActionButton>
+                                    )}
                                     <ActionButton variant="secondary" onClick={onFinish}>
                                         Skip and Done
                                     </ActionButton>
                                 </div>
-                                <SignInDivider>or</SignInDivider>
+                                {offerCloudSignIn && <SignInDivider>or</SignInDivider>}
                                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                                     <TextLinkButton onClick={() => { setLoginMethod("anthropic"); setSignInError(undefined); }}>
                                         Enter your Anthropic API key

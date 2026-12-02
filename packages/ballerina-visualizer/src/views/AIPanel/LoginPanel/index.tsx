@@ -368,6 +368,20 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
         queryFn: () => rpcClient.getAiPanelRpcClient().isPlatformExtensionAvailable(),
     });
 
+    // Whether to offer the Choreo Cloud sign-in at all. It is off in the cloud editor unless
+    // `ballerina.copilot.cloudSignIn.enabled` turns it on, and off wherever the deployment has no
+    // Copilot backend — in both cases this view offers the person's own AI providers alone, rather
+    // than a button that can only fail.
+    const { data: isCloudSignInAvailable, refetch: refetchCloudSignIn } = useQuery({
+        queryKey: ["copilot-cloud-sign-in-availability"],
+        queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotCloudSignInAvailable(),
+    });
+
+    // Undefined while either query is in flight: neither block is drawn until both have answered,
+    // so the sign-in button never appears for a moment on a host that does not offer it.
+    const offerCloudSignIn = isCloudSignInAvailable === true;
+    const offerInstall = isCloudSignInAvailable === false && isPlatformAvailable === false;
+
     const {
         mutate: installExtension,
         isPending: isInstallingExtension,
@@ -378,7 +392,10 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                 commands: ["workbench.extensions.installExtension", "wso2.wso2-integrator"],
             });
         },
-        onSettled: () => refetchPlatformAvailability(),
+        onSettled: () => {
+            refetchPlatformAvailability();
+            refetchCloudSignIn();
+        },
     });
 
     const handleCopilotLogin = () => {
@@ -434,7 +451,7 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
             )}
 
             <BodyContent>
-                {isPlatformAvailable ? (
+                {offerCloudSignIn && (
                     <>
                         <WSO2LoginButton onClick={handleCopilotLogin}>
                             <ChoreoIcon size={22} color={ThemeColors.ON_PRIMARY} />
@@ -444,7 +461,8 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                             Recommended • Managed authentication • No API keys required
                         </RecommendedBadge>
                     </>
-                ) : (
+                )}
+                {offerInstall && (
                     <InstallingContainer>
                         <Typography variant="body2" sx={{ textAlign: "center", color: "var(--vscode-descriptionForeground)" }}>
                             Install the Choreo Integrator extension to sign in with your Choreo account.
@@ -464,7 +482,9 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                     </InstallingContainer>
                 )}
 
-                <SectionDivider>Or use your own AI provider</SectionDivider>
+                <SectionDivider>
+                    {offerCloudSignIn || offerInstall ? "Or use your own AI provider" : "Use your own AI provider"}
+                </SectionDivider>
 
                 <ProviderGrid>
                     <ProviderCard onClick={handleAnthropicKeyClick}>

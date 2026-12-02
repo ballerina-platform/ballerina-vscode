@@ -234,6 +234,12 @@
                     "scope": "application",
                     "description": "Show the floating Copilot orb. When off, open Copilot from the title bar."
                 },
+                "ballerina.copilot.cloudSignIn.enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "application",
+                    "description": "Offer signing in to Copilot with a Choreo Cloud account in the cloud editor. Off by default there, so the sign-in view offers your own AI providers alone. Ignored outside the cloud editor, where the sign-in is always offered."
+                },
                 "ballerina.enableNotebookDebug": {
                     "type": "boolean",
                     "default": false,

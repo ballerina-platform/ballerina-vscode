@@ -145,7 +145,7 @@ import { abortAssist } from "../../features/ai/expression-assist/run";
 import { assistForm } from "../../features/ai/expression-assist/form";
 import { StateMachine, updateView } from "../../stateMachine";
 import { isInDevant, isInWI } from "../../utils";
-import { getLoginMethod, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
+import { getLoginMethod, isCopilotTokenExchangeAvailable, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
 import { cancelConnectionCallback, ConnectionSettleReason, createConnectionState, waitForConnectionCallback } from "../../utils/uri-handlers";
 import { exchangeManagedConnection, initiateManagedConnection } from "../platform-ext/managed-connections";
 import { normalizeCodeContext } from "../../views/ai-panel/codeContextUtils";
@@ -263,6 +263,16 @@ export class AiPanelRpcManager implements AIPanelAPI {
 
     async isPlatformExtensionAvailable(): Promise<boolean> {
         return isPlatformExtensionAvailable();
+    }
+
+    /**
+     * Whether the sign-in view offers the Choreo Cloud sign-in: the extension that holds the
+     * session is there, and the sign-in is available on this host at all. It is not in the cloud
+     * editor unless `ballerina.copilot.cloudSignIn.enabled` turns it on, where the view then
+     * offers the person's own AI providers alone.
+     */
+    async isCopilotCloudSignInAvailable(): Promise<boolean> {
+        return isPlatformExtensionAvailable() && isCopilotTokenExchangeAvailable();
     }
 
     async getDefaultPrompt(): Promise<AIPanelPrompt> {
