@@ -57,6 +57,7 @@ describe('copilot profile', () => {
         expect(opening).toContain('A flow with no agent in it is an integration');
         expect(opening).toContain('only code such as functions, types, connections, tools or knowledge bases');
         expect(opening).toContain('when the request asks for a flow with no agent in it, in any project');
+        expect(opening).toContain('a vector store or a knowledge base does not imply one');
         expect(opening).toContain('never add an agent the user did not ask for to make it fit');
         expect(opening).not.toContain('everything the user asks for is in scope');
         expect(opening).toContain('so this stays here rather than going to Choreo Integrator. Propose a durable agent');
