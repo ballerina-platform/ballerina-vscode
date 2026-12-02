@@ -21,6 +21,7 @@ import { FunctionNode, LineRange, NodeKind, NodeProperties, NodePropertyKey, DIR
 import { Button, Codicon, Icon, ThemeColors, Typography, View, ViewContent } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { FormField, FormImports, FormValues, Parameter } from "@wso2/ballerina-side-panel";
 import ArtifactForm from "../Forms/ArtifactForm";
 import { TitleBar } from "../../../components/TitleBar";
@@ -77,6 +78,7 @@ interface FunctionFormProps {
 
 export function FunctionForm(props: FunctionFormProps) {
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const { projectPath, functionName, filePath, isDataMapper, isNpFunction, isWorkflow, isDurableAgent, isActivity, isAutomation, isPopup } = props;
 
     const [functionFields, setFunctionFields] = useState<FormField[]>([]);
@@ -138,7 +140,7 @@ export function FunctionForm(props: FunctionFormProps) {
             nodeKind = 'AUTOMATION';
             formType.current = "Automation";
             setTitleSubtitle('An automation that can be invoked periodically or manually');
-            setFormSubtitle('Periodic invocation should be scheduled in an external system such as cronjob, k8s, or WSO2 Cloud');
+            setFormSubtitle(`Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}`);
         } else if (isDataMapper) {
             nodeKind = 'DATA_MAPPER_DEFINITION';
             formType.current = 'Data Mapper';

@@ -131,6 +131,11 @@ export type CloudAccess = "signed-out" | "no-access" | "declined" | "connected";
 /** `PlatformExtState.platform` while WSO2 Integrator works against Devant. */
 export const DEVANT_PLATFORM = "devant";
 
+/** The cloud's name as the people on `platform` know it: Devant's as WSO2 Cloud, as in 6.0.1; otherwise Choreo Cloud. */
+export function cloudName(platform?: string): string {
+    return platform === DEVANT_PLATFORM ? "WSO2 Cloud" : "Choreo Cloud";
+}
+
 /** What the visualizer sees of WSO2 Integrator's cloud state. */
 export interface PlatformExtState {
     isExtInstalled?: boolean;

@@ -650,7 +650,7 @@ function DeploymentOptions({
         } catch (error) {
             // WSO2 Integrator reports a failed push itself; this is the command not running at all.
             rpcClient.getCommonRpcClient().showErrorMessage({
-                message: `Could not push the changes to WSO2 Cloud: ${error instanceof Error ? error.message : String(error)}`,
+                message: `Could not push the changes to Choreo Cloud: ${error instanceof Error ? error.message : String(error)}`,
             });
         } finally {
             setPushedAt(Date.now());
@@ -730,19 +730,19 @@ function DeploymentOptions({
                                     {isRefreshing ? (
                                         <ProgressRing sx={{ width: 16, height: 16 }} />
                                     ) : (
-                                        <Button appearance="icon" tooltip="Refresh the WSO2 Cloud status" onClick={handleRefreshDeploymentStatus}>
+                                        <Button appearance="icon" tooltip="Refresh the Choreo Cloud status" onClick={handleRefreshDeploymentStatus}>
                                             <Codicon name="refresh" />
                                         </Button>
                                     )}
                                 </DevantHeaderWrap>
                             ) : (
-                                "Create in WSO2 Cloud"
+                                "Create in Choreo Cloud"
                             )
                         }
                         description={
                             isDeployed
                                 ? headline.description
-                                : "Create your integration in WSO2 Cloud. Its first build starts with the create; deploy it from the console."
+                                : "Create your integration in Choreo Cloud. Its first build starts with the create; deploy it from the console."
                         }
                         details={
                             isDeployed && (statusRows.length > 0 || statusNote) ? (
@@ -767,7 +767,7 @@ function DeploymentOptions({
                         secondaryAction={
                             hasLocalChanges
                                 ? {
-                                    description: "Local changes are not in WSO2 Cloud. Push them to start a build.",
+                                    description: "Local changes are not in Choreo Cloud. Push them to start a build.",
                                     buttonText: "Push Changes",
                                     onClick: handlePushChanges,
                                 }
@@ -1149,17 +1149,17 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { proje
 
     return (
         <React.Fragment>
-            {platformExtState?.selectedIntegration ? <Title variant="h3">Created in WSO2 Cloud</Title> : <Title variant="h3">Create in WSO2 Cloud</Title>}
+            {platformExtState?.selectedIntegration ? <Title variant="h3">Created in Choreo Cloud</Title> : <Title variant="h3">Create in Choreo Cloud</Title>}
             {!hasDeployableArtifact ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can create your integration in WSO2 Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can create your integration in Choreo Cloud, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     {platformExtState?.selectedIntegration ? (
                         <>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                This integration is in WSO2 Cloud. Push your changes to build them.
+                                This integration is in Choreo Cloud. Push your changes to build them.
                             </Typography>
                             <Button
                                 appearance="secondary"
@@ -1173,7 +1173,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { proje
                                     mx: "auto"
                                 }}
                             >
-                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to WSO2 Cloud
+                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to Choreo Cloud
                             </Button>
                             <Button
                                 appearance="icon"
@@ -1192,7 +1192,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { proje
                     ) : (
                         <React.Fragment>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                Create your integration in WSO2 Cloud.
+                                Create your integration in Choreo Cloud.
                             </Typography>
                             <Button
                                 appearance="primary"

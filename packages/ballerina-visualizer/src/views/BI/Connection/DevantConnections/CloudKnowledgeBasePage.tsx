@@ -89,7 +89,7 @@ export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
                 <ConnectorsGrid>
                     <ButtonCard
                         id="create-new-cloud-kb"
-                        title="Manually Config WSO2 Cloud Knowledge Base"
+                        title="Manually Config Choreo Cloud Knowledge Base"
                         description="Add configurations for the Knowledge Base connection."
                         icon={<Codicon name="add" />}
                         onClick={onCreateNew}
@@ -99,12 +99,12 @@ export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
 
             <div style={{ height: 16 }} />
 
-            <CloudAccessNotice purpose="to use WSO2 Cloud knowledge bases" />
+            <CloudAccessNotice purpose="to use Choreo Cloud knowledge bases" />
 
             {isSignedIn && (
                 <Section>
                     <SectionHeader>
-                        <SectionTitle variant="h4">Existing WSO2 Cloud Knowledge Bases</SectionTitle>
+                        <SectionTitle variant="h4">Existing Choreo Cloud Knowledge Bases</SectionTitle>
                     </SectionHeader>
                     {isLoading ? (
                         <ProgressWrap>
@@ -112,7 +112,7 @@ export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
                         </ProgressWrap>
                     ) : error ? (
                         <BodyTinyInfo style={{ paddingBottom: "10px" }}>
-                            Could not load WSO2 Cloud knowledge bases: {errorMessageOf(error)}
+                            Could not load Choreo Cloud knowledge bases: {errorMessageOf(error)}
                         </BodyTinyInfo>
                     ) : items.length === 0 ? (
                         <BodyTinyInfo style={{ paddingBottom: "10px" }}>
@@ -134,7 +134,7 @@ export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
                                             icon={<Codicon name="database" />}
                                             onClick={() => onSelectExisting(item)}
                                             disabled={blocked}
-                                            tooltip={unavailable ?? (blocked ? "Deploy this integration to WSO2 Cloud first." : undefined)}
+                                            tooltip={unavailable ?? (blocked ? "Deploy this integration to Choreo Cloud first." : undefined)}
                                         />
                                     </div>
                                 );

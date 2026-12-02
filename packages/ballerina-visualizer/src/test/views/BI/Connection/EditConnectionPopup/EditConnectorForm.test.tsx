@@ -108,6 +108,8 @@ let mockPlatformExtState: Record<string, unknown> = cloudState;
 jest.mock("../../../../../providers/platform-ext-ctx-provider", () => ({
     __esModule: true,
     usePlatformExtContext: () => ({ platformRpcClient, platformExtState: mockPlatformExtState }),
+    useCloudName: () =>
+        jest.requireActual("@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces").cloudName(mockPlatformExtState.platform),
 }));
 
 import { TestRpcContext } from "../../../../rpcHarness";
@@ -156,7 +158,7 @@ describe("EditConnectorForm with a WSO2 Cloud connection whose secrets are not r
 
     it("shows the credentials step, prefilled and asking for the secret, without connecting blank", () => {
         expect(container.textContent).toContain("Database Credentials");
-        expect(container.textContent).toContain("Enter Password here to connect.");
+        expect(container.textContent).toContain("Choreo Cloud does not return secret values. Enter Password here to connect.");
         expect(container.textContent).not.toContain("Select Tables");
         expect(input("host").value).toBe("db.example.com");
         expect(input("password").value).toBe("");
@@ -236,6 +238,8 @@ describe("EditConnectorForm with a Devant connection", () => {
 
     it("asks with Devant's ids: the numeric organization, the component, the project and the environment's template", () => {
         expect(platformRpcClient.getConnection).toHaveBeenCalledWith({ connectionGroupId: "group-1", orgId: "101" });
+        // Devant's people know the cloud as WSO2 Cloud.
+        expect(container.textContent).toContain("WSO2 Cloud does not return secret values.");
         expect(platformRpcClient.resolveConnectionSecrets).toHaveBeenCalledWith({
             orgId: "101",
             componentId: "comp-uuid",

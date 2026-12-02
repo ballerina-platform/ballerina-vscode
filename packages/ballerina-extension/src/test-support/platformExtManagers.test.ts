@@ -23,6 +23,7 @@ let cloudPlatform: string | undefined;
 
 jest.mock("../utils/cloud-auth", () => ({
     getCloudPlatform: () => cloudPlatform,
+    currentCloudName: () => (cloudPlatform === "devant" ? "WSO2 Cloud" : "Choreo Cloud"),
     getPlatformGate: async (): Promise<undefined> => undefined,
     onDidChangeCloudSessions: () => ({ dispose: () => undefined }),
 }));
