@@ -198,6 +198,8 @@ describe("open-file", () => {
 
     it.each([
         ["an org outside the allowed list", "https://github.com/jclark/semtype/blob/master/main.bal"],
+        ["an allowed org followed by ..", "https://github.com/wso2/../jclark/semtype/blob/master/main.bal"],
+        ["an allowed org followed by an encoded ..", "https://github.com/wso2/%2e%2e/jclark/semtype/blob/master/main.bal"],
         ["a host other than github.com", "https://example.com/wso2/samples/blob/main/main.bal"],
     ])("refuses a file from %s", async (_case, fileUrl) => {
         await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
@@ -278,6 +280,8 @@ describe("open-repo", () => {
 
     it.each([
         ["an org outside the allowed list", "https://github.com/jclark/semtype"],
+        ["an allowed org followed by ..", "https://github.com/wso2/../jclark/semtype"],
+        ["an allowed org followed by an encoded ..", "https://github.com/wso2/%2e%2e/jclark/semtype"],
         ["a host other than github.com", "https://example.com/wso2/samples"],
         ["a host that starts with github.com", "https://github.com.example.com/wso2/samples"],
         ["a scheme other than https", "http://github.com/wso2/samples"],
