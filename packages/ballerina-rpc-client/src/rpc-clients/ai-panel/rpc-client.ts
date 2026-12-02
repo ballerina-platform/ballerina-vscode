@@ -98,7 +98,7 @@ import {
     getSemanticDiff,
     getServiceNames,
     isCopilotSignedIn,
-    isCopilotCloudSignInAvailable,
+    isCopilotTokenExchangeAvailable,
     isPlatformExtensionAvailable,
     isUserAuthenticated,
     isWorkspaceProject,
@@ -213,8 +213,8 @@ export class AiPanelRpcClient implements AIPanelAPI {
         return this._messenger.sendRequest(getLoginMethod, HOST_EXTENSION);
     }
 
-    isCopilotCloudSignInAvailable(): Promise<boolean> {
-        return this._messenger.sendRequest(isCopilotCloudSignInAvailable, HOST_EXTENSION);
+    isCopilotTokenExchangeAvailable(): Promise<boolean> {
+        return this._messenger.sendRequest(isCopilotTokenExchangeAvailable, HOST_EXTENSION);
     }
 
     isPlatformExtensionAvailable(): Promise<boolean> {

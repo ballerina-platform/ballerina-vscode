@@ -106,7 +106,7 @@ import { RequestType, NotificationType } from "vscode-messenger-common";
 const _preFix = "ai-panel";
 export const getLoginMethod: RequestType<void, LoginMethod> = { method: `${_preFix}/getLoginMethod` };
 export const isPlatformExtensionAvailable: RequestType<void, boolean> = { method: `${_preFix}/isPlatformExtensionAvailable` };
-export const isCopilotCloudSignInAvailable: RequestType<void, boolean> = { method: `${_preFix}/isCopilotCloudSignInAvailable` };
+export const isCopilotTokenExchangeAvailable: RequestType<void, boolean> = { method: `${_preFix}/isCopilotTokenExchangeAvailable` };
 export const getDefaultPrompt: RequestType<void, AIPanelPrompt> = { method: `${_preFix}/getDefaultPrompt` };
 export const getAIMachineSnapshot: RequestType<void, AIMachineSnapshot> = { method: `${_preFix}/getAIMachineSnapshot` };
 export const clearInitialPrompt: NotificationType<void> = { method: `${_preFix}/clearInitialPrompt` };

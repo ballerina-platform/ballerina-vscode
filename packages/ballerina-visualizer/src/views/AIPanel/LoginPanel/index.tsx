@@ -366,24 +366,27 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
     const { data: isPlatformAvailable, refetch: refetchPlatformAvailability } = useQuery({
         queryKey: ["platform-availability"],
         queryFn: () => rpcClient.getAiPanelRpcClient().isPlatformExtensionAvailable(),
+        // As below: a restored answer would decide this view before the host has been asked.
+        meta: { persist: false },
     });
 
-    // Whether to offer the Choreo Cloud sign-in at all. It is off in the cloud editor unless
-    // `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, and off wherever the deployment has no
-    // Copilot backend — in both cases this view offers the person's own AI providers alone, rather
-    // than a button that can only fail.
-    const { data: isCloudSignInAvailable, refetch: refetchCloudSignIn } = useQuery({
-        queryKey: ["copilot-cloud-sign-in-availability"],
-        queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotCloudSignInAvailable(),
+    // Whether a Choreo Cloud session can be exchanged for a Copilot token here at all: not in the
+    // cloud editor unless `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, and not on a deployment with no
+    // Copilot backend. Asked apart from whether the extension is installed, because the two decide
+    // different things: without the exchange there is nothing to offer and nothing to install
+    // towards, and this view offers the person's own AI providers alone.
+    const { data: canExchange, refetch: refetchCanExchange } = useQuery({
+        queryKey: ["copilot-token-exchange-availability"],
+        queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotTokenExchangeAvailable(),
         // The client persists its cache for a week. A restored `true` would show the sign-in on a
         // host that has since switched it off, so this one is always asked afresh.
         meta: { persist: false },
     });
 
-    // Undefined while either query is in flight: neither block is drawn until both have answered,
-    // so the sign-in button never appears for a moment on a host that does not offer it.
-    const offerCloudSignIn = isCloudSignInAvailable === true;
-    const offerInstall = isCloudSignInAvailable === false && isPlatformAvailable === false;
+    // Each is drawn only once both queries have answered, so neither the sign-in button nor an
+    // install prompt that leads nowhere appears for a moment on a host that offers neither.
+    const offerCloudSignIn = canExchange === true && isPlatformAvailable === true;
+    const offerInstall = canExchange === true && isPlatformAvailable === false;
 
     const {
         mutate: installExtension,
@@ -397,7 +400,7 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
         },
         onSettled: () => {
             refetchPlatformAvailability();
-            refetchCloudSignIn();
+            refetchCanExchange();
         },
     });
 

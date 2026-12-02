@@ -344,6 +344,8 @@ export class DefaultServer {
 
         // ── AI enhancement auth (orchestrator functions, called directly) ──
         this.register("checkAIAuth", () => isAIAuthenticated());
+        // Both facts in one answer, unlike the panel's RPC: the wizard either offers the button or
+        // does not, having no install prompt to send anyone to.
         this.register("isCopilotCloudSignInAvailable", () => isPlatformExtensionAvailable() && isCopilotTokenExchangeAvailable());
         this.register("triggerAICopilotSignIn", () => signInForAI());
         this.register("triggerAnthropicKeySignIn", (p) => signInWithAnthropicKey(p.apiKey));
