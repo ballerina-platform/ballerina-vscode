@@ -148,15 +148,13 @@
       // Security fix: AbortSignal cancellation bypass. No 11.x backport; 14.x
       // keeps the 11.x API. Scoped to the transitive consumers so ui-toolkit's
       // direct (dev-only) glob@11.1.0 pin in the submodule still matches.
-      // Bumped to 14.0.6 for CVE-2026-137196, with the other transitive glob
-      // 14.x consumers. Not a plain "glob@14" selector: that would also rewrite
-      // the direct pins (this repo's are raised in package.json; ui-toolkit's
-      // 14.0.4 in the submodule, see .trivyignore), and Rush rejects a
-      // lockfile whose direct dependencies do not match package.json.
+      // Bumped to 14.0.6 for CVE-2026-137196, with the other glob 14.x
+      // consumers. The range stops below 14.0.6 so it does not rewrite the
+      // direct pins, which are at 14.0.6: Rush rejects a lockfile whose direct
+      // dependencies do not match package.json.
       "@vscode/vsce>glob@11": "14.0.6",
       "rimraf@6>glob@11": "14.0.6",
-      "@types/glob>glob": "14.0.6",
-      "glob-promise>glob": "14.0.6",
+      "glob@>=14 <14.0.6": "14.0.6",
       "handlebars": "4.7.10",
       // Security fix: ReDoS in the CORS middleware, fixed in 4.12.34.
       // Bumped again to 4.13.5 for a follow-up set of advisories (query-parser
@@ -241,14 +239,9 @@
       // (sockjs, webpack-dev-server), which accepts >=0.5.1. Dev server only.
       "websocket-driver": "0.8.1",
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
-      // Scoped to the transitive consumers: the submodule's
-      // vscode-webview-bridge pins ws 8.21.0 directly (see .trivyignore).
-      "@storybook/core-server>ws": "8.23.0",
-      "@storybook/core>ws": "8.23.0",
-      "isomorphic-ws>ws": "8.23.0",
-      "jsdom>ws": "8.23.0",
-      "selenium-webdriver>ws": "8.23.0",
-      "webpack-dev-server>ws": "8.23.0",
+      // The range stops below 8.23.0 so it does not rewrite the submodule's
+      // direct pin in vscode-webview-bridge, which is at 8.23.0.
+      "ws@>=8 <8.23.0": "8.23.0",
       "yaml@2": "2.8.3"
     },
   
