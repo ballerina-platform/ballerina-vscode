@@ -29,7 +29,7 @@ import {
     SignInHintButton
 } from "../styles";
 import { CollapsibleSection } from "./CollapsibleSection";
-import { sanitizePackageName, sanitizeProjectHandle } from "../utils";
+import { sanitizePackageName, sanitizeProjectHandle, suggestOrganizations } from "../utils";
 import { useSignIn } from "../hooks/useSignIn";
 
 export interface ConfigurationData {
@@ -164,16 +164,11 @@ export function OrgField({ organizations, orgName, orgNameError, description, is
     const [isOpen, setIsOpen] = useState(false);
     const listRef = useRef<HTMLUListElement>(null);
 
-    /** Suggestions filtered by the current input value against both handle and name. */
-    const filteredSuggestions = hasOrgs
-        ? (organizations as Organization[]).filter((org) => {
-              const query = orgName.toLowerCase();
-              return (
-                  org.handle.toLowerCase().includes(query) ||
-                  org.name.toLowerCase().includes(query)
-              );
-          })
-        : [];
+    /**
+     * Suggestions filtered by the current input value against both handle and name. A value that is one of the
+     * organizations, as the field starts with, filters nothing: the others are offered beside it.
+     */
+    const filteredSuggestions = suggestOrganizations(organizations, orgName);
 
     const openList = useCallback(() => {
         if (hasOrgs) {
