@@ -30,7 +30,8 @@ overrides:
   form-data@>=4 <5: 4.0.6
   '@vscode/vsce>glob@11': 14.0.6
   rimraf@6>glob@11: 14.0.6
-  glob@>=14 <15: 14.0.6
+  '@types/glob>glob': 14.0.6
+  glob-promise>glob: 14.0.6
   handlebars: 4.7.10
   hono@>=4 <5: 4.13.16
   http-proxy: 1.18.1
@@ -70,7 +71,12 @@ overrides:
   webpack-dev-server@>=5 <6: 5.2.6
   webpack-dev-middleware@>=7 <8: 7.4.6
   websocket-driver: 0.8.1
-  ws@>=8 <9: 8.23.0
+  '@storybook/core-server>ws': 8.23.0
+  '@storybook/core>ws': 8.23.0
+  isomorphic-ws>ws: 8.23.0
+  jsdom>ws: 8.23.0
+  selenium-webdriver>ws: 8.23.0
+  webpack-dev-server>ws: 8.23.0
   yaml@2: 2.8.3
 
 pnpmfileChecksum: sha256-XTeZQwJtKk4dimqf7175GhJCXrnq3Yh7+kwb86Bwcdo=
@@ -2884,8 +2890,8 @@ importers:
         specifier: 6.3.0
         version: 6.3.0
       glob:
-        specifier: 14.0.6
-        version: 14.0.6
+        specifier: 14.0.4
+        version: 14.0.4
       http-server:
         specifier: 14.1.1
         version: 14.1.1
@@ -2905,8 +2911,8 @@ importers:
   ../../submodules/wso2-vscode-extensions/workspaces/common-libs/vscode-webview-bridge:
     dependencies:
       ws:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.21.0
+        version: 8.21.0
     devDependencies:
       '@types/vscode':
         specifier: 1.100.0
@@ -2935,6 +2941,9 @@ importers:
       '@types/vscode':
         specifier: 1.100.0
         version: 1.100.0
+      '@wso2/wso2-platform-core':
+        specifier: workspace:*
+        version: link:../wso2-platform-core
       mocha:
         specifier: 11.5.0
         version: 11.5.0
@@ -10937,6 +10946,10 @@ packages:
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
+  glob@14.0.4:
+    resolution: {integrity: sha512-mMiwNKoJZ4HAIRVJxotO6LsNRReA30gQwP9E2/p94tfLv+jygCNpKDjhhSL6OLY6LE371EZm5EAf7RpYuUqlsw==}
+    engines: {node: 18 || 20 || >=22}
+
   glob@14.0.6:
     resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==}
     engines: {node: 18 || 20 || >=22}
@@ -17138,6 +17151,18 @@ packages:
   write-file-atomic@5.0.1:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
+
+  ws@8.21.0:
+    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   ws@8.23.0:
     resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
@@ -30882,6 +30907,12 @@ snapshots:
       package-json-from-dist: 1.0.1
       path-scurry: 1.11.1
 
+  glob@14.0.4:
+    dependencies:
+      minimatch: 11.0.8
+      minipass: 7.1.3
+      path-scurry: 3.0.0
+
   glob@14.0.6:
     dependencies:
       minimatch: 11.0.8
@@ -39862,6 +39893,8 @@ snapshots:
     dependencies:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
+
+  ws@8.21.0: {}
 
   ws@8.23.0: {}
 
