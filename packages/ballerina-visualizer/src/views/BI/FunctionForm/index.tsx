@@ -140,7 +140,6 @@ export function FunctionForm(props: FunctionFormProps) {
             nodeKind = 'AUTOMATION';
             formType.current = "Automation";
             setTitleSubtitle('An automation that can be invoked periodically or manually');
-            setFormSubtitle(`Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}`);
         } else if (isDataMapper) {
             nodeKind = 'DATA_MAPPER_DEFINITION';
             formType.current = 'Data Mapper';
@@ -786,7 +785,8 @@ export function FunctionForm(props: FunctionFormProps) {
                     )}
                     <FormHeader
                         title={`${functionName ? 'Edit' : 'Create New'} ${formType.current}`}
-                        subtitle={formSubtitle}
+                        // Built here, not kept in state: the cloud's name may arrive after the form has loaded.
+                        subtitle={isAutomation || functionName === "main" ? `Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}` : formSubtitle}
                     />
                     {(isLoading || (saving && !functionName)) && (
                         <LoadingContainer>
