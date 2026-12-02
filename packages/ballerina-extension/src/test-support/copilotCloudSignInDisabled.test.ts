@@ -51,8 +51,15 @@ describe('Copilot sign-in with a Choreo Cloud account', () => {
         }
     });
 
-    it('is turned on by a variable, not by a setting the person could edit', () => {
+    // The name is the whole contract with whoever runs the deployment: it appears in no manifest
+    // and in no settings UI, so a deployment that sets it has only this string to go by. Renaming
+    // the constant silently turns the sign-in off for every deployment that had turned it on.
+    it('is read from the variable deployments set, by that exact name', () => {
         expect(COPILOT_CLOUD_SIGN_IN_ENV).toBe('WSO2_COPILOT_CLOUD_SIGNIN');
+
+        process.env[EDITOR_TOKEN_ENV] = 'a-platform-token';
+        process.env.WSO2_COPILOT_CLOUD_SIGNIN = 'on';
+        expect(isCopilotCloudSignInEnabled()).toBe(true);
     });
 
     it('stays on outside the cloud editor, whatever the variable says', () => {
@@ -67,6 +74,9 @@ describe('Copilot sign-in with a Choreo Cloud account', () => {
         }
     });
 
+    // Read on each call, but every caller asks once: the panel caches its answer and the
+    // webview is not rebuilt for a variable change. Turning it on reaches a person when their
+    // editor next starts, which is what restarting the workload gives anyway.
     it('is off in the cloud editor by default', () => {
         process.env[EDITOR_TOKEN_ENV] = 'a-platform-token';
 

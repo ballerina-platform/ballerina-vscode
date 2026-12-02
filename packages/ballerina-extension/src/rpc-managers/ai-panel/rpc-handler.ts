@@ -60,8 +60,8 @@ import {
     getSemanticDiff,
     getServiceNames,
     
-    isCopilotCloudSignInAvailable,
     isCopilotSignedIn,
+    isCopilotTokenExchangeAvailable,
     isPlatformExtensionAvailable,
     isUserAuthenticated,
     isWorkspaceProject,
@@ -174,7 +174,7 @@ export function registerAiPanelRpcHandlers(messenger: Messenger) {
     const rpcManger = new AiPanelRpcManager();
     messenger.onRequest(getLoginMethod, () => rpcManger.getLoginMethod());
     messenger.onRequest(isPlatformExtensionAvailable, () => rpcManger.isPlatformExtensionAvailable());
-    messenger.onRequest(isCopilotCloudSignInAvailable, () => rpcManger.isCopilotCloudSignInAvailable());
+    messenger.onRequest(isCopilotTokenExchangeAvailable, () => rpcManger.isCopilotTokenExchangeAvailable());
     messenger.onRequest(getDefaultPrompt, () => rpcManger.getDefaultPrompt());
     messenger.onRequest(isScaffoldEnvActive, () => rpcManger.isScaffoldEnvActive());
     messenger.onRequest(getAIMachineSnapshot, () => rpcManger.getAIMachineSnapshot());
