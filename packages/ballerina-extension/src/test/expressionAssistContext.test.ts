@@ -185,6 +185,15 @@ describe("declaredType", () => {
 describe("buildFormPrompt", () => {
     const formPrompt = (req: object) => buildFormPrompt(req as any, "", { signature: "", code: "" });
 
+    it("says a parameter list's rows are variables the form's values can use", () => {
+        const prompt = formPrompt({
+            node: "TOOL", instruction: "add format=j1 to the path", slots: [],
+            groups: [{ id: "parameters", label: "Tool Inputs", min: 0, rows: [{ type: "string", variable: "path" }], declares: { name: "variable", type: "type" },
+                item: [{ key: "type", label: "Type", property: { types: [{ fieldType: "TYPE" }] } }, { key: "variable", label: "Name", property: { types: [{ fieldType: "IDENTIFIER" }] } }] }],
+        });
+        expect(prompt).toContain("Each row declares a variable, named by its variable, that this form's values can use.");
+    });
+
     it("lists the form's actions", () => {
         const prompt = formPrompt({
             node: "FORM", instruction: "add a listener on 9092", slots: [], groups: [],

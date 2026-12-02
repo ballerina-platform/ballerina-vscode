@@ -585,7 +585,8 @@ const onlyWhen = (when?: FormAssistSlot["when"]): string => when?.length
     : "";
 
 function groupLines(group: FormAssistGroup): string {
-    const about = group.description ? ` ${group.description}` : "";
+    const declared = group.declares ? ` Each row declares a variable, named by its ${group.declares.name}, that this form's values can use.` : "";
+    const about = `${group.description ? ` ${group.description}` : ""}${declared}`;
     if (group.item.length === 0) {
         return `- ${group.id} (${group.label}): toggle, now ${group.rows.length ? "on" : "off"}.${about}`;
     }
