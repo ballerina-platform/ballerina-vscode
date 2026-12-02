@@ -1544,6 +1544,25 @@ export interface RenameIdentifierRequest {
     configurableName?: string;
 }
 
+export interface RenameIdentifierResponse {
+    /** Whether the LS found something to rename and the edits were applied to the source. */
+    renamed: boolean;
+    /**
+     * What the rename changed in the request's file, as edits whose ranges are positions in the source before
+     * the rename. Saving a rename also formats the whole document, so these are read off the file before and
+     * after (rename and formatting together, lines joined, split, added or removed included). When the file
+     * could not be read, the change is too large to diff, or the diff is empty, they are the LS's rename edits
+     * alone, which do not describe the formatting; `exact` is then false. Empty when nothing was renamed.
+     */
+    textEdits: TextEdit[];
+    /**
+     * Whether `textEdits` are everything the rename changed in the file (read off it before and after). When
+     * false, a range read before the rename may no longer cover what it did, and is to be read again before
+     * it is written to.
+     */
+    exact: boolean;
+}
+
 export interface ImportIntegrationRequest {
     packageName: string;
     orgName: string;

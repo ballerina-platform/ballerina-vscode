@@ -302,6 +302,72 @@ jobs:
         with:
           group: ${{ matrix.group }}
 
+  # The same groups on Windows, behind the same label. build.zip holds a Linux workspace, so this
+  # job installs its dependencies on the Windows runner and tests the VSIX this build produced,
+  # as e2e-scheduled.yml's Windows legs do with the nightly VSIX. group5 (the docs journeys) stays
+  # Linux-only. Non-blocking, like group5: Windows hosted runners still lose their connection mid-run
+  # (see "Scheduled E2E testing" in README.md), and a lost leg would block the PR with no test at fault.
+  BalE2ETest_Windows:
+    name: Run Ballerina e2e Test (windows ${{ matrix.group }})
+    needs: Build_Stage
+    if: ${{ inputs.runBalE2ETests }}
+    continue-on-error: true
+    # Each Windows test starts a new VS Code (about 2 minutes), and a retry re-runs the whole serial block.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [group1, group2, group3, group4]
+    runs-on: windows-latest
+    steps:
+      # The recursive submodule checkout has paths past the 260-character legacy limit.
+      - name: Enable long paths for Git
+        shell: bash
+        run: git config --system core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Download VSIX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: VSIX
+          path: ./
+
+      # shell: bash — the default shell on a Windows runner is pwsh.
+      - name: Place VSIX
+        shell: bash
+        run: |
+          mkdir -p packages/ballerina-extension/vsix
+          unzip -o VSIX.zip -d packages/ballerina-extension/vsix
+          rm VSIX.zip
+
+      - name: Setup Rush
+        uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
+        with:
+          pnpm: 10.10.0
+          node: 22.x
+          rush-install: true
+
+      - name: Build playwright-vscode-tester
+        shell: bash
+        run: node common/scripts/install-run-rush.js build --to @wso2/playwright-vscode-tester
+
+      - name: Install Ballerina distribution
+        uses: ./.github/actions/setup-ballerina
+
+      - name: Move Ballerina out of Program Files
+        uses: ./.github/actions/move-ballerina-out-of-program-files
+
+      - name: Run e2e test group
+        uses: ./.github/actions/run-e2e-group
+        with:
+          group: ${{ matrix.group }}
+
   LSTest_Ballerina:
     name: Run Ballerina LS tests (${{ matrix.os }})
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 75 || 60 }}

@@ -87,6 +87,8 @@ export default function createTests() {
             });
             await artifactWebView.getByRole('button', { name: 'Save' }).click();
             await page.page.waitForTimeout(1000);
+            // A + clicked before the diagram reloads places the next node from the old flow model.
+            await diagramCanvas.getByText(/var1 =/).first().waitFor({ timeout: 60000 });
 
             // 16. Add second variable with value "bar"
             await diagram.clickHoverAddButtonByIndex(1);
@@ -113,6 +115,9 @@ export default function createTests() {
             });
             await artifactWebView.getByRole('button', { name: 'Save' }).click();
             await page.page.waitForTimeout(3000);
+            // Clicked on the old flow model, the If lands above both variables and its condition reports
+            // "undefined symbol 'var1'", which keeps Save disabled.
+            await diagramCanvas.getByText(/var2 =/).first().waitFor({ timeout: 60000 });
 
             // 17. Add if condition to check if variables are equal
             await diagram.clickHoverAddButtonByIndex(2);

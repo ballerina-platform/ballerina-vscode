@@ -139,6 +139,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     RenameRequest,
     SCOPE,
     ServiceClassModelResponse,
@@ -232,7 +233,7 @@ import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
 import { CommonRpcManager } from "../common/rpc-manager";
 import * as toml from "@iarna/toml";
-import { renameFilePath } from "./rename-path";
+import { renamedFileEdits, renameFilePath, textEditsBetween } from "./rename-path";
 import { configTomlRenameEdits, saveOpenConfigTomls } from "./configurable-rename";
 import { readOrWriteReadmeContent } from "./utils";
 import { registerFormOpen, registerFormClose, setFormDirtyState } from "./form-state";
@@ -285,6 +286,16 @@ function setTomlSectionField(filePath: string, section: string, field: string, v
         (doc as any)[section] = { [field]: value };
     }
     fs.writeFileSync(filePath, toml.stringify(doc), "utf-8");
+}
+
+/** The text of a project file as the editor has it, or undefined when it cannot be read. */
+async function readDocumentText(filePath: string): Promise<string | undefined> {
+    try {
+        return (await workspace.openTextDocument(Uri.file(filePath))).getText();
+    } catch (error) {
+        console.error('Could not read', filePath, error);
+        return undefined;
+    }
 }
 
 export class BiDiagramRpcManager implements BIDiagramAPI {
@@ -2268,7 +2279,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
-    async renameIdentifier(params: RenameIdentifierRequest): Promise<boolean> {
+    async renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
         const filePath = renameFilePath(StateMachine.context().projectPath, params.fileName);
         const fileUri = Uri.file(filePath).toString();
         // The name is typed plain (issue-number, type); the language server's rename takes it in source form
@@ -2291,7 +2302,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 );
                 if ("error" in result) {
                     window.showErrorMessage(`Could not rename ${params.configurableName}: ${result.error}`);
-                    return false;
+                    return { renamed: false, textEdits: [], exact: true };
                 }
                 configTomlEdits = result.edits;
             }
@@ -2300,6 +2311,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             // identifier comes back empty and leaves the source as it was.
             const hasEdits = !!workspaceEdit && 'changes' in workspaceEdit && !!workspaceEdit.changes
                 && Object.values(workspaceEdit.changes).some((edits) => edits?.length > 0);
+            // The renamed file as it was, to describe what the rename and the formatting after it changed.
+            const textBefore = hasEdits ? await readDocumentText(filePath) : undefined;
             if (hasEdits) {
                 // One update applies the source edits, then the Config.toml ones. The view waits for the source's
                 // artifacts as for any rename, rather than returning early as it does for Config.toml alone.
@@ -2320,7 +2333,25 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     }
                 }
             }
-            return hasEdits;
+            if (!hasEdits) {
+                return { renamed: false, textEdits: [], exact: true };
+            }
+            // The edits in the renamed file let a form move the ranges it read before the rename (its node's and its
+            // other identifiers'). Saving the rename also formats the whole document, so they are read off the file
+            // before and after. The LS's rename edits stand in when a read fails, the diff is too large, or it is
+            // empty (the file read after the update did not show the rename yet); they leave out the formatting, so
+            // the response says they are not exact and a form reads its ranges again rather than trust them.
+            const textAfter = textBefore !== undefined ? await readDocumentText(filePath) : undefined;
+            const changed = textBefore !== undefined && textAfter !== undefined
+                ? textEditsBetween(textBefore, textAfter)
+                : undefined;
+            const exact = !!changed?.length;
+            const textEdits = (exact ? changed : renamedFileEdits(
+                'changes' in workspaceEdit ? workspaceEdit.changes : undefined,
+                filePath,
+                (uri) => Uri.parse(uri).fsPath
+            )) as TextEdit[];
+            return { renamed: true, textEdits, exact };
         } catch (error) {
             console.error('Error in renameIdentifier:', error);
             throw error;

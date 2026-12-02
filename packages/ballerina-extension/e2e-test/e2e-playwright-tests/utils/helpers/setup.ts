@@ -21,10 +21,11 @@ import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
-import { descendants, killPids, ProcessEntry } from './processTree';
+import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
 import { getWebview } from './webview';
 import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_FOLDER_NAME, DEFAULT_PROJECT_NAME } from './constants';
 import { waitForBISidebarTreeView } from './sidebar';
+import { runPaletteCommand } from './palette';
 
 /** Runtime test workspace lives under e2e-test/data (sibling of e2e-playwright-tests). */
 export const dataFolder = path.join(__dirname, '..', '..', '..', 'data');
@@ -43,7 +44,9 @@ const marketplaceExtensionsFolder = path.join(extensionsWorkRoot, 'marketplace-c
 const preExtensionId = 'WSO2.wso2-integrator';
 export const newProjectPath = path.join(dataFolder, DEFAULT_PROJECT_FOLDER_NAME);
 const snapshotsFolder = path.join(resourcesFolder, 'snapshots');
-const screenshotsFolder = path.join(resourcesFolder, 'screenshots');
+// Not `screenshots`: the VS Code launcher in @wso2/playwright-vscode-tester deletes
+// <resources>/screenshots on every launch, so each new VS Code deleted the earlier failures' screenshots.
+const screenshotsFolder = path.join(resourcesFolder, 'failure-screenshots');
 export let vscode: any;
 export let page: ExtendedPage;
 
@@ -226,7 +229,16 @@ export function executeBallPullCommand(modules: string[] = ['ballerina/task:2.7.
     for (const module of modules) {
         console.log(`Executing bal pull ${module}...`);
         try {
-            execFileSync('bal', ['pull', module], { stdio: 'pipe', timeout: 180000 });
+            // Windows installs `bal.bat`, and Node runs .bat/.cmd files only through a shell
+            // (CVE-2024-27980), so without one the pull fails and the Central cache stays cold. The
+            // command is built as a string there: Node 24 warns (DEP0190) when an args array is
+            // passed with `shell: true`. `module` comes from the caller's literals, never from external input.
+            const options = { stdio: 'pipe' as const, timeout: 180000 };
+            if (process.platform === 'win32') {
+                execSync(`bal.bat pull ${module}`, options);
+            } else {
+                execFileSync('bal', ['pull', module], options);
+            }
             console.log(`✓ Successfully executed bal pull ${module}`);
         } catch (err) {
             const details = err as { stdout?: unknown; stderr?: unknown; message?: string };
@@ -296,9 +308,34 @@ export function reapAllProcessesSeenUnderVSCode(): number {
     return killed;
 }
 
+// Windows cannot delete a folder a running process holds open, so wiping dataFolder while the
+// reused window still has the workspace open fails with EBUSY. Closes VS Code, which also finishes
+// writing the session video; kills it and everything it spawned only if the close hangs. Then
+// clears the handles so initTest takes the fresh-launch branch.
+async function closeVSCodeBeforeWipe(): Promise<void> {
+    let electronPid: number | undefined;
+    try {
+        electronPid = vscode?.process?.()?.pid;
+    } catch {
+        electronPid = undefined;
+    }
+    rememberProcessesUnderVSCode();
+    const closed = await withTimeout(vscode!.close(), 15000, 'VS Code did not close within 15 s')
+        .then(() => true, (error) => {
+            console.log(`  ⚠️ ${(error as Error).message}; killing it`);
+            return false;
+        });
+    if (!closed && electronPid) {
+        killProcessTree(electronPid, descendants(electronPid));
+    }
+    reapAllProcessesSeenUnderVSCode();
+    vscode = undefined;
+    page = undefined as unknown as ExtendedPage;
+}
+
 async function reloadWindow(): Promise<void> {
     rememberProcessesUnderVSCode();
-    await page.executePaletteCommand('Reload Window');
+    await runPaletteCommand(page.page, 'Reload Window');
     await page.page.waitForTimeout(3000).catch(() => undefined);
     page = new ExtendedPage(await vscode!.firstWindow({ timeout: 60000 }));
     reapProcessesLeftBehind();
@@ -565,11 +602,18 @@ export function initTest(newProject: boolean = true, skipProjectCreation: boolea
 
         const wipeAndRecreateDataFolder = (): void => {
             if (fs.existsSync(dataFolder)) {
-                fs.rmSync(dataFolder, { recursive: true, force: true });
+                // On Windows a handle can outlive its killed process briefly; Node retries
+                // EBUSY/EPERM for maxRetries. Linux and macOS do not raise either here.
+                fs.rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
             }
             // Read/write/execute for all files and folders in the data folder
             fs.mkdirSync(dataFolder, { recursive: true, mode: 0o777 });
         };
+
+        if (process.platform === 'win32' && vscode) {
+            console.log('  🪟 Closing VS Code before wiping the data folder (Windows cannot delete open files)');
+            await closeVSCodeBeforeWipe();
+        }
 
         if (!vscode || !page) {
             wipeAndRecreateDataFolder();

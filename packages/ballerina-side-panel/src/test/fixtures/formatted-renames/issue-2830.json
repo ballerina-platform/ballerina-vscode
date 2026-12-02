@@ -1,0 +1,604 @@
+{
+    "issue": "wso2/product-integrator#2830",
+    "description": "Files before a rename and after it was saved (rename plus formatting), with the edits textEditsBetween gives for them (the extension's tests check they still are) and nodes as the source had them before and has them after. Moving each node's range through the edits in the rename log must cover the node where the source now has it, and leave the range trusted.",
+    "cases": [
+        {
+            "name": "the formatter joins the declaration's lines, and the next statement's reference is renamed too",
+            "before": "final http:Client httpClient =\n    check new (\"u\");\nint y = httpClient.x;",
+            "after": "final http:Client pc = check new (\"u\");\nint y = pc.x;",
+            "nodes": [
+                {
+                    "before": "final http:Client httpClient =\n    check new (\"u\");",
+                    "after": "final http:Client pc = check new (\"u\");"
+                },
+                {
+                    "before": "int y = httpClient.x;",
+                    "after": "int y = pc.x;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 28
+                        }
+                    },
+                    "newText": "pc"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 30
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 4
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 2,
+                            "character": 8
+                        },
+                        "end": {
+                            "line": 2,
+                            "character": 18
+                        }
+                    },
+                    "newText": "pc"
+                }
+            ]
+        },
+        {
+            "name": "the formatter joins the declaration's lines, and the next statement is unchanged",
+            "before": "final http:Client httpClient =\n    check new (\"u\");\nint z = 1;",
+            "after": "final http:Client pc = check new (\"u\");\nint z = 1;",
+            "nodes": [
+                {
+                    "before": "final http:Client httpClient =\n    check new (\"u\");",
+                    "after": "final http:Client pc = check new (\"u\");"
+                },
+                {
+                    "before": "int z = 1;",
+                    "after": "int z = 1;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 28
+                        }
+                    },
+                    "newText": "pc"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 30
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 4
+                        }
+                    },
+                    "newText": " "
+                }
+            ]
+        },
+        {
+            "name": "the formatter splits a declaration the longer name made too long",
+            "before": "final http:Client c = check new (\"https://foo.bar/baz\", {timeout: 10, retryConfig: {count: 3}});\nint y = c.x;",
+            "after": "final http:Client petStoreHttpClient =\n    check new (\"https://foo.bar/baz\", {timeout: 10, retryConfig: {count: 3}});\nint y = petStoreHttpClient.x;",
+            "nodes": [
+                {
+                    "before": "final http:Client c = check new (\"https://foo.bar/baz\", {timeout: 10, retryConfig: {count: 3}});",
+                    "after": "final http:Client petStoreHttpClient =\n    check new (\"https://foo.bar/baz\", {timeout: 10, retryConfig: {count: 3}});"
+                },
+                {
+                    "before": "int y = c.x;",
+                    "after": "int y = petStoreHttpClient.x;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 19
+                        }
+                    },
+                    "newText": "petStoreHttpClient"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 21
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 22
+                        }
+                    },
+                    "newText": "\n    "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 8
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 9
+                        }
+                    },
+                    "newText": "petStoreHttpClient"
+                }
+            ]
+        },
+        {
+            "name": "the formatter removes a blank line above the node",
+            "before": "int a = httpClient;\n\n\nfinal http:Client httpClient = check new (\"u\");",
+            "after": "int a = pc;\n\nfinal http:Client pc = check new (\"u\");",
+            "nodes": [
+                {
+                    "before": "int a = httpClient;",
+                    "after": "int a = pc;"
+                },
+                {
+                    "before": "final http:Client httpClient = check new (\"u\");",
+                    "after": "final http:Client pc = check new (\"u\");"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 8
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 18
+                        }
+                    },
+                    "newText": "pc"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 2,
+                            "character": 0
+                        },
+                        "end": {
+                            "line": 3,
+                            "character": 0
+                        }
+                    },
+                    "newText": ""
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 3,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 3,
+                            "character": 28
+                        }
+                    },
+                    "newText": "pc"
+                }
+            ]
+        },
+        {
+            "name": "the formatter adds a blank line after the imports",
+            "before": "import ballerina/http;\nfinal http:Client httpClient = check new (\"u\");\nint z = 1;",
+            "after": "import ballerina/http;\n\nfinal http:Client pc = check new (\"u\");\nint z = 1;",
+            "nodes": [
+                {
+                    "before": "final http:Client httpClient = check new (\"u\");",
+                    "after": "final http:Client pc = check new (\"u\");"
+                },
+                {
+                    "before": "int z = 1;",
+                    "after": "int z = 1;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 0
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 0
+                        }
+                    },
+                    "newText": "\n"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 28
+                        }
+                    },
+                    "newText": "pc"
+                }
+            ]
+        },
+        {
+            "name": "a shorter name before a comment on the declaration's line (#2830)",
+            "before": "final http:Client petStoreClient = check new (\"https://foo.bar/baz\"); // to a shorter name\nint x = 1;",
+            "after": "final http:Client pc = check new (\"https://foo.bar/baz\"); // to a shorter name\nint x = 1;",
+            "nodes": [
+                {
+                    "before": "final http:Client petStoreClient = check new (\"https://foo.bar/baz\");",
+                    "after": "final http:Client pc = check new (\"https://foo.bar/baz\");"
+                },
+                {
+                    "before": "int x = 1;",
+                    "after": "int x = 1;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 18
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 32
+                        }
+                    },
+                    "newText": "pc"
+                }
+            ]
+        },
+        {
+            "name": "the formatter re-indents a function body around the renamed variable",
+            "before": "function f() {\n  int count = 1;\n      int y = count + 1;\n}",
+            "after": "function f() {\n    int total = 1;\n    int y = total + 1;\n}",
+            "nodes": [
+                {
+                    "before": "int count = 1;",
+                    "after": "int total = 1;"
+                },
+                {
+                    "before": "int y = count + 1;",
+                    "after": "int y = total + 1;"
+                },
+                {
+                    "before": "function f() {\n  int count = 1;\n      int y = count + 1;\n}",
+                    "after": "function f() {\n    int total = 1;\n    int y = total + 1;\n}"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 0
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 2
+                        }
+                    },
+                    "newText": "    "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 11
+                        }
+                    },
+                    "newText": "total"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 2,
+                            "character": 0
+                        },
+                        "end": {
+                            "line": 2,
+                            "character": 6
+                        }
+                    },
+                    "newText": "    "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 2,
+                            "character": 14
+                        },
+                        "end": {
+                            "line": 2,
+                            "character": 19
+                        }
+                    },
+                    "newText": "total"
+                }
+            ]
+        },
+        {
+            "name": "a reference to the name between two statements on the declaration's lines",
+            "before": "function g(int a, int b = a) returns int {\n    return a + b;\n}\nint q = 2;",
+            "after": "function g(int abc, int b = abc) returns int {\n    return abc + b;\n}\nint q = 2;",
+            "nodes": [
+                {
+                    "before": "int b = a",
+                    "after": "int b = abc"
+                },
+                {
+                    "before": "return a + b;",
+                    "after": "return abc + b;"
+                },
+                {
+                    "before": "int q = 2;",
+                    "after": "int q = 2;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 15
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 16
+                        }
+                    },
+                    "newText": "abc"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 26
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 27
+                        }
+                    },
+                    "newText": "abc"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 11
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 12
+                        }
+                    },
+                    "newText": "abc"
+                }
+            ]
+        },
+        {
+            "name": "the formatter adds spacing right after the renamed name, in an unformatted file",
+            "before": "int a=1;\nint z = a;",
+            "after": "int bb = 1;\nint z = bb;",
+            "nodes": [
+                {
+                    "before": "a",
+                    "after": "bb"
+                },
+                {
+                    "before": "int a=1;",
+                    "after": "int bb = 1;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 4
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": "bb"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 5
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 8
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 9
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
+        },
+        {
+            "name": "the formatter adds spacing right before a renamed reference, in an unformatted file",
+            "before": "int y=b;\nint b = 1;",
+            "after": "int y = bb;\nint bb = 1;",
+            "nodes": [
+                {
+                    "before": "b",
+                    "after": "bb"
+                },
+                {
+                    "before": "int y=b;",
+                    "after": "int y = bb;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 5
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 5
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 7
+                        }
+                    },
+                    "newText": "bb"
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 1,
+                            "character": 4
+                        },
+                        "end": {
+                            "line": 1,
+                            "character": 5
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
+        },
+        {
+            "name": "the formatter collapses the spacing right before the renamed name, in an unformatted file",
+            "before": "int   a = 1;\nint z = 2;",
+            "after": "int bb = 1;\nint z = 2;",
+            "nodes": [
+                {
+                    "before": "a",
+                    "after": "bb"
+                },
+                {
+                    "before": "int z = 2;",
+                    "after": "int z = 2;"
+                }
+            ],
+            "edits": [
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 3
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 6
+                        }
+                    },
+                    "newText": " "
+                },
+                {
+                    "range": {
+                        "start": {
+                            "line": 0,
+                            "character": 6
+                        },
+                        "end": {
+                            "line": 0,
+                            "character": 7
+                        }
+                    },
+                    "newText": "bb"
+                }
+            ]
+        }
+    ]
+}

@@ -11,8 +11,8 @@ exports.default = (0, test_1.defineConfig)({
     workers: 1,
     reporter: [['html'], ['json', { outputFile: '../e2e-reports/e2e-results.json' }]],
     use: {
-        // 'on-first-retry' captures nothing when retries are 0, which is how the
-        // non-gating Windows legs run — see BI_E2E_TRACE in e2e-scheduled.yml.
+        // 'on-first-retry' captures nothing when retries are 0 (BI_E2E_RETRIES=0); set
+        // BI_E2E_TRACE=retain-on-first-failure for such a run.
         trace: process.env.BI_E2E_TRACE || 'on-first-retry',
     },
     timeout: 1200000,

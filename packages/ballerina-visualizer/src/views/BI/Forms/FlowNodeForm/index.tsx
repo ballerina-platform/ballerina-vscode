@@ -68,6 +68,9 @@ import {
     ExpressionEditorDevantProps,
     getTypeCompletionSearchText,
     getInputModeFromTypes,
+    IdentifierRenameLog,
+    useTrustedRange,
+    UNTRUSTED_RANGE_MESSAGE,
 } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import {
@@ -200,6 +203,11 @@ interface FlowNodeFormProps {
     isGraphql?: boolean;
     submitText?: string;
     onSubmit: (node?: FlowNode, editorConfig?: EditorConfig, formImports?: FormImports, rawFormValues?: FormValues) => void;
+    /**
+     * Called when an in-place rename (IdentifierEditor) of this form's begins (true) and when it ends (false), so the
+     * host can tell the form's own renames from other ones it hears about.
+     */
+    onInPlaceRenameChange?: (renaming: boolean) => void;
     showProgressIndicator?: boolean;
     subPanelView?: SubPanelView;
     openSubPanel?: (subPanel: SubPanel) => void;
@@ -352,6 +360,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         showProgressIndicator,
         isGraphql,
         onSubmit,
+        onInPlaceRenameChange,
         subPanelView,
         openSubPanel,
         updatedExpressionField,
@@ -391,6 +400,44 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const [formDiagnostics, setFormDiagnostics] = useState<DiagnosticMessage[]>([]);
     const [isAiUserAuthenticated, setIsAiUserAuthenticated] = useState(false);
     const formImportsRef = useRef<FormImports>({});
+
+    // The in-place renames made in this form (IdentifierEditor). A rename edits the source at once,
+    // so it moves the end of the node it names while targetLineRange keeps the range read at load;
+    // a save with that range would leave part of the old declaration or cut into what follows
+    // (#2830). Tracking targetLineRange lets the save move it by exactly the renames made after it
+    // was read. A host that passes a freshly read range after a rename starts that range afresh.
+    const renameLogRef = useRef<IdentifierRenameLog>();
+    if (!renameLogRef.current) {
+        renameLogRef.current = new IdentifierRenameLog();
+    }
+    // The object the log knows targetLineRange by: a host that rebuilds the range on every render keeps
+    // the first one, so the renames made since still move it.
+    // A range re-read after renaming a configurable (rangeAfterRename) starts afresh even over the same span.
+    const trackedTargetLineRange = renameLogRef.current.trackHostRange(
+        targetLineRange,
+        !!rangeAfterRename && targetLineRange === rangeAfterRename.range
+    );
+    /** targetLineRange moved by the in-place renames made in this form since it was read. */
+    const currentTargetLineRange = (): LineRange =>
+        renameLogRef.current.current(trackedTargetLineRange) ?? targetLineRange;
+    // A rename changed the source in a way the log could not follow (it got only the LS's edits, or an edit replaced
+    // text across one of the node's ends): the moved range may not cover the node, and saving could overwrite what
+    // follows it. Saving stays blocked until the form is opened again and reads the node afresh.
+    const rangeTrusted = useTrustedRange(renameLogRef.current, trackedTargetLineRange);
+    // Tells the host when an in-place rename of this form's is in flight (see onInPlaceRenameChange).
+    const onInPlaceRenameChangeRef = useRef(onInPlaceRenameChange);
+    onInPlaceRenameChangeRef.current = onInPlaceRenameChange;
+    useEffect(() => {
+        const log = renameLogRef.current;
+        let renaming = false;
+        return log.subscribe(() => {
+            if (log.isRenaming() !== renaming) {
+                renaming = log.isRenaming();
+                onInPlaceRenameChangeRef.current?.(renaming);
+            }
+        });
+    }, []);
+    const saveBlocked = renamingConfigurable || rangeUnresolved || !rangeTrusted;
     const [typeEditorState, setTypeEditorState] = useState<FlowNodeTypeEditorState>({ isOpen: false, newTypeValue: "" });
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,
     // also when it sits inside a sub-form (a Data Waits entry) whose values live in a nested form.
@@ -899,7 +946,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const handleOnSubmit = (data: FormValues, dirtyFields: any) => {
         // Not the values: a connection's can hold its configurables' values from Config.toml.
         console.log(">>> FlowNodeForm handleOnSubmit");
-        if (renamingConfigurableRef.current || rangeUnresolvedRef.current) {
+        if (renamingConfigurableRef.current || rangeUnresolvedRef.current
+            || !renameLogRef.current.isTrusted(trackedTargetLineRange)) {
             return;
         }
         if (node && targetLineRange) {
@@ -1069,14 +1117,14 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         renamingConfigurableRef.current = true;
         setRenamingConfigurable(true);
         try {
-            const renamed = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
+            const response = await rpcClient.getBIDiagramRpcClient().renameIdentifier({
                 fileName: declaration.filePath,
                 position: { line: declaration.line, character: declaration.offset },
                 newName: to,
                 // Its value in Config.toml goes with it, so it is shown under the new name when the form reopens.
                 configurableName: from
             });
-            if (!renamed) {
+            if (!response?.renamed) {
                 return false;
             }
             configurableChoicesRef.current = Object.fromEntries(Object.entries(configurableChoicesRef.current)
@@ -1210,8 +1258,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             }
         }
 
-        // Create updated node with new line range
-        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, targetLineRange);
+        // Create updated node with new line range, moved by any in-place rename made since it was read
+        const updatedNode = createNodeWithUpdatedLineRange(clonedNode, currentTargetLineRange());
 
         // assign to a existing variable
         // A field showing configurable names is saved with the values they stand for; saving declares the names.
@@ -1659,7 +1707,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         // Update node with new line range only for creation forms (not edit forms)
         const nodeToProcess = props.editForm
             ? node
-            : createNodeWithUpdatedLineRange(node, targetLineRange);
+            : createNodeWithUpdatedLineRange(node, currentTargetLineRange());
 
         const issueRequest = () =>
             rpcClient.getBIDiagramRpcClient().getFormDiagnostics({
@@ -2515,7 +2563,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             <KnowledgeBaseForm
                 fileName={fileName}
                 node={node}
-                targetLineRange={targetLineRange}
+                targetLineRange={trackedTargetLineRange}
+                renameLog={renameLogRef.current}
                 expressionEditor={expressionEditor}
                 showProgressIndicator={showProgressIndicator}
                 onSubmit={onSubmit}
@@ -2564,6 +2613,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
                 <VariableForm
                     formFields={fields}
+                    renameLog={renameLogRef.current}
                     projectPath={projectPath}
                     selectedNode={node.codedata.node}
                     openRecordEditor={handleOpenTypeEditor}
@@ -2585,7 +2635,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     visualizableField={visualizableField}
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
-                    disableSaveButton={disableSaveButton || renamingConfigurable || rangeUnresolved}
+                    disableSaveButton={disableSaveButton || saveBlocked}
+                    saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}
@@ -2733,6 +2784,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 <Form
                     ref={ref}
                     formFields={fields}
+                    renameLog={renameLogRef.current}
                     formDiagnostics={formDiagnostics}
                     formDiagnosticsAction={formDiagnostics.length > 0 ? (
                         <Tooltip content={formDiagnosticsFixTooltip}>
@@ -2768,7 +2820,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     visualizableField={visualizableField}
                     infoLabel={infoLabel}
                     hideInfoBanner={hideInfoBanner}
-                    disableSaveButton={disableSaveButton || renamingConfigurable || rangeUnresolved}
+                    disableSaveButton={disableSaveButton || saveBlocked}
+                    saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                     footerActionButton={footerActionButton}
                     actionButton={actionButton}
                     recordTypeFields={recordTypeFields}

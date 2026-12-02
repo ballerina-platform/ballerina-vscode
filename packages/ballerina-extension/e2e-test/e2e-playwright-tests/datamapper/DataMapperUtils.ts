@@ -18,7 +18,7 @@
 
 import { expect, Frame, Locator } from "@playwright/test";
 import * as fs from 'fs';
-import { newProjectPath, page } from '../utils/helpers';
+import { newProjectPath, page, runPaletteCommand } from '../utils/helpers';
 import path from "path";
 
 const dmDataDir = path.join(__dirname, 'dm-data');
@@ -160,7 +160,13 @@ export namespace FileUtils {
         const sourcePath = path.join(dmDataDir, sourceFile);
         const targetPath = path.join(newProjectPath, targetFile);
         // Keep VS Code working copies synced before external disk write to avoid save/unsavable prompts.
-        await page.executePaletteCommand('File: Save All');
+        await runPaletteCommand(page.page, 'File: Save All');
+        // A palette left open means the save did not run; writing the file now would bring the prompts back.
+        const closed = await page.page.locator('.quick-input-widget')
+            .waitFor({ state: 'hidden', timeout: 10000 }).then(() => true, () => false);
+        if (!closed) {
+            throw new Error('"File: Save All" left the command palette open, so the open editors were not saved');
+        }
         fs.writeFileSync(targetPath, fs.readFileSync(sourcePath, 'utf8'), { flag: 'w' });
         // Explicitly touch only the updated file so file watchers get a path-specific change signal.
         const now = new Date();

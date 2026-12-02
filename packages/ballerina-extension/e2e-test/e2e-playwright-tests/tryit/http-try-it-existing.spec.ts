@@ -19,7 +19,7 @@ import { expect, test } from '@playwright/test';
 import * as path from 'path';
 import * as os from 'os';
 import fs from 'fs';
-import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, domClick, initTest, logStep, newProjectPath, page, toggleNotifications } from '../utils/helpers';
+import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, domClick, initTest, logStep, newProjectPath, page, runPaletteCommand, toggleNotifications } from '../utils/helpers';
 import { switchToIFrame } from '@wso2/playwright-vscode-tester';
 
 type WebView = NonNullable<Awaited<ReturnType<typeof switchToIFrame>>>;
@@ -90,7 +90,23 @@ async function openServiceDesignerForExistingService(webview: WebView) {
     const serviceNode = webview.getByText('http:Service', { exact: false }).first();
     await serviceNode.waitFor({ timeout: 30000 });
     await serviceNode.click({ force: true });
-    await webview.getByText('Try It', { exact: true }).first().waitFor({ timeout: 30000 });
+    // Attached, not visible: the Service Designer hides the button's "Try It" label (display: none) when the
+    // webview is 768px wide or less, as in the 1024x720 Windows runner window, and shows only its icon.
+    await webview.getByText('Try It', { exact: true }).first().waitFor({ state: 'attached', timeout: 30000 });
+}
+
+/**
+ * Runs every cell of the open notebook. In a narrow notebook editor, such as the split one in the 1024x720
+ * Windows runner window, VS Code moves "Run All" from the toolbar into its "..." menu; then run the same
+ * command from the palette.
+ */
+async function runAllNotebookCells(): Promise<void> {
+    const runAll = page.page.getByRole('button', { name: /Run All/i }).first();
+    if (await runAll.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+        await runAll.click({ force: true });
+        return;
+    }
+    await runPaletteCommand(page.page, 'Notebook: Run All');
 }
 
 /**
@@ -101,7 +117,8 @@ async function openServiceDesignerForExistingService(webview: WebView) {
  */
 async function tryItAutoStartAndWaitForHurl(webview: WebView): Promise<string> {
     logStep('Click the Service Designer Try It button');
-    await webview.getByRole('button', { name: /Try It/ }).first().click({ force: true });
+    // A DOM click on the label reaches the button's handler whether or not the narrow layout hides the label.
+    await domClick(webview.getByText('Try It', { exact: true }).first());
     await page.page.waitForTimeout(1500);
 
     const hurlOption = page.page.getByRole('option', { name: /Try It.*Hurl Client/ }).first();
@@ -225,7 +242,7 @@ export default function createTests() {
             expect(hurl).toContain('Content-Type: application/json');
 
             logStep('Run all notebook cells');
-            await page.page.getByRole('button', { name: /Run All/i }).first().click({ force: true });
+            await runAllNotebookCells();
             // The notebook is virtualized (only 1-2 cells ever mount, per the
             // comment above), so per-cell success states can't be counted to
             // confirm all 4 cells finished. Wait for a visible success state
@@ -311,6 +328,11 @@ export default function createTests() {
                 const testBtn = page.page.locator('.notifications-toasts, .notifications-center').getByRole('button', { name: 'Test', exact: true }).first();
                 if (await testBtn.isVisible({ timeout: 300 }).catch(() => false)) {
                     await testBtn.click({ timeout: 3000 }).catch(() => {});
+                }
+                // isVisible does not wait, so the Hurl pick checked once above is missed when it opens
+                // late; without it the scoped notebook is never written. Check again on each round.
+                if (await hurlOption.isVisible().catch(() => false)) {
+                    await hurlOption.click({ force: true }).catch(() => {});
                 }
                 await page.page.waitForTimeout(500);
             }
