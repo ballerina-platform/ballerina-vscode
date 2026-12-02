@@ -35,6 +35,7 @@ import {
     hasBlockingValidationErrors,
     isMcpModule,
     isSamePath,
+    SCHEDULE_MODULE,
     toDisplayPath
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -186,6 +187,17 @@ export const ADD_HTTP_RESOURCE = "add-http-resource";
  * Whether a resource or function matches the search: its name as shown (`issue-number`) or as written in the source
  * (`issue\-number`), or its icon.
  */
+// A task service's only method is `execute`, which its listener calls on every run.
+function scheduledRunOf(service: ServiceModel | undefined, resources: ProjectStructureArtifactResponse[]) {
+    return service?.moduleName === SCHEDULE_MODULE
+        ? resources.find((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name === "execute")
+        : undefined;
+}
+
+function isPlainFunction(resource: ProjectStructureArtifactResponse): boolean {
+    return resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init";
+}
+
 export function matchesResourceSearch(resource: ProjectStructureArtifactResponse, searchValue: string): boolean {
     const search = searchValue.toLowerCase();
     const name = resource.name;
@@ -535,6 +547,9 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
     // A schema-driven trigger whose every handler is a resource (e.g. a Foundry hosted agent's fixed
     // invocations/readiness routes) is listed the way an HTTP service lists its resources.
     const triggerHandlers = [...enabledHandlers, ...unusedHandlers];
+    const scheduledRun = scheduledRunOf(serviceModel, resources);
+    const isServiceFunction = (resource: ProjectStructureArtifactResponse) =>
+        isPlainFunction(resource) && resource !== scheduledRun;
     const isResourceTrigger = isSchemaTriggerService && triggerHandlers.length > 0
         && triggerHandlers.every((fn) => fn.kind === "RESOURCE");
     const handlerLabel = isResourceTrigger ? "resource"
@@ -1229,7 +1244,8 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                         title={isFileService ? "File Handlers" : isMcpService ? "Tools"
                                             : serviceModel.moduleName === "a2a" ? "Operations"
                                                 : isResourceTrigger ? "Resources" : "Event Handlers"}
-                                        subtitle={enabledHandlers.length === 0 ? "" : isMcpService
+                                        subtitle={scheduledRun ? "Runs at each scheduled time"
+                                            : enabledHandlers.length === 0 ? "" : isMcpService
                                             ? "Define how the mcp service responds to tool calls"
                                             : serviceModel.moduleName === "a2a"
                                                 ? "The A2A operations this agent serves"
@@ -1250,7 +1266,19 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                             )}
                                         </ActionGroup>
                                     </SectionHeader>
-                                    {serviceModel.moduleName === "a2a" ? (
+                                    {scheduledRun ? (
+                                        <FunctionsContainer>
+                                            <ResourceAccordionV2
+                                                methodName="FUNC"
+                                                resource={scheduledRun}
+                                                readOnly
+                                                onEditResource={handleFunctionEdit}
+                                                onDeleteResource={handleFunctionDelete}
+                                                onResourceImplement={handleOpenDiagram}
+                                                deletionTypeLabel={handlerLabel}
+                                            />
+                                        </FunctionsContainer>
+                                    ) : serviceModel.moduleName === "a2a" ? (
                                         <A2aOperations
                                             handlers={enabledHandlers}
                                             onDeleteGroup={deleteFunctions}
@@ -1279,7 +1307,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                     </FunctionsContainer>
                                     )}
 
-                                    {enabledHandlers.length === 0 && (
+                                    {enabledHandlers.length === 0 && !scheduledRun && (
                                         <EmptyReadmeContainer>
                                             <Description variant="body2">
                                                 {isMcpService
@@ -1298,7 +1326,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                             )}
 
 
-                            {resources.filter((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init").length > 0 && (
+                            {resources.filter(isServiceFunction).length > 0 && (
                                 <>
                                     <SectionHeader
                                         title="Functions"
@@ -1308,7 +1336,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                     <FunctionsContainer>
                                         {resources
                                             .filter((resource) => matchesResourceSearch(resource, searchValue))
-                                            .filter((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init")
+                                            .filter(isServiceFunction)
                                             .map((resource, index) => (
                                                 <ResourceAccordionV2
                                                     methodName="FUNC"

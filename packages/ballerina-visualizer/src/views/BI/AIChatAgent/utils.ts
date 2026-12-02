@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AgentEventChannel, AgentKind, AgentToolData, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
+import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import type { TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
@@ -620,6 +620,22 @@ export const startAddAgentTrigger = (node: FlowNode, rpcClient: BallerinaRpcClie
     openAddAgentTrigger(rpcClient, agentVarName, kind === "durable" ? "ballerina" : node.codedata?.org, kind);
 };
 
+export const startEditAgentTrigger = (node: FlowNode, usage: AgentUsage, rpcClient: BallerinaRpcClient) => {
+    const agentVarName = agentVarNameOf(node);
+    const listenerName = usage.trigger?.listeners?.[0]?.symbol ?? usage.label;
+    if (!agentVarName || !listenerName) {
+        console.error("Cannot edit an agent trigger: missing agent variable name or listener");
+        return;
+    }
+    const kind = agentKindOf(node);
+    openAddAgentTrigger(rpcClient, agentVarName, kind === "durable" ? "ballerina" : node.codedata?.org, kind,
+        undefined, {
+            listenerName,
+            documentUri: usage.trigger?.documentUri ?? usage.documentUri,
+            position: usage.trigger?.position ?? usage.position,
+        });
+};
+
 export const startAddDurableEventTrigger = (node: FlowNode, event: ToolData, rpcClient: BallerinaRpcClient) => {
     const agentVarName = agentVarNameOf(node);
     if (!agentVarName || !event?.name) {
@@ -652,14 +668,15 @@ export const openAddAgentTrigger = (
     agentName: string,
     agentOrgName?: string,
     agentKind?: AgentKind,
-    agentEvent?: AgentEventChannel
+    agentEvent?: AgentEventChannel,
+    editTrigger?: AgentTriggerEdit
 ) => {
     void rpcClient.getVisualizerRpcClient().openView({
         type: EVENT_TYPE.OPEN_VIEW,
         isPopup: true,
         location: {
             view: MACHINE_VIEW.BIAddAgentTrigger,
-            artifactInfo: { agentName, agentOrgName, agentKind, agentEvent },
+            artifactInfo: { agentName, agentOrgName, agentKind, agentEvent, editTrigger },
         },
     });
 };

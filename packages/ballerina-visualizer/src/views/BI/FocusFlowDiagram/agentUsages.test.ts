@@ -1392,6 +1392,7 @@ describe("schedule rows", () => {
             label: "dailyDigest",
             serviceLabel: "Schedule",
             functionName: "execute",
+            editLabel: "Edit Schedule",
             documentUri: SCHEDULE_BAL,
             position: { startLine: 9, endLine: 10 },
         });

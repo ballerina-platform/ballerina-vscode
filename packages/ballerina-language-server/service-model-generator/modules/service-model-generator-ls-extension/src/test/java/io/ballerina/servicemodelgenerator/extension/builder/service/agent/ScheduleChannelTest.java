@@ -18,17 +18,23 @@
 
 package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 
+import io.ballerina.compiler.syntax.tree.ListenerDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
+import io.ballerina.projects.directory.SingleFileProject;
 import io.ballerina.servicemodelgenerator.extension.builder.service.AgentTriggerServiceBuilder;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 import io.ballerina.tools.text.TextDocuments;
+import org.eclipse.lsp4j.TextEdit;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -191,5 +197,92 @@ public class ScheduleChannelTest {
     @Test
     public void testTheTriggerIsListedForAgents() {
         Assert.assertEquals(AgentTriggerChannels.kindOf("ballerina", "task", "agent-schedule"), "SCHEDULE");
+    }
+
+    private static ListenerDeclarationNode listenerIn(String source) {
+        ModulePartNode root = (ModulePartNode) SyntaxTree.from(TextDocuments.from(source)).rootNode();
+        return (ListenerDeclarationNode) root.members().stream()
+                .filter(ListenerDeclarationNode.class::isInstance).findFirst().orElseThrow();
+    }
+
+    private static String declared(Map<String, String> values) {
+        return "listener task:Listener s = new (trigger = {" + String.join(", ",
+                ScheduleChannel.triggerFields("task", values, NOW)) + "});";
+    }
+
+    @Test
+    public void testADailyScheduleReadsBackIntoTheForm() {
+        Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.DAILY_TIME,
+                "18:30", ScheduleChannel.MAX_COUNT, "4")))).orElseThrow();
+        Assert.assertEquals(read, Map.of(ScheduleChannel.DAILY_TIME, "18:30", ScheduleChannel.UTC_OFFSET,
+                "UTC+05:30", ScheduleChannel.MAX_COUNT, "4", ScheduleChannel.ERROR_POLICY, "Log and Keep Schedule",
+                ScheduleChannel.WAITING_POLICY, "Skip This Run"));
+    }
+
+    @Test
+    public void testAWeeklyScheduleReadsItsDayFromTheStartDate() {
+        Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.WEEKLY_DAY,
+                "Friday", ScheduleChannel.WEEKLY_TIME, "07:00", ScheduleChannel.END_DATE, "2026-12-31",
+                ScheduleChannel.RETRY_ATTEMPTS, "2", ScheduleChannel.RETRY_BACKOFF, "Exponential")))).orElseThrow();
+        Assert.assertEquals(read.get(ScheduleChannel.WEEKLY_DAY), "Friday");
+        Assert.assertEquals(read.get(ScheduleChannel.WEEKLY_TIME), "07:00");
+        Assert.assertEquals(read.get(ScheduleChannel.END_DATE), "2026-12-31");
+        Assert.assertEquals(read.get(ScheduleChannel.RETRY_ATTEMPTS), "2");
+        Assert.assertEquals(read.get(ScheduleChannel.RETRY_INTERVAL), "30");
+        Assert.assertEquals(read.get(ScheduleChannel.RETRY_BACKOFF), "Exponential");
+    }
+
+    @Test
+    public void testAnIntervalReadsBackInItsLargestWholeUnit() {
+        Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.INTERVAL, "2",
+                ScheduleChannel.INTERVAL_UNIT, "Hours")))).orElseThrow();
+        Assert.assertEquals(read.get(ScheduleChannel.INTERVAL), "2");
+        Assert.assertEquals(read.get(ScheduleChannel.INTERVAL_UNIT), "Hours");
+        Assert.assertFalse(read.containsKey(ScheduleChannel.DAILY_TIME));
+    }
+
+    @Test
+    public void testAListenerTheFormCannotShowIsNotRead() {
+        for (String source : List.of(
+                "listener task:Listener s = new (trigger = {interval: every});",
+                "listener task:Listener s = new (trigger = {interval: 90});",
+                "listener task:Listener s = new (trigger = {interval: 60}, warmBackupConfig = {taskId: \"a\", "
+                        + "groupId: \"b\"});",
+                "listener task:Listener s = new (trigger = {interval: 3600, startTime: {year: 2026, month: 1, "
+                        + "day: 1, hour: 0, minute: 0}});",
+                "listener task:Listener s = new (trigger = {interval: 60, maxCount: 2, endTime: {year: 2026, "
+                        + "month: 1, day: 1, hour: 0, minute: 0}});")) {
+            Assert.assertTrue(ScheduleReader.read(listenerIn(source)).isEmpty(), source);
+        }
+    }
+
+    @Test
+    public void testEditingFillsTheFormAndRewritesOnlyTheListener() throws IOException {
+        String source = "import ballerina/task;\n\n" + declared(Map.of(ScheduleChannel.WEEKLY_DAY, "Friday",
+                ScheduleChannel.WEEKLY_TIME, "07:00")) + "\n";
+        Path file = Files.createTempDirectory("schedule-edit").resolve("main.bal");
+        Files.writeString(file, source);
+        SingleFileProject project = SingleFileProject.load(file);
+        ServiceInitModel model = channel.initModel(new GetServiceInitModelContext("ballerina", "task", "task",
+                "2.11.4", project, null, null, false, "aiAgent", "ballerina", null, null, null, "s")).orElseThrow();
+        Assert.assertNull(model.getProperties().get(AgentTriggerChannel.INSTRUCTIONS));
+        Assert.assertNull(model.getProperties().get(ScheduleChannel.CONVERSATION));
+        Assert.assertEquals(branchField(model, ScheduleChannel.REPEAT, "Weekly", ScheduleChannel.WEEKLY_DAY)
+                .getValue(), "Friday");
+        Assert.assertTrue(model.getProperties().get(ScheduleChannel.REPEAT).getChoices().get(1).isEnabled());
+        Assert.assertEquals(model.getProperties().get(ScheduleChannel.REPEAT).getValue(), "1");
+
+        Map<String, String> edited = Map.of(ScheduleChannel.EDIT_LISTENER, "s", ScheduleChannel.DAILY_TIME, "06:00",
+                ScheduleChannel.UTC_OFFSET, "UTC+05:30");
+        Map<String, List<TextEdit>> edits = channel.editExisting(project, edited).orElseThrow();
+        TextEdit edit = edits.get(file.toString()).getFirst();
+        Assert.assertTrue(edit.getNewText().startsWith("new (trigger = {"), edit.getNewText());
+        Assert.assertTrue(edit.getNewText().contains("interval: 86400"), edit.getNewText());
+        Assert.assertEquals(edit.getRange().getStart().getLine(), 2);
+    }
+
+    @Test
+    public void testCreatingDoesNotEditAnything() {
+        Assert.assertTrue(channel.editExisting(null, Map.of(ScheduleChannel.DAILY_TIME, "09:00")).isEmpty());
     }
 }

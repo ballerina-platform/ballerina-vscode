@@ -20,13 +20,19 @@ package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 
 import io.ballerina.compiler.syntax.tree.ListenerDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.Node;
+import io.ballerina.projects.Project;
+import io.ballerina.servicemodelgenerator.extension.connector.ModelResolutionException;
 import io.ballerina.servicemodelgenerator.extension.connector.SchemaDrivenSourceGenerator;
 import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.ValidationRule;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
+import io.ballerina.servicemodelgenerator.extension.model.response.ModelResolutionError;
+import io.ballerina.servicemodelgenerator.extension.util.Utils;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
+import org.eclipse.lsp4j.TextEdit;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -79,16 +85,24 @@ public class ScheduleChannel implements AgentTriggerChannel {
     static final String RETRY_BACKOFF = "retryBackoff";
     static final String NEW_EACH_RUN = "New Each Run";
     static final String CONTINUE_PREVIOUS_RUNS = "Continue Previous Runs";
+    static final String EDIT_LISTENER = "editListener";
 
     private static final String DEFAULT_INSTRUCTIONS = "Do the scheduled task and report the result.";
     private static final String DEFAULT_TIME = "09:00";
     private static final Map<String, Integer> UNIT_SECONDS = orderedMap("Minutes", 60, "Hours", 3600,
             "Days", 86400);
-    private static final Map<String, String> ERROR_POLICIES = orderedMap("Log and Keep Schedule",
+    static final Map<String, String> ERROR_POLICIES = orderedMap("Log and Keep Schedule",
             "LOG_AND_CONTINUE", "Log and Stop Schedule", "LOG_AND_TERMINATE");
-    private static final Map<String, String> WAITING_POLICIES = orderedMap("Skip This Run", "LOG_AND_IGNORE",
+    static final Map<String, String> WAITING_POLICIES = orderedMap("Skip This Run", "LOG_AND_IGNORE",
             "Wait for It", "WAIT");
-    private static final Map<String, String> BACKOFFS = orderedMap("Fixed", "FIXED", "Exponential", "EXPONENTIAL");
+    static final Map<String, String> BACKOFFS = orderedMap("Fixed", "FIXED", "Exponential", "EXPONENTIAL");
+
+    private static final Map<String, String> DEFAULTS = Map.ofEntries(
+            Map.entry(DAILY_TIME, DEFAULT_TIME), Map.entry(WEEKLY_DAY, "Monday"), Map.entry(WEEKLY_TIME, DEFAULT_TIME),
+            Map.entry(INTERVAL, "15"), Map.entry(INTERVAL_UNIT, "Minutes"), Map.entry(END_DATE, ""),
+            Map.entry(MAX_COUNT, "10"), Map.entry(ERROR_POLICY, "Log and Keep Schedule"),
+            Map.entry(WAITING_POLICY, "Skip This Run"), Map.entry(RETRY_ATTEMPTS, "0"),
+            Map.entry(RETRY_INTERVAL, "30"), Map.entry(RETRY_BACKOFF, "Fixed"));
 
     private static final String SERVICE_BLOCK = """
             service on {{listener}} {
@@ -111,46 +125,97 @@ public class ScheduleChannel implements AgentTriggerChannel {
 
     @Override
     public Optional<ServiceInitModel> initModel(GetServiceInitModelContext context) {
+        String editing = context.listenerName();
+        boolean edit = editing != null && !editing.isBlank();
+        Map<String, String> read = edit ? readListener(context.project(), editing) : Map.of();
         ServiceInitModel model = new ServiceInitModel("agent-schedule", "Schedule",
                 "Run the agent at a fixed interval, starting at a set time.",
                 context.orgName(), context.packageName(), MODULE_NAME, context.version(), "agent-schedule", "");
-        model.addProperty(INSTRUCTIONS, AgentTriggerChannel.instructionsField(
-                "Sent to the agent on each run.", DEFAULT_INSTRUCTIONS));
-        model.addProperty(REPEAT, choice("Repeat",
-                form("Daily", "Every day at a set time.", true,
-                        Map.of(DAILY_TIME, select("At", "The time of day.", timesOfDay(), DEFAULT_TIME))),
-                form("Weekly", "Once a week on a set day and time.", false, orderedMap(
-                        WEEKLY_DAY, select("Day", "The day of the week.", daysOfWeek(), "Monday"),
-                        WEEKLY_TIME, select("At", "The time of day.", timesOfDay(), DEFAULT_TIME))),
-                form("Every Interval", "Repeats at a fixed interval, starting now.", false, orderedMap(
-                        INTERVAL, number("Every", "The number of units between runs.", "15"),
-                        INTERVAL_UNIT, select("Unit", "The unit of the interval.",
-                                List.copyOf(UNIT_SECONDS.keySet()), "Minutes")))));
-        String localOffset = offsetLabel(ZonedDateTime.now().getOffset());
+        if (edit) {
+            model.addProperty(EDIT_LISTENER, hidden(editing));
+        } else {
+            model.addProperty(INSTRUCTIONS, AgentTriggerChannel.instructionsField(
+                    "Sent to the agent on each run.", DEFAULT_INSTRUCTIONS));
+        }
+        model.addProperty(REPEAT, repeatChoice(read));
+        String offset = read.getOrDefault(UTC_OFFSET, offsetLabel(ZonedDateTime.now().getOffset()));
         model.addProperty(UTC_OFFSET, select("Time Zone", "The UTC offset that the time of day is in.",
-                utcOffsets(localOffset), localOffset));
+                utcOffsets(offset), offset));
         model.addProperty(ENDS, choice("Ends",
-                form("Never", "Runs until the integration stops.", true, Map.of()),
-                form("On Date", "Stops at the end of a date.", false,
-                        Map.of(END_DATE, text("End Date", "The last date, as YYYY-MM-DD.", ""))),
-                form("After Runs", "Stops after a number of runs.", false,
-                        Map.of(MAX_COUNT, number("Runs", "The number of runs.", "10")))));
-        if (!AgentTriggerContext.DURABLE_KIND.equals(context.agentKind())) {
+                form("Never", "Runs until the integration stops.", !read.containsKey(END_DATE)
+                        && !read.containsKey(MAX_COUNT), Map.of()),
+                form("On Date", "Stops at the end of a date.", read.containsKey(END_DATE),
+                        Map.of(END_DATE, text("End Date", "The last date, as YYYY-MM-DD.", value(read, END_DATE)))),
+                form("After Runs", "Stops after a number of runs.", read.containsKey(MAX_COUNT),
+                        Map.of(MAX_COUNT, number("Runs", "The number of runs.", value(read, MAX_COUNT))))));
+        if (!edit && !AgentTriggerContext.DURABLE_KIND.equals(context.agentKind())) {
             model.addProperty(CONVERSATION, select("Conversation",
                     "Continue Previous Runs reuses one session, so the agent's memory carries over.",
                     List.of(NEW_EACH_RUN, CONTINUE_PREVIOUS_RUNS), NEW_EACH_RUN));
         }
         model.addProperty(ERROR_POLICY, advanced(select("If a Run Fails", "What the schedule does after a failed run.",
-                List.copyOf(ERROR_POLICIES.keySet()), "Log and Keep Schedule")));
+                List.copyOf(ERROR_POLICIES.keySet()), value(read, ERROR_POLICY))));
         model.addProperty(WAITING_POLICY, advanced(select("If the Previous Run Is Still Going",
                 "What happens when a run is due before the previous one ends.",
-                List.copyOf(WAITING_POLICIES.keySet()), "Skip This Run")));
+                List.copyOf(WAITING_POLICIES.keySet()), value(read, WAITING_POLICY))));
         model.addProperty(RETRY_ATTEMPTS, advanced(number("Retry Attempts",
-                "How many times a failed run is retried. 0 turns retries off.", "0")));
-        model.addProperty(RETRY_INTERVAL, advanced(number("Retry Interval", "Seconds between retries.", "30")));
+                "How many times a failed run is retried. 0 turns retries off.", value(read, RETRY_ATTEMPTS))));
+        model.addProperty(RETRY_INTERVAL, advanced(number("Retry Interval", "Seconds between retries.",
+                value(read, RETRY_INTERVAL))));
         model.addProperty(RETRY_BACKOFF, advanced(select("Retry Backoff", "How the retry interval grows.",
-                List.copyOf(BACKOFFS.keySet()), "Fixed")));
+                List.copyOf(BACKOFFS.keySet()), value(read, RETRY_BACKOFF))));
         return Optional.of(model);
+    }
+
+    private static Value repeatChoice(Map<String, String> read) {
+        boolean weekly = read.containsKey(WEEKLY_DAY);
+        boolean interval = read.containsKey(INTERVAL);
+        return choice("Repeat",
+                form("Daily", "Every day at a set time.", !weekly && !interval,
+                        Map.of(DAILY_TIME, timeSelect(value(read, DAILY_TIME)))),
+                form("Weekly", "Once a week on a set day and time.", weekly, orderedMap(
+                        WEEKLY_DAY, select("Day", "The day of the week.", daysOfWeek(), value(read, WEEKLY_DAY)),
+                        WEEKLY_TIME, timeSelect(value(read, WEEKLY_TIME)))),
+                form("Every Interval", "Repeats at a fixed interval, starting now.", interval, orderedMap(
+                        INTERVAL, number("Every", "The number of units between runs.", value(read, INTERVAL)),
+                        INTERVAL_UNIT, select("Unit", "The unit of the interval.",
+                                List.copyOf(UNIT_SECONDS.keySet()), value(read, INTERVAL_UNIT)))));
+    }
+
+    private static Value timeSelect(String time) {
+        List<String> times = new ArrayList<>(timesOfDay());
+        if (!times.contains(time)) {
+            times.add(time);
+        }
+        return select("At", "The time of day.", times, time);
+    }
+
+    private static String value(Map<String, String> read, String key) {
+        return read.getOrDefault(key, DEFAULTS.get(key));
+    }
+
+    private static Map<String, String> readListener(Project project, String listenerName) {
+        return ScheduleReader.find(project, listenerName)
+                .flatMap(located -> ScheduleReader.read(located.declaration()))
+                .orElseThrow(() -> new ModelResolutionException(new ModelResolutionError(
+                        ModelResolutionError.SERVICE_NOT_FOUND,
+                        "The listener " + listenerName + " has settings this form cannot show.",
+                        ORG_NAME, MODULE_NAME, MODULE_NAME)));
+    }
+
+    @Override
+    public Optional<Map<String, List<TextEdit>>> editExisting(Project project, Map<String, String> formValues) {
+        String listenerName = formValues.get(EDIT_LISTENER);
+        if (listenerName == null || listenerName.isBlank()) {
+            return Optional.empty();
+        }
+        ScheduleReader.Located located = ScheduleReader.find(project, listenerName)
+                .orElseThrow(() -> new IllegalStateException("The listener " + listenerName + " no longer exists."));
+        String type = located.declaration().typeDescriptor().map(Node::toSourceCode).orElse("").strip();
+        String alias = type.contains(":") ? type.substring(0, type.indexOf(':')) : MODULE_NAME;
+        Node initializer = located.declaration().initializer();
+        TextEdit edit = new TextEdit(Utils.toRange(initializer.lineRange()), newTrigger(alias, formValues));
+        return Optional.of(Map.of(located.path().toString(), List.of(edit)));
     }
 
     @Override
@@ -162,11 +227,14 @@ public class ScheduleChannel implements AgentTriggerChannel {
     public Optional<SchemaDrivenSourceGenerator.ResolvedListener> listener(ModulePartNode rootNode, String alias,
                                                                           Map<String, String> formValues) {
         String name = freeListenerName(rootNode, formValues.getOrDefault("agentName", "agent") + "Schedule");
+        return Optional.of(new SchemaDrivenSourceGenerator.ResolvedListener(name, "listener " + alias
+                + ":Listener " + name + " = " + newTrigger(alias, formValues) + ";"));
+    }
+
+    private static String newTrigger(String alias, Map<String, String> formValues) {
         String trigger = String.join("," + NEW_LINE + INDENT,
                 triggerFields(alias, formValues, ZonedDateTime.now(offset(formValues))));
-        return Optional.of(new SchemaDrivenSourceGenerator.ResolvedListener(name, "listener " + alias
-                + ":Listener " + name + " = new (trigger = {" + NEW_LINE + INDENT + trigger
-                + NEW_LINE + "});"));
+        return "new (trigger = {" + NEW_LINE + INDENT + trigger + NEW_LINE + "})";
     }
 
     @Override
@@ -244,7 +312,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
         return label == null ? ZonedDateTime.now().getOffset() : ZoneOffset.of(label.replace("UTC", "").strip());
     }
 
-    private static String offsetLabel(ZoneOffset offset) {
+    static String offsetLabel(ZoneOffset offset) {
         return "UTC" + (offset.getTotalSeconds() == 0 ? "+00:00" : offset.getId());
     }
 
@@ -280,14 +348,15 @@ public class ScheduleChannel implements AgentTriggerChannel {
         return name;
     }
 
-    // The choice form shows the description as the field's heading.
+    // The choice form shows the description as the field's heading and takes the value as the selected index.
     private static Value choice(String label, Value... choices) {
+        int selected = IntStream.range(0, choices.length).filter(i -> choices[i].isEnabled()).findFirst().orElse(0);
         Value field = new Value.ValueBuilder()
                 .metadata(label, label)
                 .types(List.of(PropertyType.types(Value.FieldType.CHOICE)))
                 .enabled(true)
                 .editable(true)
-                .value("")
+                .value(String.valueOf(selected))
                 .build();
         field.setChoices(List.of(choices));
         return field;
@@ -334,6 +403,10 @@ public class ScheduleChannel implements AgentTriggerChannel {
                 .value(value)
                 .setValidations(List.of(new ValidationRule("common.validate.required")))
                 .build();
+    }
+
+    private static Value hidden(String value) {
+        return new Value.ValueBuilder().enabled(true).editable(false).setHidden(true).value(value).build();
     }
 
     private static Value advanced(Value field) {

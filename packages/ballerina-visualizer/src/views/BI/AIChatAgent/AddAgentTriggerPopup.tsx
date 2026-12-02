@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { AgentTriggerKind, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
+import { AgentTriggerEdit, AgentTriggerKind, EVENT_TYPE, MACHINE_VIEW, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
 
 import { useVisualizerContext } from '../../../Context';
@@ -61,6 +61,8 @@ export interface AddAgentTriggerPopupProps {
     agentOrgName?: string;
     agentKind?: AgentKind;
     agentEvent?: AgentEventChannel;
+    /** Opens the Schedule form filled from this trigger, to edit it. */
+    editTrigger?: AgentTriggerEdit;
     projectPath?: string;
     onClose: () => void;
 }
@@ -140,6 +142,13 @@ const pinRank = (channel: ServiceModel) => {
 const byPinThenName = (a: ServiceModel, b: ServiceModel) =>
     pinRank(a) - pinRank(b) || a.name.localeCompare(b.name);
 
+const popupTitle = (channel: CentralChannel | null, triggerListener?: string) => {
+    if (triggerListener) {
+        return "Edit Schedule";
+    }
+    return channel ? channel.name : "Add Trigger";
+};
+
 const isA2aChannel = (channel: ServiceModel | null) =>
     channel?.orgName === "ballerina" && channel?.moduleName === "a2a";
 
@@ -160,7 +169,8 @@ const channelIcon = (channel: ServiceModel) =>
         : getIntegrationIcon(channel);
 
 export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
-    const { agentName, agentOrgName, agentKind, agentEvent, projectPath, onClose } = props;
+    const { agentName, agentOrgName, agentKind, agentEvent, editTrigger, projectPath, onClose } = props;
+    const triggerListener = editTrigger?.listenerName;
     const { rpcClient } = useRpcContext();
     const agent = useModuleAgent(agentName, agentKind === "durable");
     const { cacheTriggers, setCacheTriggers } = useVisualizerContext();
@@ -169,6 +179,13 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     const [channel, setChannel] = useState<CentralChannel>(null);
     const [direction, setDirection] = useState<PopupModalStepDirection>("forward");
     const [query, setQuery] = useState("");
+
+    const openServiceConfiguration = ({ documentUri, position }: AgentTriggerEdit) => {
+        rpcClient.getVisualizerRpcClient().openView({
+            type: EVENT_TYPE.OPEN_VIEW,
+            location: { view: MACHINE_VIEW.BIServiceConfigView, documentUri, position },
+        });
+    };
 
     const showChannel = (next: CentralChannel, to: PopupModalStepDirection) => {
         setDirection(to);
@@ -203,6 +220,13 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
         };
     }, [rpcClient]);
 
+    useEffect(() => {
+        const schedule = triggerListener && triggers.local?.find((trigger) => trigger.moduleName === SCHEDULE_MODULE);
+        if (schedule) {
+            setChannel(schedule);
+        }
+    }, [triggerListener, triggers]);
+
     const sections = useMemo(
         () => SECTIONS
             .map((section) => ({
@@ -228,13 +252,13 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
             {(close, dismiss) => (
                 <PopupModalStep key={channel ? channel.moduleName : "picker"} $direction={direction}>
                     <PopupHeader>
-                        {channel && (
+                        {channel && !triggerListener && (
                             <BackButton appearance="icon" onClick={() => showChannel(null, "backward")}>
                                 <Codicon name="arrow-left" />
                             </BackButton>
                         )}
                         <HeaderTitleContainer>
-                            <PopupTitle variant="h2">{channel ? channel.name : "Add Trigger"}</PopupTitle>
+                            <PopupTitle variant="h2">{popupTitle(channel, triggerListener)}</PopupTitle>
                             <PopupSubtitle variant="body2">{subtitleFor(agentName, channel, agentEvent)}</PopupSubtitle>
                         </HeaderTitleContainer>
                         <AssistHeaderButton />
@@ -271,8 +295,15 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                 agentOrgName={agentOrgName}
                                 agentKind={agentKind}
                                 agentEvent={agentEvent}
+                                listenerName={triggerListener}
+                                onLoadError={editTrigger && (() => {
+                                    close();
+                                    openServiceConfiguration(editTrigger);
+                                })}
                                 defaultValues={channelDefaults(channel, agentName)}
                             />
+                        ) : triggerListener ? (
+                            <RelativeLoader />
                         ) : (
                             <>
                                 {isLoading && <RelativeLoader />}

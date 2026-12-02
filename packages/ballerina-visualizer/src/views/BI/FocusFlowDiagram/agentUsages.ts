@@ -289,6 +289,7 @@ function remoteUsage(service: CDService, fn: CDFunction, rows: ServiceRows): Age
         position: toPosition(fn.location),
         trigger: rows.scopedTrigger(rowLabel, fn.location),
         tryIt: rows.tryIt,
+        editLabel: rows.scheduleLabel ? "Edit Schedule" : undefined,
     };
 }
 

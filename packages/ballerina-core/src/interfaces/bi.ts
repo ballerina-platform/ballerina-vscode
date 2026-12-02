@@ -198,6 +198,7 @@ export type AgentUsage = {
     position: NodePosition;
     trigger?: AgentUsageTrigger;
     tryIt?: AgentUsageTryIt;
+    editLabel?: string;
     parentAgent?: boolean;
     // A parent agent's role and the tools it runs this agent with, matched against a traced call
     agentRole?: string;
