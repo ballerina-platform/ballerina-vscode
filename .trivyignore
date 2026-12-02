@@ -34,3 +34,16 @@ CVE-2025-14505
 # 11.x no longer provides, so it cannot be forced via an override. Remove once
 # those consumers move to minimatch 11 or a backport is published.
 CVE-2026-118764
+
+# minimatch minimatch.escape() mismatch. Fixed only in 11.0.8; no 10.x backport.
+# The 10.x copy comes from @swagger-api/apidom-reference, which asks for ^10.2.1,
+# so it is not forced onto 11. The 11.x copies are overridden to 11.0.8 in
+# pnpm-config.json. Remove once apidom-reference moves to minimatch 11 or a 10.x
+# fix is published.
+CVE-2026-140006
+
+# ws unbounded automatic pong responses. Fixed in 8.23.0. The transitive copies
+# are overridden in pnpm-config.json; the remaining 8.21.0 is a direct
+# dependency of the submodule's vscode-webview-bridge, which an override cannot
+# change. Remove once the submodule bumps ws to 8.23.0.
+CVE-2026-140009
