@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { AgentTriggerEdit, AgentTriggerKind, SCHEDULE_MODULE, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
+import { AgentTriggerEdit, AgentTriggerKind, DIRECTORY_MAP, PropertyModel, SCHEDULE_MODULE, ServiceInitModel, ServiceModel, TriggerModelsResponse, deriveBasePath, hasBlockingValidationErrors, isSamePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
 
 import { useVisualizerContext } from '../../../Context';
@@ -27,8 +27,8 @@ import { BodyText } from '../../styles';
 import ButtonCard from '../../../components/ButtonCard';
 import { RelativeLoader } from '../../../components/RelativeLoader';
 import { getIntegrationIcon } from '../ComponentListView/integrationIcon';
-import { cardMatchesSearch, isBetaModule } from '../ComponentListView/componentListUtils';
-import { VOICE_AGENT_ARTIFACT_INFO } from '../components/artifactCards';
+import { AutomationAlreadyExistsTooltip, cardMatchesSearch, isBetaModule } from '../ComponentListView/componentListUtils';
+import { AUTOMATION_CARD, VOICE_AGENT_ARTIFACT_INFO } from '../components/artifactCards';
 import { CentralSearchPanel } from '../ComponentListView/CentralSearchPanel';
 import {
     BackButton,
@@ -101,8 +101,8 @@ const SECTIONS: { kind: AgentTriggerKind; title: string; description: string }[]
     },
     {
         kind: "SCHEDULE",
-        title: "Scheduled Runs",
-        description: "The agent runs at a fixed interval, starting at a set time.",
+        title: "Automations",
+        description: "The agent runs without an incoming request: when the integration starts, or on a schedule.",
     },
 ];
 
@@ -153,9 +153,26 @@ const popupTitle = (channel: CentralChannel | null, triggerListener?: string) =>
 const isA2aChannel = (channel: ServiceModel | null) =>
     channel?.orgName === "ballerina" && channel?.moduleName === "a2a";
 
+// Not a package: the agent-trigger channel that writes the integration's main function.
+const AUTOMATION_MODULE = "automation";
+const AUTOMATION_CHANNEL = {
+    id: -1, name: AUTOMATION_CARD.displayName, orgName: "ballerina", packageName: AUTOMATION_MODULE,
+    moduleName: AUTOMATION_MODULE, agentTriggerKind: "SCHEDULE",
+} as CentralChannel;
+
+const isAutomation = (channel: ServiceModel) => channel.moduleName === AUTOMATION_MODULE;
+
+const hiddenValue = (value?: string) => ({ value, enabled: true }) as PropertyModel;
+
+const automationModel = (agentName: string, agentOrgName?: string, agentKind?: AgentKind) => ({
+    id: AUTOMATION_MODULE, displayName: AUTOMATION_CARD.displayName, description: "", orgName: "ballerina",
+    packageName: AUTOMATION_MODULE, moduleName: AUTOMATION_MODULE, version: "", type: AUTOMATION_MODULE, icon: "",
+    properties: { agentName: hiddenValue(agentName), agentOrg: hiddenValue(agentOrgName), agentKind: hiddenValue(agentKind) },
+}) as ServiceInitModel;
+
 const channelIcon = (channel: ServiceModel) =>
-    channel.moduleName === SCHEDULE_MODULE
-        ? <Icon name="bi-clock" iconSx={{ fontSize: "24px", width: "24px", height: "24px" }} />
+    channel.moduleName === SCHEDULE_MODULE || isAutomation(channel)
+        ? <Icon name={isAutomation(channel) ? "bi-task" : "bi-clock"} iconSx={{ fontSize: "24px", width: "24px", height: "24px" }} />
         : CHANNEL_CODICONS[channel.moduleName]
         ? (
             <Icon
@@ -225,12 +242,35 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
         openServiceConfiguration(rpcClient, editTrigger);
     }, [editTrigger, isLoading, triggers]);
 
+    const [automationHasCode, setAutomationHasCode] = useState(false);
+
+    useEffect(() => {
+        void (async () => {
+            const { projectPath: current } = await rpcClient.getVisualizerLocation();
+            const { projects } = await rpcClient.getBIDiagramRpcClient().getProjectStructure();
+            const main = projects.find((project) => isSamePath(project.projectPath, current))
+                ?.directoryMap[DIRECTORY_MAP.AUTOMATION]?.[0]?.position;
+            setAutomationHasCode(Boolean(main) && main.endLine - main.startLine > 1);
+        })();
+    }, [rpcClient]);
+
+    const addAutomation = async (close: () => void) => {
+        const res = await rpcClient.getServiceDesignerRpcClient().createServiceAndListener({
+            filePath: "", serviceInitModel: automationModel(agentName, agentOrgName, agentKind),
+        });
+        if (res?.error || hasBlockingValidationErrors(res?.validationErrors)) {
+            console.error(">>> Could not add the automation", res?.error ?? res?.validationErrors);
+            return;
+        }
+        close();
+    };
+
     const sections = useMemo(
         () => SECTIONS
             .map((section) => ({
                 ...section,
                 ...(agentEvent ? EVENT_TRIGGER_SECTIONS[section.kind] : { available: true }),
-                channels: (triggers.local ?? [])
+                channels: [...(triggers.local ?? []), AUTOMATION_CHANNEL]
                     .filter((trigger) => trigger.agentTriggerKind === section.kind
                         && cardMatchesSearch(trigger.name, query, trigger.moduleName))
                     .sort(byPinThenName),
@@ -336,8 +376,13 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                                         title={option.name}
                                                         icon={channelIcon(option)}
                                                         isBeta={isBetaModule(option.moduleName)}
-                                                        disabled={!section.available}
-                                                        onClick={() => showChannel(option, "forward")}
+                                                        disabled={!section.available
+                                                            || (isAutomation(option) && automationHasCode)}
+                                                        tooltip={isAutomation(option) && automationHasCode
+                                                            ? AutomationAlreadyExistsTooltip : undefined}
+                                                        onClick={() => isAutomation(option)
+                                                            ? void addAutomation(close)
+                                                            : showChannel(option, "forward")}
                                                     />
                                                 ))}
                                             </CardGrid>

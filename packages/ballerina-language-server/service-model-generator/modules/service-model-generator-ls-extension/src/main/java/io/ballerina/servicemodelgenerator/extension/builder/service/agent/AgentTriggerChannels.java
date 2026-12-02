@@ -48,7 +48,8 @@ public final class AgentTriggerChannels {
             Map.entry(key(AgentManagerChannel.ORG_NAME, AgentManagerChannel.MODULE_NAME), new AgentManagerChannel()),
             Map.entry(key(AgentCoreChannel.ORG_NAME, AgentCoreChannel.MODULE_NAME), new AgentCoreChannel()),
             Map.entry(key(A2aChannel.ORG_NAME, A2aChannel.MODULE_NAME), new A2aChannel()),
-            Map.entry(key(ScheduleChannel.ORG_NAME, ScheduleChannel.MODULE_NAME), new ScheduleChannel()));
+            Map.entry(key(ScheduleChannel.ORG_NAME, ScheduleChannel.MODULE_NAME), new ScheduleChannel()),
+            Map.entry(key(AutomationChannel.ORG_NAME, AutomationChannel.MODULE_NAME), new AutomationChannel()));
 
     private AgentTriggerChannels() {
     }

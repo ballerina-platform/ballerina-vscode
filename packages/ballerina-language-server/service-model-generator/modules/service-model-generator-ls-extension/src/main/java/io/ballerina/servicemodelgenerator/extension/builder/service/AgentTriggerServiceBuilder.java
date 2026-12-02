@@ -158,13 +158,13 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
             return super.addServiceInitSource(context);
         }
         Map<String, String> formValues = flattenFormValues(filledModel.getProperties());
-        Optional<Map<String, List<TextEdit>>> edited = channel.get().editExisting(context.project(), formValues);
-        if (edited.isPresent()) {
-            return edited.get();
-        }
-        ModulePartNode rootNode = context.document().syntaxTree().rootNode();
         AgentRunShape runShape = AgentRunShape.of(context.semanticModel(),
                 ModuleInfo.from(context.document().module().descriptor()), formValues.get(AGENT_NAME_PROPERTY));
+        Optional<Map<String, List<TextEdit>>> own = channel.get().ownEdits(context, formValues, runShape);
+        if (own.isPresent()) {
+            return own.get();
+        }
+        ModulePartNode rootNode = context.document().syntaxTree().rootNode();
         Map<String, List<TextEdit>> edits = new LinkedHashMap<>(buildEdits(filledModel, triggerModel.orElse(null),
                 channel.get(), rootNode, moduleRoots(context, rootNode), context.filePath(), runShape));
         if (isDurableChat(channel.get(), formValues)) {

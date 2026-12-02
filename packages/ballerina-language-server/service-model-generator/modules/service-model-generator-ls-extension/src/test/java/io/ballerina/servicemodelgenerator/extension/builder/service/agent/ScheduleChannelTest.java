@@ -25,6 +25,7 @@ import io.ballerina.projects.directory.SingleFileProject;
 import io.ballerina.servicemodelgenerator.extension.builder.service.AgentTriggerServiceBuilder;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
+import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 import io.ballerina.tools.text.TextDocuments;
@@ -199,6 +200,10 @@ public class ScheduleChannelTest {
         Assert.assertEquals(AgentTriggerChannels.kindOf("ballerina", "task", "agent-schedule"), "SCHEDULE");
     }
 
+    private static AddServiceInitModelContext contextOf(SingleFileProject project) {
+        return new AddServiceInitModelContext(null, null, project, null, null, null);
+    }
+
     private static ListenerDeclarationNode listenerIn(String source) {
         ModulePartNode root = (ModulePartNode) SyntaxTree.from(TextDocuments.from(source)).rootNode();
         return (ListenerDeclarationNode) root.members().stream()
@@ -281,7 +286,8 @@ public class ScheduleChannelTest {
 
         Map<String, String> edited = Map.of(ScheduleChannel.EDIT_LISTENER, "s", ScheduleChannel.DAILY_TIME, "06:00",
                 ScheduleChannel.UTC_OFFSET, "UTC+05:30");
-        Map<String, List<TextEdit>> edits = channel.editExisting(project, edited).orElseThrow();
+        Map<String, List<TextEdit>> edits = channel.ownEdits(contextOf(project), edited, AgentRunShape.UNKNOWN)
+                .orElseThrow();
         TextEdit edit = edits.get(file.toString()).getFirst();
         Assert.assertTrue(edit.getNewText().startsWith("new (trigger = {"), edit.getNewText());
         Assert.assertTrue(edit.getNewText().contains("interval: 86400"), edit.getNewText());
@@ -290,6 +296,7 @@ public class ScheduleChannelTest {
 
     @Test
     public void testCreatingDoesNotEditAnything() {
-        Assert.assertTrue(channel.editExisting(null, Map.of(ScheduleChannel.DAILY_TIME, "09:00")).isEmpty());
+        Assert.assertTrue(channel.ownEdits(contextOf(null), Map.of(ScheduleChannel.DAILY_TIME, "09:00"),
+                AgentRunShape.UNKNOWN).isEmpty());
     }
 }

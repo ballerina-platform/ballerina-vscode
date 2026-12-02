@@ -20,13 +20,13 @@ package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerUISchemaModel;
-import io.ballerina.projects.Project;
 import io.ballerina.servicemodelgenerator.extension.builder.service.HttpServiceBuilder;
 import io.ballerina.servicemodelgenerator.extension.connector.SchemaDrivenSourceGenerator;
 import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.ValidationRule;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
+import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import org.eclipse.lsp4j.TextEdit;
 
@@ -113,8 +113,9 @@ public interface AgentTriggerChannel {
         return Optional.empty();
     }
 
-    /** Edits that update an existing trigger the form was filled from, or empty when the form creates one. */
-    default Optional<Map<String, List<TextEdit>>> editExisting(Project project, Map<String, String> formValues) {
+    /** Edits the channel writes itself instead of a listener and service, or empty to generate those. */
+    default Optional<Map<String, List<TextEdit>>> ownEdits(AddServiceInitModelContext context,
+                                                            Map<String, String> formValues, AgentRunShape runShape) {
         return Optional.empty();
     }
 

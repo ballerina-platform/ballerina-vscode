@@ -28,6 +28,7 @@ import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.ValidationRule;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
+import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.model.response.ModelResolutionError;
 import io.ballerina.servicemodelgenerator.extension.util.Utils;
@@ -204,12 +205,13 @@ public class ScheduleChannel implements AgentTriggerChannel {
     }
 
     @Override
-    public Optional<Map<String, List<TextEdit>>> editExisting(Project project, Map<String, String> formValues) {
+    public Optional<Map<String, List<TextEdit>>> ownEdits(AddServiceInitModelContext context,
+                                                           Map<String, String> formValues, AgentRunShape runShape) {
         String listenerName = formValues.get(EDIT_LISTENER);
         if (listenerName == null || listenerName.isBlank()) {
             return Optional.empty();
         }
-        ScheduleReader.Located located = ScheduleReader.find(project, listenerName)
+        ScheduleReader.Located located = ScheduleReader.find(context.project(), listenerName)
                 .orElseThrow(() -> new IllegalStateException("The listener " + listenerName + " no longer exists."));
         String type = located.declaration().typeDescriptor().map(Node::toSourceCode).orElse("").strip();
         String alias = type.contains(":") ? type.substring(0, type.indexOf(':')) : MODULE_NAME;
