@@ -63,6 +63,9 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
     // Domain verification for git file download
     if (repoFileUrl) {
         const url = new URL(repoFileUrl);
+        // Use the parsed URL from here on: it resolves `..` segments, as the download will, so the org
+        // checked below is the one fetched (`github.com/wso2/../other` is `other`'s file).
+        repoFileUrl = url.href;
         const mainDomain = url.hostname;
         validDomain = mainDomain === GIT_DOMAIN;
         if (validDomain) {
@@ -134,6 +137,9 @@ export async function handleOpenRepo(ballerinaExtInstance: BallerinaExtension, r
         const defaultDownloadsPath = path.join(os.homedir(), 'Downloads'); // Construct the default downloads path
         const selectedPath = ballerinaExtInstance.getFileDownloadPath() || defaultDownloadsPath;
         const url = new URL(repoUrl);
+        // Use the parsed URL from here on: it resolves `..` segments, as git does when it clones, so the
+        // org checked below is the one cloned (`github.com/wso2/../other` is `other`'s repository).
+        repoUrl = url.href;
         const validHost = url.protocol === "https:" && url.hostname === GIT_DOMAIN;
         const username = getGithubUsername(repoUrl);
         if (validHost && ALLOWED_ORG_LIST.includes(username)) {
