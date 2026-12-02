@@ -122,6 +122,10 @@ describe("what the Copilot sign-in view offers", () => {
     });
 
     const render = async () => {
+        // A fresh tree per render: a case that renders twice swaps in a new client, and React
+        // would otherwise keep the mounted panel and the answers it already held.
+        act(() => root.unmount());
+        root = createRoot(container);
         // No retries: a rejected availability answer should settle, not be asked three times over.
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         await act(async () => {
@@ -130,6 +134,13 @@ describe("what the Copilot sign-in view offers", () => {
                     <LoginPanel />
                 </QueryClientProvider>,
             );
+        });
+        // The queries settle a tick after the render's own microtask flush, so the first paint
+        // shows neither answer. Drain the macrotask queue before reading, or every case would
+        // assert against the view as it looks before the host has answered -- which is one of
+        // the cases below, and would pass for the wrong reason everywhere else.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
         });
     };
     const text = () => container.textContent ?? "";
