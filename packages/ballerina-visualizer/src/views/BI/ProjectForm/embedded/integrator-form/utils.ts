@@ -436,11 +436,11 @@ export const validateOrgName = (orgName: string): string | null => {
     return null;
 };
 
-/** The organizations offered for what is typed: all of them while the value is empty or names one of them. */
-export function suggestOrganizations<T extends { handle: string; name: string }>(organizations: T[] | undefined, value: string): T[] {
+/** The organizations offered for what is typed, by handle or name; all of them when nothing is, or with `showAll`. */
+export function suggestOrganizations<T extends { handle: string; name: string }>(organizations: T[] | undefined, value: string, showAll = false): T[] {
     const all = organizations ?? [];
     const query = value.trim().toLowerCase();
-    if (!query || all.some((org) => org.handle.toLowerCase() === query)) {
+    if (showAll || !query) {
         return all;
     }
     return all.filter((org) => org.handle.toLowerCase().includes(query) || org.name.toLowerCase().includes(query));

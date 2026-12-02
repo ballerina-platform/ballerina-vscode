@@ -162,19 +162,21 @@ export function OrgField({ organizations, orgName, orgNameError, description, is
     const [activeIndex, setActiveIndex] = useState<number>(-1);
     // Whether the suggestion list is visible.
     const [isOpen, setIsOpen] = useState(false);
+    // Whether the list shows every organization: from when it opens until something is typed.
+    const [showAll, setShowAll] = useState(false);
     const listRef = useRef<HTMLUListElement>(null);
 
-    /**
-     * Suggestions filtered by the current input value against both handle and name. A value that is one of the
-     * organizations, as the field starts with, filters nothing: the others are offered beside it.
-     */
-    const filteredSuggestions = suggestOrganizations(organizations, orgName);
+    /** Suggestions for the current input; see `suggestOrganizations` for when the full list is shown. */
+    const filteredSuggestions = suggestOrganizations(organizations, orgName, showAll);
 
     const openList = useCallback(() => {
         if (hasOrgs) {
+            setShowAll(true);
+            // The organization the field holds is the one highlighted.
+            setActiveIndex((organizations ?? []).findIndex((org) => org.handle.toLowerCase() === orgName.trim().toLowerCase()));
             setIsOpen(true);
         }
-    }, [hasOrgs]);
+    }, [hasOrgs, organizations, orgName]);
 
     const closeList = useCallback(() => {
         setIsOpen(false);
@@ -184,6 +186,7 @@ export function OrgField({ organizations, orgName, orgNameError, description, is
     const handleTextChange = useCallback(
         (value: string) => {
             onOrgChange(value);
+            setShowAll(false);
             setActiveIndex(-1);
             // Show the list whenever the user is typing and there are candidates.
             setIsOpen(hasOrgs);
