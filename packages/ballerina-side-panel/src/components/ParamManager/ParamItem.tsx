@@ -83,7 +83,7 @@ export function ParamItem(props: ParamItemProps) {
             <ActionWrapper>
                 {!readonly && (
                     <ActionIconWrapper>
-                        <EditIconWrapper>
+                        <EditIconWrapper data-testid={`${label}-edit`}>
                             <Codicon name="edit" onClick={handleEdit} />
                         </EditIconWrapper>
                         <DeleteIconWrapper>

@@ -122,6 +122,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     ServiceClassModelResponse,
     ServiceClassSourceRequest,
     SignatureHelpRequest,
@@ -407,7 +408,7 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendNotification(openReadme, HOST_EXTENSION, params);
     }
 
-    renameIdentifier(params: RenameIdentifierRequest): Promise<boolean> {
+    renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
         return this._messenger.sendRequest(renameIdentifier, HOST_EXTENSION, params);
     }
 
