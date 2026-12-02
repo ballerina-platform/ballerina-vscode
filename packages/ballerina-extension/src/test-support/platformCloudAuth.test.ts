@@ -136,12 +136,13 @@ describe("cloud-auth", () => {
         await getCloudApiKey();
         expect(currentCloudName(gate as never)).toBe("WSO2 Cloud");
         expect(describeCloudAccess("signed-out")).toBe("Not signed in to WSO2 Cloud. Sign in to continue.");
-        // Anything but a name is WSO2 Cloud.
+        // Anything but a name is Choreo Cloud.
         config.platform = "";
         await getCloudApiKey();
         expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
         config.platform = 7;
         await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
 
         expect(asked).toEqual([["env:prod"], ["env:prod", "platform:devant"], ["env:prod"], ["env:prod"]]);
     });

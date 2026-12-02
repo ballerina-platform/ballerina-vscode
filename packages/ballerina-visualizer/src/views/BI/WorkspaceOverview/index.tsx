@@ -38,7 +38,7 @@ import { Markdown } from "../../../components/Markdown";
 import { AlertBoxWithClose } from "../../AIPanel/AlertBoxWithClose";
 import { PackageListView } from "./PackageListView";
 import { getWorkspaceProjectScopes } from "../PackageOverview/utils";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 
 const SpinnerContainer = styled.div`
     display: flex;
@@ -625,19 +625,20 @@ function WorkspaceDevantDashboard({
     hasDeployableIntegration: boolean;
     hasUndeployedIntegrations: boolean;
 }) {
+    const cloud = useCloudName();
     return (
         <React.Fragment>
-            <Title variant="h3">Create in Choreo Cloud</Title>
+            <Title variant="h3">Create in {cloud}</Title>
             {!hasDeployableIntegration ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can create your integration in Choreo Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can create your integration in {cloud}, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
                         {hasUndeployedIntegrations
-                            ? "Create your integrations in Choreo Cloud."
-                            : "All integrations are in Choreo Cloud."}
+                            ? `Create your integrations in ${cloud}.`
+                            : `All integrations are in ${cloud}.`}
                     </Typography>
                     <Button
                         appearance="primary"

@@ -444,7 +444,7 @@ export const refreshBiIntelSecrets = async (): Promise<BIIntelSecrets> => {
         // A region or platform switch while the exchange ran makes its token the one left's: it is exchanged again.
         for (let attempt = 1; !isForCloudInUse(newSecrets); attempt++) {
             if (attempt >= MAX_COPILOT_EXCHANGE_ATTEMPTS) {
-                throw new Error(`The ${currentCloudName()} region or platform kept changing while the Copilot token was exchanged.`);
+                throw new Error("The cloud region or platform kept changing while the Copilot token was exchanged.");
             }
             newSecrets = await refreshCopilotToken();
         }

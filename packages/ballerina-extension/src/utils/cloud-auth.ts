@@ -105,7 +105,7 @@ function platformConfigOf(gate: IWso2PlatformExtensionGate | undefined): { name?
     }
 }
 
-/** The platform WSO2 Integrator works against when it is not WSO2 Cloud, such as `devant`; undefined for WSO2 Cloud. */
+/** The platform WSO2 Integrator works against when it is not Choreo Cloud, such as `devant`; undefined for Choreo Cloud. */
 export function getCloudPlatform(gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
     const platform = platformConfigOf(gate)?.platform;
     return typeof platform === "string" && platform ? platform : undefined;
@@ -116,7 +116,7 @@ export function currentCloudName(gate: IWso2PlatformExtensionGate | undefined = 
     return cloudName(getCloudPlatform(gate));
 }
 
-/** The scopes a session is requested with: sessions are per environment, and per platform when it is not WSO2 Cloud. */
+/** The scopes a session is requested with: sessions are per environment, and per platform when it is not Choreo Cloud. */
 export function cloudSessionScopes(env: CloudEnvName = getCloudEnvName(), platform: string | undefined = getCloudPlatform()): string[] {
     return platform ? [scopeForEnv(env), scopeForPlatform(platform)] : [scopeForEnv(env)];
 }

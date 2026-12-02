@@ -316,6 +316,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onLoadMoreSection={onLoadMoreFunctionSection}
                         sectionsWithMore={functionSectionsWithMore}
                         loadingSections={loadingFunctionSections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -330,6 +331,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Durable Workflows"}
                         searchPlaceholder={"Search durable workflows"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -345,6 +347,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Activities"}
                         searchPlaceholder={"Search activities"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -370,6 +373,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Natural Functions"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -386,6 +390,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Data Mappers"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -401,6 +406,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search agents"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -417,6 +423,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchModelProvider?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -447,6 +454,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchVectorStore?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -479,6 +487,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -511,6 +520,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -556,6 +566,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -588,6 +599,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -669,6 +681,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"All Components"}
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -711,6 +724,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
                         onShowMoreFunctions={onShowMoreFunctions}
+                        cloudName={cloud}
                     />
                 );
 

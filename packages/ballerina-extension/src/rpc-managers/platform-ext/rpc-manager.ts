@@ -93,6 +93,7 @@ import { CaptureBindingPattern, ModulePart, ModuleVarDecl, STKindChecker } from 
 import { DeleteBiDevantConnectionReq } from "./types";
 import { beginConnectionRefresh, hydratePlatformExtStore, platformExtStore } from "./platform-store";
 import { Messenger } from "vscode-messenger";
+import { AiPanelWebview } from "../../views/ai-panel/webview";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import {
     addConfigurable,
@@ -553,11 +554,10 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
 
     private async initSelfStoreSubscription(messenger: Messenger) {
         platformExtStore.subscribe((state, prevState) => {
-            messenger.sendNotification(
-                onPlatformExtStoreStateChange,
-                { type: "webview", webviewType: VisualizerWebview.viewType },
-                state.state,
-            );
+            // The AI panel is a webview of its own, and names the cloud from the same state.
+            for (const webviewType of [VisualizerWebview.viewType, AiPanelWebview.viewType]) {
+                messenger.sendNotification(onPlatformExtStoreStateChange, { type: "webview", webviewType }, state.state);
+            }
 
             let refetchConnections = false;
             if (!state.state?.isLoggedIn && prevState?.state?.isLoggedIn) {
