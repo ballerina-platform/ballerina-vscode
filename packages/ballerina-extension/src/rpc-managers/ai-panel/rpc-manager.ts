@@ -268,7 +268,7 @@ export class AiPanelRpcManager implements AIPanelAPI {
     /**
      * Whether the sign-in view offers the Choreo Cloud sign-in: the extension that holds the
      * session is there, and the sign-in is available on this host at all. It is not in the cloud
-     * editor unless `ballerina.copilot.cloudSignIn.enabled` turns it on, where the view then
+     * editor unless `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, where the view then
      * offers the person's own AI providers alone.
      */
     async isCopilotCloudSignInAvailable(): Promise<boolean> {

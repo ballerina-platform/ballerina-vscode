@@ -274,16 +274,20 @@ export function isInDevant(): boolean {
     return hasInjectedToken();
 }
 
-/** The setting that turns Copilot's Choreo Cloud sign-in back on in the cloud editor. */
-export const COPILOT_CLOUD_SIGN_IN_SETTING = 'copilot.cloudSignIn.enabled';
+/** The variable that turns Copilot's Choreo Cloud sign-in back on in the cloud editor. */
+export const COPILOT_CLOUD_SIGN_IN_ENV = 'WSO2_COPILOT_CLOUD_SIGNIN';
+
+/** What that variable must say, in any case, for the sign-in to be offered. Anything else leaves it off. */
+const COPILOT_CLOUD_SIGN_IN_ON = ['on', 'true', '1', 'enabled'];
 
 /**
  * Whether Copilot may be signed in to with the person's Choreo Cloud account.
  *
- * In the cloud editor this is off unless `ballerina.copilot.cloudSignIn.enabled` turns it on, so
- * that the sign-in view offers the person's own AI providers alone. The setting is contributed
- * with `"scope": "application"`, which keeps it out of a workspace: a cloned repository's
- * `.vscode/settings.json` cannot turn the sign-in on for whoever opens it.
+ * In the cloud editor this is off unless `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, so that the
+ * sign-in view offers the person's own AI providers alone. It is read from the environment the
+ * editor is started with, and not from a setting, because whoever runs the deployment decides it:
+ * a setting — at any scope — is one the person could edit in the editor to turn the sign-in back
+ * on for themselves.
  *
  * Everywhere else — the desktop Integrator, the Ballerina extension on its own — nothing changes
  * and the sign-in stays available.
@@ -292,7 +296,7 @@ export function isCopilotCloudSignInEnabled(): boolean {
     if (!isInDevant()) {
         return true;
     }
-    return getPluginConfig().get<boolean>(COPILOT_CLOUD_SIGN_IN_SETTING) === true;
+    return COPILOT_CLOUD_SIGN_IN_ON.includes((process.env[COPILOT_CLOUD_SIGN_IN_ENV] ?? '').trim().toLowerCase());
 }
 
 export async function checkIsBallerinaPackage(uri: Uri): Promise<boolean> {

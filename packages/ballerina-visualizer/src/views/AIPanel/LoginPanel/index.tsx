@@ -369,7 +369,7 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
     });
 
     // Whether to offer the Choreo Cloud sign-in at all. It is off in the cloud editor unless
-    // `ballerina.copilot.cloudSignIn.enabled` turns it on, and off wherever the deployment has no
+    // `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, and off wherever the deployment has no
     // Copilot backend — in both cases this view offers the person's own AI providers alone, rather
     // than a button that can only fail.
     const { data: isCloudSignInAvailable, refetch: refetchCloudSignIn } = useQuery({
