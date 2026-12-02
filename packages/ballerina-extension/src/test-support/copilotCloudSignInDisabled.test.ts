@@ -27,9 +27,13 @@ jest.mock('@wso2/ballerina-core', () => jest.requireActual('@wso2/ballerina-core
 
 import { COPILOT_CLOUD_SIGN_IN_ENV, isCopilotCloudSignInEnabled, isInDevant } from '../utils/config';
 
-/** What the cloud editor starts the extensions with; `hasInjectedToken` reads it. */
-const EDITOR_TOKEN_ENV = 'CLOUD_STS_TOKEN';
-const VARS = [EDITOR_TOKEN_ENV, 'WSO2_CLOUD_TOKEN', 'WSO2_CLOUD_TOKEN_FILE', COPILOT_CLOUD_SIGN_IN_ENV];
+// The cloud editor is started with `WSO2_CLOUD_TOKEN_FILE` and `CLOUD_STS_TOKEN`
+// (ipaas-service/services/codeserver_token.go), and `hasInjectedToken` answers to any of the
+// three. `WSO2_CLOUD_TOKEN` is the one every revision of `@wso2/wso2-cloud-client` has read --
+// `CLOUD_STS_TOKEN` came later than the revision this repository pins as a submodule, so a test
+// written on it would pass here and say nothing about what the pinned client does.
+const EDITOR_TOKEN_ENV = 'WSO2_CLOUD_TOKEN';
+const VARS = [EDITOR_TOKEN_ENV, 'WSO2_CLOUD_TOKEN_FILE', 'CLOUD_STS_TOKEN', COPILOT_CLOUD_SIGN_IN_ENV];
 
 describe('Copilot sign-in with a Choreo Cloud account', () => {
     let saved: Record<string, string | undefined>;
