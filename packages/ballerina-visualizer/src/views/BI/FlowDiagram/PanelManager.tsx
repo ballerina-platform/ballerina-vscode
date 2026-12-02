@@ -19,6 +19,7 @@
 import { useEffect, useRef, ReactNode } from "react";
 import { Button, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { PanelContainer, NodeList, CardList, ExpressionFormField } from "@wso2/ballerina-side-panel";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import {
     FlowNode,
     LineRange,
@@ -185,6 +186,7 @@ interface PanelManagerProps {
 }
 
 export function PanelManager(props: PanelManagerProps) {
+    const cloud = useCloudName();
     const {
         showSidePanel,
         sidePanelView,
@@ -295,6 +297,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onImportDevantConn={onImportDevantConn}
                         onLinkDevantProject={onLinkDevantProject}
                         onRefreshDevantConnections={onRefreshDevantConnections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -534,7 +537,7 @@ export function PanelManager(props: PanelManagerProps) {
                         categories={[]}
                         onSelect={onSelectNode}
                         onClose={onClose}
-                        title={"WSO2 Cloud Knowledge Bases"}
+                        title={`${cloud} Knowledge Bases`}
                         searchPlaceholder={"Search knowledge bases"}
                         onBack={canGoBack ? onBack : undefined}
                         extraSection={wso2CloudKbListSection}

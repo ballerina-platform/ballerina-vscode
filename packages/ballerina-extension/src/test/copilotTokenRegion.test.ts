@@ -32,6 +32,7 @@ let duringStore: () => void = () => undefined;
 jest.mock("../utils/cloud-auth", () => ({
     getCloudEnvName: () => cloudEnv,
     getCloudPlatform: () => cloudPlatform,
+    currentCloudName: () => "Choreo Cloud",
     getPlatformGate: async () => undefined,
     withPlatformAPI: async (use: (api: unknown) => Promise<unknown>) =>
         use({

@@ -273,8 +273,8 @@ export function testKeyRunMessage(
         return undefined;
     }
     const expiresAt = timeOf(Math.min(...expiries));
-    const createdPart = created.length > 0 ? `Created ${created.length === 1 ? "a WSO2 Cloud test key" : "WSO2 Cloud test keys"} for ${created.join(", ")}` : undefined;
-    const reusedWhat = createdPart ? (reused.length === 1 ? "the one" : "the ones") : reused.length === 1 ? "the WSO2 Cloud test key" : "the WSO2 Cloud test keys";
+    const createdPart = created.length > 0 ? `Created ${created.length === 1 ? "a Choreo Cloud test key" : "Choreo Cloud test keys"} for ${created.join(", ")}` : undefined;
+    const reusedWhat = createdPart ? (reused.length === 1 ? "the one" : "the ones") : reused.length === 1 ? "the Choreo Cloud test key" : "the Choreo Cloud test keys";
     const reusedPart = reused.length > 0 ? `${createdPart ? "reused" : "Reused"} ${reusedWhat} for ${reused.join(", ")} from an earlier run` : undefined;
     return [
         `${[createdPart, reusedPart].filter(Boolean).join("; ")}.`,

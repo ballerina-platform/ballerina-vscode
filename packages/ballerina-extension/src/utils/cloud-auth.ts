@@ -40,7 +40,7 @@ import {
     isCloudEnvName,
     isCloudError,
 } from "@wso2/wso2-cloud-client";
-import type { CloudAccess } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import { type CloudAccess, cloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { WSO2_CLOUD_AUTH_PROVIDER_ID, readCloudEnvName, scopeForEnv, scopeForPlatform } from "@wso2/wso2-cloud-client/vscode";
 
 /** `publisher.name` of the WSO2 Integrator extension, which hosts the cloud features. */
@@ -109,6 +109,11 @@ function platformConfigOf(gate: IWso2PlatformExtensionGate | undefined): { name?
 export function getCloudPlatform(gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
     const platform = platformConfigOf(gate)?.platform;
     return typeof platform === "string" && platform ? platform : undefined;
+}
+
+/** The cloud's name as the person knows it on the platform in use. */
+export function currentCloudName(gate: IWso2PlatformExtensionGate | undefined = knownGate): string {
+    return cloudName(getCloudPlatform(gate));
 }
 
 /** The scopes a session is requested with: sessions are per environment, and per platform when it is not WSO2 Cloud. */
@@ -274,16 +279,17 @@ export async function requestCloudAccess(): Promise<boolean> {
 
 /** What to tell the person when something needs WSO2 Cloud and this extension cannot use it. */
 export function describeCloudAccess(access: CloudAccess | undefined): string {
+    const cloud = currentCloudName();
     switch (access) {
         case "no-access":
-            return "You are signed in to WSO2 Cloud in WSO2 Integrator, but Ballerina is not allowed to use that sign-in yet.";
+            return `You are signed in to ${cloud} in WSO2 Integrator, but Ballerina is not allowed to use that sign-in yet.`;
         case "declined":
-            return "Ballerina was not allowed to use your WSO2 Cloud sign-in. Try again and choose Allow when VS Code asks.";
+            return `Ballerina was not allowed to use your ${cloud} sign-in. Try again and choose Allow when VS Code asks.`;
         case "signed-out":
-            return "Not signed in to WSO2 Cloud. Sign in to continue.";
+            return `Not signed in to ${cloud}. Sign in to continue.`;
         case "connected":
             // Access was there when this was read: the call failed for another reason.
-            return "Could not reach WSO2 Cloud through WSO2 Integrator. Try again.";
+            return `Could not reach ${cloud} through WSO2 Integrator. Try again.`;
         default:
             return "WSO2 Integrator's cloud features are not available. Install or update the WSO2 Integrator extension.";
     }
