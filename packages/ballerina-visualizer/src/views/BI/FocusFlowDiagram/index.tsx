@@ -1048,7 +1048,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         resolveAgentNode: (node) => agentDeclRef.current ?? node,
         onChat: productMode === ProductMode.AGENT_BUILDER ? undefined : (node) => startAgentChat(node, filePath, rpcClient),
         onAddTrigger: (node) => startAddAgentTrigger(node, rpcClient),
-        onEditTrigger: (usage, node) => startEditAgentTrigger(node, usage, rpcClient),
+        onEditTrigger: (usage, node) => void startEditAgentTrigger(node, usage, rpcClient),
         onDeleteTrigger: (usage) => void deleteAgentTrigger(usage),
         onTryTrigger: (usage) => void tryAgentTrigger(usage),
     });

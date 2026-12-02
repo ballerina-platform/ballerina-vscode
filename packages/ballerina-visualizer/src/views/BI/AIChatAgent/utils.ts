@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
+import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import type { TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
@@ -620,20 +620,37 @@ export const startAddAgentTrigger = (node: FlowNode, rpcClient: BallerinaRpcClie
     openAddAgentTrigger(rpcClient, agentVarName, kind === "durable" ? "ballerina" : node.codedata?.org, kind);
 };
 
-export const startEditAgentTrigger = (node: FlowNode, usage: AgentUsage, rpcClient: BallerinaRpcClient) => {
-    const agentVarName = agentVarNameOf(node);
+export const openServiceConfiguration = (rpcClient: BallerinaRpcClient, { documentUri, position }: AgentTriggerEdit) => {
+    void rpcClient.getVisualizerRpcClient().openView({
+        type: EVENT_TYPE.OPEN_VIEW,
+        location: { view: MACHINE_VIEW.BIServiceConfigView, documentUri, position },
+    });
+};
+
+// Asks for the form before opening the popup, so a schedule it cannot show goes straight to its configuration.
+export const startEditAgentTrigger = async (node: FlowNode, usage: AgentUsage, rpcClient: BallerinaRpcClient) => {
+    const agentName = agentVarNameOf(node);
     const listenerName = usage.trigger?.listeners?.[0]?.symbol ?? usage.label;
-    if (!agentVarName || !listenerName) {
+    if (!agentName || !listenerName) {
         console.error("Cannot edit an agent trigger: missing agent variable name or listener");
         return;
     }
-    const kind = agentKindOf(node);
-    openAddAgentTrigger(rpcClient, agentVarName, kind === "durable" ? "ballerina" : node.codedata?.org, kind,
-        undefined, {
-            listenerName,
-            documentUri: usage.trigger?.documentUri ?? usage.documentUri,
-            position: usage.trigger?.position ?? usage.position,
-        });
+    const agentKind = agentKindOf(node);
+    const agentOrgName = agentKind === "durable" ? "ballerina" : node.codedata?.org;
+    const edit: AgentTriggerEdit = {
+        listenerName,
+        documentUri: usage.trigger?.documentUri ?? usage.documentUri,
+        position: usage.trigger?.position ?? usage.position,
+    };
+    const form = await rpcClient.getServiceDesignerRpcClient().getServiceInitModel({
+        filePath: "", orgName: "ballerina", pkgName: SCHEDULE_MODULE, moduleName: SCHEDULE_MODULE,
+        listenerName, agentName, agentOrgName, agentKind,
+    }).catch((): undefined => undefined);
+    if (form?.serviceInitModel) {
+        openAddAgentTrigger(rpcClient, agentName, agentOrgName, agentKind, undefined, edit);
+    } else {
+        openServiceConfiguration(rpcClient, edit);
+    }
 };
 
 export const startAddDurableEventTrigger = (node: FlowNode, event: ToolData, rpcClient: BallerinaRpcClient) => {

@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { AgentTriggerEdit, AgentTriggerKind, EVENT_TYPE, MACHINE_VIEW, SCHEDULE_MODULE, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
+import { AgentTriggerEdit, AgentTriggerKind, SCHEDULE_MODULE, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
 
 import { useVisualizerContext } from '../../../Context';
@@ -43,6 +43,7 @@ import { PopupModal, PopupModalStep, PopupModalStepDirection } from '../../../co
 import { ServiceCreationView } from '../ServiceDesigner/ServiceCreationView';
 import { A2aServerForm } from './A2aServerForm';
 import { AgentScopeProvider, scopeOf, useModuleAgent } from "./agentScope";
+import { openServiceConfiguration } from "./utils";
 import { AgentEventChannel, AgentKind } from "@wso2/ballerina-core";
 
 const subtitleFor = (agentName: string, channel: CentralChannel | null, agentEvent?: AgentEventChannel) => {
@@ -178,13 +179,6 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     const [direction, setDirection] = useState<PopupModalStepDirection>("forward");
     const [query, setQuery] = useState("");
 
-    const openServiceConfiguration = ({ documentUri, position }: AgentTriggerEdit) => {
-        rpcClient.getVisualizerRpcClient().openView({
-            type: EVENT_TYPE.OPEN_VIEW,
-            location: { view: MACHINE_VIEW.BIServiceConfigView, documentUri, position },
-        });
-    };
-
     const showChannel = (next: CentralChannel, to: PopupModalStepDirection) => {
         setDirection(to);
         setChannel(next);
@@ -228,7 +222,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
             return;
         }
         onClose();
-        openServiceConfiguration(editTrigger);
+        openServiceConfiguration(rpcClient, editTrigger);
     }, [editTrigger, isLoading, triggers]);
 
     const sections = useMemo(
@@ -302,7 +296,7 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
                                 listenerName={triggerListener}
                                 onLoadError={editTrigger && (() => {
                                     close();
-                                    openServiceConfiguration(editTrigger);
+                                    openServiceConfiguration(rpcClient, editTrigger);
                                 })}
                                 defaultValues={channelDefaults(channel, agentName)}
                             />
