@@ -132,6 +132,9 @@
       // flagged, so leave it untouched.
       "browserslist@4.28.4": "4.28.7",
       "compression@1": "1.8.2",
+      // Security fix: CVE-2026-137199. Each line is pinned to its own fix.
+      "cross-spawn@>=6 <7": "6.0.7",
+      "cross-spawn@>=7 <8": "7.1.0",
       // Security fix: bump past the previous override version, which is now
       // itself flagged.
       "dompurify": "3.4.17",
@@ -145,8 +148,13 @@
       // Security fix: AbortSignal cancellation bypass. No 11.x backport; 14.x
       // keeps the 11.x API. Scoped to the transitive consumers so ui-toolkit's
       // direct (dev-only) glob@11.1.0 pin in the submodule still matches.
-      "@vscode/vsce>glob@11": "14.0.3",
-      "rimraf@6>glob@11": "14.0.3",
+      // Bumped to 14.0.6 for CVE-2026-137196, with the other glob 14.x
+      // consumers. The range stops below 14.0.6 so it does not rewrite the
+      // direct pins, which are at 14.0.6: Rush rejects a lockfile whose direct
+      // dependencies do not match package.json.
+      "@vscode/vsce>glob@11": "14.0.6",
+      "rimraf@6>glob@11": "14.0.6",
+      "glob@>=14 <14.0.6": "14.0.6",
       "handlebars": "4.7.10",
       // Security fix: ReDoS in the CORS middleware, fixed in 4.12.34.
       // Bumped again to 4.13.5 for a follow-up set of advisories (query-parser
@@ -159,8 +167,9 @@
       // Security fix: rehype-katex@7 asks for ^0.16, which has no fix.
       "katex@<0.18.2": "0.18.2",
       // CVE-2026-55602: stay on the 2.x line (first 2.x fix is 2.0.10). The
-      // 0.17.x transitive is not flagged, so leave it untouched.
-      "http-proxy-middleware@>=2 <3": "2.0.10",
+      // 0.17.x transitive is not flagged, so leave it untouched. Bumped to
+      // 2.0.12 for CVE-2026-140102 and CVE-2026-140103.
+      "http-proxy-middleware@>=2 <3": "2.0.12",
       // Security fix: no 3.x fix; force the 4.x line (transitive-only
       // dependency, not declared directly by any workspace package). Narrow
       // the selector if a consumer needs the v3 Record API.
@@ -185,6 +194,9 @@
       "linkify-it@5": "5.0.2",
       "markdown-it@>=14 <15": "14.3.3",
       "micromatch": "4.0.8",
+      // Security fix: CVE-2026-140006/140007/140008, fixed in 11.0.8. The 10.x
+      // line has no fix; see .trivyignore.
+      "minimatch@>=11 <12": "11.0.8",
       // Security fix: DoS via infinite loop in random ID generation
       "nanoid@3.3.17": "3.3.18",
       "pbkdf2": "3.1.7",
@@ -206,6 +218,9 @@
       "serialize-javascript": "7.1.3",
       "shell-quote": "1.11.0",
       "source-map-js": "1.2.2",
+      // Security fix: CVE-2026-140012 (input source map contents in the output).
+      "terser@>=4 <5": "4.8.2",
+      "terser@>=5 <6": "5.51.3",
       "tmp": "0.2.7",
       // No 5.x release fixes the flagged advisories, so 5.x moves up a major and
       // 6.x (@ai-sdk/provider-utils) is pinned; 6.29.1 covers all of them.
@@ -220,6 +235,13 @@
       // flagged, so leave it untouched.
       "webpack-dev-server@>=5 <6": "5.2.6",
       "webpack-dev-middleware@>=7 <8": "7.4.6",
+      // Security fix: CVE-2026-140001 to 140005. Pulled in by faye-websocket 0.11
+      // (sockjs, webpack-dev-server), which accepts >=0.5.1. Dev server only.
+      "websocket-driver": "0.8.1",
+      // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
+      // The range stops below 8.23.0 so it does not rewrite the submodule's
+      // direct pin in vscode-webview-bridge, which is at 8.23.0.
+      "ws@>=8 <8.23.0": "8.23.0",
       "yaml@2": "2.8.3"
     },
   
