@@ -205,7 +205,10 @@ export const exchangeForCopilotToken = async (options: CloudSessionOptions = {})
     await getPlatformGate().catch((): undefined => undefined);
     // The environment the token is for: the Copilot backend, and the WSO2 Cloud session, are that environment's.
     const cloudEnv = getCloudEnvName();
-    const endpoint = getCopilotTokenExchangeUrl();
+    // Not `getCopilotTokenExchangeUrl()` alone: an interactive sign-in reaches this without having
+    // asked whether the sign-in is available, and the endpoint stays configured while the switch is
+    // off. Refusing here leaves no path that could exchange and store a credential nothing refreshes.
+    const endpoint = isCopilotTokenExchangeAvailable() ? getCopilotTokenExchangeUrl() : undefined;
     if (!endpoint) {
         const error = new CopilotTokenExchangeUnavailableError();
         vscode.window.showErrorMessage(error.message);

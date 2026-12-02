@@ -21,6 +21,7 @@
 // "not available", never a reason to sign out of WSO2 Cloud.
 
 let refusal: unknown;
+let cloudSignInEnabled = true;
 jest.mock("../utils/cloud-auth", () => ({
     getCloudEnvName: () => "prod-eu",
     withPlatformAPI: async () => {
@@ -32,12 +33,20 @@ jest.mock("../utils/cloud-auth", () => ({
 }));
 jest.mock("../features/ai/utils", () => ({ getCopilotTokenExchangeUrl: () => "https://eu.example.com/copilot/auth-api/v1.0/auth/token-exchange" }));
 jest.mock("../BalExtensionContext", () => ({ extension: {} }));
-jest.mock("../utils/config", () => ({ copilotName: () => "Copilot", WI_EXTENSION_ID: "wso2.wso2-integrator", isCopilotCloudSignInEnabled: () => true }));
+jest.mock("../utils/config", () => ({
+    copilotName: () => "Copilot",
+    WI_EXTENSION_ID: "wso2.wso2-integrator",
+    isCopilotCloudSignInEnabled: () => cloudSignInEnabled,
+}));
 jest.mock("@wso2/ballerina-core", () => ({ LoginMethod: { BI_INTEL: "biIntel" } }));
 
 import { CopilotTokenExchangeUnavailableError, exchangeForCopilotToken } from "../utils/ai/auth";
 
 const cloudError = (code: string, reason: string) => Object.assign(new Error(reason), { cloudError: true, code, details: { reason } });
+
+beforeEach(() => {
+    cloudSignInEnabled = true;
+});
 
 describe("Copilot token exchange WSO2 Integrator refuses", () => {
     it("is not available when WSO2 Integrator's build has no backend for the region, or names another", async () => {
@@ -53,5 +62,16 @@ describe("Copilot token exchange WSO2 Integrator refuses", () => {
     it("passes any other failure on as it is", async () => {
         refusal = cloudError("unavailable", "upstream_down");
         await expect(exchangeForCopilotToken()).rejects.toBe(refusal);
+    });
+
+    // An interactive sign-in reaches the exchange without having asked whether the sign-in is
+    // available, and the backend stays configured while the switch is off: the exchange itself has
+    // to refuse, or that path would still store a credential nothing can refresh.
+    it("is not available when the sign-in is switched off for this host, backend or no backend", async () => {
+        cloudSignInEnabled = false;
+        refusal = cloudError("unavailable", "upstream_down");
+
+        await expect(exchangeForCopilotToken()).rejects.toBeInstanceOf(CopilotTokenExchangeUnavailableError);
+        await expect(exchangeForCopilotToken({ askAccess: true })).rejects.toBeInstanceOf(CopilotTokenExchangeUnavailableError);
     });
 });

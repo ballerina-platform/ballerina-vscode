@@ -375,6 +375,9 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
     const { data: isCloudSignInAvailable, refetch: refetchCloudSignIn } = useQuery({
         queryKey: ["copilot-cloud-sign-in-availability"],
         queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotCloudSignInAvailable(),
+        // The client persists its cache for a week. A restored `true` would show the sign-in on a
+        // host that has since switched it off, so this one is always asked afresh.
+        meta: { persist: false },
     });
 
     // Undefined while either query is in flight: neither block is drawn until both have answered,
