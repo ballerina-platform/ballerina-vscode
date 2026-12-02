@@ -317,6 +317,11 @@ export class BiWsClient {
         return this.request("checkAIAuth");
     }
 
+    /** Whether to offer signing in to Copilot with a Choreo Cloud account; it is not offered in the cloud editor by default. */
+    public isCopilotCloudSignInAvailable(): Promise<boolean> {
+        return this.request("isCopilotCloudSignInAvailable");
+    }
+
     public triggerAICopilotSignIn(): Promise<SignInResult> {
         return this.request("triggerAICopilotSignIn");
     }
