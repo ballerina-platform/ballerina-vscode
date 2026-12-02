@@ -42,6 +42,19 @@ const highlightsField = StateField.define<DecorationSet>({
 
 const marks = new Map<string, Decoration>();
 
+const THEME_ID_ATTRIBUTE = "data-vscode-theme-id";
+
+/** The active theme as VS Code stamps it on the webview's body. */
+export function webviewThemeId(): string | undefined {
+    return document.body.getAttribute(THEME_ID_ATTRIBUTE) ?? undefined;
+}
+
+function onThemeChange(listener: () => void): () => void {
+    const observer = new MutationObserver(listener);
+    observer.observe(document.body, { attributes: true, attributeFilter: [THEME_ID_ATTRIBUTE] });
+    return () => observer.disconnect();
+}
+
 function markFor({ color, fontStyle }: ExpressionHighlight): Decoration {
     const key = `${color}|${fontStyle ?? ""}`;
     let mark = marks.get(key);
@@ -67,6 +80,8 @@ function toDecorations(highlights: ExpressionHighlight[], docLength: number): De
 /** Colours the editor's text with highlights the extension computes from the Ballerina grammar and the active theme. */
 export function expressionHighlighting(fetchHighlights: FetchHighlights): Extension {
     const requester = ViewPlugin.fromClass(class {
+        private readonly stopWatchingTheme = onThemeChange(() => this.request());
+
         constructor(private readonly view: EditorView) {
             this.request();
         }
@@ -75,6 +90,10 @@ export function expressionHighlighting(fetchHighlights: FetchHighlights): Extens
             if (update.docChanged) {
                 this.request();
             }
+        }
+
+        destroy() {
+            this.stopWatchingTheme();
         }
 
         private request() {
@@ -95,19 +114,20 @@ export function expressionHighlighting(fetchHighlights: FetchHighlights): Extens
 /** The highlights for text shown outside an editor, such as a read-only value. */
 export function useExpressionHighlights(text: string, kind: ExpressionHighlightKind | undefined): ExpressionHighlight[] {
     const { rpcClient } = useRpcContext();
-    const [highlights, setHighlights] = useState<ExpressionHighlight[]>([]);
+    const [result, setResult] = useState<{ text: string; kind: ExpressionHighlightKind; highlights: ExpressionHighlight[] }>();
+    const [themeChanges, setThemeChanges] = useState(0);
+    useEffect(() => onThemeChange(() => setThemeChanges((count) => count + 1)), []);
     useEffect(() => {
         if (!kind || !text || !rpcClient) {
-            setHighlights([]);
             return;
         }
         let current = true;
-        rpcClient.getBIDiagramRpcClient().getExpressionHighlights({ expression: text, kind })
-            .then((response) => current && setHighlights(response.highlights))
+        rpcClient.getBIDiagramRpcClient().getExpressionHighlights({ expression: text, kind, themeId: webviewThemeId() })
+            .then((response) => current && setResult({ text, kind, highlights: response.highlights }))
             .catch(() => undefined);
         return () => { current = false; };
-    }, [text, kind, rpcClient]);
-    return highlights;
+    }, [text, kind, rpcClient, themeChanges]);
+    return result?.text === text && result.kind === kind ? result.highlights : [];
 }
 
 /** Splits text into plain and highlighted runs, in order. */

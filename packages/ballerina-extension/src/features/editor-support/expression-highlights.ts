@@ -38,6 +38,7 @@ interface Highlighter {
     grammar: IGrammar;
     registry: Registry;
     colors: ThemeColors;
+    themeId?: string;
 }
 
 interface ThemeColors {
@@ -53,18 +54,27 @@ interface ThemeFile {
 
 let highlighter: Promise<Highlighter> | undefined;
 
+// A theme's tokenColors may name a .tmTheme plist; vscode-textmate's grammar reader parses plists too.
+function readTmTheme(file: string): IRawThemeSetting[] {
+    return (parseRawGrammar(fs.readFileSync(file, "utf8"), file) as unknown as Partial<IRawTheme>).settings ?? [];
+}
+
 function readTheme(file: string): ThemeFile {
     const json = parse(fs.readFileSync(file, "utf8")) ?? {};
     const base: ThemeFile = json.include
         ? readTheme(path.join(path.dirname(file), json.include))
         : { tokenColors: [], colors: {} };
-    // shortcut: a tokenColors path to a .tmTheme file is skipped, so such themes keep only their included colours.
-    const own = Array.isArray(json.tokenColors) ? json.tokenColors : [];
+    const own = typeof json.tokenColors === "string"
+        ? readTmTheme(path.join(path.dirname(file), json.tokenColors))
+        : Array.isArray(json.tokenColors) ? json.tokenColors : [];
     return { tokenColors: [...base.tokenColors, ...own], colors: { ...base.colors, ...json.colors } };
 }
 
-function findActiveThemeFile(): string | undefined {
-    const themeId = workspace.getConfiguration("workbench").get<string>("colorTheme");
+function activeThemeId(): string {
+    return workspace.getConfiguration("workbench").get<string>("colorTheme") ?? "";
+}
+
+function findActiveThemeFile(themeId: string): string | undefined {
     for (const ext of extensions.all) {
         for (const theme of ext.packageJSON?.contributes?.themes ?? []) {
             if ((theme.id ?? theme.label) === themeId) {
@@ -89,8 +99,8 @@ function scopeColor(settings: IRawThemeSetting[], scope: string): string | undef
     return best?.color;
 }
 
-function activeTheme(): { theme: IRawTheme; colors: ThemeColors } {
-    const file = findActiveThemeFile();
+function activeTheme(themeId: string): { theme: IRawTheme; colors: ThemeColors } {
+    const file = findActiveThemeFile(themeId);
     const { tokenColors, colors } = file ? readTheme(file) : { tokenColors: [], colors: {} };
     const isLight = [ColorThemeKind.Light, ColorThemeKind.HighContrastLight].includes(window.activeColorTheme.kind);
     const defaultColor = (colors["editor.foreground"] ?? (isLight ? "#000000" : "#D4D4D4")).toUpperCase();
@@ -110,19 +120,21 @@ async function createHighlighter(): Promise<Highlighter> {
         }),
         loadGrammar: async () => parseRawGrammar(fs.readFileSync(grammarPath, "utf8"), grammarPath),
     });
-    const { theme, colors } = activeTheme();
-    registry.setTheme(theme);
     const grammar = await registry.loadGrammar(SCOPE_NAME);
     if (!grammar) {
         throw new Error(`No grammar for ${SCOPE_NAME}`);
     }
-    const loaded: Highlighter = { grammar, registry, colors };
-    window.onDidChangeActiveColorTheme(() => {
-        const next = activeTheme();
-        registry.setTheme(next.theme);
-        loaded.colors = next.colors;
-    });
-    return loaded;
+    return { grammar, registry, colors: { defaultColor: "" } };
+}
+
+function syncTheme(loaded: Highlighter, themeId: string): void {
+    if (themeId === loaded.themeId) {
+        return;
+    }
+    const { theme, colors } = activeTheme(themeId);
+    loaded.registry.setTheme(theme);
+    loaded.colors = colors;
+    loaded.themeId = themeId;
 }
 
 function fontStyleOf(metadata: number): string | undefined {
@@ -155,9 +167,13 @@ function overlay(runs: ExpressionHighlight[], names: ExpressionHighlight[]): Exp
 }
 
 /** Colours a Ballerina expression or type with the extension's TextMate grammar and the active colour theme. */
-export async function getExpressionHighlights(expression: string, kind: ExpressionHighlightKind = "expression"): Promise<ExpressionHighlight[]> {
+export async function getExpressionHighlights(
+    expression: string, kind: ExpressionHighlightKind = "expression", themeId = activeThemeId()
+): Promise<ExpressionHighlight[]> {
     highlighter ??= createHighlighter();
-    const { grammar, registry, colors } = await highlighter;
+    const loaded = await highlighter;
+    syncTheme(loaded, themeId);
+    const { grammar, registry, colors } = loaded;
     const colorMap = registry.getColorMap();
     const highlights: ExpressionHighlight[] = [];
     let ruleStack = INITIAL;

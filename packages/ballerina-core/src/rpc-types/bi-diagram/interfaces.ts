@@ -356,6 +356,8 @@ export type ExpressionHighlightKind = "expression" | "type";
 export interface ExpressionHighlightsRequest {
     expression: string;
     kind?: ExpressionHighlightKind;
+    /** The webview's theme, which it learns of before the `workbench.colorTheme` setting changes. */
+    themeId?: string;
 }
 
 /** A run of the expression drawn in one theme colour; offsets are into the request's text. */

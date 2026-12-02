@@ -67,7 +67,7 @@ import { InputMode } from "../types";
 import { AssistButton } from "../../../FieldAssist/FieldAssist";
 import { useInsertTarget, useInsertTargetContext } from "../../../../../context/insertTarget";
 import { composeHelperInsertion, NO_WRAP } from "../stringContext";
-import { expressionHighlighting } from "../expressionHighlights";
+import { expressionHighlighting, webviewThemeId } from "../expressionHighlights";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 
 export type ChipExpressionEditorComponentProps = {
@@ -356,7 +356,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
                 ...(configuration.getPlugins()),
                 ...(configuration.getHighlightKind() && rpcClient
                     ? [expressionHighlighting(async (expression) => (await rpcClient.getBIDiagramRpcClient()
-                        .getExpressionHighlights({ expression, kind: configuration.getHighlightKind() })).highlights)]
+                        .getExpressionHighlights({ expression, kind: configuration.getHighlightKind(), themeId: webviewThemeId() })).highlights)]
                     : []),
                 history(),
                 dropCursor(),

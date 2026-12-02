@@ -2939,7 +2939,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
 
     async getExpressionHighlights(params: ExpressionHighlightsRequest): Promise<ExpressionHighlightsResponse> {
         try {
-            return { highlights: await getExpressionHighlights(params.expression, params.kind) };
+            return { highlights: await getExpressionHighlights(params.expression, params.kind, params.themeId) };
         } catch (error) {
             console.error(">>> Error highlighting expression", error);
             return { highlights: [] };
