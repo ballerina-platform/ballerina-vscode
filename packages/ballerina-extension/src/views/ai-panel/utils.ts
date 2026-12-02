@@ -71,10 +71,10 @@ export const checkToken = async (): Promise<AuthCredentials | undefined> => {
             //
             // Deliberately a deletion and not just an unused credential. Resolving `undefined`
             // would reach the provider list too, and would survive a host misread as the cloud
-            // editor -- `hasInjectedToken()` is true for a `CLOUD_STS_TOKEN` holding a marker no
-            // token can be read from. But it would leave `getAuthCredentials()` answering BI_INTEL
-            // for `getTokenForDefaultModel` and the SSO listener, which is the state this is meant
-            // to end.
+            // editor -- `hasInjectedToken()` is true for any of its variables being set, including
+            // one naming a token file nothing can be read from. But it would leave
+            // `getAuthCredentials()` answering BI_INTEL for `getTokenForDefaultModel` and the SSO
+            // listener, which is the state this is meant to end.
             if (!isCopilotCloudSignInEnabled()) {
                 const stored = await getAuthCredentials();
                 if (stored?.loginMethod === LoginMethod.BI_INTEL) {
