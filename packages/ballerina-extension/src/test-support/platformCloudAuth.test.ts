@@ -27,6 +27,7 @@ import {
     cloudAccessOf,
     cloudSessionScopes,
     connectPlatformAPI,
+    currentCloudName,
     describeCloudAccess,
     getCloudApiKey,
     getCloudEnvName,
@@ -127,14 +128,21 @@ describe("cloud-auth", () => {
 
         expect(getCloudPlatform(gate as never)).toBeUndefined();
         await getCloudApiKey();
+        // The cloud is named as the people on the platform know it.
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
+        expect(describeCloudAccess("signed-out")).toBe("Not signed in to Choreo Cloud. Sign in to continue.");
         config.platform = "devant";
         expect(getCloudPlatform(gate as never)).toBe("devant");
         await getCloudApiKey();
-        // Anything but a name is WSO2 Cloud.
+        expect(currentCloudName(gate as never)).toBe("WSO2 Cloud");
+        expect(describeCloudAccess("signed-out")).toBe("Not signed in to WSO2 Cloud. Sign in to continue.");
+        // Anything but a name is Choreo Cloud.
         config.platform = "";
         await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
         config.platform = 7;
         await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
 
         expect(asked).toEqual([["env:prod"], ["env:prod", "platform:devant"], ["env:prod"], ["env:prod"]]);
     });

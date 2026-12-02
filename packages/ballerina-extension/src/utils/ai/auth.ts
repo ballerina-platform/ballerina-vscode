@@ -21,7 +21,7 @@ import { extension } from "../../BalExtensionContext";
 import { getCopilotTokenExchangeUrl } from '../../features/ai/utils';
 import { AuthCredentials, BIIntelSecrets, LoginMethod, AnthropicAwsSecrets } from '@wso2/ballerina-core';
 import { type TokenExchangeRequest, isCloudError } from '@wso2/wso2-cloud-client';
-import { type CloudSessionOptions, describeCloudAccess, getCloudEnvName, getCloudPlatform, getPlatformGate, isCloudSignedIn, readCloudAccess, withPlatformAPI } from '../cloud-auth';
+import { type CloudSessionOptions, currentCloudName, describeCloudAccess, getCloudEnvName, getCloudPlatform, getPlatformGate, isCloudSignedIn, readCloudAccess, withPlatformAPI } from '../cloud-auth';
 import { jwtDecode, JwtPayload } from 'jwt-decode';
 import { copilotName, WI_EXTENSION_ID } from '../config';
 
@@ -186,7 +186,7 @@ const isForCloudInUse = (secrets: BIIntelSecrets): boolean =>
 /** Thrown where this WSO2 Cloud deployment has no Copilot token exchange to sign in through. */
 export class CopilotTokenExchangeUnavailableError extends Error {
     constructor() {
-        super(`Signing in to ${copilotName()} with WSO2 Cloud is not available for this WSO2 Cloud deployment.`);
+        super(`Signing in to ${copilotName()} with ${currentCloudName()} is not available for this ${currentCloudName()} deployment.`);
         this.name = "CopilotTokenExchangeUnavailableError";
     }
 }
@@ -444,7 +444,7 @@ export const refreshBiIntelSecrets = async (): Promise<BIIntelSecrets> => {
         // A region or platform switch while the exchange ran makes its token the one left's: it is exchanged again.
         for (let attempt = 1; !isForCloudInUse(newSecrets); attempt++) {
             if (attempt >= MAX_COPILOT_EXCHANGE_ATTEMPTS) {
-                throw new Error("The WSO2 Cloud region or platform kept changing while the Copilot token was exchanged.");
+                throw new Error("The cloud region or platform kept changing while the Copilot token was exchanged.");
             }
             newSecrets = await refreshCopilotToken();
         }

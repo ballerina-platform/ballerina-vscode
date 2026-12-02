@@ -99,7 +99,7 @@ import AddAgentPopup from "../AIChatAgent/AddAgentPopup";
 import { DiagramSkeleton } from "../../../components/Skeletons";
 import { AI_COMPONENT_PROGRESS_MESSAGE, AI_COMPONENT_PROGRESS_MESSAGE_TIMEOUT, FORM_LOADING_MESSAGE, LOADING_MESSAGE } from "../../../constants";
 import { ConnectionListItem, MarketplaceItem } from "@wso2/wso2-platform-core";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../providers/cloud-project";
 import { requestMiniChatOpen } from "../../../components/AgentStatusOrb/shared";
 import { AgentEditorView, useAgentEditorController } from "../AIChatAgent/useAgentEditorController";
@@ -152,8 +152,8 @@ type NodePromptLaunchOptions = {
 };
 
 const SIDE_PANEL_DEFAULT_ERROR_MESSAGE = "Error while performing the action.";
-const CLOUD_KB_NODE_MISSING_ERROR =
-    "The WSO2 Cloud knowledge base connector could not be found. Open Add Knowledge Base again and retry.";
+const cloudKbNodeMissingError = (cloud: string) =>
+    `The ${cloud} knowledge base connector could not be found. Open Add Knowledge Base again and retry.`;
 
 // The form node kind behind each capability of the durable agent box. A capability type with
 // no entry here has no form, and is refused rather than routed to whichever branch happened
@@ -367,13 +367,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     const { platformExtState, platformRpcClient, onLinkDevantProject, importConnection: importDevantConn } = usePlatformExtContext()
+    const cloud = useCloudName();
     // Devant has its own connection screens.
     const isDevant = platformExtState?.platform === DEVANT_PLATFORM;
     const KnowledgeBasePage = isDevant ? DevantLegacyKnowledgeBasePage : CloudKnowledgeBasePage;
 
     const enrichedCategories = useMemo(() => {
-        return enrichCategoryWithDevant(platformExtState?.devantConns?.list, categories, importingConn)
-    }, [platformExtState, categories, importingConn])
+        return enrichCategoryWithDevant(platformExtState?.devantConns?.list, categories, importingConn, cloud)
+    }, [platformExtState, categories, importingConn, cloud])
 
     const handleClickImportDevantConn = (data: ConnectionListItem) => {
         rpcClient.getVisualizerRpcClient().openView({
@@ -762,7 +763,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const handleCreateNewCloudKnowledgeBase = async () => {
         const kbCodedata = cloudKbNodeRef.current?.codedata;
         if (!kbCodedata) {
-            showConnectorError(CLOUD_KB_NODE_MISSING_ERROR);
+            showConnectorError(cloudKbNodeMissingError(cloud));
             return;
         }
         // As for an existing knowledge base: Close or Back while the template loads wins.
@@ -4417,7 +4418,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         onSelectExisting={(item) =>
                             cloudKbNodeRef.current
                                 ? handleCreateDevantKnowledgeBase(cloudKbNodeRef.current, item)
-                                : showConnectorError(CLOUD_KB_NODE_MISSING_ERROR)
+                                : showConnectorError(cloudKbNodeMissingError(cloud))
                         }
                     />
                 }
