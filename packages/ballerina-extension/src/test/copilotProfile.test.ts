@@ -51,6 +51,14 @@ describe('copilot profile', () => {
         const { opening } = getCopilotProfile(ProductMode.AGENT_BUILDER);
 
         expect(opening).toContain('A request that includes an agent is built as a whole');
+        expect(opening).toContain('Agent Builder builds no entry point without one.');
+        expect(opening).toContain('One resource that runs an agent is enough for a service with many resources');
+        expect(opening).toContain('a `main` function needs an agent in what it runs');
+        expect(opening).toContain('is not asking for an agent');
+        expect(opening).toContain('functions, types, connections, tools and knowledge bases are always in scope');
+        expect(opening).toContain('when the request asks for an entry point with no agent in it, in any project');
+        expect(opening).toContain('Never add an agent the user did not ask for to make the request fit.');
+        expect(opening).not.toContain('everything the user asks for is in scope');
         expect(opening).toContain('so this stays here rather than going to Choreo Integrator. Propose a durable agent');
         expect(opening).toContain('https://choreolabs.com/integration-platform/');
         expect(opening).toContain('Build the proposed agent only after the user agrees');
