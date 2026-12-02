@@ -62,6 +62,7 @@ jobs:
     outputs:
       version: ${{ steps.stamp.outputs.version }}
       sha: ${{ steps.push.outputs.sha }}
+      source: ${{ steps.resolve-source.outputs.branch }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -597,6 +598,24 @@ jobs:
       # The Tag job needs Build, so a failing integration test stops the nightly tag.
       runIntegrationTests: ${{ !inputs.skipLSTests }}
 
+  # ─────────────────────────────────────────────────────────────────────────
+  # Static analysis — CodeQL
+  #
+  # Scans the source branch the nightly is built from (main, or the latest staging/*), and
+  # records the alerts against that branch. Report-only: it does not gate the nightly tag
+  # yet, but a failing scan still triggers NotifyFailure.
+  # ─────────────────────────────────────────────────────────────────────────
+  codeql:
+    name: CodeQL
+    needs: sync-nightly
+    uses: ./.github/workflows/codeql.yml
+    with:
+      ref: ${{ needs.sync-nightly.outputs.source }}
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+
   # Keep a stable ref for the most recent nightly that passed every validation job. The
   # 'nightly' tag and the 'nightly' release are both overwritten each run — no nightly
   # history is kept. The release attaches the VSIX to that tag, so consumers reach it by
@@ -718,6 +737,7 @@ jobs:
       - ls-trivy
       - Build
       - Tag
+      - codeql
     if: ${{ always() && contains(needs.*.result, 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
     runs-on: ubuntu-latest
     steps:

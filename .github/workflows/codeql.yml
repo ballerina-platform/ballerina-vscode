@@ -1,0 +1,137 @@
+name: CodeQL
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch to scan. Results are recorded against it. Defaults to the triggering ref.
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    outputs:
+      ref: ${{ steps.target.outputs.ref }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          # A no-build Java scan resolves too few calls and types, so compile the LS.
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # The analysis is recorded against the scanned branch, not the triggering one, so a
+      # nightly built from staging/* is tracked under staging/*.
+      - name: Resolve the scanned ref
+        id: target
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_REF}" ]; then
+            echo "ref=refs/heads/${INPUT_REF}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${GITHUB_REF}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config: |
+            paths-ignore:
+              - '**/test/**'
+              - '**/tests/**'
+              - '**/__tests__/**'
+              - '**/*.test.ts'
+              - '**/*.test.tsx'
+              - '**/e2e-playwright-tests/**'
+              - '**/e2e-test/**'
+
+      - name: Set up JDK 25
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4
+        with:
+          distribution: 'temurin'
+          java-version: 25.0.4
+
+      - name: Setup Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      # CodeQL traces the javac calls, so:
+      # - --no-build-cache: gradle.properties enables the build cache, and a compile restored
+      #   from the cache runs no javac.
+      # - compileJava, not build: paths-ignore does not apply to a manual-build Java scan, so
+      #   the test sources stay out only because they are not compiled.
+      - name: Compile the language server
+        if: matrix.language == 'java-kotlin'
+        working-directory: packages/ballerina-language-server
+        env:
+          packageUser: ${{ github.actor }}
+          packagePAT: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew compileJava --no-build-cache
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+          ref: ${{ steps.target.outputs.ref }}
+          sha: ${{ steps.target.outputs.sha }}
+
+  report:
+    name: CodeQL high-severity alerts
+    needs: analyze
+    # Runs even if one language fails, so the other language's results are still counted.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: read
+    steps:
+      # Prints the count only: run logs are public, and the alert details stay in the
+      # Security tab, which only maintainers can see. Without a ref, the alerts API
+      # returns only default-branch alerts.
+      - name: Count open high and critical alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # If analyze failed before resolving the ref, still count the requested branch.
+          REF: ${{ needs.analyze.outputs.ref || (inputs.ref && format('refs/heads/{0}', inputs.ref)) || github.ref }}
+          ANALYZE_RESULT: ${{ needs.analyze.result }}
+        run: |
+          set -euo pipefail
+          count=$(gh api --method GET --paginate "repos/${GITHUB_REPOSITORY}/code-scanning/alerts" \
+            -f tool_name=CodeQL -f state=open -f per_page=100 -f "ref=${REF}" \
+            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number' | wc -l | tr -d ' ')
+          echo "Open high or critical CodeQL alerts on ${REF}: ${count}"
+          {
+            echo "### Open high or critical CodeQL alerts on \`${REF}\`: ${count}"
+            if [ "${ANALYZE_RESULT}" != "success" ]; then
+              echo "At least one language's analysis did not succeed (${ANALYZE_RESULT}), so this count is incomplete."
+            fi
+            echo "Details: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/code-scanning"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${ANALYZE_RESULT}" != "success" ]; then
+            echo "::warning::At least one language's analysis did not succeed (${ANALYZE_RESULT}); the count is incomplete."
+          fi
