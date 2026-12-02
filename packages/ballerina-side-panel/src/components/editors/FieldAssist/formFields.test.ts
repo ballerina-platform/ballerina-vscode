@@ -21,6 +21,7 @@ import { FormField } from "../../Form/types";
 import { assistTypes } from "./fieldKinds";
 import { describeForm, keysWithin, treeFields, writeFields } from "./formFields";
 import { plainText } from "./StructuredFieldAssist";
+import { formVariables } from "./rowShapes";
 
 const field = (key: string, fieldType: string, extra: Partial<FormField> = {}): FormField => ({
     key, label: key, type: fieldType, optional: false, editable: true, enabled: true, documentation: "", value: "",
@@ -144,6 +145,7 @@ describe("form fields for the Copilot", () => {
             paramManagerProps: {
                 paramValues: [person],
                 formFields: [field("type", "TYPE"), field("variable", "IDENTIFIER"), field("required", "FLAG", { optional: true })],
+                inScope: true,
                 handleParameter: (param: any) => ({ ...param, key: param.formValues.variable, value: `${param.formValues.type} ${param.formValues.variable}` }),
             },
         } as Partial<FormField>);
@@ -162,6 +164,17 @@ describe("form fields for the Copilot", () => {
             { id: 0, key: "person", identifierRange: person.identifierRange, formValues: { type: "Person", variable: "person", required: true } },
             { id: 1, key: "reason", value: "string reason", identifierEditable: true, formValues: { type: "string", variable: "reason", required: true } },
         ]);
+    });
+
+    it("offers parameters as the form's variables only when the form puts them in scope", () => {
+        const param = { id: 0, key: "path", value: "string path", icon: "", formValues: { type: "string", variable: "path" } };
+        const params = (inScope?: boolean) => field("parameters", "PARAM_MANAGER", {
+            value: [param],
+            paramManagerProps: { paramValues: [param], formFields: [field("type", "TYPE"), field("variable", "IDENTIFIER")], inScope },
+        } as unknown as Partial<FormField>);
+        expect(formVariables([params(true)], { parameters: [param] })).toEqual([{ name: "path", type: "string" }]);
+        expect(formVariables([params()], { parameters: [param] })).toEqual([]);
+        expect(describeForm(treeFields([params()]), {}, toProperty).groups[0].declares).toBeUndefined();
     });
 
     it("keeps a hidden parameter in its place", () => {

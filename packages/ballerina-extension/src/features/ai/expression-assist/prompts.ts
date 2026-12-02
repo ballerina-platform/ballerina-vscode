@@ -283,11 +283,21 @@ export function buildUserPrompt(req: ExpressionAssistRequest, scope: string, exp
         `Current value: ${req.valueWithheld ? "(withheld: it looks like a secret, so it is not shown)" : value || "(empty)"}`,
         errors.length ? `Current errors:\n${errors.map((e) => `- ${e}`).join("\n")}` : "",
         `In scope:\n${scope || "(nothing)"}`,
+        formVariablesLine(req.variables),
         req.earlier?.length ? `Earlier requests for this field and your replies, oldest first (the current value includes their changes, except those marked (not done), (undone) or (explained, nothing changed)):\n${earlierLines(req.earlier, req.replies)}` : "",
         askedLine(req.asked),
     ].filter(Boolean).join("\n");
     return `${context}\n\n${taskLine(req, value)}`;
 }
+
+/** The variables a form's parameter rows declare for its values, e.g. a tool's inputs. */
+export const declaredVariables = (groups: Pick<FormAssistGroup, "rows" | "declares">[]) => groups.flatMap(({ rows, declares }) => declares
+    ? rows.map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" })).filter(({ name, type }) => IDENTIFIER.test(name) && type)
+    : []);
+
+export const formVariablesLine = (variables: { name: string; type: string }[] = []) => variables.length
+    ? `Also usable here, declared by this form once it is saved:\n${variables.map(({ name, type }) => `- ${type} ${name}`).join("\n")}`
+    : "";
 
 function taskLine(req: ExpressionAssistRequest, value: string): string {
     const instruction = req.instruction?.trim();
@@ -541,12 +551,13 @@ export function buildFormPrompt(req: FormAssistRequest, scope: string, enclosing
         req.pending && req.focus ? `Suggested so far for ${req.focus.label}, not applied: ${req.pending}\nIt may have combined ${req.focus.label}'s current value with the new check. If the task moves it elsewhere, e.g. into a new branch, take only what the earlier request added, and keep ${req.focus.label} as it was.` : "",
         enclosing.code ? `Surrounding code, as saved (where it differs from the Values below, the values are the form's newer state and win):\n${enclosing.code}` : enclosing.signature ? `Inside: ${enclosing.signature}` : "",
         req.subjectRange && enclosing.code ? SUBJECT_CODE_RULE : "",
-        req.slots.length ? `Values:\n${req.slots.map((slot) => slotLine(slot, records[slot.path])).join("\n")}` : "",
+        req.slots.length ? `Values:\n${req.slots.map((slot) => slotLine(slot, records[slot.path], declaredVariables(req.groups).map(({ name }) => name))).join("\n")}` : "",
         req.slots.some((slot) => selectedKind(slot.property) === "PROMPT") ? PROMPT_WRITING_RULE : "",
         req.groups.length ? `Repeatable groups:\n${req.groups.map(groupLines).join("\n")}` : "",
         req.shown?.length ? `Also on this form, read-only here (answer questions about them; a request to change them is a flow change):\n${req.shown.map((line) => `- ${line}`).join("\n")}` : "",
         req.actions?.length ? `Actions:\n${req.actions.map((action) => `- ${action.id} (${action.label}): ${action.description}`).join("\n")}` : "",
         `In scope:\n${scope || "(nothing)"}`,
+        formVariablesLine(declaredVariables(req.groups)),
     ].filter(Boolean).join("\n");
     return `${context}\n\n${formTask(req)}`;
 }
@@ -561,7 +572,10 @@ function formTask(req: FormAssistRequest): string {
 }
 
 // `record` is the language server's view of a record slot's fields, indented under its line.
-function slotLine(slot: FormAssistSlot, record?: string): string {
+// A value that is only a form variable's name reads as text without this.
+const variableNote = (value: string, variables: string[]) => variables.includes(value.trim()) ? ` (the variable ${value.trim()}, not text)` : "";
+
+function slotLine(slot: FormAssistSlot, record?: string, variables: string[] = []): string {
     const about = slot.description ? ` — ${slot.description}` : "";
     const value = slot.withheld ? "(withheld: it has a secret value; keep it unless asked)"
         : slot.value || (slot.credential ? "(empty credential: leave it for the user unless a value in scope holds it)" : "(empty)");
@@ -570,7 +584,7 @@ function slotLine(slot: FormAssistSlot, record?: string): string {
     const previous = slot.previous !== undefined ? ` (before this thread: ${slot.previous || "(empty)"})` : "";
     const generated = slot.generatedName ? " (generated, not chosen by the user)" : "";
     const part = selectedKind(slot.property) === "PROMPT" ? ` ${promptPart(slot.path)}` : "";
-    return `- ${slot.path} (${slot.label}${slot.optional ? ", optional" : ""}): ${type} = ${value}${generated}${previous}${onlyWhen(slot.when)}${picks(slot.property)}${about}${part}`;
+    return `- ${slot.path} (${slot.label}${slot.optional ? ", optional" : ""}): ${type} = ${value}${variableNote(slot.value, variables)}${generated}${previous}${onlyWhen(slot.when)}${picks(slot.property)}${about}${part}`;
 }
 
 // A value that picks a project item, e.g. a memory store: only an existing one fits here.

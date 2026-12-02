@@ -935,6 +935,8 @@ export interface ExpressionAssistRequest extends AssistRequestBase {
     valueWithheld?: boolean;
     /** The node kind and the form's other filled-in fields, e.g. a variable's name. */
     form?: { node?: string; fields: { label: string; value: string }[] };
+    /** Variables the form declares for its values, e.g. a tool's inputs; the source has them only once the form is saved. */
+    variables?: { name: string; type: string }[];
     /** The form's other parts, e.g. "Else If branches (repeatable)"; when set, the whole form can take the request over. */
     formParts?: string[];
     /** The main Copilot can take a change outside the form, e.g. a new step before this one. */

@@ -187,11 +187,14 @@ describe("buildFormPrompt", () => {
 
     it("says a parameter list's rows are variables the form's values can use", () => {
         const prompt = formPrompt({
-            node: "TOOL", instruction: "add format=j1 to the path", slots: [],
+            node: "TOOL", instruction: "add format=j1 to the path",
+            slots: [{ path: "path", label: "Path Mapping", value: "path", property: { types: [{ fieldType: "EXPRESSION", ballerinaType: "string", selected: true }] } }],
             groups: [{ id: "parameters", label: "Tool Inputs", min: 0, rows: [{ type: "string", variable: "path" }], declares: { name: "variable", type: "type" },
                 item: [{ key: "type", label: "Type", property: { types: [{ fieldType: "TYPE" }] } }, { key: "variable", label: "Name", property: { types: [{ fieldType: "IDENTIFIER" }] } }] }],
         });
         expect(prompt).toContain("Each row declares a variable, named by its variable, that this form's values can use.");
+        expect(prompt).toContain("Also usable here, declared by this form once it is saved:\n- string path");
+        expect(prompt).toContain("- path (Path Mapping): string = path (the variable path, not text)");
     });
 
     it("lists the form's actions", () => {
@@ -357,6 +360,17 @@ describe("shortTypeNames", () => {
     it("drops the module of the file's own package and keeps a library's prefix", () => {
         const type = "record {| ballerinax/trigger.github:1.0.0:Organization? organization?; acme/order_hub:0.1.0:Customer customer; ballerina/lang.int:0.0.0:Signed32 size; |}";
         expect(shortTypeNames(type, "acme/order_hub")).toBe("record {| github:Organization? organization?; Customer customer; int:Signed32 size; |}");
+    });
+});
+
+describe("field prompt in a form that declares variables", () => {
+    it("lists the form's own variables beside what is in scope", () => {
+        const prompt = buildUserPrompt({
+            mode: "refine", instruction: "add format=j1 as a query param", filePath: "agents.bal", field: { key: "path", label: "Path Mapping" },
+            variables: [{ name: "path", type: "string" }],
+            context: { expression: "path", startLine: { line: 0, offset: 0 }, lineOffset: 0, offset: 0, property: { types: [{ fieldType: "EXPRESSION", selected: true }] } },
+        } as any, "", "string", [], { signature: "", code: "" });
+        expect(prompt).toContain("Also usable here, declared by this form once it is saved:\n- string path");
     });
 });
 

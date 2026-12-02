@@ -136,7 +136,7 @@ const paramsShape: RowShape = {
     rowLabel: (field) => field.addNewButtonLabel || "Parameter",
     declares: (field) => {
         const type = paramFields(field).find((child) => kindOf(child) === "TYPE")?.key;
-        return type && { name: nameKey(field), type };
+        return field.paramManagerProps?.inScope && type ? { name: nameKey(field), type } : undefined;
     },
 };
 
@@ -157,4 +157,14 @@ export function rowShape(field: FormField): RowShape | undefined {
         return field.paramManagerProps ? paramsShape : undefined;
     }
     return ROW_SHAPES[type];
+}
+
+/** The variables a form's parameter rows declare for its other fields, e.g. a tool's inputs. */
+export function formVariables(fields: FormField[], values: Record<string, unknown>): { name: string; type: string }[] {
+    return fields.flatMap((field) => {
+        const declares = rowShape(field)?.declares?.(field);
+        return declares ? rowShape(field)!.rows(values[field.key] ?? field.value)
+            .map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" }))
+            .filter(({ name, type }) => name && type) : [];
+    });
 }

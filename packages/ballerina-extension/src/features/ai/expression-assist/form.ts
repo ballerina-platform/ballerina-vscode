@@ -20,7 +20,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
-import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, scopeNames, selectedKind } from "./prompts";
+import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, declaredVariables, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode, withReferencedNodes } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
 import { askUserTool, attemptFeedback, AttemptState, cannotDoTool, checkSlot, explainTool, failureOf, FLOW_CHANGE_INPUT, handOffRequestErrors, IMPORTS, newAttemptState, recordAttempt, secretInValue } from "./attempt";
@@ -399,10 +399,8 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
 }
 
 // Variables the form's rows declare, as the candidate leaves them; the source declares them only once the form is saved.
-export const formVariables = (req: FormAssistRequest, candidate: FormCandidate) => req.groups.flatMap(({ id, rows, declares }) => declares
-    ? (candidate.groups[id] ?? rows).map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" }))
-        .filter(({ name, type }) => IDENTIFIER.test(name) && type)
-    : []);
+export const formVariables = (req: FormAssistRequest, candidate: FormCandidate) =>
+    declaredVariables(req.groups.map((group) => ({ ...group, rows: candidate.groups[group.id] ?? group.rows })));
 
 // A value whose type another value in its row names, e.g. a field's default.
 const ofType = (property: ExpressionProperty, ballerinaType = ""): ExpressionProperty =>

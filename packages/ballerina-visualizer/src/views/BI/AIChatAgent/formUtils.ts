@@ -146,6 +146,7 @@ export function createToolInputFields(filteredNodeParameterFields: FormField[]):
             paramManagerProps: {
                 paramValues: paramManagerValues,
                 formFields: paramManagerFormFields,
+                inScope: true,
                 handleParameter: function (parameter: Parameter): Parameter {
                     return parameter;
                 }
