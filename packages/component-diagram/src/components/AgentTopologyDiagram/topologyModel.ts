@@ -30,6 +30,7 @@ import {
     getModelProviderDisplayName,
     IconDescriptor,
     isVoiceAgentService,
+    attachedListenerName,
     SCHEDULE_MODULE,
     scheduledRunFunctions,
     toIconDescriptor,
@@ -375,8 +376,7 @@ function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
         return { title: "A2A", subtitle: "Agent-to-Agent", glyphType: modulePrefix, icon };
     }
     if (modulePrefix === SCHEDULE_MODULE) {
-        const listener = (model.listeners ?? []).find((candidate) => candidate.attachedServices?.includes(service.uuid));
-        return { title: listener?.symbol ?? "Schedule", subtitle: "Schedule", glyphType: modulePrefix };
+        return { title: attachedListenerName(model, service) ?? "Schedule", subtitle: "Schedule", glyphType: modulePrefix };
     }
     return {
         title: serviceLabel(service),

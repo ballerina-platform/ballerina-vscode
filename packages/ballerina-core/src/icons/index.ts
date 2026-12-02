@@ -116,6 +116,7 @@ export {
     isVoiceAgentService,
     SCHEDULE_MODULE,
     scheduledRunFunctions,
+    attachedListenerName,
     ENTRY_TYPE_GLYPH,
     resolveEntryTypeGlyph,
     KIND_DEFAULT_ICON,

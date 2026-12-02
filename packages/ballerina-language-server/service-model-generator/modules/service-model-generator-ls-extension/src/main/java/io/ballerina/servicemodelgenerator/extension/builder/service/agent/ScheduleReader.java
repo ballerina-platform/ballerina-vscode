@@ -38,6 +38,7 @@ import io.ballerina.projects.Project;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.TextStyle;
@@ -56,10 +57,14 @@ import java.util.Set;
 final class ScheduleReader {
 
     private static final String TRIGGER = "trigger";
-    private static final long DAY = 86400;
-    private static final long WEEK = DAY * 7;
-    private static final Set<String> FORM_FIELDS = Set.of("interval", "startTime", "endTime", "maxCount",
+    private static final long DAY = ScheduleChannel.UNIT_SECONDS.get("Days");
+    private static final Set<String> TRIGGER_FIELDS = Set.of("interval", "startTime", "endTime", "maxCount",
             "taskPolicy", "retryConfig");
+    private static final Set<String> POLICY_FIELDS = Set.of("errorPolicy", "waitingPolicy");
+    private static final Set<String> RETRY_FIELDS = Set.of("maxAttempts", "retryInterval", "backoffStrategy");
+    private static final Set<String> CIVIL_FIELDS = Set.of("year", "month", "day", "hour", "minute", "second",
+            "utcOffset");
+    private static final Set<String> OFFSET_FIELDS = Set.of("hours", "minutes");
 
     record Located(Path path, ListenerDeclarationNode declaration) {
     }
@@ -88,14 +93,14 @@ final class ScheduleReader {
     static Optional<Map<String, String>> read(ListenerDeclarationNode declaration) {
         try {
             return triggerRecord(declaration.initializer()).map(ScheduleReader::formValues);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | ArithmeticException | DateTimeException e) {
             return Optional.empty();
         }
     }
 
     private static Map<String, String> formValues(Map<String, ExpressionNode> trigger) {
-        if (!FORM_FIELDS.containsAll(trigger.keySet()) || !trigger.containsKey("interval")) {
-            throw new IllegalArgumentException("unsupported trigger fields");
+        if (!trigger.containsKey("interval")) {
+            throw new IllegalArgumentException("no interval");
         }
         Map<String, String> values = new HashMap<>();
         readRepeat(trigger, values);
@@ -116,7 +121,7 @@ final class ScheduleReader {
         String time = civil.at().toLocalTime().toString();
         if (interval == DAY) {
             values.put(ScheduleChannel.DAILY_TIME, time);
-        } else if (interval == WEEK) {
+        } else if (interval == DAY * 7) {
             values.put(ScheduleChannel.WEEKLY_DAY,
                     civil.at().getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
             values.put(ScheduleChannel.WEEKLY_TIME, time);
@@ -126,13 +131,12 @@ final class ScheduleReader {
     }
 
     private static void readInterval(long seconds, Map<String, String> values) {
-        String unit = seconds % DAY == 0 ? "Days" : seconds % 3600 == 0 ? "Hours" : "Minutes";
-        long size = Map.of("Days", DAY, "Hours", 3600L, "Minutes", 60L).get(unit);
-        if (seconds <= 0 || seconds % size != 0) {
-            throw new IllegalArgumentException("an interval in seconds");
-        }
-        values.put(ScheduleChannel.INTERVAL, String.valueOf(seconds / size));
-        values.put(ScheduleChannel.INTERVAL_UNIT, unit);
+        Map.Entry<String, Integer> unit = ScheduleChannel.UNIT_SECONDS.entrySet().stream()
+                .filter(entry -> seconds > 0 && seconds % entry.getValue() == 0)
+                .reduce((smaller, larger) -> larger)
+                .orElseThrow(() -> new IllegalArgumentException("an interval in seconds"));
+        values.put(ScheduleChannel.INTERVAL, String.valueOf(seconds / unit.getValue()));
+        values.put(ScheduleChannel.INTERVAL_UNIT, unit.getKey());
     }
 
     private static void readEnds(Map<String, ExpressionNode> trigger, Map<String, String> values) {
@@ -151,13 +155,13 @@ final class ScheduleReader {
     }
 
     private static void readPolicies(Map<String, ExpressionNode> trigger, Map<String, String> values) {
-        Optional.ofNullable(trigger.get("taskPolicy")).map(ScheduleReader::record).ifPresent(policy -> {
+        Optional.ofNullable(trigger.get("taskPolicy")).map(p -> record(p, POLICY_FIELDS)).ifPresent(policy -> {
             Optional.ofNullable(policy.get("errorPolicy")).ifPresent(p -> values.put(ScheduleChannel.ERROR_POLICY,
                     label(ScheduleChannel.ERROR_POLICIES, p)));
             Optional.ofNullable(policy.get("waitingPolicy")).ifPresent(p -> values.put(
                     ScheduleChannel.WAITING_POLICY, label(ScheduleChannel.WAITING_POLICIES, p)));
         });
-        Optional.ofNullable(trigger.get("retryConfig")).map(ScheduleReader::record).ifPresent(retry -> {
+        Optional.ofNullable(trigger.get("retryConfig")).map(r -> record(r, RETRY_FIELDS)).ifPresent(retry -> {
             values.put(ScheduleChannel.RETRY_ATTEMPTS, number(retry.get("maxAttempts")).toPlainString());
             values.put(ScheduleChannel.RETRY_INTERVAL, number(retry.get("retryInterval")).toPlainString());
             Optional.ofNullable(retry.get("backoffStrategy")).ifPresent(b -> values.put(
@@ -168,13 +172,16 @@ final class ScheduleReader {
     private record Civil(LocalDateTime at, ZoneOffset offset) {
     }
 
+    // Saving rewrites the whole record, so a field the form cannot hold (seconds, no offset) must refuse it.
     private static Civil civil(ExpressionNode expression) {
-        Map<String, ExpressionNode> fields = record(expression);
+        Map<String, ExpressionNode> fields = record(expression, CIVIL_FIELDS);
+        if (fields.containsKey("second") && number(fields.get("second")).signum() != 0) {
+            throw new IllegalArgumentException("seconds in a start time");
+        }
         LocalDateTime at = LocalDateTime.of(integer(fields, "year"), integer(fields, "month"),
                 integer(fields, "day"), integer(fields, "hour"), integer(fields, "minute"));
-        Map<String, ExpressionNode> offset = Optional.ofNullable(fields.get("utcOffset"))
-                .map(ScheduleReader::record).orElse(Map.of());
-        int seconds = offset.isEmpty() ? 0 : integer(offset, "hours") * 3600
+        Map<String, ExpressionNode> offset = record(fields.get("utcOffset"), OFFSET_FIELDS);
+        int seconds = integer(offset, "hours") * 3600
                 + (offset.containsKey("minutes") ? integer(offset, "minutes") * 60 : 0);
         return new Civil(at, ZoneOffset.ofTotalSeconds(seconds));
     }
@@ -219,10 +226,10 @@ final class ScheduleReader {
                 || !TRIGGER.equals(named.argumentName().name().text())) {
             return Optional.empty();
         }
-        return Optional.of(record(named.expression()));
+        return Optional.of(record(named.expression(), TRIGGER_FIELDS));
     }
 
-    private static Map<String, ExpressionNode> record(ExpressionNode expression) {
+    private static Map<String, ExpressionNode> record(ExpressionNode expression, Set<String> allowed) {
         if (!(expression instanceof MappingConstructorExpressionNode mapping)) {
             throw new IllegalArgumentException("not a record literal");
         }
@@ -233,6 +240,9 @@ final class ScheduleReader {
                 throw new IllegalArgumentException("not a plain field");
             }
             byName.put(specific.fieldName().toSourceCode().strip(), specific.valueExpr().get());
+        }
+        if (!allowed.containsAll(byName.keySet())) {
+            throw new IllegalArgumentException("fields the form cannot hold");
         }
         return byName;
     }

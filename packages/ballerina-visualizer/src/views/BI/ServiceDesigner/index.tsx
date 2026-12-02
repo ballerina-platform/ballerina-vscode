@@ -183,10 +183,6 @@ export const ADD_REUSABLE_FUNCTION = "add-reusable-function";
 export const EXPORT_OAS = "export-oas";
 export const ADD_HTTP_RESOURCE = "add-http-resource";
 
-/**
- * Whether a resource or function matches the search: its name as shown (`issue-number`) or as written in the source
- * (`issue\-number`), or its icon.
- */
 // A task service's only method is `execute`, which its listener calls on every run.
 function scheduledRunOf(service: ServiceModel | undefined, resources: ProjectStructureArtifactResponse[]) {
     return service?.moduleName === SCHEDULE_MODULE
@@ -198,6 +194,10 @@ function isPlainFunction(resource: ProjectStructureArtifactResponse): boolean {
     return resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init";
 }
 
+/**
+ * Whether a resource or function matches the search: its name as shown (`issue-number`) or as written in the source
+ * (`issue\-number`), or its icon.
+ */
 export function matchesResourceSearch(resource: ProjectStructureArtifactResponse, searchValue: string): boolean {
     const search = searchValue.toLowerCase();
     const name = resource.name;
@@ -1275,7 +1275,6 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                                 onEditResource={handleFunctionEdit}
                                                 onDeleteResource={handleFunctionDelete}
                                                 onResourceImplement={handleOpenDiagram}
-                                                deletionTypeLabel={handlerLabel}
                                             />
                                         </FunctionsContainer>
                                     ) : serviceModel.moduleName === "a2a" ? (

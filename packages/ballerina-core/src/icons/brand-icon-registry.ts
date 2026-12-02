@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import type { CDFunction, CDService } from "../interfaces/component-diagram";
+import type { CDFunction, CDModel, CDService } from "../interfaces/component-diagram";
 
 /**
  * A brand glyph override for an entry-point module: the `@wso2/ui-toolkit` `Icon` name to render,
@@ -124,6 +124,11 @@ export function scheduledRunFunctions(service: CDService): CDFunction[] {
     return service.type === `${SCHEDULE_MODULE}:Service`
         ? (service.functions ?? []).filter((fn) => fn.name === "execute")
         : [];
+}
+
+/** The listener a service is attached to, which names a schedule. */
+export function attachedListenerName(model: CDModel, service: CDService): string | undefined {
+    return (model.listeners ?? []).find((listener) => listener.attachedServices?.includes(service.uuid))?.symbol;
 }
 
 export const ENTRY_TYPE_GLYPH: Record<string, BrandIcon & { isCodicon?: boolean }> = {

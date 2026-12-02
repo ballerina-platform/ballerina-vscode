@@ -89,7 +89,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
 
     private static final String DEFAULT_INSTRUCTIONS = "Do the scheduled task and report the result.";
     private static final String DEFAULT_TIME = "09:00";
-    private static final Map<String, Integer> UNIT_SECONDS = orderedMap("Minutes", 60, "Hours", 3600,
+    static final Map<String, Integer> UNIT_SECONDS = orderedMap("Minutes", 60, "Hours", 3600,
             "Days", 86400);
     static final Map<String, String> ERROR_POLICIES = orderedMap("Log and Keep Schedule",
             "LOG_AND_CONTINUE", "Log and Stop Schedule", "LOG_AND_TERMINATE");
@@ -219,11 +219,6 @@ public class ScheduleChannel implements AgentTriggerChannel {
     }
 
     @Override
-    public Optional<SchemaDrivenSourceGenerator.ResolvedListener> listener(ModulePartNode rootNode, String alias) {
-        return listener(rootNode, alias, Map.of());
-    }
-
-    @Override
     public Optional<SchemaDrivenSourceGenerator.ResolvedListener> listener(ModulePartNode rootNode, String alias,
                                                                           Map<String, String> formValues) {
         String name = freeListenerName(rootNode, formValues.getOrDefault("agentName", "agent") + "Schedule");
@@ -258,8 +253,8 @@ public class ScheduleChannel implements AgentTriggerChannel {
             fields.add("interval: " + UNIT_SECONDS.get("Days"));
             fields.add("startTime: " + civil(nextStart(time(values, DAILY_TIME), null, now), offset));
         } else {
-            BigDecimal every = new BigDecimal(values.getOrDefault(INTERVAL, "15").strip());
-            int unit = UNIT_SECONDS.getOrDefault(values.get(INTERVAL_UNIT), 60);
+            BigDecimal every = new BigDecimal(value(values, INTERVAL).strip());
+            int unit = UNIT_SECONDS.get(value(values, INTERVAL_UNIT));
             fields.add("interval: " + every.multiply(BigDecimal.valueOf(unit)).stripTrailingZeros().toPlainString());
         }
         if (values.containsKey(END_DATE)) {
@@ -268,13 +263,13 @@ public class ScheduleChannel implements AgentTriggerChannel {
             fields.add("maxCount: " + values.get(MAX_COUNT).strip());
         }
         fields.add("taskPolicy: {errorPolicy: %s:%s, waitingPolicy: %s:%s}".formatted(
-                alias, ERROR_POLICIES.getOrDefault(values.get(ERROR_POLICY), "LOG_AND_CONTINUE"),
-                alias, WAITING_POLICIES.getOrDefault(values.get(WAITING_POLICY), "LOG_AND_IGNORE")));
-        int attempts = Integer.parseInt(values.getOrDefault(RETRY_ATTEMPTS, "0").strip());
+                alias, ERROR_POLICIES.get(value(values, ERROR_POLICY)),
+                alias, WAITING_POLICIES.get(value(values, WAITING_POLICY))));
+        int attempts = Integer.parseInt(value(values, RETRY_ATTEMPTS).strip());
         if (attempts > 0) {
             fields.add("retryConfig: {maxAttempts: %d, retryInterval: %s, backoffStrategy: %s:%s}".formatted(
-                    attempts, values.getOrDefault(RETRY_INTERVAL, "30").strip(), alias,
-                    BACKOFFS.getOrDefault(values.get(RETRY_BACKOFF), "FIXED")));
+                    attempts, value(values, RETRY_INTERVAL).strip(), alias,
+                    BACKOFFS.get(value(values, RETRY_BACKOFF))));
         }
         return fields;
     }
@@ -295,7 +290,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
     }
 
     private static LocalTime time(Map<String, String> values, String key) {
-        return LocalTime.parse(values.getOrDefault(key, DEFAULT_TIME).strip());
+        return LocalTime.parse(value(values, key).strip());
     }
 
     private static LocalDate endDate(String text) {

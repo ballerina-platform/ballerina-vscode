@@ -18,7 +18,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { AgentTriggerEdit, AgentTriggerKind, EVENT_TYPE, MACHINE_VIEW, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
+import { AgentTriggerEdit, AgentTriggerKind, EVENT_TYPE, MACHINE_VIEW, SCHEDULE_MODULE, ServiceModel, TriggerModelsResponse, deriveBasePath } from '@wso2/ballerina-core';
 import { Codicon, Icon, SearchBox } from '@wso2/ui-toolkit';
 
 import { useVisualizerContext } from '../../../Context';
@@ -152,8 +152,6 @@ const popupTitle = (channel: CentralChannel | null, triggerListener?: string) =>
 const isA2aChannel = (channel: ServiceModel | null) =>
     channel?.orgName === "ballerina" && channel?.moduleName === "a2a";
 
-const SCHEDULE_MODULE = "task";
-
 const channelIcon = (channel: ServiceModel) =>
     channel.moduleName === SCHEDULE_MODULE
         ? <Icon name="bi-clock" iconSx={{ fontSize: "24px", width: "24px", height: "24px" }} />
@@ -221,11 +219,17 @@ export function AddAgentTriggerPopup(props: AddAgentTriggerPopupProps) {
     }, [rpcClient]);
 
     useEffect(() => {
-        const schedule = triggerListener && triggers.local?.find((trigger) => trigger.moduleName === SCHEDULE_MODULE);
+        if (!editTrigger || isLoading) {
+            return;
+        }
+        const schedule = triggers.local?.find((trigger) => trigger.moduleName === SCHEDULE_MODULE);
         if (schedule) {
             setChannel(schedule);
+            return;
         }
-    }, [triggerListener, triggers]);
+        onClose();
+        openServiceConfiguration(editTrigger);
+    }, [editTrigger, isLoading, triggers]);
 
     const sections = useMemo(
         () => SECTIONS

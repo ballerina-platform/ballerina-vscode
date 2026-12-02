@@ -37,7 +37,7 @@ import {
 } from "@wso2/ballerina-core";
 // Imported from its own module: the barrel pulls in an LS transport jest cannot load.
 import { agentUsageKey } from "@wso2/ballerina-core/lib/interfaces/bi";
-import { isVoiceAgentService, SCHEDULE_MODULE, scheduledRunFunctions } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
+import { attachedListenerName, isVoiceAgentService, SCHEDULE_MODULE, scheduledRunFunctions } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 
 function iconUrl(icon?: string | IconDescriptor): string | undefined {
@@ -233,10 +233,6 @@ interface ServiceRows {
     serviceTrigger?: AgentUsageTrigger;
 }
 
-function scheduleListenerName(model: CDModel, service: CDService): string | undefined {
-    return (model.listeners ?? []).find((listener) => listener.attachedServices?.includes(service.uuid))?.symbol;
-}
-
 function serviceRows(model: CDModel, service: CDService, uuid: string, scope?: AgentTriggerDeletionScope): ServiceRows {
     const trigger = scope ? triggerFor(model, service) : undefined;
     const memberScoped = scope === "ENTRY_POINT" || scope === "ENTRY_POINT_BODY";
@@ -244,7 +240,7 @@ function serviceRows(model: CDModel, service: CDService, uuid: string, scope?: A
     const isSchedule = modulePrefix(service.type) === SCHEDULE_MODULE;
     return {
         subLabel: isSchedule ? "Schedule" : isVoiceChat && !service.absolutePath ? VOICE_SERVICE_LABEL : serviceSubLabel(service),
-        scheduleLabel: isSchedule ? scheduleListenerName(model, service) : undefined,
+        scheduleLabel: isSchedule ? attachedListenerName(model, service) : undefined,
         name: serviceName(service),
         isAgentChat: modulePrefix(service.type) === "ai",
         isVoiceChat,

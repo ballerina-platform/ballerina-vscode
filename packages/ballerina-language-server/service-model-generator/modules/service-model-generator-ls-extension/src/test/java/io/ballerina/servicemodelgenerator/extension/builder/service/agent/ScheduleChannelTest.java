@@ -251,7 +251,14 @@ public class ScheduleChannelTest {
                 "listener task:Listener s = new (trigger = {interval: 3600, startTime: {year: 2026, month: 1, "
                         + "day: 1, hour: 0, minute: 0}});",
                 "listener task:Listener s = new (trigger = {interval: 60, maxCount: 2, endTime: {year: 2026, "
-                        + "month: 1, day: 1, hour: 0, minute: 0}});")) {
+                        + "month: 1, day: 1, hour: 0, minute: 0}});",
+                "listener task:Listener s = new (trigger = {interval: 60, retryConfig: {maxAttempts: 2, "
+                        + "retryInterval: 5, maxInterval: 60}});",
+                "listener task:Listener s = new (trigger = {interval: 86400, startTime: {year: 2026, month: 1, "
+                        + "day: 1, hour: 9, minute: 0}});",
+                "listener task:Listener s = new (trigger = {interval: 86400, startTime: {year: 2026, month: 1, "
+                        + "day: 1, hour: 9, minute: 0, second: 30, utcOffset: {hours: 5, minutes: 30}}});",
+                "listener task:Listener s = new (trigger = {interval: 1.5});")) {
             Assert.assertTrue(ScheduleReader.read(listenerIn(source)).isEmpty(), source);
         }
     }
