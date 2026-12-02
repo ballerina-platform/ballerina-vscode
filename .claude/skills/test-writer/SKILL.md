@@ -142,12 +142,13 @@ Every check must pass before reporting:
      3. Run the test with a time limit, because reverted code can hang outside Jest's own
         timeouts. Steps 2 and 3 together: `bash -c 'trap "<restore copies; remove re-created
         deleted files and directories>" EXIT; trap "exit 1" INT TERM HUP; <revert the files>;
-        timeout --kill-after=30 600 <test command> & pid=$!; trap "kill \$pid; exit 1" INT TERM
-        HUP; wait $pid'` (`gtimeout` on macOS if `timeout` is missing). The test runs in the
-        background because bash runs a trap only after its foreground command ends; `wait`
-        returns at once on a signal, the trap stops the test, and `exit 1` runs the `EXIT` trap,
-        so the copies are restored once. `--kill-after` sends SIGKILL to a test still running
-        30 s after the time limit.
+        timeout --kill-after=30 600 <test command> & pid=$!; trap "kill \$pid; wait \$pid; exit 1"
+        INT TERM HUP; wait $pid'` (`gtimeout` on macOS if `timeout` is missing). The test runs in
+        the background because bash runs a trap only after its foreground command ends; `wait`
+        returns at once on a signal, and the trap signals the test and waits for it to stop
+        before `exit 1` runs the `EXIT` trap, so the copies are restored once, after the test can
+        no longer write. `--kill-after` sends SIGKILL to a test still running 30 s after it is
+        signalled or reaches the time limit.
      4. Do not restore with `git checkout HEAD`, which discards uncommitted changes, and
         do not use `git stash`: the stash is shared by every worktree of the repo, so a
         `git stash pop` can apply someone else's work.
