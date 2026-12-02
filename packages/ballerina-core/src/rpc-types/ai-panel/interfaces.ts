@@ -1024,6 +1024,8 @@ export interface FormAssistGroup {
     max?: number;
     // As for a slot: the rows apply only while every condition holds.
     when?: FormAssistCondition[];
+    // The item keys of a row that declares a variable the form's other values can use, e.g. a tool's inputs.
+    declares?: { name: string; type: string };
 }
 
 /** Something the form offers beyond its values, e.g. Attach Listener: it opens another form, which its own Copilot fills. */

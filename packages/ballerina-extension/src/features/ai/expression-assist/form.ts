@@ -309,6 +309,7 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
         console.warn(`[ExpressionAssist] could not check ${where}`, failure);
     }));
     const current = [...req.slots.map((slot) => slot.value), ...req.groups.flatMap((group) => group.rows.flatMap(Object.values))].join("\n");
+    const declared = [...proposed, ...formVariables(req, candidate)];
     // `set` takes the value back when the check quoted plain text the model left bare.
     const check = (where: string, property: ExpressionProperty, expression: string, set: (value: string) => void) => {
         const kind = selectedKind(property);
@@ -328,7 +329,7 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
             }
         } else if (kind !== "STRING") {
             // A new configurable the value names is not declared yet, so the check declares it around the value.
-            const named = namedIn(expression, proposed);
+            const named = namedIn(expression, declared);
             guarded(where, checkSlot(siteFor(req, property), asDeclared(expression, named), candidate.imports, names, run).then((checked) => {
                 if (!named.length) {
                     set(checked.expression);
@@ -396,6 +397,12 @@ export async function checkForm(req: FormAssistRequest, candidate: FormCandidate
     candidate.errors = errors;
     return [...hints];
 }
+
+// Variables the form's rows declare, as the candidate leaves them; the source declares them only once the form is saved.
+export const formVariables = (req: FormAssistRequest, candidate: FormCandidate) => req.groups.flatMap(({ id, rows, declares }) => declares
+    ? (candidate.groups[id] ?? rows).map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" }))
+        .filter(({ name, type }) => IDENTIFIER.test(name) && type)
+    : []);
 
 // A value whose type another value in its row names, e.g. a field's default.
 const ofType = (property: ExpressionProperty, ballerinaType = ""): ExpressionProperty =>

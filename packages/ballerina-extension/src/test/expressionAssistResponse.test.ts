@@ -27,7 +27,7 @@ jest.mock("@wso2/ballerina-core", () => ({
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"),
 }));
 import { FORM_FIX_REQUEST } from "@wso2/ballerina-core";
-import { checkForm, fixingErrors, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
+import { checkForm, fixingErrors, formVariables, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
 import { asDeclared, createConfigurableTool, namedIn } from "../features/ai/expression-assist/configurable";
 import { handOffRequestErrors } from "../features/ai/expression-assist/attempt";
 
@@ -182,5 +182,24 @@ describe("a submit and a hand-off sent together", () => {
         expect(joined.values).toEqual({ "properties.maxIter": "5" });
         expect(joined.flowChange?.request).toBe("Add a memory.");
         expect(joined.skipped).toBeUndefined();
+    });
+});
+
+describe("form Copilot checking a value that uses the form's own inputs", () => {
+    const inputs = { id: "parameters", declares: { name: "variable", type: "type" }, rows: [{ type: "string", variable: "city" }] };
+    const variables = (groups: Record<string, Record<string, string>[]> = {}, group: object = inputs) =>
+        formVariables({ groups: [group] } as unknown as Parameters<typeof formVariables>[0], { groups } as unknown as Parameters<typeof formVariables>[1]);
+
+    it("declares a tool input the path uses, since the source declares it only on save", () => {
+        expect(asDeclared("string `/${city}`", namedIn("string `/${city}`", variables())))
+            .toBe("let string city = <string><any>() in (string `/${city}`)");
+    });
+
+    it("takes the inputs as the candidate leaves them and skips an unfinished row", () => {
+        expect(variables({ parameters: [{ type: "int", variable: "days" }, { type: "", variable: "x" }] })).toEqual([{ name: "days", type: "int" }]);
+    });
+
+    it("declares nothing for rows that are not variables", () => {
+        expect(variables({}, { ...inputs, declares: undefined })).toEqual([]);
     });
 });

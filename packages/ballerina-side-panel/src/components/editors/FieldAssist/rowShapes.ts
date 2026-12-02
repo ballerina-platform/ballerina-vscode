@@ -30,6 +30,7 @@ interface RowShape {
     held: (rows: Row[], field: FormField, current: unknown) => unknown;
     // Set when the editor marks each row on its own; names one row, e.g. "Parameter".
     rowLabel?: (field: FormField) => string;
+    declares?: (field: FormField) => FormAssistGroup["declares"];
 }
 
 const typed = (property: ExpressionProperty, type: Partial<InputType>): ExpressionProperty =>
@@ -133,6 +134,10 @@ const paramsShape: RowShape = {
             .map((param) => (config?.handleParameter ? config.handleParameter(param) : param));
     },
     rowLabel: (field) => field.addNewButtonLabel || "Parameter",
+    declares: (field) => {
+        const type = paramFields(field).find((child) => kindOf(child) === "TYPE")?.key;
+        return type && { name: nameKey(field), type };
+    },
 };
 
 const ROW_SHAPES: Partial<Record<FormFieldInputType, RowShape>> = {

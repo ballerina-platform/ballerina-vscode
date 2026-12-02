@@ -151,6 +151,7 @@ describe("form fields for the Copilot", () => {
         expect(describeForm(tree, {}, toProperty).groups[0]).toMatchObject({
             rowField: "parameters",
             rowLabel: "Parameter",
+            declares: { name: "variable", type: "type" },
             rows: [{ type: "Person", variable: "person", required: "true" }],
             item: [{ key: "type", property: { types: [{ fieldType: "TYPE" }] } }, { key: "variable" }, { key: "required", property: { optional: true } }],
         });

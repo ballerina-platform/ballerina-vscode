@@ -64,11 +64,11 @@ const partReply = ({ name }: CreateConfigurableAction, where: string) =>
     `OK. ${name} does not fit ${where} on its own, so submit a value of ${where} that uses ${name}, e.g. inside a record.`;
 
 /** The configurables a value names. */
-export const namedIn = (expression: string, proposed: CreateConfigurableAction[]) =>
+export const namedIn = <T extends { name: string }>(expression: string, proposed: T[]) =>
     proposed.filter(({ name }) => new RegExp(`\\b${name}\\b`).test(expression));
 
 /** The value as it compiles once the configurables it names are declared: each stands in as a let variable of its type. */
-export const asDeclared = (expression: string, named: CreateConfigurableAction[]) => named.length
+export const asDeclared = (expression: string, named: { name: string; type: string }[]) => named.length
     ? `let ${named.map(({ name, type }) => `${type} ${name} = <${type}><any>()`).join(", ")} in (${expression})`
     : expression;
 
