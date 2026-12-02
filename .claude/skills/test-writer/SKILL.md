@@ -30,7 +30,10 @@ guide into tests from memory; open the guide section and one of its example file
   for the remote that points at `ballerina-platform/ballerina-vscode`), or the PR or
   files the developer names. For a PR, use `gh pr diff <n>`, not a merge commit's
   first-parent diff. If the change is already committed, diff against its base commit
-  (`git diff <base> HEAD`). Note the base: step 5 restores production files from it.
+  (`git diff <base> HEAD`). `git diff` leaves out files git does not track yet, so also
+  run `git status --short --untracked-files=all` and read new production files listed
+  as `??` (without `--untracked-files=all`, a new folder shows as one line, not its files). Note the base:
+  step 5 restores production files from it.
 - For each changed file, note what behaviour changed, not only which lines.
 - Find tests that already cover the changed code. Extending an existing invariant
   (often a new fixture in its corpus) is better than a new test file.
@@ -125,17 +128,27 @@ Every check must pass before reporting:
      1. Copy every file the check can touch to a temporary directory: the changed
         production files, the new and changed test files, and their fixtures and
         expected outputs. Some Java tests rewrite their expected output when they fail.
-     2. Revert the production files: restore a changed or deleted file from the base
+     2. Before changing any file, set a trap that restores the saved copies, so a revert
+        interrupted part-way is undone; run steps 2 and 3 in that one shell. Use `bash -c`
+        and trap the signals too: zsh, the macOS default, skips an `EXIT` trap when the shell
+        is killed with SIGTERM, which is what a tool timeout sends. Then revert the
+        production files: restore a changed or deleted file from the base
         (`mkdir -p "$(dirname <file>)" && git show <base>:<file> > <file>`; the
         directory may be gone if the change deleted it), and move a file the change added out of the
         tree. Revert all files of the change together; if a test still passes, revert
         them one at a time to find the file it covers. A failure that appears only when
         some files are reverted shows an incompatible mix of old and new code, not the
         defect; report it separately.
-     3. Run the test inside a subshell that restores the saved copies on exit, and give
-        the whole process a time limit, because reverted code can hang outside Jest's
-        own timeouts: `( trap '<restore copies; remove re-created deleted files and directories>' EXIT;
-        timeout 600 <test command> )` (`gtimeout` on macOS).
+     3. Run the test with a time limit, because reverted code can hang outside Jest's own
+        timeouts. Steps 2 and 3 together: `bash -c 'trap "<restore copies; remove re-created
+        deleted files and directories>" EXIT; trap "exit 1" INT TERM HUP; <revert the files>;
+        timeout --kill-after=30 600 <test command> & pid=$!; trap "kill \$pid; wait \$pid; exit 1"
+        INT TERM HUP; wait $pid'` (`gtimeout` on macOS if `timeout` is missing). The test runs in
+        the background because bash runs a trap only after its foreground command ends; `wait`
+        returns at once on a signal, and the trap signals the test and waits for it to stop
+        before `exit 1` runs the `EXIT` trap, so the copies are restored once, after the test can
+        no longer write. `--kill-after` sends SIGKILL to a test still running 30 s after it is
+        signalled or reaches the time limit.
      4. Do not restore with `git checkout HEAD`, which discards uncommitted changes, and
         do not use `git stash`: the stash is shared by every worktree of the repo, so a
         `git stash pop` can apply someone else's work.

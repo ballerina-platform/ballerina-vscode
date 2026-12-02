@@ -61,18 +61,14 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
     let validGist = false;
     let validRepo = false;
     // Domain verification for git file download
-    if (repoFileUrl) {
-        const url = new URL(repoFileUrl);
-        const mainDomain = url.hostname;
-        validDomain = mainDomain === GIT_DOMAIN;
-        if (validDomain) {
-            const username = getGithubUsername(repoFileUrl);
-            if (ALLOWED_ORG_LIST.includes(username)) {
-                validRepo = true;
-            }
+    const resolvedFile = repoFileUrl ? resolveGitHubUrl(repoFileUrl) : undefined;
+    if (resolvedFile) {
+        validDomain = resolvedFile.url.hostname === GIT_DOMAIN;
+        if (validDomain && ALLOWED_ORG_LIST.includes(resolvedFile.org)) {
+            validRepo = true;
         }
     }
-    const fileName = file || path.basename(new URL(repoFileUrl).pathname);
+    const fileName = file || path.basename(resolvedFile.url.pathname);
     const filePath = path.join(selectedPath, fileName);
     let isSuccess = false;
 
@@ -89,7 +85,7 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
 
         try {
             if (fileName.endsWith('.bal')) {
-                let rawFileLink = repoFileUrl && getGitHubRawFileUrl(repoFileUrl);
+                let rawFileLink = resolvedFile && getGitHubRawFileUrl(resolvedFile.href);
                 if (gist) {
                     const response = await axios.get(`https://api.github.com/gists/${gist}`);
                     const gistDetails = response.data;
@@ -133,11 +129,10 @@ export async function handleOpenRepo(ballerinaExtInstance: BallerinaExtension, r
     try {
         const defaultDownloadsPath = path.join(os.homedir(), 'Downloads'); // Construct the default downloads path
         const selectedPath = ballerinaExtInstance.getFileDownloadPath() || defaultDownloadsPath;
-        const url = new URL(repoUrl);
+        const { url, href: resolvedRepoUrl, org } = resolveGitHubUrl(repoUrl);
         const validHost = url.protocol === "https:" && url.hostname === GIT_DOMAIN;
-        const username = getGithubUsername(repoUrl);
-        if (validHost && ALLOWED_ORG_LIST.includes(username)) {
-            const cleanRepoUrl = repoUrl.replace(".git", "");
+        if (validHost && ALLOWED_ORG_LIST.includes(org)) {
+            const cleanRepoUrl = resolvedRepoUrl.replace(".git", "");
             const repoLocation = await getRepositoryLocation(ballerinaExtInstance, cleanRepoUrl);
             if (repoLocation) {
                 if (specificFileName) {
@@ -147,17 +142,17 @@ export async function handleOpenRepo(ballerinaExtInstance: BallerinaExtension, r
                 openRepoInVSCode(ballerinaExtInstance, repoLocation);
             } else {
                 const message = `Ballerina : Opening Repository.`;
-                const details = `You requested to open “${repoUrl}” in vscode.\nThe repository will be cloned to \n“${selectedPath}”`;
+                const details = `You requested to open “${resolvedRepoUrl}” in vscode.\nThe repository will be cloned to \n“${selectedPath}”`;
                 const cloneAnyway: MessageItem = { title: "Clone Now" };
                 const changePath: MessageItem = { title: 'Change Directory' };
                 const result = await window.showInformationMessage(message, { detail: details, modal: true }, cloneAnyway, changePath);
                 if (result === cloneAnyway) {
                     sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_OPEN_REPO_CLONE_NOW, CMP_OPEN_VSCODE_URL);
-                    cloneRepo(repoUrl, selectedPath, specificFileName, ballerinaExtInstance);
+                    cloneRepo(resolvedRepoUrl, selectedPath, specificFileName, ballerinaExtInstance);
                 } else if (result === changePath) {
                     sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_OPEN_REPO_CHANGE_PATH, CMP_OPEN_VSCODE_URL);
                     const newPath = await selectFileDownloadPath();
-                    cloneRepo(repoUrl, newPath, specificFileName, ballerinaExtInstance);
+                    cloneRepo(resolvedRepoUrl, newPath, specificFileName, ballerinaExtInstance);
                 } else {
                     sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_OPEN_REPO_CANCELED, CMP_OPEN_VSCODE_URL);
                     window.showErrorMessage(`Repository clone canceled.`);
@@ -368,10 +363,14 @@ function isPathInRepositoryLocations(pathToCheck: string, repositoryLocations: R
 }
 
 // Function to extract the organization/username
-function getGithubUsername(url) {
-    const urlParts = url.split('/');
-    const username = urlParts[3];
-    return username;
+/**
+ * Parses a GitHub link for handleOpenFile and handleOpenRepo. The parsed URL resolves `..` and `%2e%2e`
+ * segments, as git and the HTTP download do, so the org read from it is the one fetched:
+ * `github.com/wso2/../other` is `other`'s. Check and fetch with `href`, never the raw link.
+ */
+function resolveGitHubUrl(link: string): { url: URL; href: string; org: string } {
+    const url = new URL(link);
+    return { url, href: url.href, org: url.pathname.split('/')[1] };
 }
 
 function getGitHubRawFileUrl(githubFileUrl) {

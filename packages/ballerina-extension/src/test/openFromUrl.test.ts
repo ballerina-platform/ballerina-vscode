@@ -196,8 +196,22 @@ describe("open-file", () => {
         expect(fs.existsSync(path.join(tmp, "service.bal"))).toBe(true);
     });
 
+    // The link is resolved before the org check, so `..` decides which org is checked and fetched. A link that
+    // resolves into an allowed org is downloaded from there, though its raw form names another org first.
+    it("downloads from the resolved URL when the link has .. segments", async () => {
+        mockedAxiosGet.mockResolvedValue(serveFile("service / on new http:Listener(9090) {}\n"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null,
+            "https://github.com/jclark/../wso2/samples/blob/main/greeter/service.bal");
+
+        expect(mockedAxiosGet).toHaveBeenCalledWith(
+            "https://raw.githubusercontent.com/wso2/samples/main/greeter/service.bal", expect.anything());
+    });
+
     it.each([
         ["an org outside the allowed list", "https://github.com/jclark/semtype/blob/master/main.bal"],
+        ["an allowed org followed by ..", "https://github.com/wso2/../jclark/semtype/blob/master/main.bal"],
+        ["an allowed org followed by an encoded ..", "https://github.com/wso2/%2e%2e/jclark/semtype/blob/master/main.bal"],
         ["a host other than github.com", "https://example.com/wso2/samples/blob/main/main.bal"],
     ])("refuses a file from %s", async (_case, fileUrl) => {
         await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
@@ -276,8 +290,20 @@ describe("open-repo", () => {
         expect(executeCommand).toHaveBeenCalledWith("vscode.openFolder", expect.objectContaining({ fsPath: path.join(tmp, "choreo-sample-apps") }));
     });
 
+    // See the open-file case: a link that resolves into an allowed org is cloned from its resolved URL.
+    it("clones the resolved URL when the link has .. segments", async () => {
+        showInfo.mockImplementation(pick("Clone Now"));
+
+        await handleOpenRepo(asExtension(makeExtension(tmp)), "https://github.com/jclark/../wso2/samples");
+        await flush();
+
+        expect(executeCommand).toHaveBeenCalledWith("git.clone", "https://github.com/wso2/samples", tmp);
+    });
+
     it.each([
         ["an org outside the allowed list", "https://github.com/jclark/semtype"],
+        ["an allowed org followed by ..", "https://github.com/wso2/../jclark/semtype"],
+        ["an allowed org followed by an encoded ..", "https://github.com/wso2/%2e%2e/jclark/semtype"],
         ["a host other than github.com", "https://example.com/wso2/samples"],
         ["a host that starts with github.com", "https://github.com.example.com/wso2/samples"],
         ["a scheme other than https", "http://github.com/wso2/samples"],
