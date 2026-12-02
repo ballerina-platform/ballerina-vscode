@@ -140,6 +140,8 @@ interface PanelManagerProps {
     onAddDataLoader?: () => void;
     onAddChunker?: () => void;
     onSubmitForm: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void;
+    /** The open node form began (true) or finished (false) an in-place rename of its own. */
+    onInPlaceRenameChange?: (renaming: boolean) => void;
     onDiscardSuggestions: () => void;
     onSubPanel: (subPanel: SubPanel) => void;
     onUpdateExpressionField: (updatedExpressionField: ExpressionFormField) => void;
@@ -225,6 +227,7 @@ export function PanelManager(props: PanelManagerProps) {
         onAddDataLoader,
         onAddChunker,
         onSubmitForm,
+        onInPlaceRenameChange,
         onDiscardSuggestions,
         onSubPanel,
         onUpdateExpressionField,
@@ -683,6 +686,7 @@ export function PanelManager(props: PanelManagerProps) {
                         projectPath={projectPath}
                         editForm={editForm}
                         onSubmit={onSubmitForm}
+                        onInPlaceRenameChange={onInPlaceRenameChange}
                         showProgressIndicator={showProgressIndicator}
                         subPanelView={subPanel.view}
                         openSubPanel={onSubPanel}

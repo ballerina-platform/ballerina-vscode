@@ -257,7 +257,9 @@ export default function createTests() {
             await fillExEditor(webview, 'data', 'true');
             const saveButton = panel.getByRole('button', { name: 'Save' }).first();
             await waitForEnabled(saveButton);
-            await saveButton.click({ force: true });
+            // Both fields' helper popups stay open; in the 1024x720 Windows window the lower one covers Save, so a
+            // coordinate click lands on the popup. A DOM click reaches the button itself.
+            await domClick(saveButton);
             await expect.poll(projectSource, { timeout: 90000 }).toMatch(/sendData\(orderWorkflow, "wf-1", "payment", true\)/);
             await saveButton.waitFor({ state: 'hidden', timeout: 60000 });
 
@@ -265,7 +267,8 @@ export default function createTests() {
             await domClick(webview.getByText(/payment/).filter({ visible: true }).first());
             await expect(panel.getByRole('combobox', { name: /Workflow Name/ })).toHaveText(/orderWorkflow/, { timeout: 60000 });
             await expect(panel.getByRole('combobox', { name: /Data Name/ })).toHaveText(/payment/, { timeout: 60000 });
-            await expect.poll(() => webview.locator('[data-testid="ex-editor-workflowId"] .cm-content').textContent(), { timeout: 30000 }).toBe('"wf-1"');
+            // The string can reopen in Expression mode ("wf-1") or Text mode (wf-1, no quotes); both hold "wf-1".
+            await expect.poll(() => webview.locator('[data-testid="ex-editor-workflowId"] .cm-content').textContent(), { timeout: 30000 }).toMatch(/^"?wf-1"?$/);
             await domClick(webview.getByTestId('close-panel-btn').first());
         });
 

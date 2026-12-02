@@ -73,6 +73,7 @@ import {
 } from "../../../utils/bi";
 import { findCurrentIntegrationCategory } from "../../../utils/function-category";
 import { pollActivityList } from "./activityRefresh";
+import { InPlaceRenameTracker } from "./formRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
 import { NodePosition, STNode } from "@wso2/syntax-tree";
 import { View, ProgressIndicator, ThemeColors } from "@wso2/ui-toolkit";
@@ -237,6 +238,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
     const hasRenameOperation = useRef<boolean>(false);
+    // Keeps an open form on its node across the refreshes that follow its own in-place renames (#3093).
+    const renameTrackerRef = useRef<InPlaceRenameTracker<FlowNode>>();
+    if (!renameTrackerRef.current) {
+        renameTrackerRef.current = new InPlaceRenameTracker<FlowNode>();
+    }
+    const handleInPlaceRenameChange = useCallback((renaming: boolean) => {
+        renameTrackerRef.current.setFormRenaming(renaming, selectedNodeRef.current);
+    }, []);
     const topNodeRef = useRef<FlowNode | Branch>();
     const targetRef = useRef<LineRange>();
     const suggestedText = useRef<string>();
@@ -477,6 +486,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             if (!isMountedRef.current) return;
             if (renames?.length > 0) {
                 hasRenameOperation.current = true;
+                renameTrackerRef.current.identifierUpdated();
             }
         });
 
@@ -999,6 +1009,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                 const updatedSelectedNode = searchNodesByStartLine(model.flowModel.nodes, currentSelectedNode?.codedata.lineRange.startLine);
                                 if (updatedSelectedNode
                                         && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node) {
+                                    renameTrackerRef.current.replaceSelected(currentSelectedNode, updatedSelectedNode);
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
                                 }
@@ -1112,8 +1123,13 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         const matchingNode = findNodeByStartLine(model, openNode.codedata.lineRange.startLine);
         if (matchingNode && matchingNode.id !== openNode.id
                 && matchingNode.codedata?.node === openNode.codedata?.node) {
+            // A form that follows its own renames keeps the range it tracks (see InPlaceRenameTracker).
+            const formKeepsRange = renameTrackerRef.current.keepsFormRange(openNode);
+            renameTrackerRef.current.replaceSelected(openNode, matchingNode);
             selectedNodeRef.current = matchingNode;
-            changeTargetRange(matchingNode.codedata.lineRange);
+            if (!formKeepsRange) {
+                changeTargetRange(matchingNode.codedata.lineRange);
+            }
         }
     }, [model]);
 
@@ -1254,6 +1270,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         setSubPanel({ view: SubPanelView.UNDEFINED });
         setSelectedNodeId(undefined);
         selectedNodeRef.current = undefined;
+        renameTrackerRef.current.release();
         nodeTemplateRef.current = undefined;
         topNodeRef.current = undefined;
         targetRef.current = undefined;
@@ -2430,13 +2447,19 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
         // The form holds a stale copy of the node, so its lineRange may be outdated
         // after source-modifying operations like renames. Patch it from selectedNodeRef
-        // which is kept up-to-date by handleRenameComplete and getFlowModel.
+        // which is kept up-to-date by handleRenameComplete and getFlowModel. Not for a form that
+        // renamed its node in place: it kept its node, and saves at the range its rename log moved.
         if (hasRenameOperation.current) {
             const selectedLineRange = selectedNodeRef.current?.codedata?.lineRange;
-            if (selectedLineRange && updatedNode.codedata) {
+            if (selectedLineRange && updatedNode.codedata
+                    && !renameTrackerRef.current.keepsFormRange(selectedNodeRef.current)) {
                 updatedNode.codedata.lineRange = selectedLineRange;
             }
             hasRenameOperation.current = false;
+        }
+        // A submit that leaves the form open (a variable created from the helper pane) keeps following its renames.
+        if (options?.closeSidePanel !== false) {
+            renameTrackerRef.current.release();
         }
 
         // A durable-agent capability edit writes back to the entry's own range inside the
@@ -4249,7 +4272,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 sidePanelView={sidePanelView}
                 subPanel={subPanel}
                 categories={enrichedCategories}
-                selectedNode={selectedNodeRef.current}
+                selectedNode={renameTrackerRef.current.panelNode(selectedNodeRef.current)}
+                onInPlaceRenameChange={handleInPlaceRenameChange}
                 nodeFormTemplate={nodeTemplateRef.current}
                 selectedClientName={selectedClientName.current}
                 showEditForm={showEditForm.current}

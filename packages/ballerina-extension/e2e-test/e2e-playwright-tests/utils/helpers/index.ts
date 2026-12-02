@@ -48,6 +48,12 @@ export { confirmSaveChangesAndGoBack, deleteArtifactFromTree, stopAllRunningInte
 // Re-export from verification
 export { verifyGeneratedSource, verifyRecordFields } from './verification';
 
+// Re-export from sidebar
+export { clickTreeItemAction } from './sidebar';
+
+// Re-export from palette
+export { runPaletteCommand } from './palette';
+
 // Re-export from progress
 export { logStep } from './progress';
 
