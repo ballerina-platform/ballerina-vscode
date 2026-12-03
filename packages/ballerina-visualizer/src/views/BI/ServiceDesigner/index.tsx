@@ -1272,7 +1272,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                                 methodName="FUNC"
                                                 resource={scheduledRun}
                                                 readOnly
-                                                onEditResource={handleFunctionEdit}
+                                                onEditResource={null}
                                                 onDeleteResource={handleFunctionDelete}
                                                 onResourceImplement={handleOpenDiagram}
                                             />

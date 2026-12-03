@@ -433,7 +433,8 @@ function durableUsagesForService(model: CDModel, service: CDService, uuid: strin
     const rows = serviceRows(model, service, uuid, scope);
     return [
         ...(service.resourceFunctions ?? []).flatMap((resource) => durableRows(resource, uuid, resourceUsage(service, resource, rows))),
-        ...(service.remoteFunctions ?? []).flatMap((fn) => durableRows(fn, uuid, remoteUsage(service, fn, rows))),
+        ...[...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+            .flatMap((fn) => durableRows(fn, uuid, remoteUsage(service, fn, rows))),
     ];
 }
 
@@ -459,7 +460,8 @@ export function findDurableAgentUsages(model: CDModel, agent: AgentRef, triggerS
     const touches = (fn: DurableCaller) => Boolean(fn.workflows?.includes(uuid) || fn.workflowSendData?.[uuid]?.length);
     const services = (model.services ?? [])
         .filter((service) => !isGeneratedChatService(service.location?.filePath))
-        .filter((service) => [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])].some(touches));
+        .filter((service) => [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+            .some(touches));
     const usages = groupByChannel(services).flatMap((service) =>
         durableUsagesForService(model, service, uuid, triggerScopes?.get(modulePrefix(service.type))));
 

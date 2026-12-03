@@ -101,7 +101,7 @@ const SECTIONS: { kind: AgentTriggerKind; title: string; description: string }[]
     },
     {
         kind: "SCHEDULE",
-        title: "Automations",
+        title: "Startup and Schedule",
         description: "The agent runs without an incoming request: when the integration starts, or on a schedule.",
     },
 ];

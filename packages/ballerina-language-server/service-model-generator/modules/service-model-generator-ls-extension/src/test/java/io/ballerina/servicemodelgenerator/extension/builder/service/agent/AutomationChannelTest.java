@@ -103,7 +103,9 @@ public class AutomationChannelTest {
     }
 
     @Test
-    public void testRefusesAnEmptyMainThatCannotReturnAnError() {
-        Assert.assertThrows(GenerationRefusedException.class, () -> generated("public function main() {\n}\n"));
+    public void testLetsAnEmptyMainReturnAnError() throws IOException {
+        String text = generated("public function main() {\n}\n");
+        Assert.assertTrue(text.contains(" returns error?"), text);
+        Assert.assertTrue(text.contains("check newsAgent.run("), text);
     }
 }

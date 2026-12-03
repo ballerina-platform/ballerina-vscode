@@ -54,13 +54,11 @@ import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
 import { AgentEditorPanelContent, getAgentEditorPanelTitle } from "../AIChatAgent/AgentEditorPanelContent";
 import { AgentEditorView, useAgentEditorController, useStableFlow } from "../AIChatAgent/useAgentEditorController";
-import { confirmTriggerDeletion, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat, startEditAgentTrigger } from "../AIChatAgent/utils";
+import { confirmTriggerRemoval, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat, startEditAgentTrigger } from "../AIChatAgent/utils";
 import { buildAgentRenderNode, withAgentUsages } from "./agent";
 import {
     agentCallerProtocols,
     enteringUsageKeys,
-    removeAgentTrigger,
-    deleteComponentAt,
     findAgentUsages,
     getAgentTriggerScopes,
     findAgentToolTargets,
@@ -400,27 +398,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         }
     };
 
-    type TriggerRemoval = { run: () => Promise<unknown>; noun: "endpoint" | "trigger" };
-
-    const confirmedRemoval = async (usage: AgentUsage): Promise<TriggerRemoval | undefined> => {
-        if (usage.type === "automation") {
-            const choice = await rpcClient.getCommonRpcClient().showInformationModal({
-                message: "Are you sure you want to delete the automation?",
-                detail: "The agent will no longer run when the integration starts.",
-                items: ["Delete Trigger"],
-            });
-            return choice === "Delete Trigger"
-                ? { run: () => deleteComponentAt(rpcClient, usage.label, usage.documentUri, usage.position), noun: "trigger" }
-                : undefined;
-        }
-        const scope = usage.trigger && await confirmTriggerDeletion(rpcClient, usage);
-        return scope
-            ? { run: () => removeAgentTrigger(rpcClient, usage.trigger, scope), noun: scope === "endpoint" ? "endpoint" : "trigger" }
-            : undefined;
-    };
-
     const deleteAgentTrigger = async (usage: AgentUsage) => {
-        const removal = await confirmedRemoval(usage);
+        const removal = await confirmTriggerRemoval(rpcClient, usage);
         if (!removal) {
             return;
         }

@@ -716,9 +716,10 @@ public class ServiceModelUtils {
         String serviceType = getServiceTypeIdentifier(context.serviceType());
 
         String protocol = getProtocol(context.moduleName());
-        String name = TriggerPropertiesRegistry.getInstance().forModule(context.orgName(), context.moduleName())
+        String label = TriggerPropertiesRegistry.getInstance().forModule(context.orgName(), context.moduleName())
                 .map(TriggerProperty::triggerName)
-                .orElse(protocol.toUpperCase(Locale.ROOT)) + SPACE + TYPE_SERVICE;
+                .orElse(protocol.toUpperCase(Locale.ROOT));
+        String name = label.endsWith(TYPE_SERVICE) ? label : label + SPACE + TYPE_SERVICE;
 
         Map<String, Value> properties = new LinkedHashMap<>();
         List<Function> functionsInSource = extractFunctionsFromSource(serviceNode);

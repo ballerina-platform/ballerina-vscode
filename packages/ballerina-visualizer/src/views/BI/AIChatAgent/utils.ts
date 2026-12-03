@@ -18,7 +18,7 @@
 
 import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
-import type { TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
+import { deleteComponentAt, removeAgentTrigger, type TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
 import { FormField } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
@@ -1604,6 +1604,29 @@ export const resolveAuthConfig = async (
 
     return resolvedAuth;
 };
+
+export type TriggerRemoval = { run: () => Promise<unknown>; noun: "endpoint" | "trigger" };
+
+/** Asks to delete a trigger row and returns the edit that removes it, or nothing when the user cancels. */
+export async function confirmTriggerRemoval(
+    rpcClient: BallerinaRpcClient,
+    usage: AgentUsage
+): Promise<TriggerRemoval | undefined> {
+    if (usage.type === "automation") {
+        const choice = await rpcClient.getCommonRpcClient().showInformationModal({
+            message: "Are you sure you want to delete the automation?",
+            detail: "The automation and all of its steps will be deleted. The agent will no longer run when the integration starts.",
+            items: ["Delete Automation"],
+        });
+        return choice === "Delete Automation"
+            ? { run: () => deleteComponentAt(rpcClient, usage.label, usage.documentUri, usage.position), noun: "trigger" }
+            : undefined;
+    }
+    const choice = usage.trigger && await confirmTriggerDeletion(rpcClient, usage);
+    return choice
+        ? { run: () => removeAgentTrigger(rpcClient, usage.trigger, choice), noun: choice === "endpoint" ? "endpoint" : "trigger" }
+        : undefined;
+}
 
 export async function confirmTriggerDeletion(
     rpcClient: BallerinaRpcClient,

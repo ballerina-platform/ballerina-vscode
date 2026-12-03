@@ -594,7 +594,7 @@ function UsageRows({ column, boxEdgeX, codedata, markerId, readOnly, entering, o
                     markerId={markerId}
                     entering={entering.has(agentUsageKey(usage))}
                     onOpen={onOpen}
-                    onMenu={!readOnly && usage.trigger ? onMenu : undefined}
+                    onMenu={!readOnly && (usage.trigger || usage.type === "automation") ? onMenu : undefined}
                 />
             ))}
             {column.hidden > 0 && (

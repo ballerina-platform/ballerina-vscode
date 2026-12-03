@@ -90,6 +90,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
 
     private static final String DEFAULT_INSTRUCTIONS = "Do the scheduled task and report the result.";
     private static final String DEFAULT_TIME = "09:00";
+    static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
     static final Map<String, Integer> UNIT_SECONDS = orderedMap("Minutes", 60, "Hours", 3600,
             "Days", 86400);
     static final Map<String, String> ERROR_POLICIES = orderedMap("Log and Keep Schedule",
@@ -108,8 +109,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
     private static final String SERVICE_BLOCK = """
             service on {{listener}} {
                 isolated function execute() returns error? {
-                    {{agentAnswerType}} answer = check {{agentRun}};
-                    log:printInfo("Agent answer", answer = answer);
+                    {{run}}
                 }
             }
             """;
@@ -197,7 +197,7 @@ public class ScheduleChannel implements AgentTriggerChannel {
 
     private static Map<String, String> readListener(Project project, String listenerName) {
         return ScheduleReader.find(project, listenerName)
-                .flatMap(located -> ScheduleReader.read(located.declaration()))
+                .flatMap(located -> ScheduleReader.read(located.declaration(), ZonedDateTime.now()))
                 .orElseThrow(() -> new ModelResolutionException(new ModelResolutionError(
                         ModelResolutionError.SERVICE_NOT_FOUND,
                         "The listener " + listenerName + " has settings this form cannot show.",
@@ -238,10 +238,9 @@ public class ScheduleChannel implements AgentTriggerChannel {
     public String serviceBlock(AgentTriggerContext context) {
         String prompt = AgentPromptBuilder.promptExpression(context.formValue(INSTRUCTIONS), DEFAULT_INSTRUCTIONS,
                 "", List.of());
-        String source = context.fill(SERVICE_BLOCK);
-        boolean continues = !context.isDurable() && CONTINUE_PREVIOUS_RUNS.equals(context.formValue(CONVERSATION));
-        return continues ? context.withAgentRun(source, prompt, "\"" + context.listenerVarName() + "\"")
-                : context.withAgentAnswer(source, prompt);
+        boolean continues = CONTINUE_PREVIOUS_RUNS.equals(context.formValue(CONVERSATION));
+        String run = context.runAndLog(prompt, continues ? "\"" + context.listenerVarName() + "\"" : null);
+        return context.fill(SERVICE_BLOCK).replace("{{run}}", run.replace("\n", NEW_LINE + INDENT + INDENT));
     }
 
     static List<String> triggerFields(String alias, Map<String, String> values, ZonedDateTime now) {
@@ -255,22 +254,20 @@ public class ScheduleChannel implements AgentTriggerChannel {
             fields.add("interval: " + UNIT_SECONDS.get("Days"));
             fields.add("startTime: " + civil(nextStart(time(values, DAILY_TIME), null, now), offset));
         } else {
-            BigDecimal every = new BigDecimal(value(values, INTERVAL).strip());
-            int unit = UNIT_SECONDS.get(value(values, INTERVAL_UNIT));
-            fields.add("interval: " + every.multiply(BigDecimal.valueOf(unit)).stripTrailingZeros().toPlainString());
+            fields.add("interval: " + intervalSeconds(values));
         }
         if (values.containsKey(END_DATE)) {
-            fields.add("endTime: " + civil(endDate(values.get(END_DATE)).atTime(23, 59), offset));
+            fields.add("endTime: " + civil(endDate(values.get(END_DATE)).atTime(END_OF_DAY), offset));
         } else if (values.containsKey(MAX_COUNT)) {
-            fields.add("maxCount: " + values.get(MAX_COUNT).strip());
+            fields.add("maxCount: " + wholeNumber(values, MAX_COUNT, ENDS + ".choices.2." + MAX_COUNT, 1));
         }
         fields.add("taskPolicy: {errorPolicy: %s:%s, waitingPolicy: %s:%s}".formatted(
                 alias, ERROR_POLICIES.get(value(values, ERROR_POLICY)),
                 alias, WAITING_POLICIES.get(value(values, WAITING_POLICY))));
-        int attempts = Integer.parseInt(value(values, RETRY_ATTEMPTS).strip());
+        long attempts = wholeNumber(values, RETRY_ATTEMPTS, RETRY_ATTEMPTS, 0);
         if (attempts > 0) {
-            fields.add("retryConfig: {maxAttempts: %d, retryInterval: %s, backoffStrategy: %s:%s}".formatted(
-                    attempts, value(values, RETRY_INTERVAL).strip(), alias,
+            fields.add("retryConfig: {maxAttempts: %d, retryInterval: %d, backoffStrategy: %s:%s}".formatted(
+                    attempts, wholeNumber(values, RETRY_INTERVAL, RETRY_INTERVAL, 1), alias,
                     BACKOFFS.get(value(values, RETRY_BACKOFF))));
         }
         return fields;
@@ -293,6 +290,32 @@ public class ScheduleChannel implements AgentTriggerChannel {
 
     private static LocalTime time(Map<String, String> values, String key) {
         return LocalTime.parse(value(values, key).strip());
+    }
+
+    private static long intervalSeconds(Map<String, String> values) {
+        try {
+            BigDecimal seconds = new BigDecimal(value(values, INTERVAL).strip())
+                    .multiply(BigDecimal.valueOf(UNIT_SECONDS.get(value(values, INTERVAL_UNIT))));
+            if (seconds.signum() > 0) {
+                return seconds.longValueExact();
+            }
+        } catch (NumberFormatException | ArithmeticException e) {
+            // Refused below with the field's message.
+        }
+        throw new GenerationRefusedException(REPEAT + ".choices.2." + INTERVAL,
+                "Enter a number greater than 0.");
+    }
+
+    private static long wholeNumber(Map<String, String> values, String key, String path, long min) {
+        try {
+            long number = new BigDecimal(value(values, key).strip()).longValueExact();
+            if (number >= min) {
+                return number;
+            }
+        } catch (NumberFormatException | ArithmeticException e) {
+            // Refused below with the field's message.
+        }
+        throw new GenerationRefusedException(path, "Enter a whole number of %d or more.".formatted(min));
     }
 
     private static LocalDate endDate(String text) {

@@ -20,6 +20,7 @@ package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 
 import io.ballerina.compiler.syntax.tree.FunctionBodyBlockNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
+import io.ballerina.compiler.syntax.tree.FunctionSignatureNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
@@ -52,9 +53,6 @@ public class AutomationChannel implements AgentTriggerChannel {
     static final String MODULE_NAME = "automation";
 
     private static final String DEFAULT_INSTRUCTIONS = "Do the task and report the result.";
-    private static final String BODY = """
-            {{agentAnswerType}} answer = check {{agentRun}};
-            log:printInfo("Agent answer", answer = answer);""";
 
     private record Main(Path path, ModulePartNode root, FunctionDefinitionNode function) {
     }
@@ -95,8 +93,9 @@ public class AutomationChannel implements AgentTriggerChannel {
         AgentTriggerContext agent = new AgentTriggerContext(null, null, formValues.get("agentName"),
                 formValues.getOrDefault("agentOrg", ORG_NAME), formValues.get("agentKind"), formValues, null, null,
                 runShape);
-        String body = agent.withAgentAnswer(BODY,
-                AgentPromptBuilder.promptExpression(formValues.get(INSTRUCTIONS), DEFAULT_INSTRUCTIONS, "", List.of()));
+        String body = agent.runAndLog(
+                AgentPromptBuilder.promptExpression(formValues.get(INSTRUCTIONS), DEFAULT_INSTRUCTIONS, "", List.of()),
+                null);
         List<String> imports = Stream.concat(Stream.of("ballerina/log"), runShape.importRefs().stream()).toList();
         return Optional.of(findMain(context.project())
                 .map(main -> fillMain(main, body, imports))
@@ -104,11 +103,17 @@ public class AutomationChannel implements AgentTriggerChannel {
     }
 
     private static Map<String, List<TextEdit>> fillMain(Main main, String body, List<String> imports) {
+        FunctionSignatureNode signature = main.function().functionSignature();
         if (!(main.function().functionBody() instanceof FunctionBodyBlockNode block)
-                || !block.statements().isEmpty() || !returnsError(main.function())) {
+                || !block.statements().isEmpty()
+                || (signature.returnTypeDesc().isPresent() && !returnsError(main.function()))) {
             throw new GenerationRefusedException(null, "This integration already has an automation.");
         }
         List<TextEdit> edits = importEdits(main.root(), imports);
+        if (signature.returnTypeDesc().isEmpty()) {
+            edits.add(new TextEdit(Utils.toRange(signature.closeParenToken().lineRange().endLine()),
+                    " returns error?"));
+        }
         edits.add(new TextEdit(Utils.toRange(block.openBraceToken().lineRange().endLine()),
                 NEW_LINE + AgentTriggerChannel.indent(body)));
         return Map.of(main.path().toString(), edits);

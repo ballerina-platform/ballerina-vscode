@@ -218,7 +218,7 @@ public class ScheduleChannelTest {
     @Test
     public void testADailyScheduleReadsBackIntoTheForm() {
         Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.DAILY_TIME,
-                "18:30", ScheduleChannel.MAX_COUNT, "4")))).orElseThrow();
+                "18:30", ScheduleChannel.MAX_COUNT, "4"))), NOW).orElseThrow();
         Assert.assertEquals(read, Map.of(ScheduleChannel.DAILY_TIME, "18:30", ScheduleChannel.UTC_OFFSET,
                 "UTC+05:30", ScheduleChannel.MAX_COUNT, "4", ScheduleChannel.ERROR_POLICY, "Log and Keep Schedule",
                 ScheduleChannel.WAITING_POLICY, "Skip This Run"));
@@ -228,7 +228,8 @@ public class ScheduleChannelTest {
     public void testAWeeklyScheduleReadsItsDayFromTheStartDate() {
         Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.WEEKLY_DAY,
                 "Friday", ScheduleChannel.WEEKLY_TIME, "07:00", ScheduleChannel.END_DATE, "2026-12-31",
-                ScheduleChannel.RETRY_ATTEMPTS, "2", ScheduleChannel.RETRY_BACKOFF, "Exponential")))).orElseThrow();
+                ScheduleChannel.RETRY_ATTEMPTS, "2", ScheduleChannel.RETRY_BACKOFF, "Exponential"))), NOW)
+                .orElseThrow();
         Assert.assertEquals(read.get(ScheduleChannel.WEEKLY_DAY), "Friday");
         Assert.assertEquals(read.get(ScheduleChannel.WEEKLY_TIME), "07:00");
         Assert.assertEquals(read.get(ScheduleChannel.END_DATE), "2026-12-31");
@@ -240,7 +241,7 @@ public class ScheduleChannelTest {
     @Test
     public void testAnIntervalReadsBackInItsLargestWholeUnit() {
         Map<String, String> read = ScheduleReader.read(listenerIn(declared(Map.of(ScheduleChannel.INTERVAL, "2",
-                ScheduleChannel.INTERVAL_UNIT, "Hours")))).orElseThrow();
+                ScheduleChannel.INTERVAL_UNIT, "Hours"))), NOW).orElseThrow();
         Assert.assertEquals(read.get(ScheduleChannel.INTERVAL), "2");
         Assert.assertEquals(read.get(ScheduleChannel.INTERVAL_UNIT), "Hours");
         Assert.assertFalse(read.containsKey(ScheduleChannel.DAILY_TIME));
@@ -264,8 +265,47 @@ public class ScheduleChannelTest {
                 "listener task:Listener s = new (trigger = {interval: 86400, startTime: {year: 2026, month: 1, "
                         + "day: 1, hour: 9, minute: 0, second: 30, utcOffset: {hours: 5, minutes: 30}}});",
                 "listener task:Listener s = new (trigger = {interval: 1.5});")) {
-            Assert.assertTrue(ScheduleReader.read(listenerIn(source)).isEmpty(), source);
+            Assert.assertTrue(ScheduleReader.read(listenerIn(source), NOW).isEmpty(), source);
         }
+    }
+
+    @Test
+    public void testATimeTheFormWouldRewriteIsNotRead() {
+        String nextYear = "listener task:Listener s = new (trigger = {interval: 86400, startTime: {year: %d, "
+                .formatted(NOW.getYear() + 1) + "month: 1, day: 1, hour: 9, minute: 0, utcOffset: {hours: 5, "
+                + "minutes: 30}}});";
+        String noonEnd = "listener task:Listener s = new (trigger = {interval: 60, endTime: {year: 2027, month: 1, "
+                + "day: 1, hour: 12, minute: 0, utcOffset: {hours: 0}}});";
+        String otherOffsetEnd = declared(Map.of(ScheduleChannel.DAILY_TIME, "09:00")).replace("});",
+                ", endTime: {year: 2027, month: 1, day: 1, hour: 23, minute: 59, utcOffset: {hours: 0}}});");
+        for (String source : List.of(nextYear, noonEnd, otherOffsetEnd)) {
+            Assert.assertTrue(ScheduleReader.read(listenerIn(source), NOW).isEmpty(), source);
+        }
+    }
+
+    @Test
+    public void testNumbersOutsideTheirRangeAreRefusedOnTheirField() {
+        Map<Map<String, String>, String> refused = Map.of(
+                Map.of(ScheduleChannel.INTERVAL, "0"), "repeat.choices.2.interval",
+                Map.of(ScheduleChannel.DAILY_TIME, "09:00", ScheduleChannel.MAX_COUNT, "2.5"),
+                "ends.choices.2.maxCount",
+                Map.of(ScheduleChannel.DAILY_TIME, "09:00", ScheduleChannel.RETRY_ATTEMPTS, "1.5"),
+                ScheduleChannel.RETRY_ATTEMPTS,
+                Map.of(ScheduleChannel.DAILY_TIME, "09:00", ScheduleChannel.RETRY_ATTEMPTS, "2",
+                        ScheduleChannel.RETRY_INTERVAL, "-1"), ScheduleChannel.RETRY_INTERVAL);
+        refused.forEach((values, path) -> {
+            GenerationRefusedException refusal = Assert.expectThrows(GenerationRefusedException.class,
+                    () -> ScheduleChannel.triggerFields("task", values, NOW));
+            Assert.assertEquals(refusal.toValidationResult().propertyPath(), path, values.toString());
+        });
+    }
+
+    @Test
+    public void testADurableAgentLogsTheStartedRun() {
+        String block = channel.serviceBlock(new AgentTriggerContext("task", "salesSchedule", "durableAgent",
+                "ballerina", AgentTriggerContext.DURABLE_KIND, Map.of(), null, null));
+        Assert.assertTrue(block.contains("string instanceId = check durableAgent.run("), block);
+        Assert.assertTrue(block.contains("log:printInfo(\"Agent started\", instanceId = instanceId);"), block);
     }
 
     @Test

@@ -39,8 +39,11 @@ import io.ballerina.projects.Project;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.TextStyle;
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +61,7 @@ final class ScheduleReader {
 
     private static final String TRIGGER = "trigger";
     private static final long DAY = ScheduleChannel.UNIT_SECONDS.get("Days");
+    private static final LocalTime END_OF_DAY = ScheduleChannel.END_OF_DAY;
     private static final Set<String> TRIGGER_FIELDS = Set.of("interval", "startTime", "endTime", "maxCount",
             "taskPolicy", "retryConfig");
     private static final Set<String> POLICY_FIELDS = Set.of("errorPolicy", "waitingPolicy");
@@ -90,26 +94,27 @@ final class ScheduleReader {
     }
 
     /** The form values for a listener the form can show whole, or empty when it holds anything else. */
-    static Optional<Map<String, String>> read(ListenerDeclarationNode declaration) {
+    static Optional<Map<String, String>> read(ListenerDeclarationNode declaration, ZonedDateTime now) {
         try {
-            return triggerRecord(declaration.initializer()).map(ScheduleReader::formValues);
+            return triggerRecord(declaration.initializer()).map(trigger -> formValues(trigger, now));
         } catch (IllegalArgumentException | ArithmeticException | DateTimeException e) {
             return Optional.empty();
         }
     }
 
-    private static Map<String, String> formValues(Map<String, ExpressionNode> trigger) {
+    private static Map<String, String> formValues(Map<String, ExpressionNode> trigger, ZonedDateTime now) {
         if (!trigger.containsKey("interval")) {
             throw new IllegalArgumentException("no interval");
         }
         Map<String, String> values = new HashMap<>();
-        readRepeat(trigger, values);
+        readRepeat(trigger, values, now);
         readEnds(trigger, values);
         readPolicies(trigger, values);
         return values;
     }
 
-    private static void readRepeat(Map<String, ExpressionNode> trigger, Map<String, String> values) {
+    private static void readRepeat(Map<String, ExpressionNode> trigger, Map<String, String> values,
+                                   ZonedDateTime now) {
         long interval = number(trigger.get("interval")).longValueExact();
         ExpressionNode start = trigger.get("startTime");
         if (start == null) {
@@ -117,16 +122,23 @@ final class ScheduleReader {
             return;
         }
         Civil civil = civil(start);
+        if (interval != DAY && interval != DAY * 7) {
+            throw new IllegalArgumentException("a start time on a custom interval");
+        }
+        DayOfWeek day = interval == DAY ? null : civil.at().getDayOfWeek();
+        // Saving starts from the next run, so a later first run must not open here.
+        LocalDateTime next = ScheduleChannel.nextStart(civil.at().toLocalTime(), day,
+                now.withZoneSameInstant(civil.offset()));
+        if (civil.at().isAfter(next)) {
+            throw new IllegalArgumentException("a first run after the next one");
+        }
         values.put(ScheduleChannel.UTC_OFFSET, ScheduleChannel.offsetLabel(civil.offset()));
         String time = civil.at().toLocalTime().toString();
-        if (interval == DAY) {
+        if (day == null) {
             values.put(ScheduleChannel.DAILY_TIME, time);
-        } else if (interval == DAY * 7) {
-            values.put(ScheduleChannel.WEEKLY_DAY,
-                    civil.at().getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
-            values.put(ScheduleChannel.WEEKLY_TIME, time);
         } else {
-            throw new IllegalArgumentException("a start time on a custom interval");
+            values.put(ScheduleChannel.WEEKLY_DAY, day.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+            values.put(ScheduleChannel.WEEKLY_TIME, time);
         }
     }
 
@@ -147,7 +159,12 @@ final class ScheduleReader {
         }
         if (end != null) {
             Civil civil = civil(end);
-            values.putIfAbsent(ScheduleChannel.UTC_OFFSET, ScheduleChannel.offsetLabel(civil.offset()));
+            String offset = ScheduleChannel.offsetLabel(civil.offset());
+            if (!civil.at().toLocalTime().equals(END_OF_DAY)
+                    || !offset.equals(values.getOrDefault(ScheduleChannel.UTC_OFFSET, offset))) {
+                throw new IllegalArgumentException("an end time other than the end of the day");
+            }
+            values.put(ScheduleChannel.UTC_OFFSET, offset);
             values.put(ScheduleChannel.END_DATE, civil.at().toLocalDate().toString());
         } else if (maxCount != null) {
             values.put(ScheduleChannel.MAX_COUNT, number(maxCount).toPlainString());
