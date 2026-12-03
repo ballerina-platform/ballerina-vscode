@@ -174,25 +174,31 @@ interface PushToRedeployProps {
     onCommitAndPush: () => void;
     onSourceControl: () => void;
     onRebuild?: () => void;
+    /** Another action on the card comes first, such as setting required configurations. */
+    secondary?: boolean;
 }
 
-function PushToRedeploy({ pendingChanges, busy, onCommitAndPush, onSourceControl, onRebuild }: PushToRedeployProps) {
+function PushToRedeploy({ pendingChanges, busy, onCommitAndPush, onSourceControl, onRebuild, secondary }: PushToRedeployProps) {
+    const appearance = secondary ? "secondary" : "primary";
     return (
         <Stack style={{ gap: 8 }}>
             <Muted style={{ fontSize: 12 }}>{pendingChanges ? "Commit and push your changes to redeploy." : "Push a commit to build and deploy it."}</Muted>
             {pendingChanges && (
                 <Actions style={{ columnGap: 12 }}>
-                    <Button appearance="primary" disabled={busy} onClick={onCommitAndPush}>Commit and Push</Button>
+                    <Button key={appearance} appearance={appearance} disabled={busy} onClick={onCommitAndPush}>Commit and Push</Button>
                     <VSCodeLink onClick={onSourceControl}>Open Source Control</VSCodeLink>
                 </Actions>
             )}
-            {!pendingChanges && onRebuild && <BuildAndDeploy busy={busy} onClick={onRebuild} />}
+            {!pendingChanges && onRebuild && <BuildAndDeploy busy={busy} onClick={onRebuild} secondary={secondary} />}
         </Stack>
     );
 }
 
-const BuildAndDeploy = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => (
-    <Actions><Button appearance="primary" disabled={busy} onClick={onClick}>{busy ? "Starting…" : "Build and Deploy"}</Button></Actions>
+// vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one.
+const BuildAndDeploy = ({ busy, onClick, secondary }: { busy: boolean; onClick: () => void; secondary?: boolean }) => (
+    <Actions>
+        <Button key={String(!!secondary)} appearance={secondary ? "secondary" : "primary"} disabled={busy} onClick={onClick}>{busy ? "Starting…" : "Build and Deploy"}</Button>
+    </Actions>
 );
 
 interface ReadyBuildProps {
@@ -241,20 +247,22 @@ function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStatePro
                 </Row>
                 {!status.pendingChanges && !newBuild && !newCommit && <Muted style={{ fontSize: 12 }}>Up to date with {deployed.branch}</Muted>}
             </Stack>
-            {status.pendingChanges && <PushToRedeploy pendingChanges busy={busy} onCommitAndPush={on.commitAndPush} onSourceControl={on.sourceControl} />}
+            {unsetConfigs && (
+                <Stack style={{ gap: 8 }}>
+                    <UnsetConfigsNotice configs={unsetConfigs} />
+                    <Actions><ConfigureInConsole onClick={on.configure} /></Actions>
+                </Stack>
+            )}
+            {status.pendingChanges && (
+                <PushToRedeploy pendingChanges secondary={!!unsetConfigs} busy={busy} onCommitAndPush={on.commitAndPush} onSourceControl={on.sourceControl} />
+            )}
             {newBuild && (
                 <ReadyBuild commit={newBuild.commit} unsetConfigs={status.unsetConfigs} busy={busy} onDeploy={on.deployBuild} onConfigure={on.configure} />
             )}
             {newCommit && (
                 <Stack style={{ gap: 8 }}>
                     <Muted style={{ fontSize: 12 }}>Commit {newCommit} on {deployed.branch} is not deployed.</Muted>
-                    <BuildAndDeploy busy={busy} onClick={on.rebuild!} />
-                </Stack>
-            )}
-            {unsetConfigs && (
-                <Stack style={{ gap: 8 }}>
-                    <UnsetConfigsNotice configs={unsetConfigs} />
-                    <Actions><ConfigureInConsole onClick={on.configure} /></Actions>
+                    <BuildAndDeploy busy={busy} onClick={on.rebuild!} secondary={!!unsetConfigs} />
                 </Stack>
             )}
             <Actions>
