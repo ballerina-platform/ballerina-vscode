@@ -705,6 +705,12 @@ export const FieldActionLink = ({ field, inputMode, onOpenExpandedMode }: { fiel
     );
 };
 
+// Literal defaults the LS sends as placeholders read as entered values, not hints.
+const LITERAL_PLACEHOLDERS = ['{}', '()', '[]', '""', 'object {}', 'new ()', 'new()', 'true', 'false'];
+const ZERO_NUMBER_PLACEHOLDER = /^0(\.0+)?[dfDF]?$/;
+const isLiteralPlaceholder = (placeholder?: string) =>
+    LITERAL_PLACEHOLDERS.includes(placeholder?.trim()) || ZERO_NUMBER_PLACEHOLDER.test(placeholder?.trim() ?? '');
+
 // Only a field that can switch to Expression points there for a variable or a calculation.
 const numbersOnlyHint = (canSwitchToExpression: boolean) =>
     canSwitchToExpression ? "Numbers only. Switch to Expression for a variable or a calculation." : "Numbers only.";
@@ -770,8 +776,8 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const effectiveTargetLineRange = targetLineRange ?? contextTargetLineRange;
     const effectiveFileName = fileName ?? contextFileName;
 
-    if (field.placeholder === 'object {}' || field.placeholder === '""') {
-        field.placeholder = '';
+    if (isLiteralPlaceholder(field.placeholder)) {
+        field.placeholder = field.placeholder.trim() === '{}' ? 'Default' : '';
     }
 
     const [isHelperPaneOpen, setIsHelperPaneOpen] = useState<boolean>(false);
