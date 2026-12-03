@@ -40,6 +40,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -58,21 +59,34 @@ public class GraphqlTypeMapperConformanceTest {
     private static final Path SOURCE_DIR = Path.of("src/test/resources/get_design_model/source");
 
     // GraphQL services covering the mapper's rules: scalars, @graphql:ID, nullability, lists, tables, aliases,
-    // readonly intersections, defaults, injected parameters, deprecation and subscription streams.
-    private static final List<String> PROJECTS = List.of("project_19");
+    // readonly intersections, defaults, injected parameters, deprecation and subscription streams; and resolver errors
+    // in each shape a return type can hold them (`T|error`, `T|error?`, `T?|error`, a custom or aliased error).
+    private static final List<String> PROJECTS = List.of("project_19", "project_22");
 
-    // Fields where the diagram knowingly differs from the plugin, with the reason. A difference that is not listed
-    // here fails the test, so a new one cannot slip in unnoticed.
-    private static final Map<String, String> KNOWN_DIFFERENCES = Map.of(
-            "Query.account", "A hierarchical resource path (`get account/name`) becomes a nested type in the schema; "
-                    + "the diagram shows the full path instead of a root field.",
-            "Query.profileList", "The plugin leaves an alias of a list (`type Profiles Profile[]`) unnamed; the "
-                    + "diagram shows the list it names, `[Profile!]!`.",
-            "Query.email", "The plugin leaves an alias of a scalar (`type Email string`) unnamed; the diagram shows "
-                    + "the scalar it names, `String!`.",
-            "Query.profileOrBadge", "The plugin names an anonymous union after its members (`MaybeProfile_Badge`); "
-                    + "the diagram shows the members, `(Profile|Badge)`. Both make it nullable."
+    // Fields where the diagram knowingly differs from the plugin, with both signatures (`null` where a side has no
+    // field or no type name) and the reason. A difference that is not listed here, or a listed field whose
+    // signatures change, fails the test, so a new one cannot slip in unnoticed.
+    private static final Map<String, KnownDifference> KNOWN_DIFFERENCES = Map.of(
+            "Query.account", new KnownDifference("account(): account!", null,
+                    "A hierarchical resource path (`get account/name`) becomes a nested type in the schema; the "
+                            + "diagram shows the full path instead of a root field."),
+            "Query.profileList", new KnownDifference("profileList(): null", "profileList(): [Profile!]!",
+                    "The plugin leaves an alias of a list (`type Profiles Profile[]`) unnamed; the diagram shows the "
+                            + "list it names, `[Profile!]!`."),
+            "Query.email", new KnownDifference("email(): null", "email(): String!",
+                    "The plugin leaves an alias of a scalar (`type Email string`) unnamed; the diagram shows the "
+                            + "scalar it names, `String!`."),
+            "Query.profileOrBadge", new KnownDifference("profileOrBadge(): MaybeProfile_Badge",
+                    "profileOrBadge(): (Profile|Badge)",
+                    "The plugin names an anonymous union after its members (`MaybeProfile_Badge`); the diagram "
+                            + "shows the members, `(Profile|Badge)`. Both make it nullable."),
+            "Query.bookOrAuthor", new KnownDifference("bookOrAuthor(): Book_Author", "bookOrAuthor(): (Book|Author)",
+                    "The plugin names an anonymous union after its members (`Book_Author`); the diagram shows the "
+                            + "members, `(Book|Author)`. Both make it nullable, from the nil in `error?`.")
     );
+
+    private record KnownDifference(String plugin, String mapper, String reason) {
+    }
 
     @Test
     public void mapperMatchesCompilerPlugin() {
@@ -117,13 +131,19 @@ public class GraphqlTypeMapperConformanceTest {
                                 List<String> mismatches) {
         for (Map.Entry<String, String> entry : plugin.entrySet()) {
             String field = entry.getKey();
-            boolean known = KNOWN_DIFFERENCES.containsKey(field);
+            KnownDifference known = KNOWN_DIFFERENCES.get(field);
             String mapperSignature = mapped.get(field);
-            if (!entry.getValue().equals(mapperSignature) && !known) {
-                mismatches.add(projectName + " " + field + ": plugin `" + entry.getValue() + "`, mapper `"
-                        + mapperSignature + "`");
-            } else if (entry.getValue().equals(mapperSignature) && known) {
+            if (known == null) {
+                if (!entry.getValue().equals(mapperSignature)) {
+                    mismatches.add(projectName + " " + field + ": plugin `" + entry.getValue() + "`, mapper `"
+                            + mapperSignature + "`");
+                }
+            } else if (entry.getValue().equals(mapperSignature)) {
                 mismatches.add(projectName + " " + field + " now matches; remove it from KNOWN_DIFFERENCES");
+            } else if (!known.plugin().equals(entry.getValue()) || !Objects.equals(known.mapper(), mapperSignature)) {
+                mismatches.add(projectName + " " + field + ": expected the known difference plugin `" + known.plugin()
+                        + "`, mapper `" + known.mapper() + "`, but got plugin `" + entry.getValue() + "`, mapper `"
+                        + mapperSignature + "`");
             }
         }
         mapped.keySet().stream()
