@@ -227,8 +227,10 @@ interface DeployedStateProps {
 function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStateProps) {
     const newBuild = !status.pendingChanges && status.built;
     const newCommit = !status.pendingChanges && !newBuild && on.rebuild ? undeployedCommit(status) : undefined;
-    // The card keeps one primary action: pushing changes or deploying a newer build comes before the deployment's own.
-    const mainAction = status.pendingChanges || newBuild || newCommit ? "secondary" : "primary";
+    // Agent Manager reports an agent's deployment active even when the agent can't start without these values.
+    const unsetConfigs = !newBuild ? status.unsetConfigs : undefined;
+    // The card keeps one primary action: pushing changes, deploying a newer build or setting values comes before the deployment's own.
+    const mainAction = status.pendingChanges || newBuild || newCommit || unsetConfigs ? "secondary" : "primary";
     return (
         <>
             <Stack style={{ gap: 4 }}>
@@ -249,13 +251,20 @@ function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStatePro
                     <BuildAndDeploy busy={busy} onClick={on.rebuild!} />
                 </Stack>
             )}
+            {unsetConfigs && (
+                <Stack style={{ gap: 8 }}>
+                    <UnsetConfigsNotice configs={unsetConfigs} />
+                    <Actions><ConfigureInConsole onClick={on.configure} /></Actions>
+                </Stack>
+            )}
             <Actions>
+                {/* vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one. */}
                 {isAgent ? (
-                    <Button appearance={mainAction} onClick={on.tryIt}>
+                    <Button key={mainAction} appearance={mainAction} onClick={on.tryIt}>
                         <PlayLabel>Try It</PlayLabel>
                     </Button>
                 ) : (
-                    <Button appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
+                    <Button key={mainAction} appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
                 )}
                 <Button appearance="secondary" onClick={on.console}>View in Console</Button>
             </Actions>

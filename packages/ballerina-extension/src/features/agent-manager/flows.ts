@@ -391,7 +391,7 @@ export async function loadConfigFields(projectPath: string, link?: AgentManagerL
 }
 
 // Names to add in Agent Manager; Ballerina only reads env vars named BAL_CONFIG_VAR_<NAME>. The language server call is too heavy for every poll.
-function missingConfigNames(projectPath: string, link: AgentManagerLink): Promise<string[]> {
+export function missingConfigNames(projectPath: string, link: AgentManagerLink): Promise<string[]> {
     return cached(configCache, projectPath, async () => (await loadConfigFields(projectPath, link))
         .filter((f) => f.required && !f.saved)
         .map((f) => (f.target === "env" ? configEnvKey(f.label) : `${f.label} (Config.toml)`)));

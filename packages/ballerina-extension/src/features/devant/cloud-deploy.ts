@@ -30,7 +30,7 @@ import { configs, reconcileAgentConfigs, usedConfigs } from "../agent-manager/bi
 import { agentManagerCloudConsoleUrl, onCloudAgentManager } from "../agent-manager/auth";
 import { api as agentManagerApi, consoleOrgUrl, envVariables } from "../agent-manager/client";
 import { changesOutside, comesAfter, isExposed, LOCAL_ONLY_FILES, localOnlyNotes, preparationState, pushBlocker, readFacts } from "../agent-manager/github";
-import { commitAndPush, hasAmpImport, readPreparation } from "../agent-manager/flows";
+import { commitAndPush, hasAmpImport, missingConfigNames, readPreparation } from "../agent-manager/flows";
 import { ensureMcpEndpoint } from "../agent-manager/mcp-publish";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import { StateMachine } from "../../stateMachine";
@@ -166,7 +166,7 @@ export async function getCloudDeployStatus(projectPath: string, preparation = fa
     try {
         const state = await platformState(api, integration.id, project);
         source.aheadOfDeployment = await aheadOfDeployment(projectPath, source, repository, state.deployment);
-        return { ...status, ...state, unsetConfigs: awaitsDeployment(state) ? await unsetConfigs(integration.id, project) : undefined };
+        return { ...status, ...state, unsetConfigs: await unsetConfigsOf(projectPath, integration.id, project, state, status.integration.agent) };
     } catch (error) {
         return { ...status, error: errorText(error) };
     }
@@ -181,6 +181,25 @@ async function aheadOfDeployment(projectPath: string, source: CloudDeploySource,
 // A deployment still starting is included: without its required configurations it fails, after minutes of rollout.
 const awaitsDeployment = ({ build, deployment }: Pick<CloudDeployStatus, "build" | "deployment">) =>
     build?.status === "Succeeded" && (deployment?.status !== "ACTIVE" || (!!build.commit && !!deployment.commit && build.commit !== deployment.commit));
+
+type PlatformState = Pick<CloudDeployStatus, "build" | "deployment">;
+
+async function unsetConfigsOf(projectPath: string, integrationId: string, project: string, state: PlatformState, agent?: boolean) {
+    if (agent) {
+        return state.build?.status === "Succeeded" ? agentUnsetConfigs(projectPath, integrationId, project, state.deployment?.environment) : undefined;
+    }
+    return awaitsDeployment(state) ? unsetConfigs(integrationId, project) : undefined;
+}
+
+// An agent's values are environment variables in Agent Manager, which reports the deployment active even when it can't start without them.
+async function agentUnsetConfigs(projectPath: string, agent: string, project: string, environmentName?: string): Promise<CloudDeployStatus["unsetConfigs"]> {
+    const unset = await onCloudAgentManager(async (session) => {
+        const environment = await agentManagerApi.firstEnvironment(project);
+        const names = await missingConfigNames(projectPath, { instanceUrl: session.instanceUrl, org: session.org, project, agent, mode: "internal", environment });
+        return { environment: environmentName ?? environment, names };
+    }).catch(() => undefined);
+    return unset?.names.length ? unset : undefined;
+}
 
 // The check is WSO2 Integrator's; a version without the command reports nothing, and its deploy still refuses.
 async function unsetConfigs(integrationId: string, projectId: string): Promise<CloudDeployStatus["unsetConfigs"]> {
