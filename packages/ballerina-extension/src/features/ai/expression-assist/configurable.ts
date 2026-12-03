@@ -18,7 +18,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { CreateConfigurableAction } from "@wso2/ballerina-core";
+import { CreateConfigurableAction, toSourceIdentifier } from "@wso2/ballerina-core";
 
 const CAMEL_CASE = /^[a-z][A-Za-z0-9]*$/;
 
@@ -63,13 +63,20 @@ async function propose(check: Check, { name, type, documentation, useFieldValue 
 const partReply = ({ name }: CreateConfigurableAction, where: string) =>
     `OK. ${name} does not fit ${where} on its own, so submit a value of ${where} that uses ${name}, e.g. inside a record.`;
 
-/** The configurables a value names. */
-export const namedIn = <T extends { name: string }>(expression: string, proposed: T[]) =>
-    proposed.filter(({ name }) => new RegExp(`\\b${name}\\b`).test(expression));
+// A name as source writes it: a keyword only with its quote ('type), any other name with or without one.
+const namePattern = (name: string) => {
+    const source = toSourceIdentifier(name);
+    const quote = source.startsWith("'") ? "'" : "'?";
+    return new RegExp(`(?<![\\w'\\\\])${quote}${source.replace(/^'/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w\\\\])`);
+};
 
-/** The value as it compiles once the configurables it names are declared: each stands in as a let variable of its type. */
+/** The configurables or form variables a value names. */
+export const namedIn = <T extends { name: string }>(expression: string, proposed: T[]) =>
+    proposed.filter(({ name }) => namePattern(name).test(expression));
+
+/** The value as it compiles once the names it uses are declared: each stands in as a let variable of its type. */
 export const asDeclared = (expression: string, named: { name: string; type: string }[]) => named.length
-    ? `let ${named.map(({ name, type }) => `${type} ${name} = <${type}><any>()`).join(", ")} in (${expression})`
+    ? `let ${named.map(({ name, type }) => `${type} ${toSourceIdentifier(name)} = <${type}><any>()`).join(", ")} in (${expression})`
     : expression;
 
 /** Proposes a configurable for the field's value; the editor declares it and moves the value there, so a secret never reaches the model. */

@@ -16,7 +16,10 @@
  * under the License.
  */
 
-jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
+jest.mock("@wso2/ballerina-core", () => ({
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/source-name-utils"),
+}));
 import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, buildUserPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, takesText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
 
 const FLOW = [
@@ -195,6 +198,20 @@ describe("buildFormPrompt", () => {
         expect(prompt).toContain("Each row declares a variable, named by its variable, that this form's values can use.");
         expect(prompt).toContain("Also usable here, declared by this form once it is saved:\n- string path");
         expect(prompt).toContain("- path (Path Mapping): string = path (the variable path, not text)");
+    });
+
+    it("names a keyword input as source writes it, and leaves a plain-text value unmarked", () => {
+        const prompt = formPrompt({
+            node: "TOOL", instruction: "cap the limit at 20",
+            slots: [
+                { path: "limit", label: "Limit Mapping", value: "'limit", property: { types: [{ fieldType: "EXPRESSION", ballerinaType: "int", selected: true }] } },
+                { path: "note", label: "Note", value: "limit", property: { types: [{ fieldType: "STRING", selected: true }] } },
+            ],
+            groups: [{ id: "parameters", label: "Tool Inputs", min: 0, rows: [{ type: "int", variable: "limit" }], declares: { name: "variable", type: "type" }, item: [] }],
+        });
+        expect(prompt).toContain("- int 'limit");
+        expect(prompt).toContain("= 'limit (the variable 'limit, not text)");
+        expect(prompt).not.toContain("= limit (the variable");
     });
 
     it("lists the form's actions", () => {

@@ -174,6 +174,8 @@ describe("form fields for the Copilot", () => {
         } as unknown as Partial<FormField>);
         expect(formVariables([params(true)], { parameters: [param] })).toEqual([{ name: "path", type: "string" }]);
         expect(formVariables([params()], { parameters: [param] })).toEqual([]);
+        const unfinished = { ...param, formValues: { type: "string", variable: "a[b" } };
+        expect(formVariables([params(true)], { parameters: [unfinished] })).toEqual([]);
         expect(describeForm(treeFields([params()]), {}, toProperty).groups[0].declares).toBeUndefined();
     });
 

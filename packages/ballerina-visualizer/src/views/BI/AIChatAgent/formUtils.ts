@@ -156,6 +156,10 @@ export function createToolInputFields(filteredNodeParameterFields: FormField[]):
 }
 
 
+/** A tool's mappings use its inputs, so the inputs are in scope of the form's other fields. */
+export const withInputsInScope = (fields: FormField[]): FormField[] => fields.map((field) =>
+    field.paramManagerProps ? { ...field, paramManagerProps: { ...field.paramManagerProps, inScope: true } } : field);
+
 export function createDefaultParameterValue({ value, parameterDescription, type }: { value: string, parameterDescription?: string, type?: string }): ValueTypeConstraint {
     const defaultMetadata = {
         label: "",

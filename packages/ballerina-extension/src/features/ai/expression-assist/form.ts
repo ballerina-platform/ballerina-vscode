@@ -20,7 +20,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FIX_REQUEST, FormAssistRequest, FormAssistResponse, FormAssistSlot, isWithheldCell } from "@wso2/ballerina-core";
-import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, buildFormPrompt, choices, declaredVariables, scopeNames, selectedKind } from "./prompts";
+import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, NOT_EXPRESSIONS, buildFormPrompt, choices, declaredVariables, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode, withReferencedNodes } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
 import { askUserTool, attemptFeedback, AttemptState, cannotDoTool, checkSlot, explainTool, failureOf, FLOW_CHANGE_INPUT, handOffRequestErrors, IMPORTS, newAttemptState, recordAttempt, secretInValue } from "./attempt";
@@ -194,9 +194,6 @@ function buildTools(req: FormAssistRequest, run: FormRunState, names: string[]) 
         ...(req.subjectRange ? { find_usages: usagesTool(req, req.subjectRange) } : {}),
     };
 }
-
-// Values written as expressions; a name, a type, a pick or plain text can't name a configurable.
-const NOT_EXPRESSIONS = ["TYPE", "IDENTIFIER", "SINGLE_SELECT", "FLAG", "STRING"];
 
 // A configurable, or a secret the request names, which goes into one.
 const ASKS_FOR_CONFIG = /\bconfig|password|passwd|passphrase|secret|api[- _]?key|\btoken\b/i;

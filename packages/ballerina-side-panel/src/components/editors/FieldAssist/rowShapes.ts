@@ -159,12 +159,15 @@ export function rowShape(field: FormField): RowShape | undefined {
     return ROW_SHAPES[type];
 }
 
+// A name a row can declare: plain, or quoted for a keyword ('type); a row still being typed has neither.
+const IDENTIFIER = /^'?[A-Za-z_]\w*$/;
+
 /** The variables a form's parameter rows declare for its other fields, e.g. a tool's inputs. */
 export function formVariables(fields: FormField[], values: Record<string, unknown>): { name: string; type: string }[] {
     return fields.flatMap((field) => {
         const declares = rowShape(field)?.declares?.(field);
         return declares ? rowShape(field)!.rows(values[field.key] ?? field.value)
             .map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" }))
-            .filter(({ name, type }) => name && type) : [];
+            .filter(({ name, type }) => IDENTIFIER.test(name) && type) : [];
     });
 }
