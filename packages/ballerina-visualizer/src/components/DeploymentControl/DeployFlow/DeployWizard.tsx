@@ -619,21 +619,28 @@ interface CloudSourceFieldsProps extends Omit<SectionProps, "error"> {
 // The deploy form's repository section from WSO2 Integrator: its remotes, branches and checks, refreshed as the picks change.
 export function CloudSourceFields({ target, projectPath, form, v, set, commit, changedFiles, onReadiness }: CloudSourceFieldsProps) {
     const backend = useDeployBackend(target);
+    const queryClient = useQueryClient();
     const check = useQuery({
         queryKey: ["deploySourceCheck", projectPath, v.remote, v.branch],
         queryFn: () => backend.inspectSource!(projectPath, v.remote, v.branch),
         placeholderData: (previous) => previous,
+        // Each opening checks again; within it, Check Again and the banner's actions do.
+        staleTime: Infinity,
+        refetchOnMount: "always",
         meta: { persist: false },
     });
     const data = check.data;
     // Only a pick replaces the form's; an empty one would change the query key and refetch, flipping on every differing answer.
     useEffect(() => {
-        if (data?.remote && data.remote !== v.remote) {
-            set("remote", data.remote);
+        const remote = data?.remote || v.remote;
+        const branch = data?.branch || v.branch;
+        if (!data || (remote === v.remote && branch === v.branch)) {
+            return;
         }
-        if (data?.branch && data.branch !== v.branch) {
-            set("branch", data.branch);
-        }
+        // The answer already covers the remote and branch it picked, so adopting them needn't check again.
+        queryClient.setQueryData(["deploySourceCheck", projectPath, remote, branch], data);
+        set("remote", remote);
+        set("branch", branch);
     }, [data]);
     useEffect(() => onReadiness(check.isFetching ? undefined : data?.readiness), [data, check.isFetching]);
     const remote = data?.remotes.find((item) => item.name === v.remote);
@@ -746,6 +753,8 @@ function ConfigureStep({ target, projectPath, noun, source, goTo, reload, form }
     const [checked, setChecked] = useState(false);
     const [readiness, setReadiness] = useState<SourceReadiness>();
     const cloudChecks = !!deployBackend.inspectSource;
+    // The repository check runs again after Authorize or Grant Access, and takes seconds.
+    const checking = cloudChecks && !readiness;
     const { busy, error, run } = useAsync();
     const set: SetValue = (key, value) => setValues((current) => ({ ...current, [key]: value }));
     const nameLabel = deployLabels(target, noun).name;
@@ -791,8 +800,8 @@ function ConfigureStep({ target, projectPath, noun, source, goTo, reload, form }
             {error && <ErrorText role="alert">{error}</ErrorText>}
             <Footer>
                 <Button appearance="secondary" disabled={busy} onClick={() => goTo("push")}>Back</Button>
-                <Button appearance="primary" disabled={busy || (cloudChecks && (!readiness || readiness.blocking))} onClick={submit}>
-                    {busy ? "Starting…" : "Deploy"}
+                <Button appearance="primary" disabled={busy || checking || !!readiness?.blocking} onClick={submit}>
+                    {checking ? <Row style={{ gap: 6 }}><Spinner size={12} />Checking…</Row> : busy ? "Starting…" : "Deploy"}
                 </Button>
             </Footer>
         </>
