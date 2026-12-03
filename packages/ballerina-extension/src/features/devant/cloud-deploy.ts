@@ -166,7 +166,7 @@ export async function getCloudDeployStatus(projectPath: string, preparation = fa
     try {
         const state = await platformState(api, integration.id, project);
         source.aheadOfDeployment = await aheadOfDeployment(projectPath, source, repository, state.deployment);
-        return { ...status, ...state, unsetConfigs: undeployedBuild(state) ? await unsetConfigs(integration.id, project) : undefined };
+        return { ...status, ...state, unsetConfigs: awaitsDeployment(state) ? await unsetConfigs(integration.id, project) : undefined };
     } catch (error) {
         return { ...status, error: errorText(error) };
     }
@@ -178,9 +178,9 @@ async function aheadOfDeployment(projectPath: string, source: CloudDeploySource,
     return !!source.commit && !!deployed && source.branch === repository?.branch && comesAfter(projectPath, source.commit, deployed);
 }
 
-// The builds the card and the Deploy step show as Built, Not Deployed, the only places the configurations are named.
-const undeployedBuild = ({ build, deployment }: Pick<CloudDeployStatus, "build" | "deployment">) =>
-    build?.status === "Succeeded" && (!deployment || deployment.status === "ERROR" || (!!build.commit && !!deployment.commit && build.commit !== deployment.commit));
+// A deployment still starting is included: without its required configurations it fails, after minutes of rollout.
+const awaitsDeployment = ({ build, deployment }: Pick<CloudDeployStatus, "build" | "deployment">) =>
+    build?.status === "Succeeded" && (deployment?.status !== "ACTIVE" || (!!build.commit && !!deployment.commit && build.commit !== deployment.commit));
 
 // The check is WSO2 Integrator's; a version without the command reports nothing, and its deploy still refuses.
 async function unsetConfigs(integrationId: string, projectId: string): Promise<CloudDeployStatus["unsetConfigs"]> {
@@ -437,6 +437,21 @@ async function openTryIt(projectPath: string): Promise<unknown> {
     return vscode.env.openExternal(vscode.Uri.parse(`${agentUrl}/environment/${encodeURIComponent(environment)}/tryOut`));
 }
 
+// Where the configurations are set: an integration's Deploy page, or the Configure panel of the agent's deployment in Agent Manager.
+async function openDeploymentSettings(projectPath: string): Promise<unknown> {
+    const { api, linked } = await requireLinked(projectPath);
+    const agentUrl = await agentConsoleUrl(projectPath);
+    if (agentUrl) {
+        const environment = await onCloudAgentManager(() => agentManagerApi.firstEnvironment(linked.project));
+        const query = environment ? `?${new URLSearchParams({ envId: environment, openConfigure: "open" })}` : "";
+        return vscode.env.openExternal(vscode.Uri.parse(`${agentUrl}/deployment${query}`));
+    }
+    const url = buildConsoleUrl(api.getPlatformConfig().consoleUrl, {
+        orgHandle: api.getAuthState().session?.org.handle, project: linked.project, integration: linked.integration.id, page: "deploy",
+    });
+    return vscode.env.openExternal(vscode.Uri.parse(url));
+}
+
 // The Deploy panel's one-click commit, which asks for the message, opening with the one the panel suggests.
 async function askCommitAndPush(projectPath: string, suggested?: string): Promise<void> {
     // Unpushed commits are pushed as they are, so only uncommitted changes need a message.
@@ -475,6 +490,8 @@ const ACTIONS: Record<CloudDeployAction, Action> = {
     },
     // The panel opens links without waiting for a result, so a failure is shown here.
     openTryIt: (projectPath) => openTryIt(projectPath).catch((error) => vscode.window.showWarningMessage(`Couldn't open Try It: ${errorText(error)}`)),
+    openDeploymentSettings: (projectPath) =>
+        openDeploymentSettings(projectPath).catch((error) => vscode.window.showWarningMessage(`Couldn't open the configurations: ${errorText(error)}`)),
     openProjectInConsole: async (projectPath) => {
         const api = await signedInApi();
         await openOrgConsole({ project: api && (linkedIntegration(api, projectPath)?.project ?? api.getSelectedContext()?.projectName) });

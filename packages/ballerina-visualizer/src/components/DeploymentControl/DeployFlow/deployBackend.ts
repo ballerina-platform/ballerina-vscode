@@ -169,9 +169,9 @@ export interface DeployStatus {
         branch: string;
         commit: string;
         state: "built" | "deployFailed" | "buildFailed";
-        /** Required configurations a deploy of this build still needs, in the environment it deploys to. */
-        unsetConfigs?: { environment: string; names: string[] };
     };
+    /** WSO2 Cloud only: required configurations the latest build has no value for in the environment it deploys to. */
+    unsetConfigs?: { environment: string; names: string[] };
     /** WSO2 Cloud only: an integration builds this folder, so pushing a commit redeploys it. */
     linked?: boolean;
     /** WSO2 Cloud only: changes that are not committed or not pushed, so the platform doesn't build them yet. */
@@ -284,7 +284,7 @@ export function runStepLabel(target: DeployTarget, step: RunStepId, environment:
     return labels[step];
 }
 
-export type DeployLink = Extract<AgentManagerAction, "openTryIt" | "openInConsole" | "openBuildLogs">;
+export type DeployLink = Extract<AgentManagerAction, "openTryIt" | "openInConsole" | "openBuildLogs" | "openDeploymentSettings">;
 
 export function openDeployLink(rpcClient: BallerinaRpcClient, target: DeployTarget, projectPath: string, action: DeployLink): void {
     if (isAgentTarget(target)) {
