@@ -40,13 +40,12 @@ describe("trace server", () => {
         expect(await canConnect("127.0.0.1")).toBe(true);
     });
 
-    it("does not accept connections on other interfaces", async () => {
-        const external = Object.values(os.networkInterfaces()).flat()
-            .find((i) => i && i.family === "IPv4" && !i.internal);
-        if (!external) {
-            return; // No non-loopback interface on this machine.
-        }
-        expect(await canConnect(external.address)).toBe(false);
+    const external = Object.values(os.networkInterfaces()).flat()
+        .find((i) => i && i.family === "IPv4" && !i.internal);
+
+    // Skipped, and reported as skipped, on a machine with no non-loopback interface.
+    (external ? it : it.skip)("does not accept connections on other interfaces", async () => {
+        expect(await canConnect(external!.address)).toBe(false);
     });
 });
 

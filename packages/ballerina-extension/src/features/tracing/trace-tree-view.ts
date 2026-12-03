@@ -652,3 +652,4 @@ export class TraceTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
         this._onDidChangeTreeData.dispose();
     }
 }
+
