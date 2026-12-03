@@ -1,0 +1,139 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+import { extractArchive, resolveArchiveEntryPath } from "../utils/archive";
+
+const root = path.resolve("/tmp/samples");
+
+describe("resolveArchiveEntryPath", () => {
+    it("resolves entries inside the root", () => {
+        expect(resolveArchiveEntryPath(root, "sample/main.bal")).toBe(path.join(root, "sample", "main.bal"));
+        expect(resolveArchiveEntryPath(root, "sample/")).toBe(path.join(root, "sample"));
+        expect(resolveArchiveEntryPath(root, "sample/../other.bal")).toBe(path.join(root, "other.bal"));
+    });
+
+    it("rejects entries that leave the root", () => {
+        expect(resolveArchiveEntryPath(root, "../outside.txt")).toBeUndefined();
+        expect(resolveArchiveEntryPath(root, "sample/../../outside.txt")).toBeUndefined();
+        expect(resolveArchiveEntryPath(root, path.resolve("/etc/passwd"))).toBeUndefined();
+    });
+
+    it("rejects a sibling folder whose name starts with the root name", () => {
+        expect(resolveArchiveEntryPath(root, "../samples-other/x.bal")).toBeUndefined();
+    });
+});
+
+function crc32(data: Buffer): number {
+    let crc = 0xffffffff;
+    for (const byte of data) {
+        crc ^= byte;
+        for (let k = 0; k < 8; k++) {
+            crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+        }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+// Writes an uncompressed zip with the entry names exactly as given. Zip libraries clean up names
+// such as "../x", so they cannot build the archives these tests need.
+function writeZip(file: string, entries: [string, string][]): void {
+    const local: Buffer[] = [];
+    const central: Buffer[] = [];
+    let offset = 0;
+    for (const [name, text] of entries) {
+        const nameBuf = Buffer.from(name);
+        const data = Buffer.from(text);
+        const crc = crc32(data);
+        const header = Buffer.alloc(30);
+        header.writeUInt32LE(0x04034b50, 0);
+        header.writeUInt16LE(20, 4);
+        header.writeUInt32LE(crc, 14);
+        header.writeUInt32LE(data.length, 18);
+        header.writeUInt32LE(data.length, 22);
+        header.writeUInt16LE(nameBuf.length, 26);
+        const entry = Buffer.alloc(46);
+        entry.writeUInt32LE(0x02014b50, 0);
+        entry.writeUInt16LE(20, 4);
+        entry.writeUInt16LE(20, 6);
+        entry.writeUInt32LE(crc, 16);
+        entry.writeUInt32LE(data.length, 20);
+        entry.writeUInt32LE(data.length, 24);
+        entry.writeUInt16LE(nameBuf.length, 28);
+        entry.writeUInt32LE(offset, 42);
+        local.push(header, nameBuf, data);
+        central.push(entry, nameBuf);
+        offset += header.length + nameBuf.length + data.length;
+    }
+    const centralBuf = Buffer.concat(central);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(entries.length, 8);
+    end.writeUInt16LE(entries.length, 10);
+    end.writeUInt32LE(centralBuf.length, 12);
+    end.writeUInt32LE(offset, 16);
+    fs.writeFileSync(file, Buffer.concat([...local, centralBuf, end]));
+}
+
+describe("extractArchive", () => {
+    let dir: string;
+    let dest: string;
+    let zip: string;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "archive-"));
+        dest = path.join(dir, "dest");
+        zip = path.join(dir, "sample.zip");
+        fs.mkdirSync(dest);
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("extracts every entry under the destination", async () => {
+        writeZip(zip, [["sample/main.bal", "main"], ["sample/lib/util.bal", "util"]]);
+
+        await extractArchive(zip, dest);
+
+        expect(fs.readFileSync(path.join(dest, "sample", "main.bal"), "utf-8")).toBe("main");
+        expect(fs.readFileSync(path.join(dest, "sample", "lib", "util.bal"), "utf-8")).toBe("util");
+    });
+
+    it("rejects an entry that leaves the destination, and writes nothing outside it or after it", async () => {
+        writeZip(zip, [["sample/main.bal", "main"], ["../outside.txt", "evil"], ["sample/after.bal", "after"]]);
+
+        await expect(extractArchive(zip, dest)).rejects.toThrow('Invalid entry path "../outside.txt"');
+
+        expect(fs.existsSync(path.join(dir, "outside.txt"))).toBe(false);
+        expect(fs.existsSync(path.join(dest, "sample", "after.bal"))).toBe(false);
+    });
+
+    it("rejects a file that is not a zip archive", async () => {
+        fs.writeFileSync(zip, "not a zip");
+
+        await expect(extractArchive(zip, dest)).rejects.toThrow();
+    });
+
+    it("rejects a missing archive", async () => {
+        await expect(extractArchive(path.join(dir, "missing.zip"), dest)).rejects.toThrow("Failed to read zip file");
+    });
+});
