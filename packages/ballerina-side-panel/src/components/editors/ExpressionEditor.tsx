@@ -32,7 +32,7 @@ import {
 import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButton";
 import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
 import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
-import { getDefaultHint } from './defaultHint';
+import { displayPlaceholder, getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
 import { useFieldDiagnostics } from '../Form/useFieldDiagnostics';
 import { WarningBanner } from '../Form/WarningBanner';
@@ -705,12 +705,6 @@ export const FieldActionLink = ({ field, inputMode, onOpenExpandedMode }: { fiel
     );
 };
 
-// Literal defaults the LS sends as placeholders read as entered values, not hints.
-const LITERAL_PLACEHOLDERS = ['{}', '()', '[]', '""', 'object {}', 'new ()', 'new()', 'true', 'false'];
-const ZERO_NUMBER_PLACEHOLDER = /^0(\.0+)?[dfDF]?$/;
-const isLiteralPlaceholder = (placeholder?: string) =>
-    LITERAL_PLACEHOLDERS.includes(placeholder?.trim()) || ZERO_NUMBER_PLACEHOLDER.test(placeholder?.trim() ?? '');
-
 // Only a field that can switch to Expression points there for a variable or a calculation.
 const numbersOnlyHint = (canSwitchToExpression: boolean) =>
     canSwitchToExpression ? "Numbers only. Switch to Expression for a variable or a calculation." : "Numbers only.";
@@ -776,9 +770,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const effectiveTargetLineRange = targetLineRange ?? contextTargetLineRange;
     const effectiveFileName = fileName ?? contextFileName;
 
-    if (isLiteralPlaceholder(field.placeholder)) {
-        field.placeholder = field.placeholder.trim() === '{}' ? 'Default' : '';
-    }
+    field.placeholder = displayPlaceholder(field);
 
     const [isHelperPaneOpen, setIsHelperPaneOpen] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(false);
