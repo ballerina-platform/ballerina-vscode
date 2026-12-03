@@ -52,6 +52,18 @@ public class SearchDatabaseManager {
     private static final String INDEX_FILE_NAME = "search-index.sqlite";
     private static final String LIKE_MATCH_RANK = "100000000.0";
     /**
+     * A module name as the words a sanitized query would spell it: {@code edifact.d03a.finance} reads
+     * {@code edifact d03a finance}, which is what {@link #sanitizeQuery(String)} makes of a query typed as the module
+     * name. {@code LIKE} then compares the two without regard to ASCII case.
+     */
+    private static final String MODULE_NAME_WORDS = "REPLACE(REPLACE(module_name, '.', ' '), '_', ' ')";
+    /**
+     * A function name as the words of a sanitized query run together: {@code 'map} reads {@code map} and
+     * {@code get_data} reads {@code getdata}, which is what a query of {@code map}, {@code get_data} or
+     * {@code get data} makes of it. {@code LIKE} then compares the two without regard to ASCII case.
+     */
+    private static final String FUNCTION_NAME_WORDS = "REPLACE(LTRIM(function_name, ''''), '_', '')";
+    /**
      * Takes each module's own rows {@code (pkg_skip, pkg_skip + pkg_take]} out of the per-module
      * {@code ROW_NUMBER()} its subquery assigns. Half-open, so the ranges of consecutive pages tile without
      * duplicating or dropping a row. Only correct together with {@link #rangePairsJoin(int)}, which is what carries
@@ -185,12 +197,26 @@ public class SearchDatabaseManager {
                         WHERE %NAME_MATCH%%ORG_FILTER%
                     )
                     GROUP BY id
+                    -- A query that names a function or a module puts it first: a function whose name it is, then
+                    -- the module it names in full, then a module whose name ends with it. FTS ranks tie in large
+                    -- blocks, so without the module tiers a module named by the query sinks under every module
+                    -- whose name merely starts with the query. The function comes ahead of the module, or the
+                    -- module's every function would push the exact match off the page: lang.map's 14 functions
+                    -- would take a page of 12 from array:map for the query "map".
                     -- package_org separates same-named modules from different organizations, and id is unique
                     -- per grouped row, so the order is total: equal-ranked rows can't swap between pages and
                     -- duplicate or drop across a LIMIT/OFFSET boundary.
-                    ORDER BY rank, function_name, module_name, package_org, id
+                    ORDER BY CASE
+                                 WHEN %FUNCTION_WORDS% LIKE ? THEN 0
+                                 WHEN %MODULE_WORDS% LIKE ? THEN 1
+                                 WHEN (' ' || %MODULE_WORDS%) LIKE ? THEN 2
+                                 ELSE 3
+                             END,
+                             rank, function_name, module_name, package_org, id
                     LIMIT ?
                     OFFSET ?;""".replace("%LIKE_MATCH_RANK", LIKE_MATCH_RANK)
+                    .replace("%FUNCTION_WORDS%", FUNCTION_NAME_WORDS)
+                    .replace("%MODULE_WORDS%", MODULE_NAME_WORDS)
                     .replace("%NAME_MATCH%", String.join(" AND ",
                             Collections.nCopies(queryWords.length, "f.name LIKE ? COLLATE NOCASE")))
                     .replace("%ORG_FILTER%", orgFilter);
@@ -210,6 +236,13 @@ public class SearchDatabaseManager {
             if (org != null) {
                 // Empty queries have one predicate; searched queries bind the second (LIKE) branch here.
                 stmt.setString(paramIndex++, org);
+            }
+            if (!sanitizedQuery.isEmpty()) {
+                // A sanitized query holds only letters, digits and spaces, so it carries no LIKE wildcard of its own.
+                String words = String.join(" ", queryWords);
+                stmt.setString(paramIndex++, String.join("", queryWords));
+                stmt.setString(paramIndex++, words);
+                stmt.setString(paramIndex++, "% " + words);
             }
             page.bind(stmt, paramIndex);
         }, rs -> readRow(rs, "function_name", "function_description"));
