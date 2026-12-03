@@ -97,6 +97,7 @@ import {
     toIntegrationRelative
 } from "./utils";
 import { getBalaDirPath, getBalaPath } from "./bala";
+import { resolveArchiveEntryPath } from "../../utils/archive-path";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 
 export class CommonRpcManager implements CommonRPCAPI {
@@ -456,7 +457,12 @@ export class CommonRpcManager implements CommonRPCAPI {
                 }
 
                 var isDir = entry.type === "Directory";
-                var fullpath = path.join(selectedPath, entry.path);
+                var fullpath = resolveArchiveEntryPath(selectedPath, entry.path);
+                if (!fullpath) {
+                    extractionError = new Error(`Invalid entry path "${entry.path}" in the sample archive.`);
+                    entry.autodrain();
+                    return;
+                }
                 var directory = isDir ? fullpath : path.dirname(fullpath);
 
                 try {
