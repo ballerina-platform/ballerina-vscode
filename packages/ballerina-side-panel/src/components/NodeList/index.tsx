@@ -39,6 +39,7 @@ import GroupList from "../GroupList";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { getExpandedCategories, setExpandedCategories, getDefaultExpandedState } from "../../utils/localStorage";
 import { ConnectionListItem } from "@wso2/wso2-platform-core";
+import { cloudName as defaultCloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import {
     CURRENT_INTEGRATION_CATEGORY_TITLE,
     getCategoryActions,
@@ -392,6 +393,8 @@ interface NodeListProps {
     onImportDevantConn?: (devantConn: ConnectionListItem) => void;
     onLinkDevantProject?: () => void;
     onRefreshDevantConnections?: () => void;
+    /** The cloud's name as the person knows it, for the cloud connection actions. */
+    cloudName?: string;
     searchText?: string;
     panelBodySx?: React.CSSProperties;
     alwaysCollapsedCategories?: string[];
@@ -427,6 +430,7 @@ export function NodeList(props: NodeListProps) {
         onImportDevantConn,
         onLinkDevantProject,
         onRefreshDevantConnections,
+        cloudName = defaultCloudName(),
         panelBodySx,
         alwaysCollapsedCategories,
         alwaysExpandedCategories,
@@ -735,6 +739,7 @@ export function NodeList(props: NodeListProps) {
                         }}
                         onSelect={handleAddNode}
                         onImportDevantConn={onImportDevantConn}
+                        cloudName={cloudName}
                         enableSingleNodeDirectNav={enableSingleNodeDirectNav}
                     />
                 ))
@@ -841,7 +846,7 @@ export function NodeList(props: NodeListProps) {
                                                         if (!propsHandler || !handler) return null;
 
                                                         const tooltipText = (action.handlerKey === "onAddConnection" && connectionAddLabel)
-                                                            || action.tooltip || addButtonLabel || "";
+                                                            || (typeof action.tooltip === "function" ? action.tooltip(cloudName) : action.tooltip) || addButtonLabel || "";
                                                         
                                                         return (
                                                             <Tooltip key={`${group.title}-${actionIndex}`} content={tooltipText}>

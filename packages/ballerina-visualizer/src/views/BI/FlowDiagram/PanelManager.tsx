@@ -19,6 +19,7 @@
 import { useEffect, useRef, ReactNode } from "react";
 import { Button, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { PanelContainer, NodeList, CardList, ExpressionFormField } from "@wso2/ballerina-side-panel";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import {
     FlowNode,
     LineRange,
@@ -185,6 +186,7 @@ interface PanelManagerProps {
 }
 
 export function PanelManager(props: PanelManagerProps) {
+    const cloud = useCloudName();
     const {
         showSidePanel,
         sidePanelView,
@@ -295,6 +297,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onImportDevantConn={onImportDevantConn}
                         onLinkDevantProject={onLinkDevantProject}
                         onRefreshDevantConnections={onRefreshDevantConnections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -316,6 +319,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onLoadMoreSection={onLoadMoreFunctionSection}
                         sectionsWithMore={functionSectionsWithMore}
                         loadingSections={loadingFunctionSections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -330,6 +334,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Durable Workflows"}
                         searchPlaceholder={"Search durable workflows"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -345,6 +350,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Activities"}
                         searchPlaceholder={"Search activities"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -370,6 +376,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Natural Functions"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -386,6 +393,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Data Mappers"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -401,6 +409,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search agents"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -417,6 +426,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchModelProvider?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -447,6 +457,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchVectorStore?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -479,6 +490,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -511,6 +523,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -534,7 +547,7 @@ export function PanelManager(props: PanelManagerProps) {
                         categories={[]}
                         onSelect={onSelectNode}
                         onClose={onClose}
-                        title={"WSO2 Cloud Knowledge Bases"}
+                        title={`${cloud} Knowledge Bases`}
                         searchPlaceholder={"Search knowledge bases"}
                         onBack={canGoBack ? onBack : undefined}
                         extraSection={wso2CloudKbListSection}
@@ -556,6 +569,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -588,6 +602,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -669,6 +684,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"All Components"}
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -713,6 +729,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
                         onShowMoreFunctions={onShowMoreFunctions}
+                        cloudName={cloud}
                     />
                 );
 

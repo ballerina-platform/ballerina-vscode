@@ -19,7 +19,7 @@
 import React, { useEffect, useRef } from "react";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import type { CloudAccess } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { IntroText } from "../AddConnectionPopup/styles";
 
 /** Whether WSO2 Integrator is signed in to WSO2 Cloud but this extension may not use the sign-in. */
@@ -63,6 +63,7 @@ interface CloudAccessNoticeProps {
 export function CloudAccessNotice(props: CloudAccessNoticeProps) {
     const { purpose } = props;
     const { platformExtState, loginToDevant } = usePlatformExtContext();
+    const cloud = useCloudName();
     const access = platformExtState?.cloudAccess;
     if (!platformExtState?.isExtInstalled || !isCloudAccessMissing(access)) {
         return null;
@@ -70,8 +71,8 @@ export function CloudAccessNotice(props: CloudAccessNoticeProps) {
     return (
         <IntroText>
             {access === "declined"
-                ? "Ballerina was not allowed to use your WSO2 Cloud sign-in. "
-                : "You are signed in to WSO2 Cloud, but Ballerina is not allowed to use that sign-in yet. "}
+                ? `Ballerina was not allowed to use your ${cloud} sign-in. `
+                : `You are signed in to ${cloud}, but Ballerina is not allowed to use that sign-in yet. `}
             <VSCodeLink onClick={loginToDevant}>Allow access</VSCodeLink> {purpose}
         </IntroText>
     );

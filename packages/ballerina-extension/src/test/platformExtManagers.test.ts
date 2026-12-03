@@ -23,6 +23,7 @@ let cloudPlatform: string | undefined;
 
 jest.mock("../utils/cloud-auth", () => ({
     getCloudPlatform: () => cloudPlatform,
+    currentCloudName: () => jest.requireActual("@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces").cloudName(cloudPlatform),
     getPlatformGate: async (): Promise<undefined> => undefined,
     onDidChangeCloudSessions: () => ({ dispose: () => undefined }),
 }));
@@ -38,6 +39,7 @@ jest.mock("@wso2/ballerina-core", () => ({ isSamePath: jest.fn() }));
 // What the managers reach of the running extension; none of it is used here.
 jest.mock("../rpc-managers/bi-diagram/rpc-manager", () => ({ BiDiagramRpcManager: class {} }));
 jest.mock("../views/visualizer/webview", () => ({ VisualizerWebview: {} }));
+jest.mock("../views/ai-panel/webview", () => ({ AiPanelWebview: {} }));
 jest.mock("../features/devant/add-construct-prompt", () => ({ promptToAddConstruct: jest.fn() }));
 jest.mock("../features/devant/integration-type", () => ({ confirmListenerAlongside: jest.fn() }));
 jest.mock("../utils/config", () => ({ getOrgPackageName: jest.fn() }));
