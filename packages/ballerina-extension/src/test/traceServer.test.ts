@@ -56,6 +56,7 @@ describe("escapeMarkdown", () => {
 
     it("escapes table pipes and keeps the text on one line", () => {
         expect(escapeMarkdown("a|b\nc")).toBe("a\\|b c");
+        expect(escapeMarkdown("a\r\nb\rc")).toBe("a b c");
     });
 
     it("leaves plain text unchanged", () => {
