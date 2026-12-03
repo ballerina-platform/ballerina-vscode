@@ -19,6 +19,7 @@ import * as vscode from 'vscode';
 import { Trace, Span } from './trace-server';
 import { TraceServer } from './trace-server';
 import { TracerMachine } from './tracer-machine';
+import { escapeMarkdown } from './utils';
 
 /**
  * Represents a trace node in the tree view
@@ -618,12 +619,12 @@ export class TraceTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
      * Build a rich markdown tooltip for a trace
      */
     private buildTraceTooltip(trace: Trace): vscode.MarkdownString {
+        // Span data comes from the traced program, so it is escaped and the hover is not trusted.
         const md = new vscode.MarkdownString();
-        md.isTrusted = true;
 
-        md.appendMarkdown(`**Trace ID:** \`${trace.traceId}\`\n\n`);
-        md.appendMarkdown(`**Resource:** ${trace.resource.name}\n\n`);
-        md.appendMarkdown(`**Scope:** ${trace.scope.name}\n\n`);
+        md.appendMarkdown(`**Trace ID:** \`${trace.traceId.replace(/`/g, '')}\`\n\n`);
+        md.appendMarkdown(`**Resource:** ${escapeMarkdown(trace.resource.name)}\n\n`);
+        md.appendMarkdown(`**Scope:** ${escapeMarkdown(trace.scope.name)}\n\n`);
         md.appendMarkdown(`**Spans:** ${trace.spans.length}\n\n`);
         md.appendMarkdown(`**First Seen:** ${trace.firstSeen.toLocaleString()}\n\n`);
         md.appendMarkdown(`**Last Seen:** ${trace.lastSeen.toLocaleString()}\n\n`);
@@ -635,9 +636,7 @@ export class TraceTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
             md.appendMarkdown(`**Root Span Attributes:**\n\n`);
             md.appendMarkdown(`| Key | Value |\n|---|---|\n`);
             for (const attr of root.attributes) {
-                // Escape pipes in values for the markdown table
-                const val = attr.value.replace(/\|/g, '\\|');
-                md.appendMarkdown(`| ${attr.key} | ${val} |\n`);
+                md.appendMarkdown(`| ${escapeMarkdown(attr.key)} | ${escapeMarkdown(attr.value)} |\n`);
             }
         }
 
@@ -653,4 +652,3 @@ export class TraceTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
         this._onDidChangeTreeData.dispose();
     }
 }
-

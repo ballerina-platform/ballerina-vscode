@@ -476,7 +476,8 @@ export const TraceServer: TraceServer = {
             return;
         }
 
-        server = app.listen(port, () => {
+        // Loopback only: the runtime sends spans to localhost, and nothing else should reach the server.
+        server = app.listen(port, '127.0.0.1', () => {
             resolve();
         });
         server.on('error', (error) => {

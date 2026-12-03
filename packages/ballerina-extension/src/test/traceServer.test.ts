@@ -1,0 +1,65 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import * as net from "net";
+import * as os from "os";
+
+import { TraceServer } from "../features/tracing/trace-server";
+import { escapeMarkdown } from "../features/tracing/utils";
+
+const PORT = 59591;
+
+function canConnect(host: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        const socket = net.connect({ host, port: PORT });
+        socket.once("connect", () => { socket.destroy(); resolve(true); });
+        socket.once("error", () => resolve(false));
+    });
+}
+
+describe("trace server", () => {
+    beforeAll(() => TraceServer.start(PORT));
+    afterAll(() => TraceServer.stop());
+
+    it("accepts connections on the loopback address", async () => {
+        expect(await canConnect("127.0.0.1")).toBe(true);
+    });
+
+    it("does not accept connections on other interfaces", async () => {
+        const external = Object.values(os.networkInterfaces()).flat()
+            .find((i) => i && i.family === "IPv4" && !i.internal);
+        if (!external) {
+            return; // No non-loopback interface on this machine.
+        }
+        expect(await canConnect(external.address)).toBe(false);
+    });
+});
+
+describe("escapeMarkdown", () => {
+    it("escapes link syntax so the text renders literally", () => {
+        expect(escapeMarkdown("[open](command:x.y)")).toBe("\\[open\\]\\(command:x\\.y\\)");
+    });
+
+    it("escapes table pipes and keeps the text on one line", () => {
+        expect(escapeMarkdown("a|b\nc")).toBe("a\\|b c");
+    });
+
+    it("leaves plain text unchanged", () => {
+        expect(escapeMarkdown("service name 42")).toBe("service name 42");
+    });
+});

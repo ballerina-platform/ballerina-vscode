@@ -393,12 +393,28 @@ function preprocessLatex(text: string): string {
     if (!text || typeof text !== 'string') return text;
 
     // Convert display math \[...\] to $$...$$
-    let processed = text.replace(/\\\[(.*?)\\\]/gs, (_, math) => `$$${math}$$`);
+    let processed = replaceDelimited(text, '\\[', '\\]', math => `$$${math}$$`);
 
     // Convert inline math \(...\) to $...$
-    processed = processed.replace(/\\\((.*?)\\\)/gs, (_, math) => `$${math}$`);
+    processed = replaceDelimited(processed, '\\(', '\\)', math => `$${math}$`);
 
     return processed;
+}
+
+// Replaces each open...close pair, matching each open with the next close. Same result as a lazy
+// regex, but an indexOf scan runs in linear time on input with many opens and no close.
+function replaceDelimited(text: string, open: string, close: string, wrap: (inner: string) => string): string {
+    let result = '';
+    let i = 0;
+    while (true) {
+        const start = text.indexOf(open, i);
+        if (start === -1) break;
+        const end = text.indexOf(close, start + open.length);
+        if (end === -1) break;
+        result += text.slice(i, start) + wrap(text.slice(start + open.length, end));
+        i = end + close.length;
+    }
+    return result + text.slice(i);
 }
 
 // Check if text might contain markdown syntax
