@@ -1,0 +1,12 @@
+{
+    "description": "a state reported again is no change: each sign-in and sign-out is told once, in order",
+    "start": { "session": false, "integrator": false },
+    "changes": [
+        { "session": true, "integrator": true },
+        { "session": true, "integrator": true },
+        { "session": false, "integrator": false },
+        { "session": false, "integrator": false },
+        { "session": true, "integrator": false }
+    ],
+    "expected": [true, false, true]
+}

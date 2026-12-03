@@ -481,4 +481,29 @@ describe("NodeList (rpc-driven)", () => {
             .filter((el) => el.textContent === label && el.children.length === 0);
         expect(showingTheName).toHaveLength(1);
     });
+
+    // The cloud's name reaches the Connections actions and, through GroupList, an unused connection's card.
+    it.each([
+        ["the name it is given", "WSO2 Cloud", "WSO2 Cloud"],
+        ["Choreo Cloud when it is given none", undefined, "Choreo Cloud"],
+    ])("names the cloud in the cloud connection tooltips: %s", async (_case, cloudName, shown) => {
+        const unused = { title: "orders", items: [] as any[], devant: { name: "orders" }, unusedDevantConn: true };
+        const { findByTestId } = renderWithRpc(
+            <NodeList
+                {...props([{ title: "Connections", items: [unused] }])}
+                cloudName={cloudName}
+                onLinkDevantProject={jest.fn()}
+                onRefreshDevantConnections={jest.fn()}
+                onImportDevantConn={jest.fn()}
+            />,
+            fakeRpc()
+        );
+
+        await findByTestId("node-list-action-onLinkDevantProject");
+        const html = document.body.innerHTML;
+        for (const text of [`Use ${shown} Connections`, `Refresh ${shown} Connections`, `Unused ${shown} Connection`, `Import and use this ${shown} connection`]) {
+            expect(html).toContain(text);
+        }
+        expect(html).not.toContain(shown === "WSO2 Cloud" ? "Choreo Cloud" : "WSO2 Cloud");
+    });
 });

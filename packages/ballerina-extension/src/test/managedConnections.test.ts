@@ -29,6 +29,7 @@ let access: CloudAccess = "connected";
 
 jest.mock("../utils/cloud-auth", () => ({
     describeCloudAccess: jest.requireActual("../utils/cloud-auth").describeCloudAccess,
+    currentCloudName: jest.requireActual("../utils/cloud-auth").currentCloudName,
     getPlatformGate: async () => ({}),
     readCloudAccess: async () => access,
     withPlatformAPI: async (call: (api: unknown) => Promise<unknown>) => call(connected ? { request } : undefined),
@@ -86,7 +87,7 @@ describe("managed connections", () => {
     it("says to sign in when there is no session", async () => {
         connected = false;
         access = "signed-out";
-        await expect(getManagedLibraries()).rejects.toThrow("Not signed in to WSO2 Cloud. Sign in to continue. Managed connections need WSO2 Cloud.");
+        await expect(getManagedLibraries()).rejects.toThrow("Not signed in to Choreo Cloud. Sign in to continue. Managed connections need Choreo Cloud.");
         expect(request).not.toHaveBeenCalled();
     });
 

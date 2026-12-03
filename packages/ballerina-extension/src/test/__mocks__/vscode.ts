@@ -170,6 +170,9 @@ const sessionListeners = new Set<(event: SessionsChangeEvent) => unknown>();
 export const authentication = {
     getSession: (_providerId: string, _scopes: readonly string[], _options?: unknown): Promise<{ accessToken: string } | undefined> =>
         Promise.resolve(undefined),
+    // Not listed by default, as in an editor where the provider is not registered; tests assign it.
+    getAccounts: (_providerId: string): Promise<readonly { id: string; label: string }[]> =>
+        Promise.reject(new Error("No authentication provider is registered.")),
     onDidChangeSessions: (listener: (event: SessionsChangeEvent) => unknown) => {
         sessionListeners.add(listener);
         return { dispose: () => sessionListeners.delete(listener) };

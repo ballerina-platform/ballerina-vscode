@@ -41,7 +41,7 @@ import {
     ErrorDetailsText,
 } from "../styles";
 import { ConnectionListItem, DatabaseRequestStatusEnum } from "@wso2/wso2-platform-core";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
 import { devantIdsOf, hasDevantProject } from "../DevantLegacyConnections/utils";
 import { dbCredentialsToFieldValues, buildDbPropertiesFromFieldValues, fieldValuesToDbConfig } from "../DevantConnections/utils";
@@ -220,6 +220,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
     });
     const [tableSearch, setTableSearch] = useState("");
     const { platformExtState, platformRpcClient } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     const steps = ["Introspect Database", "Select Tables"];
 
@@ -249,7 +250,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                 })
 
                 if(marketplaceItem?.resourceDetails?.status !== DatabaseRequestStatusEnum.Active) {
-                    throw new Error("Selected WSO2 Cloud database is not active. Please select an active database to proceed.");
+                    throw new Error(`Selected ${cloud} database is not active. Please select an active database to proceed.`);
                 }
 
                 const serverId = marketplaceItem?.resourceDetails?.databaseServerId;
@@ -323,14 +324,14 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                     // WSO2 Cloud does not hand secret values back; connecting with them blank would only fail.
                     // The credentials step and its connect action are shown instead, prefilled with the rest.
                     setIsDevantDb(false);
-                    setConnectionError(`WSO2 Cloud does not return secret values. Enter ${unresolvedSecrets.join(", ")} here to connect.`);
+                    setConnectionError(`${cloud} does not return secret values. Enter ${unresolvedSecrets.join(", ")} here to connect.`);
                     return;
                 }
                 handleConnectAndIntrospect(dbProperties);
             }
         } catch (error) {
             console.error(">>> Error fetching WSO2 Cloud database credentials", error);
-            setConnectionError("Unable to fetch database credentials from WSO2 Cloud connection. Please try again.");
+            setConnectionError(`Unable to fetch database credentials from ${cloud} connection. Please try again.`);
             setLsErrorDetails({ errorMessage: error instanceof Error ? error.message : String(error) });
         } finally {
             setIsFetchingDevantCreds(false)
@@ -646,7 +647,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
         return (
             <>
                 <ContentContainer hasFooterButton={true}>
-                    {isFetchingDevantCreds ? <LoadingRing message="Loading WSO2 Cloud Database Credentials..." />: renderStepContent(1)}
+                    {isFetchingDevantCreds ? <LoadingRing message={`Loading ${cloud} Database Credentials...`} />: renderStepContent(1)}
                 </ContentContainer>
                 <FooterContainer>
                     <ActionButton

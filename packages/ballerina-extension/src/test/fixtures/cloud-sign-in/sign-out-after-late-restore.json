@@ -1,0 +1,6 @@
+{
+    "description": "signed in at window start before WSO2 Integrator restored its session, then signed out — the sign-out is seen",
+    "start": { "session": true, "integrator": false },
+    "changes": [{ "session": false, "integrator": false }],
+    "expected": [false]
+}

@@ -175,8 +175,8 @@ describe("WSO2 Cloud connection names clash by the env vars they write", () => {
     });
 
     it("rejects a name whose env-var prefix an existing cloud connection writes", () => {
-        expect(isValidDevantConnName("Orders", ["orders"], [], false)).toBe("A WSO2 Cloud connection with this name already exists");
-        expect(isValidDevantConnName("orders_api", ["orders-api"], [], false)).toBe("A WSO2 Cloud connection with this name already exists");
+        expect(isValidDevantConnName("Orders", ["orders"], [], false)).toBe("A Choreo Cloud connection with this name already exists");
+        expect(isValidDevantConnName("orders_api", ["orders-api"], [], false)).toBe("A Choreo Cloud connection with this name already exists");
         expect(isValidDevantConnName("Orders", ["orders"], [], true)).toBeUndefined();
         expect(isValidDevantConnName("Orders", ["stock"], ["orders"], false)).toBeUndefined();
         expect(isValidDevantConnName("orders", ["stock"], ["orders"], false)).toBe("Duplicate connection name");

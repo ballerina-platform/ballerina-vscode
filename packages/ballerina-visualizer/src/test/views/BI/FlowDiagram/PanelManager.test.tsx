@@ -43,6 +43,7 @@ jest.mock("../../../../views/BI/Forms/FlowNodeForm", () => {
     return { __esModule: true, default: FlowNodeForm, FlowNodeForm };
 });
 jest.mock("../../../../views/BI/HelperView", () => ({ HelperView: (): null => null }));
+jest.mock("../../../../providers/platform-ext-ctx-provider", () => ({ useCloudName: () => "Choreo Cloud" }));
 jest.mock("../../../../utils/bi", () => ({ getContainerTitle: () => "", getSubPanelWidth: (): undefined => undefined }));
 jest.mock("../../../../components/ConnectionSelector", () => ({
     ConnectionConfig: (): null => null, ConnectionCreator: (): null => null, ConnectionSelectionList: (): null => null,
