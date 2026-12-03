@@ -563,7 +563,9 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
 
                 const edits = { textEdits: res.textEdits, preformatted: res.formatted, resolveMissingDependencies: false };
 
-                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: 'Service and Listener Creation' });
+                // The agent's Automation trigger writes main, which is reported as an automation, not a service.
+                const artifactType = params.serviceInitModel?.moduleName === "automation" ? DIRECTORY_MAP.AUTOMATION : DIRECTORY_MAP.SERVICE;
+                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType }, description: 'Service and Listener Creation' });
                 let result: UpdatedArtifactsResponse = {
                     artifacts: artifacts,
                     validationErrors: getValidationWarnings(res.validationErrors)

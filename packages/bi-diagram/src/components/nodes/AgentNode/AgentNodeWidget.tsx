@@ -1218,7 +1218,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     };
 
     const canDeleteTrigger = (usage: AgentUsage) =>
-        Boolean(usage.trigger) && Boolean(agentNode?.onDeleteTrigger);
+        (Boolean(usage.trigger) || usage.type === "automation") && Boolean(agentNode?.onDeleteTrigger);
 
     const canTryTrigger = (usage: AgentUsage) =>
         Boolean(usage.tryIt) && Boolean(agentNode?.onTryTrigger);

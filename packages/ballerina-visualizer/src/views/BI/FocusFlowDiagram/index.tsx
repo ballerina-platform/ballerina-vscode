@@ -60,6 +60,7 @@ import {
     agentCallerProtocols,
     enteringUsageKeys,
     removeAgentTrigger,
+    deleteComponentAt,
     findAgentUsages,
     getAgentTriggerScopes,
     findAgentToolTargets,
@@ -399,27 +400,42 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         }
     };
 
-    const deleteAgentTrigger = async (usage: AgentUsage) => {
-        const trigger = usage.trigger;
-        if (!trigger) {
-            return;
+    type TriggerRemoval = { run: () => Promise<unknown>; noun: "endpoint" | "trigger" };
+
+    const confirmedRemoval = async (usage: AgentUsage): Promise<TriggerRemoval | undefined> => {
+        if (usage.type === "automation") {
+            const choice = await rpcClient.getCommonRpcClient().showInformationModal({
+                message: "Are you sure you want to delete the automation?",
+                detail: "The agent will no longer run when the integration starts.",
+                items: ["Delete Trigger"],
+            });
+            return choice === "Delete Trigger"
+                ? { run: () => deleteComponentAt(rpcClient, usage.label, usage.documentUri, usage.position), noun: "trigger" }
+                : undefined;
         }
-        const scope = await confirmTriggerDeletion(rpcClient, usage);
-        if (!scope) {
+        const scope = usage.trigger && await confirmTriggerDeletion(rpcClient, usage);
+        return scope
+            ? { run: () => removeAgentTrigger(rpcClient, usage.trigger, scope), noun: scope === "endpoint" ? "endpoint" : "trigger" }
+            : undefined;
+    };
+
+    const deleteAgentTrigger = async (usage: AgentUsage) => {
+        const removal = await confirmedRemoval(usage);
+        if (!removal) {
             return;
         }
         setShowProgressIndicator(true);
         deletingTriggerRef.current = true;
         try {
             // Queued with the tool edits, so its changes never join a tool deletion's undo step.
-            await serializeAgentToolsEdit(() => removeAgentTrigger(rpcClient, trigger, scope));
+            await serializeAgentToolsEdit(removal.run);
             usagesDirtyRef.current = true;
             usagesContentRef.current++;
             refreshFocusModel();
         } catch (error) {
             console.error(">>> agent focus: failed to delete trigger", error);
             rpcClient.getCommonRpcClient().showErrorMessage({
-                message: `Unable to delete the ${scope === "endpoint" ? "endpoint" : "trigger"}. `
+                message: `Unable to delete the ${removal.noun}. `
                     + "Some changes may have been applied. Review the source before retrying.",
             });
         } finally {
