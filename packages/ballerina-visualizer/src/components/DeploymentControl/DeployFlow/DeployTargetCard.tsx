@@ -230,12 +230,14 @@ interface DeployedStateProps {
     on: Record<"deployBuild" | "commitAndPush" | "sourceControl" | "tryIt" | "copyEndpoint" | "console" | "configure", () => void> & { rebuild?: () => void };
 }
 
+// An agent's missing values are its running deployment's, which Agent Manager reports active though the agent can't start: Try It can't work.
+const deploymentLacksValues = (status: DeployStatus, isAgent: boolean) => isAgent && !!status.unsetConfigs && (!!status.pendingChanges || !status.built);
+
 function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStateProps) {
     const newBuild = !status.pendingChanges && status.built;
     const newCommit = !status.pendingChanges && !newBuild && on.rebuild ? undeployedCommit(status) : undefined;
-    // Agent Manager reports an agent's deployment active even when the agent can't start without these values.
     const unsetConfigs = !newBuild ? status.unsetConfigs : undefined;
-    // The card keeps one primary action: pushing changes, deploying a newer build or setting values comes before the deployment's own.
+    // The card keeps one primary action: setting values, pushing changes or deploying a newer build comes before the deployment's own.
     const mainAction = status.pendingChanges || newBuild || newCommit || unsetConfigs ? "secondary" : "primary";
     return (
         <>
@@ -265,17 +267,19 @@ function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStatePro
                     <BuildAndDeploy busy={busy} onClick={on.rebuild!} secondary={!!unsetConfigs} />
                 </Stack>
             )}
-            <Actions>
-                {/* vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one. */}
-                {isAgent ? (
-                    <Button key={mainAction} appearance={mainAction} onClick={on.tryIt}>
-                        <PlayLabel>Try It</PlayLabel>
-                    </Button>
-                ) : (
-                    <Button key={mainAction} appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
-                )}
-                <Button appearance="secondary" onClick={on.console}>View in Console</Button>
-            </Actions>
+            {!deploymentLacksValues(status, isAgent) && (
+                <Actions>
+                    {/* vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one. */}
+                    {isAgent ? (
+                        <Button key={mainAction} appearance={mainAction} onClick={on.tryIt}>
+                            <PlayLabel>Try It</PlayLabel>
+                        </Button>
+                    ) : (
+                        <Button key={mainAction} appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
+                    )}
+                    <Button appearance="secondary" onClick={on.console}>View in Console</Button>
+                </Actions>
+            )}
         </>
     );
 }
@@ -298,8 +302,9 @@ const linkedRebuild = (status: DeployStatus, backend: DeployBackend, rebuild: ()
 
 // The menu holds only what the card's body doesn't already show as a button.
 function cardMenu(status: DeployStatus, isAgent: boolean, canDeployBuild: boolean, on: Record<"redeploy" | "copyEndpoint" | "console" | "signOut", () => void> & { rebuild?: () => void }) {
-    // With configurations to set, Configure in Console takes the built state's console button, so View in Console moves here.
-    const consoleButtonShown = !isRunning(status) && ((!!status.built && canDeployBuild && !status.unsetConfigs) || !!status.deployed);
+    const builtCard = !!status.built && canDeployBuild && !(status.deployed && status.built.state === "built");
+    // Where Configure in Console takes the body's console button, View in Console moves here.
+    const consoleButtonShown = !isRunning(status) && (builtCard ? !status.unsetConfigs : !!status.deployed && !deploymentLacksValues(status, isAgent));
     // A linked integration redeploys by building its branch again; the wizard would create another one.
     const redeploy = status.linked ? (!isRunning(status) && on.rebuild) : on.redeploy;
     return [
