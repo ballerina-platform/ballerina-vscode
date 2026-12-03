@@ -413,16 +413,16 @@ function integrationBuildUrl(api: CloudApi, project: string, integration: string
     return buildId ? `${page}?${new URLSearchParams({ buildId })}` : page;
 }
 
-// WSO2 Cloud manages an AI agent in Agent Manager, so its console page is the agent's there.
-async function agentConsoleUrl(projectPath: string): Promise<string | undefined> {
+// WSO2 Cloud manages an AI agent in Agent Manager, so its console page, or its project's, is there.
+async function agentConsoleUrl(projectPath: string, page: "agent" | "project" = "agent"): Promise<string | undefined> {
     const api = await signedInApi();
     const linked = api && linkedIntegration(api, projectPath);
     const orgHandle = api?.getAuthState().session?.org.handle;
     if (!linked || !orgHandle || (linked.integration as Partial<Component>).componentType !== "aiAgent") {
         return undefined;
     }
-    const project = encodeURIComponent(linked.project);
-    return `${consoleOrgUrl(agentManagerCloudConsoleUrl(), orgHandle)}/project/${project}/agents/${encodeURIComponent(linked.integration.id)}`;
+    const projectUrl = `${consoleOrgUrl(agentManagerCloudConsoleUrl(), orgHandle)}/project/${encodeURIComponent(linked.project)}`;
+    return page === "project" ? projectUrl : `${projectUrl}/agents/${encodeURIComponent(linked.integration.id)}`;
 }
 
 // The Try It page of the environment the agent deploys to, the pipeline's first, as a self-hosted agent's Try It opens it.
@@ -493,6 +493,10 @@ const ACTIONS: Record<CloudDeployAction, Action> = {
     openDeploymentSettings: (projectPath) =>
         openDeploymentSettings(projectPath).catch((error) => vscode.window.showWarningMessage(`Couldn't open the configurations: ${errorText(error)}`)),
     openProjectInConsole: async (projectPath) => {
+        const agentProjectUrl = await agentConsoleUrl(projectPath, "project");
+        if (agentProjectUrl) {
+            return vscode.env.openExternal(vscode.Uri.parse(agentProjectUrl));
+        }
         const api = await signedInApi();
         await openOrgConsole({ project: api && (linkedIntegration(api, projectPath)?.project ?? api.getSelectedContext()?.projectName) });
     },
