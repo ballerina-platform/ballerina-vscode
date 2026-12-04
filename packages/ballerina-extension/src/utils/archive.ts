@@ -34,8 +34,9 @@ export function resolveArchiveEntryPath(root: string, entryPath: string): string
 /**
  * Extracts the zip archive at `zipPath` into `destDir`. Rejects on the first read, parse, or write error,
  * or on an entry whose path would land outside `destDir`, and skips the entries after it.
- * Settles only after every file write it started has closed. On a read or parse error it closes the writes
- * still open, because unzipper does not end the entry it was reading, for example in a truncated archive.
+ * Settles only after the archive file and every file write it started have closed. On a read or parse error
+ * it closes the writes still open, because unzipper does not end the entry it was reading, for example in a
+ * truncated archive.
  */
 export function extractArchive(zipPath: string, destDir: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -51,11 +52,15 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
                 return;
             }
             settled = true;
+            // Piping does not close the archive file when the parser fails, or when it stops reading early.
+            readStream.destroy();
             Promise.all(writes).then(() => (failure ? reject(failure) : resolve()));
         };
 
         const readStream = fs.createReadStream(zipPath);
         const parseStream = unzipper.Parse();
+        // The caller may delete the archive on failure, which fails on Windows while the file is open.
+        writes.push(new Promise((done) => readStream.on("close", () => done())));
 
         const abort = (message: string) => {
             fail(message);
@@ -116,11 +121,20 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
     });
 }
 
+/** Thrown by `extractSampleFolder` when the sample folder already exists, for example from another run. */
+export class SampleFolderExistsError extends Error {
+    constructor(readonly folder: string) {
+        super(`"${folder}" already exists.`);
+        this.name = "SampleFolderExistsError";
+    }
+}
+
 /**
  * Extracts the `name` folder of the zip archive at `zipPath` to `parentDir/name`. It extracts into a new
  * temporary folder in `parentDir` and moves `name` into place only on success, so a failed run leaves no
  * partial folder, and archive entries outside `name` are never written to `parentDir`.
- * Rejects, and leaves the folder alone, if `parentDir/name` exists by the time of the move.
+ * Rejects with `SampleFolderExistsError`, and leaves the folder alone, if `parentDir/name` exists by the time
+ * of the move.
  */
 export async function extractSampleFolder(zipPath: string, parentDir: string, name: string): Promise<void> {
     const tempDir = fs.mkdtempSync(path.join(parentDir, `.${name}-`));
@@ -132,7 +146,7 @@ export async function extractSampleFolder(zipPath: string, parentDir: string, na
             throw new Error(`The sample archive has no "${name}" folder.`);
         }
         if (fs.existsSync(target)) {
-            throw new Error(`"${target}" already exists.`);
+            throw new SampleFolderExistsError(target);
         }
         fs.renameSync(extracted, target);
     } finally {

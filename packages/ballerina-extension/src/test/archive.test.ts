@@ -20,7 +20,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { extractArchive, extractSampleFolder, resolveArchiveEntryPath } from "../utils/archive";
+import { extractArchive, extractSampleFolder, resolveArchiveEntryPath, SampleFolderExistsError } from "../utils/archive";
 
 const root = path.resolve("/tmp/samples");
 
@@ -133,6 +133,17 @@ describe("extractArchive", () => {
         await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to parse zip file");
     });
 
+    // /dev/fd lists the open files on Linux and macOS.
+    (fs.existsSync("/dev/fd") ? it : it.skip)("closes a bad archive before it rejects", async () => {
+        // Larger than one read chunk, so the parser fails before the file is read to the end.
+        fs.writeFileSync(zip, Buffer.alloc(300000, "<html>"));
+        const openFiles = () => fs.readdirSync("/dev/fd").length;
+        const before = openFiles();
+
+        await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to parse zip file");
+        expect(openFiles()).toBe(before);
+    });
+
     it("rejects a zip that ends in the middle of an entry", async () => {
         writeZip(zip, [["sample/main.bal", "x".repeat(1000)]]);
         fs.truncateSync(zip, 200);
@@ -190,7 +201,7 @@ describe("extractSampleFolder", () => {
         fs.writeFileSync(path.join(parent, "sample", "mine.bal"), "mine");
         writeZip(zip, [["sample/main.bal", "main"]]);
 
-        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow("already exists");
+        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow(SampleFolderExistsError);
         expect(fs.readdirSync(parent)).toEqual(["sample"]);
         expect(fs.readdirSync(path.join(parent, "sample"))).toEqual(["mine.bal"]);
     });

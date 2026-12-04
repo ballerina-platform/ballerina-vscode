@@ -96,7 +96,7 @@ import {
     toIntegrationRelative
 } from "./utils";
 import { getBalaDirPath, getBalaPath } from "./bala";
-import { extractSampleFolder } from "../../utils/archive";
+import { extractSampleFolder, SampleFolderExistsError } from "../../utils/archive";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 
 export class CommonRpcManager implements CommonRPCAPI {
@@ -452,6 +452,11 @@ export class CommonRpcManager implements CommonRPCAPI {
                     }
                 });
             }, (error: Error) => {
+                if (error instanceof SampleFolderExistsError) {
+                    // Extracted by another run in the meantime, for example a second click: same as already extracted.
+                    commands.executeCommand("vscode.openFolder", Uri.file(error.folder), true);
+                    return;
+                }
                 console.error("Extraction failed:", error);
                 window.showErrorMessage(`Sample extraction failed: ${error.message}`);
                 // Remove the zip, so the next try downloads it again instead of extracting a bad file.
