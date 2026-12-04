@@ -121,6 +121,11 @@ describe("filterToolInputSymbolDiagnostics", () => {
         { type: "int", variable: "count" },
     ];
 
+    it("filters a keyword-named input held with its quote", () => {
+        const kept = filterToolInputSymbolDiagnostics([diag("undefined symbol 'type'"), diag("undefined symbol 'other'")], [{ type: "string", variable: "'type" }]);
+        expect(kept.map((d) => d.message)).toEqual(["undefined symbol 'other'"]);
+    });
+
     it("INVARIANT: returns input unchanged when there are no tool inputs", () => {
         const corpus = [diag("undefined symbol 'code'"), diag("undefined symbol 'other'")];
         expect(filterToolInputSymbolDiagnostics(corpus, [])).toBe(corpus);

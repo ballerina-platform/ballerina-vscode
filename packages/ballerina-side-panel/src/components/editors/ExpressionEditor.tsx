@@ -32,6 +32,7 @@ import {
 import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButton";
 import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
 import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
+import { formVariables } from './FieldAssist/rowShapes';
 import { getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
 import { useFieldDiagnostics } from '../Form/useFieldDiagnostics';
@@ -550,6 +551,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
                 // A variable's value takes its type from the form's Type field, as the diagnostics do.
                 variableType: nodeInfo?.kind === "VARIABLE" ? form?.watch("type") : undefined,
                 form: { node: nodeInfo?.kind, fields: otherFieldValues(fields, form?.getValues() ?? {}, key) },
+                variables: formVariables(fields ?? [], form?.getValues() ?? {}),
                 formParts: inPopover ? otherParts(host.liveForm()?.parts(), field.label) : undefined,
                 canChangeFlow: inPopover && !!host.liveForm()?.continueInChat,
             })
