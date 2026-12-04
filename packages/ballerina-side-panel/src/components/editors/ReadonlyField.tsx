@@ -22,6 +22,7 @@ import { Button, Icon, RequiredFormInput, ThemeColors, Tooltip } from "@wso2/ui-
 import { capitalize } from "./utils";
 import styled from "@emotion/styled";
 import { FieldTypeChip } from "./FieldTypeChip";
+import { highlightRuns, useExpressionHighlights } from "./MultiModeExpressionEditor/ChipExpressionEditor/expressionHighlights";
 import { FIELD_INPUT_GAP, FIELD_RADIUS } from "./MultiModeExpressionEditor/ChipExpressionEditor/constants";
 import { BASE_CHIP_STYLES, BASE_ICON_STYLES, CHIP_TEXT_STYLES, DEFAULT_CHIP_COLOR } from "./MultiModeExpressionEditor/ChipExpressionEditor/chipStyles";
 
@@ -101,6 +102,17 @@ const Value = styled.span`
     overflow: hidden;
 `;
 
+// A type reads as source, as it does in the editable Type field.
+const TypeValue = styled.span`
+    flex: 1;
+    align-self: center;
+    padding: 4px calc(var(--design-unit) * 2px + 1px);
+    font-family: var(--vscode-editor-font-family, monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+`;
+
 const Placeholder = styled.span`
     color: var(--vscode-input-placeholderForeground);
 `;
@@ -134,11 +146,12 @@ const StyledButton = styled(Button)`
  * Returns the display value and whether it is an expression based on the
  * field's selected type.
  */
-function getDisplayInfo(field: FormField): { displayValue: string; isExpression: boolean } {
+function getDisplayInfo(field: FormField): { displayValue: string; isExpression: boolean; isType: boolean } {
     const value = typeof field.value === "string" ? field.value : String(field.value ?? "");
     const selectedType = field.types?.find(t => t.selected);
     const fieldType = selectedType?.fieldType ?? field.type;
     const isExpression = fieldType === "EXPRESSION";
+    const isType = fieldType === "TYPE";
 
     // Strip surrounding quotes only from simple string literals (no internal unescaped quotes)
     let displayValue = value;
@@ -150,7 +163,7 @@ function getDisplayInfo(field: FormField): { displayValue: string; isExpression:
         }
     }
 
-    return { displayValue, isExpression };
+    return { displayValue, isExpression, isType };
 }
 
 /**
@@ -195,7 +208,8 @@ function renderExpressionValue(value: string): React.ReactNode {
 
 export function ReadonlyField(props: ReadonlyFieldProps) {
     const { field } = props;
-    const { displayValue, isExpression } = getDisplayInfo(field);
+    const { displayValue, isExpression, isType } = getDisplayInfo(field);
+    const typeHighlights = useExpressionHighlights(isType ? displayValue : "", isType ? "type" : undefined);
 
     return (
         <Container data-testid={`readonly-field-${field.key}`}>
@@ -222,11 +236,19 @@ export function ReadonlyField(props: ReadonlyFieldProps) {
                         </svg>
                     </ExpressionRibbon>
                 )}
-                <Value>
-                    {!displayValue && field.placeholder
-                        ? <Placeholder>{field.placeholder}</Placeholder>
-                        : isExpression ? renderExpressionValue(displayValue) : displayValue}
-                </Value>
+                {isType && displayValue ? (
+                    <TypeValue title={displayValue}>
+                        {highlightRuns(displayValue, typeHighlights).map((run, index) => (
+                            <span key={index} style={run.highlight && { color: run.highlight.color }}>{run.text}</span>
+                        ))}
+                    </TypeValue>
+                ) : (
+                    <Value>
+                        {!displayValue && field.placeholder
+                            ? <Placeholder>{field.placeholder}</Placeholder>
+                            : isExpression ? renderExpressionValue(displayValue) : displayValue}
+                    </Value>
+                )}
                 <LockContainer>
                     <Tooltip content="Read only field">
                         <StyledButton appearance="icon" disabled>

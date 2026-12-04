@@ -19,6 +19,7 @@
 import FXButton from "./components/FxButton";
 import { ParsedToken } from "./utils";
 import { HelperInsertionWrap, NO_WRAP } from "./stringContext";
+import type { ExpressionHighlightKind } from "@wso2/ballerina-core";
 
 export enum HelperPaneMenuItem {
     VARIABLES = "VARIABLES",
@@ -83,5 +84,15 @@ export class ChipExpressionEditorDefaultConfiguration {
     // document is raw source and so can hold string literals and templates of its own.
     getHelperInsertionWrap(_doc: string, _pos: number): HelperInsertionWrap {
         return NO_WRAP;
+    }
+
+    // Plain-source modes colour their text with the editor's syntax colours; chip modes do not.
+    getHighlightKind(): ExpressionHighlightKind | undefined {
+        return undefined;
+    }
+
+    // Whether the helper pane stays open as the user types, filtering what it offers.
+    keepsHelperOpenWhileTyping(): boolean {
+        return false;
     }
 }

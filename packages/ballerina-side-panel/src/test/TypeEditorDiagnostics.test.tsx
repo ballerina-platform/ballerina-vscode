@@ -27,6 +27,7 @@ jest.mock("@wso2/ballerina-rpc-client", () => {
 
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
 import type { Diagnostic, LineRange } from "@wso2/ballerina-core";
 import type { FormExpressionEditorProps, FormField } from "../components/Form/types";
 import { Form } from "../components/Form";
@@ -98,12 +99,12 @@ function renderTypeField(initialDiagnostics: Diagnostic[], checkTypeDiagnostics:
     };
 }
 
-// The toolkit's text area is a web component; the editor reads the value it holds on `input`.
+// jsdom has no layout, so CodeMirror cannot place the cursor; the change listener needs a position it never reads.
 const typeInto = async (container: HTMLElement, value: string) => {
-    const textArea = container.querySelector("vscode-text-area") as HTMLElement & { value: string };
-    textArea.value = value;
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    jest.spyOn(view, "coordsAtPos").mockReturnValue({ top: 0, bottom: 0, left: 0, right: 0 });
     await act(async () => {
-        fireEvent.input(textArea);
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, userEvent: "input.type" });
     });
 };
 

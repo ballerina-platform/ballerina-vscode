@@ -16,10 +16,10 @@
  * under the License.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { EditorView } from "@codemirror/view";
 import {
     ErrorBanner,
-    FormExpressionEditor,
     FormExpressionEditorRef,
     HelperPaneHeight,
     Icon,
@@ -27,7 +27,7 @@ import {
     Tooltip,
     CompletionItem,
 } from "@wso2/ui-toolkit";
-import { FormField } from "../Form/types";
+import { FormField, HelperpaneOnChangeOptions } from "../Form/types";
 import { useFormContext } from "../../context";
 import { useDiagnosticsStore } from "../Form/DiagnosticsStore";
 import { Controller } from "react-hook-form";
@@ -46,6 +46,8 @@ import ModeSwitcher from "../ModeSwitcher";
 import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import { Ribbon } from "./MultiModeExpressionEditor/ChipExpressionEditor/components/FxButton";
 import { FieldBorderScope } from "./MultiModeExpressionEditor/ChipExpressionEditor/styles";
+import { ChipExpressionEditorComponent } from "./MultiModeExpressionEditor/ChipExpressionEditor/components/ChipExpressionEditor";
+import { TypeModeEditorConfig } from "./MultiModeExpressionEditor/Configurations";
 interface TypeEditorProps {
     field: FormField;
     openRecordEditor?: (open: boolean, newType?: string | NodeProperties) => void;
@@ -58,16 +60,11 @@ interface TypeEditorProps {
     onBlur?: () => void | Promise<void>;
 }
 
-// The ribbon carries the left corners when present.
-const textAreaSx = (hasRibbon: boolean) => ({
-    paddingInline: '0',
-    ...(hasRibbon && { '& vscode-text-area::part(control)': { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 } })
-});
-
-const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
+const EditorRibbon = ({ onClick }: { onClick?: () => void }) => {
     return (
         <Tooltip content="Add Type" containerSx={{ cursor: 'default' }}>
-            <Ribbon onClick={onClick}>
+            {/* Its mousedown is not a click outside the open picker, and leaves the focus in the field. */}
+            <Ribbon onClick={onClick} onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}>
                 <Icon name="bi-type" sx={{
                     fontSize: '12px',
                     width: '12px',
@@ -86,34 +83,29 @@ export function TypeEditor(props: TypeEditorProps) {
         handleOnTypeChange, autoFocus,
         handleNewTypeSelected
     } = props;
-    const { form, expressionEditor } = useFormContext();
+    const { form, expressionEditor, targetLineRange, fileName } = useFormContext();
     const { control } = form;
     // Set when the field offers another mode besides the type editor, such as the expression mode of a typedesc.
     const modeSwitcherContext = useModeSwitcherContext();
     const showModeSwitcher = modeSwitcherContext?.isModeSwitcherEnabled && !field.hideModeSwitcher;
     const {
         referenceTypes,
-        helperPaneOrigin: typeHelperOrigin,
-        helperPaneHeight: typeHelperHeight,
         retrieveVisibleTypes,
         getTypeHelper,
         onFocus,
         onBlur,
-        onSave,
         onCancel,
         checkTypeDiagnostics
     } = expressionEditor;
 
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const typeBrowserRef = useRef<HTMLDivElement>(null);
-
-    const cursorPositionRef = useRef<number | undefined>(undefined);
+    const viewRef = useRef<EditorView>();
     const [focused, setFocused] = useState<boolean>(false);
     const [isTypeEditorHovered, setIsTypeEditorHovered] = useState<boolean>(false);
     const [typeInputMode, setTypeInputMode] = useState<TypeInputMode>(isContextTypeEditorSupported ? TypeInputMode.GUIDED : undefined);
     const [formDiagnostics, setFormDiagnostics] = useState(field.diagnostics);
-
-    const [isTypeHelperOpen, setIsTypeHelperOpen] = useState<boolean>(false);
+    const isGuided = isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED && !!openFormTypeEditor;
 
     useEffect(() => {
         setFormDiagnostics(field.diagnostics);
@@ -123,7 +115,7 @@ export function TypeEditor(props: TypeEditorProps) {
         setFocused(true);
 
         // In guided mode, open FormTypeEditor instead of TypeHelper
-        if (isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED && openFormTypeEditor) {
+        if (isGuided) {
             openFormTypeEditor(true, value);
             return;
         }
@@ -144,7 +136,6 @@ export function TypeEditor(props: TypeEditorProps) {
 
     const handleCancel = () => {
         onCancel?.();
-        handleChangeTypeHelperState(false);
     }
 
     const handleTypeEdit = (value: string) => {
@@ -169,74 +160,55 @@ export function TypeEditor(props: TypeEditorProps) {
         }
     }, [field]);
 
-    const handleChangeTypeHelperState = (isOpen: boolean) => {
-        setIsTypeHelperOpen(isOpen);
-    };
-
-    const toggleTypeHelperPaneState = () => {
-        // In guided mode, open FormTypeEditor
-        if (isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED && openFormTypeEditor) {
-            const currentValue = form.getValues(field.key);
-            openFormTypeEditor(true, currentValue);
-            return;
-        }
-
-        if (!isTypeHelperOpen) {
-            exprRef.current?.focus();
-        } else {
-            handleChangeTypeHelperState(false);
-        }
-    };
-
     const handleModeChange = (value: TypeInputMode) => {
         setTypeInputMode(value);
     };
 
+    // The editor's helper pane hosts the type helper; a pick replaces the field's type.
     const handleGetTypeHelper = (
         value: string,
-        onChange: (value: string, updatedCursorPosition: number) => void,
+        onChange: (value: string, options?: HelperpaneOnChangeOptions) => void,
         helperPaneHeight: HelperPaneHeight
-    ) => {
-        return getTypeHelper(
-            field.key,
-            field.types,
-            typeBrowserRef,
-            value,
-            cursorPositionRef.current,
-            isTypeHelperOpen,
-            onChange,
-            handleChangeTypeHelperState,
-            helperPaneHeight,
-            handleCancel,
-            exprRef
-        );
-    }
+    ) => getTypeHelper(
+        field.key,
+        field.types,
+        typeBrowserRef,
+        value,
+        viewRef.current?.state.selection.main.head ?? value.length,
+        true,
+        (newType: string, newCursor: number) => {
+            onChange(newType, { replaceFullText: true });
+            viewRef.current?.dispatch({ selection: { anchor: Math.min(newCursor, newType.length) } });
+        },
+        (isOpen: boolean) => {
+            if (!isOpen) {
+                onChange(viewRef.current?.state.doc.toString() ?? value, { replaceFullText: true, closeHelperPane: true });
+            }
+        },
+        helperPaneHeight,
+        handleCancel,
+        exprRef
+    );
 
-    /* Track cursor position */
-    const handleSelectionChange = () => {
-        const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0) {
-            return;
-        }
+    // The type picker takes keys (capture phase) and the caret from a text input; the field's wrapper stands in
+    // for one, so arrow keys, Enter and Escape reach the picker before the editor.
+    const handleEditorViewReady = (view: EditorView) => {
+        viewRef.current = view;
+        const keyTarget = typeBrowserRef.current;
+        Object.defineProperties(keyTarget, {
+            selectionStart: { get: () => view.state.selection.main.head, configurable: true },
+            value: { get: () => view.state.doc.toString(), configurable: true },
+        });
+        (exprRef as React.MutableRefObject<unknown>).current = { inputElement: keyTarget, focus: () => view.focus() };
+    };
 
-        const range = selection.getRangeAt(0);
-
-        if (exprRef.current?.parentElement.contains(range.startContainer)) {
-            cursorPositionRef.current = exprRef.current?.inputElement?.selectionStart ?? 0;
-        }
-    }
-
-    useEffect(() => {
-        const typeField = exprRef.current;
-        if (!typeField) {
-            return;
-        }
-
-        document.addEventListener('selectionchange', handleSelectionChange);
-        return () => {
-            document.removeEventListener('selectionchange', handleSelectionChange);
-        }
-    }, [exprRef.current]);
+    const configuration = useMemo(() => new TypeModeEditorConfig(
+        ({ onClick }) => <EditorRibbon onClick={isGuided
+            ? () => openFormTypeEditor(true, form.getValues(field.key))
+            // Focus first, so the picker's keys reach it, as they do when it opens from typing.
+            : () => { viewRef.current?.focus(); onClick?.(); }} />,
+        !isGuided
+    ), [isGuided, field.key]);
 
     const showRibbon = !isContextTypeEditorSupported || typeInputMode === TypeInputMode.ADVANCED;
 
@@ -290,59 +262,50 @@ export function TypeEditor(props: TypeEditorProps) {
                 }}
                 render={({ field: { name, value, onChange }, fieldState: { error } }) => (
                     <FieldBorderScope>
-                        <FormExpressionEditor
-                            key={field.key}
-                            ref={exprRef}
-                            anchorRef={typeBrowserRef}
-                            name={name}
-                            startAdornment={showRibbon ? <EditorRibbon onClick={toggleTypeHelperPaneState} /> : undefined}
-                            // The type panel lists and filters types itself, so the editor's own dropdown stays empty.
-                            completions={[]}
-                            value={value}
-                            ariaLabel={field.label}
-                            onChange={async (updatedValue: string, updatedCursorPosition: number) => {
-                                if (updatedValue === value) {
-                                    // A type just created under this name comes back unchanged; check it again.
-                                    if (typeErrorMessage || typeWarningMessage) {
-                                        validateType(updatedValue);
+                        <div
+                            ref={typeBrowserRef}
+                            // Only the field itself, not the type helper it hosts, counts as focusing it.
+                            onFocus={(event) => event.target === viewRef.current?.contentDOM && handleFocus(value)}
+                        >
+                            <ChipExpressionEditorComponent
+                                key={`${field.key}-${typeInputMode}`}
+                                configuration={configuration}
+                                hideFxButton={!showRibbon}
+                                isExpandedVersion={false}
+                                completions={[]}
+                                value={value}
+                                fileName={fileName}
+                                targetLineRange={targetLineRange}
+                                ariaLabel={field.label}
+                                autoFocus={autoFocus}
+                                getHelperPane={isGuided ? undefined : handleGetTypeHelper}
+                                onEditorViewReady={handleEditorViewReady}
+                                onChange={(updatedValue: string) => {
+                                    if (updatedValue === value) {
+                                        // A type just created under this name comes back unchanged; check it again.
+                                        if (typeErrorMessage || typeWarningMessage) {
+                                            validateType(updatedValue);
+                                        }
+                                        return;
                                     }
-                                    return;
-                                }
 
-                                setFormDiagnostics([]);
-                                onChange(updatedValue);
-                                // Before the first submit the form does not re-check a field on change, so an
-                                // error shown here (a type "is required") would outlive the type typed into it.
-                                if (error) {
-                                    void form.trigger?.(field.key);
-                                }
-                                debouncedTypeEdit(updatedValue);
-                                validateType(updatedValue);
-                                field.onValueChange?.(updatedValue);
-                                cursorPositionRef.current = updatedCursorPosition;
+                                    setFormDiagnostics([]);
+                                    onChange(updatedValue);
+                                    // Before the first submit the form does not re-check a field on change, so an
+                                    // error shown here (a type "is required") would outlive the type typed into it.
+                                    if (error) {
+                                        void form.trigger?.(field.key);
+                                    }
+                                    debouncedTypeEdit(updatedValue);
+                                    validateType(updatedValue);
+                                    field.onValueChange?.(updatedValue);
 
-                                const typeExists = referenceTypes.find((type) => type.label === updatedValue);
-                                handleNewTypeSelected && handleNewTypeSelected(typeExists ? typeExists : updatedValue)
-                                // The editor closes its helper on every key; the type panel stays open and filters as you type.
-                                if (!(isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED)) {
-                                    handleChangeTypeHelperState(true);
-                                }
-                            }}
-                            onFocus={() => handleFocus(value)}
-                            enableExIcon={false}
-                            isHelperPaneOpen={isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED ? false : isTypeHelperOpen}
-                            changeHelperPaneState={isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED ? () => { } : handleChangeTypeHelperState}
-                            getHelperPane={isContextTypeEditorSupported && typeInputMode === TypeInputMode.GUIDED ? () => null : handleGetTypeHelper}
-                            helperPaneOrigin={typeHelperOrigin}
-                            helperPaneHeight={typeHelperHeight}
-                            onBlur={handleBlur}
-                            onSave={onSave}
-                            onCancel={handleCancel}
-
-                            autoFocus={autoFocus}
-                            sx={textAreaSx(showRibbon)}
-                            helperPaneZIndex={40001}
-                        />
+                                    const typeExists = referenceTypes.find((type) => type.label === updatedValue);
+                                    handleNewTypeSelected && handleNewTypeSelected(typeExists ? typeExists : updatedValue)
+                                }}
+                                onBlur={handleBlur}
+                            />
+                        </div>
                         {(error?.message || typeErrorMessage) && (
                             <ErrorBanner errorMsg={error?.message?.toString() || typeErrorMessage} />
                         )}

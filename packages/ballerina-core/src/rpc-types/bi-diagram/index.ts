@@ -157,7 +157,9 @@ import {
     UpdateProjectTitleRequest,
     UpdatePackageTitleRequest,
     DeclarationReferencesRequest,
-    DeclarationReferencesResponse
+    DeclarationReferencesResponse,
+    ExpressionHighlightsRequest,
+    ExpressionHighlightsResponse
 } from "./interfaces";
 
 export interface BIDiagramAPI {
@@ -265,4 +267,5 @@ export interface BIDiagramAPI {
     updateProjectTitle: (params: UpdateProjectTitleRequest) => Promise<void>;
     updatePackageTitle: (params: UpdatePackageTitleRequest) => Promise<void>;
     getDeclarationReferences: (params: DeclarationReferencesRequest) => Promise<DeclarationReferencesResponse>;
+    getExpressionHighlights: (params: ExpressionHighlightsRequest) => Promise<ExpressionHighlightsResponse>;
 }

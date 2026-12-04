@@ -159,7 +159,9 @@ import {
     UpdateProjectTitleRequest,
     UpdatePackageTitleRequest,
     DeclarationReferencesRequest,
-    DeclarationReferencesResponse
+    DeclarationReferencesResponse,
+    ExpressionHighlightsRequest,
+    ExpressionHighlightsResponse
 } from "./interfaces";
 import { RequestType, NotificationType } from "vscode-messenger-common";
 
@@ -271,3 +273,4 @@ export const getExpressionTokens: RequestType<ExpressionTokensRequest, number[]>
 export const updateProjectTitle: RequestType<UpdateProjectTitleRequest, void> = { method: `${_preFix}/updateProjectTitle` };
 export const updatePackageTitle: RequestType<UpdatePackageTitleRequest, void> = { method: `${_preFix}/updatePackageTitle` };
 export const getDeclarationReferences: RequestType<DeclarationReferencesRequest, DeclarationReferencesResponse> = { method: `${_preFix}/getDeclarationReferences` };
+export const getExpressionHighlights: RequestType<ExpressionHighlightsRequest, ExpressionHighlightsResponse> = { method: `${_preFix}/getExpressionHighlights` };

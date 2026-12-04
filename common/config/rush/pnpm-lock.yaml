@@ -259,6 +259,9 @@ importers:
       handlebars:
         specifier: 4.7.10
         version: 4.7.10
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
       jwt-decode:
         specifier: 4.0.0
         version: 4.0.0
@@ -313,9 +316,15 @@ importers:
       vscode-messenger-common:
         specifier: 0.4.5
         version: 0.4.5
+      vscode-oniguruma:
+        specifier: 1.7.0
+        version: 1.7.0
       vscode-test:
         specifier: 1.6.1
         version: 1.6.1
+      vscode-textmate:
+        specifier: 5.5.0
+        version: 5.5.0
       vscode-uri:
         specifier: 3.0.8
         version: 3.0.8

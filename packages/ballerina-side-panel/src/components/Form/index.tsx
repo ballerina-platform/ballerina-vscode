@@ -1224,8 +1224,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     const firstIdentifierField = focusableFields.find(
         (field) => getPrimaryInputType(field.types)?.fieldType === "IDENTIFIER"
     );
-    // Only a value the form still needs takes the cursor, so a saved node opens without one.
-    const autoFocusField = firstIdentifierField && (!opensPrefilled || isEmptyValue(firstIdentifierField.value))
+    // Only a value the form still needs takes the cursor, so a saved node or map entry opens without one.
+    const autoFocusField = firstIdentifierField && (!(opensPrefilled || nestedForm) || isEmptyValue(firstIdentifierField.value))
         ? firstIdentifierField
         : !opensPrefilled
             ? focusableFields.find((field) => isEmptyValue(field.value) && !field.optional)
