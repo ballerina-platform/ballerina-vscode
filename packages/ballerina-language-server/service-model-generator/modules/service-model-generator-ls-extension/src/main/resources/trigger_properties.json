@@ -517,5 +517,22 @@
     "kind": "ai",
     "minSupportedVersion": "1.1.0",
     "description": "Run an agent on Amazon Bedrock AgentCore Runtime."
+  },
+  "33": {
+    "name": "task",
+    "orgName": "ballerina",
+    "packageName": "task",
+    "keywords": [
+      "schedule",
+      "task",
+      "timer",
+      "interval",
+      "recurring",
+      "cron"
+    ],
+    "triggerName": "Schedule",
+    "version": "2.11.4",
+    "kind": "agent-schedule",
+    "description": "Run an agent at a fixed interval, starting at a set time."
   }
 }

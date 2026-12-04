@@ -238,6 +238,14 @@ export interface ArtifactInfo {
     agentOrgName?: string;
     agentKind?: AgentKind;
     agentEvent?: AgentEventChannel;
+    editTrigger?: AgentTriggerEdit;
+}
+
+/** An existing trigger to reopen in its form: its listener, and the service it runs. */
+export interface AgentTriggerEdit {
+    listenerName: string;
+    documentUri: string;
+    position: NodePosition;
 }
 
 export type AgentKind = "ai" | "typed" | "durable";

@@ -107,6 +107,10 @@ export interface ServiceCreationViewProps {
     agentOrgName?: string;
     agentKind?: AgentKind;
     agentEvent?: AgentEventChannel;
+    /** The listener of an existing trigger whose form is filled in for editing. */
+    listenerName?: string;
+    /** Called instead of showing the error card when the form cannot load. */
+    onLoadError?: () => void;
     isPopup?: boolean;
     defaultValues?: Record<string, string>;
     collectEndpointShape?: boolean;
@@ -270,8 +274,8 @@ function PackagePullingStatus({ status, isLocalRepository, packageName, upgradeI
 export function ServiceCreationView(props: ServiceCreationViewProps) {
 
     const { projectPath, orgName, packageName, moduleName, version, isLocalRepository,
-        agentName, agentOrgName, agentKind, agentEvent, isPopup, onCreated, defaultValues, collectEndpointShape,
-        fieldAddons } = props;
+        agentName, agentOrgName, agentKind, agentEvent, listenerName, onLoadError, isPopup, onCreated,
+        defaultValues, collectEndpointShape, fieldAddons } = props;
     const { rpcClient } = useRpcContext();
 
     const [headerInfo, setHeaderInfo] = useState<HeaderInfo>(null);
@@ -301,7 +305,7 @@ export function ServiceCreationView(props: ServiceCreationViewProps) {
                 .getServiceDesignerRpcClient()
                 .getServiceInitModel({
                     filePath: "", orgName: orgName, pkgName: packageName, moduleName: moduleName,
-                    listenerName: "", version: version, isLocalRepository: isLocalRepository,
+                    listenerName: listenerName ?? "", version: version, isLocalRepository: isLocalRepository,
                     agentName: agentName, agentOrgName: agentOrgName, agentKind: agentKind,
                     eventChannel: agentEvent?.name, eventResponse: agentEvent?.response
                 });
@@ -345,8 +349,7 @@ export function ServiceCreationView(props: ServiceCreationViewProps) {
                     setPullingStatus(PullingStatus.NO_SUPPORTED_VERSION);
                     return;
                 }
-                setResolutionError(res?.resolutionError);
-                setPullingStatus(PullingStatus.ERROR);
+                failLoad(res?.resolutionError);
                 return;
             }
 
@@ -383,10 +386,19 @@ export function ServiceCreationView(props: ServiceCreationViewProps) {
         } catch (error) {
             console.error("Error loading the service creation form:", error);
             if (isMountedRef.current) {
-                setPullingStatus(PullingStatus.ERROR);
+                failLoad();
             }
         }
     };
+
+    function failLoad(error?: ModelResolutionError) {
+        if (onLoadError) {
+            onLoadError();
+            return;
+        }
+        setResolutionError(error);
+        setPullingStatus(PullingStatus.ERROR);
+    }
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -651,7 +663,7 @@ function withEventResponse(seeded: FunctionModel, event: AgentEventChannel): Fun
             serverValidationErrors={serverValidationErrors}
             preserveFieldOrder={true}
             recordTypeFields={recordTypeFields}
-            submitText={isMcpOpenApiImport ? "Next" : "Create"}
+            submitText={isMcpOpenApiImport ? "Next" : listenerName ? "Save" : "Create"}
         />
     );
 

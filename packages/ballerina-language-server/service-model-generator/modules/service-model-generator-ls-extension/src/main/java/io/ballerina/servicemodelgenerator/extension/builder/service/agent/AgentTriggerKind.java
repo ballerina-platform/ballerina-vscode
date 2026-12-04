@@ -24,5 +24,6 @@ public enum AgentTriggerKind {
     HTTP,
     FILE,
     A2A,
-    AI_PLATFORM
+    AI_PLATFORM,
+    SCHEDULE
 }

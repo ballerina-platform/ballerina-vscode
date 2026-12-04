@@ -30,6 +30,9 @@ import {
     getModelProviderDisplayName,
     IconDescriptor,
     isVoiceAgentService,
+    attachedListenerName,
+    SCHEDULE_MODULE,
+    scheduledRunFunctions,
     toIconDescriptor,
     VOICE_AGENT_MODULE,
 } from "@wso2/ballerina-core";
@@ -357,7 +360,7 @@ interface EntryLabels {
     icon?: IconDescriptor;
 }
 
-function entryLabelsFor(service: CDService): EntryLabels {
+function entryLabelsFor(model: CDModel, service: CDService): EntryLabels {
     // The whole descriptor is kept so a connector-shipped themed SVG still reaches the glyph.
     const icon = toIconDescriptor(service.icon);
     if (isVoiceAgentService(service.type, icon?.url)) {
@@ -371,6 +374,9 @@ function entryLabelsFor(service: CDService): EntryLabels {
     const modulePrefix = (service.type ?? "").split(":")[0] || "http";
     if (modulePrefix === A2A_MODULE) {
         return { title: "A2A", subtitle: "Agent-to-Agent", glyphType: modulePrefix, icon };
+    }
+    if (modulePrefix === SCHEDULE_MODULE) {
+        return { title: attachedListenerName(model, service) ?? "Schedule", subtitle: "Schedule", glyphType: modulePrefix };
     }
     return {
         title: serviceLabel(service),
@@ -577,11 +583,12 @@ function buildServiceEntries(model: CDModel, uuidToNodeId: Map<string, string>):
         const functions: Array<{ fn: CDFunction | CDResourceFunction; isResource: boolean }> = [
             ...(service.resourceFunctions ?? []).map((fn) => ({ fn, isResource: true as const })),
             ...(service.remoteFunctions ?? []).map((fn) => ({ fn, isResource: false as const })),
+            ...scheduledRunFunctions(service).map((fn) => ({ fn, isResource: false as const })),
         ];
         const entryId = `service::${agentNodeId(service.location.filePath, service.location.startLine.line)}`;
         const built = functions.map(({ fn, isResource }) => buildHandler(entryId, handlerLabelFor(fn, isResource), service.location.filePath, fn, uuidToNodeId, delegated));
         const own = [...built.filter((handler) => handler.node.wired), ...built.filter((handler) => !handler.node.wired)];
-        const labels = entryLabelsFor(service);
+        const labels = entryLabelsFor(model, service);
         entries.push({
             id: entryId,
             kind: "service",
@@ -596,19 +603,21 @@ function buildServiceEntries(model: CDModel, uuidToNodeId: Map<string, string>):
     return { entries, handlers };
 }
 
+const AUTOMATION_TITLE = "Automation";
+
 function buildAutomationEntry(model: CDModel, uuidToNodeId: Map<string, string>): { entry: TopologyEntryNode; handler: Handler } | undefined {
     const automation: CDAutomation | undefined = model.automation;
     if (!automation) {
         return undefined;
     }
     const entryId = `automation::${agentNodeId(automation.location.filePath, automation.location.startLine.line)}`;
-    const handler = buildHandler(entryId, { label: "main" }, automation.location.filePath, automation, uuidToNodeId, delegatedAgentUuids(model));
+    const handler = buildHandler(entryId, { label: AUTOMATION_TITLE }, automation.location.filePath, automation, uuidToNodeId, delegatedAgentUuids(model));
     return {
         entry: {
             id: entryId,
             kind: "automation",
-            title: "main",
-            subtitle: "automation",
+            title: AUTOMATION_TITLE,
+            subtitle: "",
             glyphType: "automation",
             filePath: automation.location.filePath,
             position: automation.location.startLine,

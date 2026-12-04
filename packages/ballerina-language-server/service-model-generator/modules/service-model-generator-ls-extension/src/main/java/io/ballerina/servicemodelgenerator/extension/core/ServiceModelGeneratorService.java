@@ -1433,12 +1433,16 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 if (document.isEmpty() || semanticModel.isEmpty()) {
                     throw new IllegalStateException("Failed to load the document or semantic model");
                 }
-                ServiceModelRequest resolvedRequest = request.isLocalRepository() ? request
+                boolean unresolved = request.isLocalRepository()
+                        || AgentTriggerChannels.isPackageless(request.orgName(), request.moduleName());
+                ServiceModelRequest resolvedRequest = unresolved ? request
                         : request.withVersion(resolveInitModelVersion(project, request));
-                String existingVersion = request.isLocalRepository() ? null : resolvedRequest.version();
+                String existingVersion = unresolved ? null : resolvedRequest.version();
 
-                Utils.resolveModule(resolvedRequest.orgName(), resolvedRequest.pkgName(), resolvedRequest.moduleName(),
-                        resolvedRequest.version(), resolvedRequest.isLocalRepository(), lsClientLogger);
+                if (!unresolved) {
+                    Utils.resolveModule(resolvedRequest.orgName(), resolvedRequest.pkgName(),
+                            resolvedRequest.moduleName(), resolvedRequest.version(), false, lsClientLogger);
+                }
                 ServiceInitModel serviceInitModel = ServiceBuilderRouter.getServiceInitModel(resolvedRequest,
                         project, semanticModel.get(), document.get());
                 if (serviceInitModel == null && existingVersion != null) {

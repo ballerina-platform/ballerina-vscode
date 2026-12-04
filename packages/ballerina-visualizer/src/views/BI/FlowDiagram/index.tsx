@@ -20,7 +20,7 @@ import { capabilityValueText, seedCapabilityValue, SeedableProperty, showActivit
 import { MutableRefObject, SyntheticEvent, useContext, useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import styled from "@emotion/styled";
-import { confirmTriggerDeletion, drawToolEdits, goToAgent, keepIf, removeQuotes, searchAiComponents, serializeAgentToolsEdit, settleEntry, startAddAgentTrigger, startAddDurableEventTrigger, startAgentChat, withUndoGroup } from "../AIChatAgent/utils";
+import { confirmTriggerRemoval, drawToolEdits, goToAgent, keepIf, removeQuotes, searchAiComponents, serializeAgentToolsEdit, settleEntry, startAddAgentTrigger, startAddDurableEventTrigger, startAgentChat, withUndoGroup } from "../AIChatAgent/utils";
 import { DIAGRAM_REFRESH_DEBOUNCE_MS } from "../diagramRefreshDebounce";
 import { MemoizedDiagram } from "@wso2/bi-diagram";
 import {
@@ -78,7 +78,7 @@ import { findCurrentIntegrationCategory } from "../../../utils/function-category
 import { pollActivityList } from "./activityRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
 import { findDurableAgentBox, useDurableAgentUsages, withKnownDurableUsages, withoutDurableUsage } from "./durableAgentUsages";
-import { deleteEventSender, removeAgentTrigger } from "../FocusFlowDiagram/agentUsages";
+import { deleteEventSender } from "../FocusFlowDiagram/agentUsages";
 import { capabilityListOf, drawDurableEdits, durableBoxHas, DurableCapabilityList, durableCapabilities, DurableEdit, durableEditLanded, withoutRegisteredCapabilities } from "./durableCapabilityEdits";
 import { NodePosition } from "@wso2/syntax-tree";
 import { View, ProgressIndicator, ThemeColors } from "@wso2/ui-toolkit";
@@ -4267,19 +4267,15 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     // Deletes a trigger of the durable agent: its row goes at once and the edit saves in the background.
     const handleOnDeleteDurableTrigger = async (usage: AgentUsage) => {
-        const trigger = usage.trigger;
-        if (!trigger) {
-            return;
-        }
-        const choice = await confirmTriggerDeletion(rpcClient, usage);
-        if (!choice) {
+        const removal = await confirmTriggerRemoval(rpcClient, usage);
+        if (!removal) {
             return;
         }
         const { flow, restore } = withoutDurableUsage(model, projectPath, usage);
         setModel(flow);
         runDurableEdit(undefined, async () => {
             try {
-                await removeAgentTrigger(rpcClient, trigger, choice);
+                await removal.run();
             } catch (error) {
                 restore();
                 throw error;

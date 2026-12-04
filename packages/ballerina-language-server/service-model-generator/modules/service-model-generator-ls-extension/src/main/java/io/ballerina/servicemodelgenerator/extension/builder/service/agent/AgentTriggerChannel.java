@@ -26,6 +26,7 @@ import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.ValidationRule;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
+import io.ballerina.servicemodelgenerator.extension.model.context.AddServiceInitModelContext;
 import io.ballerina.servicemodelgenerator.extension.model.context.GetServiceInitModelContext;
 import org.eclipse.lsp4j.TextEdit;
 
@@ -61,6 +62,11 @@ public interface AgentTriggerChannel {
     }
 
     default boolean isSchemaDriven() {
+        return true;
+    }
+
+    /** Whether the channel is a Ballerina package that its form and source are resolved against. */
+    default boolean isPackage() {
         return true;
     }
 
@@ -112,6 +118,12 @@ public interface AgentTriggerChannel {
         return Optional.empty();
     }
 
+    /** Edits the channel writes itself instead of a listener and service, or empty to generate those. */
+    default Optional<Map<String, List<TextEdit>>> ownEdits(AddServiceInitModelContext context,
+                                                            Map<String, String> formValues, AgentRunShape runShape) {
+        return Optional.empty();
+    }
+
     /**
      * Adds to a service the integration already has, with every file of its module in view.
      *
@@ -130,8 +142,12 @@ public interface AgentTriggerChannel {
     String INDENT = "    ";
 
     static Value instructionsField(String description, String defaultValue) {
+        return instructionsField("Instructions", description, defaultValue);
+    }
+
+    static Value instructionsField(String label, String description, String defaultValue) {
         return new Value.ValueBuilder()
-                .metadata("Instructions", description)
+                .metadata(label, description)
                 .types(List.of(PropertyType.types(Value.FieldType.DOC_TEXT, "string")))
                 .enabled(true)
                 .editable(true)

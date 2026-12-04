@@ -38,7 +38,7 @@ export type ListenerModel = {
 };
 
 
-export type AgentTriggerKind = "CHAT" | "EVENT" | "HTTP" | "FILE" | "A2A" | "AI_PLATFORM";
+export type AgentTriggerKind = "CHAT" | "EVENT" | "HTTP" | "FILE" | "A2A" | "AI_PLATFORM" | "SCHEDULE";
 
 export type AgentTriggerDeletionScope = "ENTRY_POINT" | "ENTRY_POINT_BODY" | "SERVICE";
 

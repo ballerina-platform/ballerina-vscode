@@ -96,7 +96,7 @@ function usageLine(usage: AgentUsage): string {
         return `${usage.label}, which uses it as a ${usage.serviceLabel?.includes("peer") ? "peer" : "tool"}`;
     }
     if (usage.type === "automation") {
-        return "main Automation";
+        return "Automation";
     }
     const where = usage.serviceName ? `${usage.label} on ${usage.serviceName.trim()}` : usage.label;
     return usage.channel ? `${where}, which sends data to its ${usage.channel} channel` : where;
