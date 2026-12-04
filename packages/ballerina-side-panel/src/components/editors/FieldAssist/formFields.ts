@@ -170,6 +170,7 @@ export function describeForm(tree: TreeField[], values: Values, toProperty: (fie
     const groups = tree.filter((entry) => entry.kind === "ROWS").map(({ field, when }) => {
         const shape = rowShape(field)!;
         const rowLabel = shape.rowLabel?.(field);
+        const declares = shape.declares?.(field);
         return {
             id: field.key,
             label: field.label,
@@ -179,6 +180,7 @@ export function describeForm(tree: TreeField[], values: Values, toProperty: (fie
             min: 0,
             when,
             ...(rowLabel && { rowField: field.key, rowLabel }),
+            ...(declares && { declares }),
         };
     });
     return { slots, groups };
