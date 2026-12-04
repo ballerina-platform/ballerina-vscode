@@ -16,7 +16,10 @@
  * under the License.
  */
 
-jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
+jest.mock("@wso2/ballerina-core", () => ({
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/source-name-utils"),
+}));
 import { ERROR_HINTS, NEW_NODE_MARKER, NODE_MARKER, buildFormPrompt, buildUserPrompt, describeDiagnostic, isGrounded, shortTypeNames, fitTypeDescription, locateParseError, unmatchedBracket, declaredType, keywordHints, looksLikePlainText, takesText, markNode, scopeNames, withoutCascades } from "../features/ai/expression-assist/prompts";
 
 const FLOW = [
@@ -185,6 +188,32 @@ describe("declaredType", () => {
 describe("buildFormPrompt", () => {
     const formPrompt = (req: object) => buildFormPrompt(req as any, "", { signature: "", code: "" });
 
+    it("says a parameter list's rows are variables the form's values can use", () => {
+        const prompt = formPrompt({
+            node: "TOOL", instruction: "add format=j1 to the path",
+            slots: [{ path: "path", label: "Path Mapping", value: "path", property: { types: [{ fieldType: "EXPRESSION", ballerinaType: "string", selected: true }] } }],
+            groups: [{ id: "parameters", label: "Tool Inputs", min: 0, rows: [{ type: "string", variable: "path" }], declares: { name: "variable", type: "type" },
+                item: [{ key: "type", label: "Type", property: { types: [{ fieldType: "TYPE" }] } }, { key: "variable", label: "Name", property: { types: [{ fieldType: "IDENTIFIER" }] } }] }],
+        });
+        expect(prompt).toContain("Each row declares a variable, named by its variable, that this form's values can use.");
+        expect(prompt).toContain("Also usable here, declared by this form once it is saved:\n- string path");
+        expect(prompt).toContain("- path (Path Mapping): string = path (the variable path, not text)");
+    });
+
+    it("names a keyword input as source writes it, and leaves a plain-text value unmarked", () => {
+        const prompt = formPrompt({
+            node: "TOOL", instruction: "cap the limit at 20",
+            slots: [
+                { path: "limit", label: "Limit Mapping", value: "'limit", property: { types: [{ fieldType: "EXPRESSION", ballerinaType: "int", selected: true }] } },
+                { path: "note", label: "Note", value: "limit", property: { types: [{ fieldType: "STRING", selected: true }] } },
+            ],
+            groups: [{ id: "parameters", label: "Tool Inputs", min: 0, rows: [{ type: "int", variable: "limit" }], declares: { name: "variable", type: "type" }, item: [] }],
+        });
+        expect(prompt).toContain("- int 'limit");
+        expect(prompt).toContain("= 'limit (the variable 'limit, not text)");
+        expect(prompt).not.toContain("= limit (the variable");
+    });
+
     it("lists the form's actions", () => {
         const prompt = formPrompt({
             node: "FORM", instruction: "add a listener on 9092", slots: [], groups: [],
@@ -348,6 +377,17 @@ describe("shortTypeNames", () => {
     it("drops the module of the file's own package and keeps a library's prefix", () => {
         const type = "record {| ballerinax/trigger.github:1.0.0:Organization? organization?; acme/order_hub:0.1.0:Customer customer; ballerina/lang.int:0.0.0:Signed32 size; |}";
         expect(shortTypeNames(type, "acme/order_hub")).toBe("record {| github:Organization? organization?; Customer customer; int:Signed32 size; |}");
+    });
+});
+
+describe("field prompt in a form that declares variables", () => {
+    it("lists the form's own variables beside what is in scope", () => {
+        const prompt = buildUserPrompt({
+            mode: "refine", instruction: "add format=j1 as a query param", filePath: "agents.bal", field: { key: "path", label: "Path Mapping" },
+            variables: [{ name: "path", type: "string" }],
+            context: { expression: "path", startLine: { line: 0, offset: 0 }, lineOffset: 0, offset: 0, property: { types: [{ fieldType: "EXPRESSION", selected: true }] } },
+        } as any, "", "string", [], { signature: "", code: "" });
+        expect(prompt).toContain("Also usable here, declared by this form once it is saved:\n- string path");
     });
 });
 
