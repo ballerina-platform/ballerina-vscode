@@ -99,6 +99,10 @@ interface GraphQLDiagramProps {
     serviceIdentifier: string;
 }
 
+// The side panel loads its types when it opens, and again once a nested popup closes, so a type made there is known to
+// the panel's fields.
+const panelRefetchesTypes = (stack: StackItem[], refetchStates: boolean[]) => stack.length === 1 || refetchStates[0];
+
 export function GraphQLDiagram(props: GraphQLDiagramProps) {
     const { projectPath, filePath, position, serviceIdentifier } = props;
     const { rpcClient } = useRpcContext();
@@ -153,22 +157,18 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
         });
     };
 
-    const replaceTop = (item: StackItem) => {
-        if (stack.length <= 1) return;
-        setStack((prev) => {
-            const newStack = [...prev];
-            //preserve fieldIndex if exists
-            if (newStack[newStack.length - 1].fieldIndex) {
-                item.fieldIndex = newStack[newStack.length - 1].fieldIndex;
-            }
-            newStack[newStack.length - 1] = item;
-            return newStack;
-        });
-    }
-
     const peekTypeStack = (): StackItem | null => {
         return stack.length > 0 ? stack[stack.length - 1] : null;
     };
+
+    // Each editor edits its own level: the side panel's type is level 0, so a nested type can be given to its field.
+    const levelEditorContext = (level: number) => ({
+        stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack,
+        replaceTop: (item: StackItem) => {
+            setStack((prev) => prev.map((current, i) =>
+                i === level ? { ...item, fieldIndex: item.fieldIndex ?? current.fieldIndex } : current));
+        },
+    });
 
     // Helper function to convert TypeNodeKind to display name
     const getTypeKindDisplayName = (typeNodeKind?: TypeNodeKind): string => {
@@ -403,8 +403,8 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
         });
     };
 
-    const createNewType = (): Type => ({
-        name: "",
+    const createNewType = (name?: string): Type => ({
+        name: name ?? "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -435,10 +435,16 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
                 const newStack = [...stack]
                 const currentTop = newStack[newStack.length - 1];
                 const newTop = newStack[newStack.length - 2];
-                newTop.type.members[newTop.fieldIndex!].type = currentTop!.type.name;
+                // A nested popup holds the index of the field it was opened from.
+                const member = newTop.type?.members?.[currentTop.fieldIndex];
+                if (member) {
+                    member.type = currentTop.type.name;
+                }
                 newStack[newStack.length - 2] = newTop;
                 newStack.pop();
                 setStack(newStack);
+                // The closed popup's entry goes with it, so the refetch below reaches the editor that holds the new type's field.
+                setRefetchStates((prev) => prev.slice(0, -1));
             }
             setRefetchForCurrentModal(true);
         }
@@ -447,7 +453,7 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
 
     const getNewTypeCreateForm = (fieldIndex?: number, typeName?: string) => {
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });
@@ -567,59 +573,62 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
                     show={true}
                     onClose={onTypeEditorClosed}
                 >
-                    <FormTypeEditor
-                        key={editingType.name}
-                        type={editingType}
-                        onTypeChange={onTypeChange}
-                        newType={false}
-                        isPopupTypeForm={false}
-                        isGraphql={true}
-                        onTypeCreate={() => { }}
-                        onSaveType={onSaveType}
-                        getNewTypeCreateForm={getNewTypeCreateForm}
-                        refetchTypes={true} />
+                    <EditorContext.Provider value={levelEditorContext(0)}>
+                        <FormTypeEditor
+                            key={editingType.name}
+                            type={editingType}
+                            onTypeChange={onTypeChange}
+                            newType={false}
+                            isPopupTypeForm={false}
+                            isGraphql={true}
+                            onTypeCreate={() => { }}
+                            onSaveType={onSaveType}
+                            getNewTypeCreateForm={getNewTypeCreateForm}
+                            refetchTypes={panelRefetchesTypes(stack, refetchStates)} />
+                    </EditorContext.Provider>
                 </PanelContainer>
             )}
-            <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
-                {stack.slice(1).map((item, i) => {
-                    return (
-                        <DynamicModal
-                            key={i}
-                            width={420}
-                            height={600}
-                            anchorRef={undefined}
-                            title="Create New Type"
-                            openState={isTypeEditorOpen}
-                            setOpenState={handleTypeEditorStateChange}>
-                            <BreadcrumbContainer>
-                                {stack.slice(1, i + 2).map((stackItem, index) => (
-                                    <React.Fragment key={index}>
-                                        {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                                        <BreadcrumbItem>
-                                            {stackItem?.type?.name || "NewType"}
-                                        </BreadcrumbItem>
-                                    </React.Fragment>
-                                ))}
-                            </BreadcrumbContainer>
-                            <div style={{ height: '560px', overflow: 'auto' }}>
+            {stack.slice(1).map((item, i) => {
+                return (
+                    <DynamicModal
+                        key={i}
+                        width={420}
+                        height={600}
+                        anchorRef={undefined}
+                        title="Create New Type"
+                        openState={isTypeEditorOpen}
+                        setOpenState={handleTypeEditorStateChange}>
+                        <BreadcrumbContainer>
+                            {stack.slice(1, i + 2).map((stackItem, index) => (
+                                <React.Fragment key={index}>
+                                    {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                                    <BreadcrumbItem>
+                                        {stackItem?.type?.name || "NewType"}
+                                    </BreadcrumbItem>
+                                </React.Fragment>
+                            ))}
+                        </BreadcrumbContainer>
+                        <div style={{ height: '560px', overflow: 'auto' }}>
+                            <EditorContext.Provider value={levelEditorContext(i + 1)}>
                                 <FormTypeEditor
                                     key={editingType?.name ?? 'new-type'}
-                                    type={peekTypeStack()?.type}
-                                    newType={peekTypeStack() ? peekTypeStack().isDirty : false}
-                                    newTypeValue={peekTypeStack()?.type?.name ?? ''}
+                                    type={item.type}
+                                    newType={item.isDirty}
+                                    newTypeValue={item.type?.name ?? ''}
                                     isPopupTypeForm={true}
                                     isGraphql={true}
-                                    onTypeChange={onTypeChange}
+                                    // A nested type belongs to its parent's field; only the side panel's editor closes the editor.
+                                    onTypeChange={() => undefined}
                                     onTypeCreate={() => { }}
                                     onSaveType={onSaveType}
                                     getNewTypeCreateForm={getNewTypeCreateForm}
                                     refetchTypes={refetchStates[i + 1]}
                                 />
-                            </div>
-                        </DynamicModal>
-                    )
-                })}
-            </EditorContext.Provider>
+                            </EditorContext.Provider>
+                        </div>
+                    </DynamicModal>
+                )
+            })}
             {isTypeEditorOpen && editingType && editingType.codedata.node === "CLASS" && (
                 <GraphqlObjectViewer
                     serviceIdentifier={serviceIdentifier}

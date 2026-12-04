@@ -17,7 +17,7 @@
  */
 
 import { Category, VisibleTypeItem, GeneralPayloadContext, Protocol, FunctionKind } from '@wso2/ballerina-core';
-import type { TypeHelperCategory, TypeHelperItem, TypeHelperOperator } from '@wso2/type-editor';
+import type { TypeHelperCategory, TypeHelperItem } from '@wso2/type-editor';
 import { COMPLETION_ITEM_KIND, convertCompletionItemKind } from '@wso2/ui-toolkit';
 import { getFunctionItemKind, isDMSupportedType } from '../../../utils/bi';
 import { buildHelperCategory, getItemKind } from '../../../utils/function-category';
@@ -108,10 +108,6 @@ export const filterTypes = (types: TypeHelperCategory[], searchText: string) => 
     }
 
     return filteredTypes;
-};
-
-export const filterOperators = (operators: TypeHelperOperator[], searchText: string) => {
-    return operators.filter((operator) => operator.name.toLowerCase().includes(searchText.toLowerCase()));
 };
 
 export const transformTypesFromSearchToHelperCategory = (types: Category[]): TypeHelperCategory[] => {

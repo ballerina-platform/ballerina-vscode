@@ -257,7 +257,8 @@ export const FieldFactory = (props: FieldFactoryProps) => {
             const previousType = previousTypesRef.current?.find(t => getInputModeFromTypes(t) === currentInputModeRef.current);
             const heldValue = form?.getValues(props.field.key);
             const isStructuredValue = heldValue !== null && typeof heldValue === "object";
-            if (!currentType) {
+            // Only a mode the old types offered can be dropped; a parameter list has no mode and keeps its rows.
+            if (!currentType && previousType) {
                 // A list or map value belongs to the mode that built it: another structured mode would read it as
                 // its own (a list as a map's entries { 0: ..., 1: ... }). So once a type change drops that mode,
                 // the value is kept as its expression text, as a manual switch to the expression mode keeps it.

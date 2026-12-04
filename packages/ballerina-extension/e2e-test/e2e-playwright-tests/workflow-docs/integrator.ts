@@ -499,7 +499,7 @@ export class Integrator {
     async createRecordType(frame: FrameLocator, name: string, fields: Array<[string, string]>, step: string): Promise<void> {
         await this.j.step(`${step}.a`, `Type \`${name}\` and select **Create Type ${name}**.`, async () => {
             await this.page.keyboard.type(name);
-            await this.j.click(frame.getByTestId('add-type-completion'));
+            await this.j.click(frame.getByTestId('add-type-completion').filter({ hasText: `Create Type ${name}` }));
         });
         const modal = frame.getByRole('banner').filter({ hasText: 'Create New Type' }).locator('xpath=..');
         await this.j.step(`${step}.b`, 'Select the **Create from scratch** tab.', async () => {

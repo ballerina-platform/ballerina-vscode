@@ -18,16 +18,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Codicon,
     ErrorBanner,
     FormExpressionEditor,
     FormExpressionEditorRef,
     HelperPaneHeight,
     Icon,
     RequiredFormInput,
-    ThemeColors,
     Tooltip,
-    Typography,
     CompletionItem,
     CheckBox,
 } from "@wso2/ui-toolkit";
@@ -40,7 +37,6 @@ import { debounce } from "lodash";
 import styled from "@emotion/styled";
 import ReactMarkdown from "react-markdown";
 import { NodeProperties, PropertyModel } from "@wso2/ballerina-core";
-import { canOfferTypeCreation } from "./typeCreationGate";
 import { SyntaxToggles } from "./SyntaxToggles";
 import { getGraphQLNonNullInfo } from "./TypeModifierTooltip";
 import {
@@ -53,6 +49,8 @@ import {
 import { useTypeDiagnostics } from "./useTypeDiagnostics";
 import { isGraphQLScalarType } from "./graphqlScalarType";
 import { FieldTypeChip } from "./FieldTypeChip";
+import { Ribbon } from "./MultiModeExpressionEditor/ChipExpressionEditor/components/FxButton";
+import { FieldBorderScope } from "./MultiModeExpressionEditor/ChipExpressionEditor/styles";
 
 interface ActionTypeEditorProps {
     field: FormField;
@@ -62,22 +60,6 @@ interface ActionTypeEditorProps {
     handleNewTypeSelected?: (type: string | CompletionItem) => void;
     autoFocus?: boolean;
 }
-
-const Ribbon = styled.div({
-    backgroundColor: ThemeColors.PRIMARY,
-    opacity: 0.6,
-    width: '24px',
-    height: `calc(100% - 6.5px)`,
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    borderTopLeftRadius: '2px',
-    borderBottomLeftRadius: '2px',
-    borderRight: 'none',
-    marginTop: '3.75px',
-    paddingTop: '6px',
-    cursor: 'pointer'
-});
 
 const CheckBoxLabel = styled.div`
     font-family: var(--font-family);
@@ -109,7 +91,6 @@ const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
         <Tooltip content="Add Type" containerSx={{ cursor: 'default' }}>
             <Ribbon onClick={onClick}>
                 <Icon name="bi-type" sx={{
-                    color: ThemeColors.ON_PRIMARY,
                     fontSize: '12px',
                     width: '12px',
                     height: '12px'
@@ -136,11 +117,14 @@ const getNonNullInfo = (field: FormField, nonNull: boolean): { title: string; de
 
 // The expression editor places an end adornment beside its box, not inside it, so the non-null toggle is laid over
 // the end of the box's first line instead, with room kept for it in the text.
-const TypeInputContainer = styled.div`
+// The ribbon carries the left corners, and the ribbon and input share one border colour.
+const TypeInputContainer = styled(FieldBorderScope)`
     position: relative;
 
     vscode-text-area::part(control) {
         padding-right: 28px;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
     }
 `;
 
@@ -161,19 +145,8 @@ const ReturnsErrorHint = styled.div`
     color: var(--vscode-descriptionForeground);
 `;
 
-const getDefaultCompletion = (newType: string) => {
-    return (
-        <S.TitleContainer data-testid="add-type-completion">
-            <Codicon name="add" />
-            <Typography variant="body3" sx={{ fontWeight: 600 }}>
-                Add Type: {newType}
-            </Typography>
-        </S.TitleContainer>
-    )
-}
-
 export function ActionTypeEditor(props: ActionTypeEditorProps) {
-    const { field, openRecordEditor, handleOnFieldFocus, handleOnTypeChange, autoFocus, handleNewTypeSelected } = props;
+    const { field, handleOnFieldFocus, handleOnTypeChange, autoFocus, handleNewTypeSelected } = props;
     const { form, expressionEditor } = useFormContext();
     const { control, watch } = form;
     // Returns Error sits in the collapsed advanced options, so the return type says so while it is on. A form without
@@ -181,7 +154,6 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
     const returnsError = field.key === "returnType" ? watch?.(GRAPHQL_RETURNS_ERROR_KEY) : undefined;
     const showsReturnsErrorHint = returnsError === true || returnsError === "true";
     const {
-        types,
         referenceTypes,
         helperPaneOrigin: typeHelperOrigin,
         helperPaneHeight: typeHelperHeight,
@@ -189,7 +161,6 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
         getTypeHelper,
         onFocus,
         onBlur,
-        onCompletionItemSelect,
         onSave,
         onCancel
     } = expressionEditor;
@@ -199,7 +170,6 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
     const onChangeRef = useRef<((value: string) => void) | null>(null);
 
     const cursorPositionRef = useRef<number | undefined>(undefined);
-    const [showDefaultCompletion, setShowDefaultCompletion] = useState<boolean>(false);
     const [isTypeOptional, setIsTypeOptional] = useState<boolean>(false);
     const [isCodeActionMenuOpen, setIsCodeActionMenuOpen] = useState<boolean>(false);
     const [isGraphqlId, setIsGraphqlId] = useState<boolean>(field.isGraphqlId || false);
@@ -230,30 +200,13 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
         setDraft(undefined);
         // Trigger actions on blur
         await onBlur?.();
-        setShowDefaultCompletion(undefined);
         // Clean up memory
         cursorPositionRef.current = undefined;
-    };
-
-    const handleCompletionSelect = async (value: string) => {
-        // Trigger actions on completion select
-        await onCompletionItemSelect?.(value, field.key);
-
-        // Set cursor position
-        const cursorPosition = exprRef.current?.shadowRoot?.querySelector('textarea')?.selectionStart;
-        cursorPositionRef.current = cursorPosition;
-        setShowDefaultCompletion(false);
     };
 
     const handleCancel = () => {
         onCancel?.();
         handleChangeTypeHelperState(false);
-        setShowDefaultCompletion(false);
-    }
-
-    const handleDefaultCompletionSelect = (value: string | NodeProperties) => {
-        openRecordEditor?.(true, value);
-        handleCancel();
     }
 
     const handleTypeEdit = (value: string) => {
@@ -420,9 +373,8 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
                                     anchorRef={typeBrowserRef}
                                     name={name}
                                     startAdornment={<EditorRibbon onClick={toggleTypeHelperPaneState} />}
-                                    completions={types}
-                                    showDefaultCompletion={canOfferTypeCreation(showDefaultCompletion, openRecordEditor)}
-                                    getDefaultCompletion={() => getDefaultCompletion(shownValue)}
+                                    // The type panel lists and filters types itself, so the editor's own dropdown stays empty.
+                                    completions={[]}
                                     value={shownValue}
                                     ariaLabel={field.label}
                                     onChange={async (updatedValue: string, updatedCursorPosition: number) => {
@@ -444,28 +396,11 @@ export function ActionTypeEditor(props: ActionTypeEditorProps) {
                                         debouncedTypeEdit(fieldType);
                                         cursorPositionRef.current = updatedCursorPosition;
 
-                                        // Set show default completion
                                         const typeExists = referenceTypes.find((type) => type.label === updatedValue);
-
                                         handleNewTypeSelected && handleNewTypeSelected(typeExists ? typeExists : updatedValue)
-                                        const validTypeForCreation = updatedValue.match(/^[a-zA-Z_'][a-zA-Z0-9_]*$/);
-                                        if (updatedValue && !typeExists && validTypeForCreation) {
-                                            setShowDefaultCompletion(true);
-                                        } else {
-                                            setShowDefaultCompletion(false);
-                                        }
-
-                                        // Retrieve types
-                                        await retrieveVisibleTypes(
-                                            updatedValue,
-                                            updatedCursorPosition,
-                                            false,
-                                            field.types,
-                                            field.key
-                                        );
+                                        // The editor closes its helper on every key; the type panel stays open and filters as you type.
+                                        handleChangeTypeHelperState(true);
                                     }}
-                                    onCompletionSelect={handleCompletionSelect}
-                                    onDefaultCompletionSelect={() => handleDefaultCompletionSelect(shownValue)}
                                     onFocus={() => handleFocus(shownValue)}
                                     enableExIcon={false}
                                     isHelperPaneOpen={isTypeHelperOpen}
