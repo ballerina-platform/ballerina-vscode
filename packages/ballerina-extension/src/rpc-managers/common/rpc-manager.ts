@@ -96,7 +96,7 @@ import {
     toIntegrationRelative
 } from "./utils";
 import { getBalaDirPath, getBalaPath } from "./bala";
-import { extractArchive } from "../../utils/archive";
+import { extractSampleFolder } from "../../utils/archive";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 
 export class CommonRpcManager implements CommonRPCAPI {
@@ -432,8 +432,7 @@ export class CommonRpcManager implements CommonRPCAPI {
                 return true;
             }
 
-            const sampleDir = path.join(selectedPath, params.zipFileName);
-            extractArchive(filePath, selectedPath).then(() => {
+            extractSampleFolder(filePath, selectedPath, params.zipFileName).then(() => {
                 console.log("Extraction complete!");
                 window.showInformationMessage('Where would you like to open the project?',
                     { modal: true },
@@ -453,10 +452,14 @@ export class CommonRpcManager implements CommonRPCAPI {
                     }
                 });
             }, (error: Error) => {
-                // sampleDir did not exist before (checked above), so everything in it came from this archive.
-                fs.rmSync(sampleDir, { recursive: true, force: true });
                 console.error("Extraction failed:", error);
                 window.showErrorMessage(`Sample extraction failed: ${error.message}`);
+                // Remove the zip, so the next try downloads it again instead of extracting a bad file.
+                try {
+                    fs.rmSync(filePath, { force: true });
+                } catch (cleanupError) {
+                    console.error(`Failed to remove "${filePath}":`, cleanupError);
+                }
             });
             window.showInformationMessage(
                 successMsg,

@@ -34,13 +34,15 @@ export function resolveArchiveEntryPath(root: string, entryPath: string): string
 /**
  * Extracts the zip archive at `zipPath` into `destDir`. Rejects on the first read, parse, or write error,
  * or on an entry whose path would land outside `destDir`, and skips the entries after it.
- * Settles only after every file write it started has closed.
+ * Settles only after every file write it started has closed. On a read or parse error it closes the writes
+ * still open, because unzipper does not end the entry it was reading, for example in a truncated archive.
  */
 export function extractArchive(zipPath: string, destDir: string): Promise<void> {
     return new Promise((resolve, reject) => {
         let failure: Error | undefined;
         let settled = false;
         const writes: Promise<void>[] = [];
+        const openWrites = new Set<fs.WriteStream>();
         const fail = (message: string) => {
             failure = failure ?? new Error(message);
         };
@@ -55,14 +57,14 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
         const readStream = fs.createReadStream(zipPath);
         const parseStream = unzipper.Parse();
 
-        readStream.on("error", (error) => {
-            fail(`Failed to read zip file: ${error.message}`);
+        const abort = (message: string) => {
+            fail(message);
+            openWrites.forEach((writeStream) => writeStream.destroy());
             settle();
-        });
-        parseStream.on("error", (error) => {
-            fail(`Failed to parse zip file. The file may be corrupted: ${error.message}`);
-            settle();
-        });
+        };
+
+        readStream.on("error", (error) => abort(`Failed to read zip file: ${error.message}`));
+        parseStream.on("error", (error) => abort(`Failed to parse zip file. The file may be corrupted: ${error.message}`));
 
         parseStream.on("entry", (entry: unzipper.Entry) => {
             if (failure) {
@@ -92,6 +94,7 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
             }
             writes.push(new Promise((done) => {
                 const writeStream = fs.createWriteStream(fullPath);
+                openWrites.add(writeStream);
                 writeStream.on("error", (error) => {
                     fail(`Failed to write file "${fullPath}": ${error.message}. This may be due to insufficient disk space or permission issues.`);
                     entry.autodrain();
@@ -100,7 +103,10 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
                     fail(`Failed to extract entry "${entry.path}": ${error.message}`);
                     writeStream.destroy();
                 });
-                writeStream.on("close", () => done());
+                writeStream.on("close", () => {
+                    openWrites.delete(writeStream);
+                    done();
+                });
                 entry.pipe(writeStream);
             }));
         });
@@ -108,4 +114,32 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
         parseStream.on("close", settle);
         readStream.pipe(parseStream);
     });
+}
+
+/**
+ * Extracts the `name` folder of the zip archive at `zipPath` to `parentDir/name`. It extracts into a new
+ * temporary folder in `parentDir` and moves `name` into place only on success, so a failed run leaves no
+ * partial folder, and archive entries outside `name` are never written to `parentDir`.
+ * Rejects, and leaves the folder alone, if `parentDir/name` exists by the time of the move.
+ */
+export async function extractSampleFolder(zipPath: string, parentDir: string, name: string): Promise<void> {
+    const tempDir = fs.mkdtempSync(path.join(parentDir, `.${name}-`));
+    try {
+        await extractArchive(zipPath, tempDir);
+        const extracted = path.join(tempDir, name);
+        const target = path.join(parentDir, name);
+        if (!fs.existsSync(extracted)) {
+            throw new Error(`The sample archive has no "${name}" folder.`);
+        }
+        if (fs.existsSync(target)) {
+            throw new Error(`"${target}" already exists.`);
+        }
+        fs.renameSync(extracted, target);
+    } finally {
+        try {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        } catch (error) {
+            console.error(`Failed to remove "${tempDir}":`, error);
+        }
+    }
 }

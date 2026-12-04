@@ -20,7 +20,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { extractArchive, resolveArchiveEntryPath } from "../utils/archive";
+import { extractArchive, extractSampleFolder, resolveArchiveEntryPath } from "../utils/archive";
 
 const root = path.resolve("/tmp/samples");
 
@@ -130,10 +130,68 @@ describe("extractArchive", () => {
     it("rejects a file that is not a zip archive", async () => {
         fs.writeFileSync(zip, "not a zip");
 
-        await expect(extractArchive(zip, dest)).rejects.toThrow();
+        await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to parse zip file");
+    });
+
+    it("rejects a zip that ends in the middle of an entry", async () => {
+        writeZip(zip, [["sample/main.bal", "x".repeat(1000)]]);
+        fs.truncateSync(zip, 200);
+
+        await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to parse zip file");
     });
 
     it("rejects a missing archive", async () => {
         await expect(extractArchive(path.join(dir, "missing.zip"), dest)).rejects.toThrow("Failed to read zip file");
+    });
+});
+
+describe("extractSampleFolder", () => {
+    let dir: string;
+    let parent: string;
+    let zip: string;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "sample-"));
+        parent = path.join(dir, "downloads");
+        zip = path.join(dir, "sample.zip");
+        fs.mkdirSync(parent);
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("moves the sample folder into place and writes nothing else to the parent", async () => {
+        writeZip(zip, [["sample/main.bal", "main"], ["README.md", "readme"], ["other/x.bal", "x"]]);
+
+        await extractSampleFolder(zip, parent, "sample");
+
+        expect(fs.readdirSync(parent)).toEqual(["sample"]);
+        expect(fs.readFileSync(path.join(parent, "sample", "main.bal"), "utf-8")).toBe("main");
+    });
+
+    it("leaves nothing in the parent when extraction fails", async () => {
+        writeZip(zip, [["sample/main.bal", "x".repeat(1000)]]);
+        fs.truncateSync(zip, 200);
+
+        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow("Failed to parse zip file");
+        expect(fs.readdirSync(parent)).toEqual([]);
+    });
+
+    it("rejects an archive without the sample folder", async () => {
+        writeZip(zip, [["other/main.bal", "main"]]);
+
+        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow('has no "sample" folder');
+        expect(fs.readdirSync(parent)).toEqual([]);
+    });
+
+    it("does not touch a sample folder that already exists", async () => {
+        fs.mkdirSync(path.join(parent, "sample"));
+        fs.writeFileSync(path.join(parent, "sample", "mine.bal"), "mine");
+        writeZip(zip, [["sample/main.bal", "main"]]);
+
+        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow("already exists");
+        expect(fs.readdirSync(parent)).toEqual(["sample"]);
+        expect(fs.readdirSync(path.join(parent, "sample"))).toEqual(["mine.bal"]);
     });
 });
