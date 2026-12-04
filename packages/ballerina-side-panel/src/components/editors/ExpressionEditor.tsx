@@ -33,7 +33,7 @@ import { LinkButton } from "@wso2/ui-toolkit/lib/components/LinkButton/LinkButto
 import { assistProperty, buildRequiredRule, getPropertyFromFormField, isExpandableMode, toEditorMode, toExpressionText } from './utils';
 import { literalText, stringLiteral, templateBody } from './FieldAssist/fieldKinds';
 import { formVariables } from './FieldAssist/rowShapes';
-import { getDefaultHint } from './defaultHint';
+import { displayPlaceholder, getDefaultHint } from './defaultHint';
 import { buildValidate } from '../Form/validationRules';
 import { useFieldDiagnostics } from '../Form/useFieldDiagnostics';
 import { WarningBanner } from '../Form/WarningBanner';
@@ -772,9 +772,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
     const effectiveTargetLineRange = targetLineRange ?? contextTargetLineRange;
     const effectiveFileName = fileName ?? contextFileName;
 
-    if (field.placeholder === 'object {}' || field.placeholder === '""') {
-        field.placeholder = '';
-    }
+    field.placeholder = displayPlaceholder(field);
 
     const [isHelperPaneOpen, setIsHelperPaneOpen] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(false);
