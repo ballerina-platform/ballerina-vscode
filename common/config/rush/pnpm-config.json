@@ -137,7 +137,7 @@
       "cross-spawn@>=7 <8": "7.1.0",
       // Security fix: bump past the previous override version, which is now
       // itself flagged.
-      "dompurify": "3.4.17",
+      "dompurify": "3.5.0",
       // Security fix: 3.1.7 is the current 3.x line fix. Bump past the
       // previous override version, which is now itself flagged.
       "fast-uri": "3.1.9",
@@ -239,7 +239,7 @@
       "webpack-dev-middleware@>=7 <8": "7.4.6",
       // Security fix: CVE-2026-140001 to 140005. Pulled in by faye-websocket 0.11
       // (sockjs, webpack-dev-server), which accepts >=0.5.1. Dev server only.
-      "websocket-driver": "0.8.1",
+      "websocket-driver": "0.8.2",
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
       // Scoped to the transitive consumers: the submodule's
       // vscode-webview-bridge pins ws 8.21.0 directly (see .trivyignore).
