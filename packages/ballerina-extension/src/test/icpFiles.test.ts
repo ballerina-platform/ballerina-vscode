@@ -24,9 +24,9 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import type { TextEdit } from "@wso2/ballerina-core";
 import { addICPBuildOptions } from "../rpc-managers/icp-service/build-options";
 import {
+    applyEdits,
     buildAddImportsTextEdits,
     buildRemoveImportsTextEdits,
     checkCanToggleICP,
@@ -51,22 +51,6 @@ function write(name: string, content: string): void {
 const nothingUnsaved = () => false;
 
 const [BRIDGE, METRICS] = ICP_IMPORTS;
-
-// Applies the edits the way a WorkspaceEdit does: every range refers to the original text.
-function applyEdits(content: string, edits: TextEdit[] = []): string {
-    const lineStarts = [0];
-    for (let i = 0; i < content.length; i++) {
-        if (content[i] === "\n") {
-            lineStarts.push(i + 1);
-        }
-    }
-    const offset = ({ line, character }: { line: number; character: number }) =>
-        line < lineStarts.length ? lineStarts[line] + character : content.length;
-    return [...edits]
-        .sort((a, b) => offset(b.range.start) - offset(a.range.start))
-        .reduce((text, edit) =>
-            text.slice(0, offset(edit.range.start)) + edit.newText + text.slice(offset(edit.range.end)), content);
-}
 
 describe("checkCanToggleICP", () => {
     it("refuses a project with no Ballerina.toml", () => {
