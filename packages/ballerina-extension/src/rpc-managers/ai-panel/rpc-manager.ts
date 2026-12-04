@@ -145,7 +145,7 @@ import { abortAssist } from "../../features/ai/expression-assist/run";
 import { assistForm } from "../../features/ai/expression-assist/form";
 import { StateMachine, updateView } from "../../stateMachine";
 import { isInDevant, isInWI } from "../../utils";
-import { getLoginMethod, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
+import { getLoginMethod, isCopilotTokenExchangeAvailable, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
 import { cancelConnectionCallback, ConnectionSettleReason, createConnectionState, waitForConnectionCallback } from "../../utils/uri-handlers";
 import { exchangeManagedConnection, initiateManagedConnection } from "../platform-ext/managed-connections";
 import { normalizeCodeContext } from "../../views/ai-panel/codeContextUtils";
@@ -263,6 +263,17 @@ export class AiPanelRpcManager implements AIPanelAPI {
 
     async isPlatformExtensionAvailable(): Promise<boolean> {
         return isPlatformExtensionAvailable();
+    }
+
+    /**
+     * Whether a Choreo Cloud session can be exchanged for a Copilot token on this host at all: not
+     * in the cloud editor unless `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, and not on a deployment
+     * with no Copilot backend. One fact on its own — whether the extension holding the session is
+     * installed is {@link isPlatformExtensionAvailable}, and the caller decides what to do with
+     * each, since "sign in" and "install the extension first" turn on different answers.
+     */
+    async isCopilotTokenExchangeAvailable(): Promise<boolean> {
+        return isCopilotTokenExchangeAvailable();
     }
 
     async getDefaultPrompt(): Promise<AIPanelPrompt> {

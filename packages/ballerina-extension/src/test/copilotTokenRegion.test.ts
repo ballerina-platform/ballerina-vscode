@@ -56,7 +56,7 @@ jest.mock("../BalExtensionContext", () => ({
         },
     },
 }));
-jest.mock("../utils/config", () => ({ copilotName: () => "Copilot", WI_EXTENSION_ID: "wso2.wso2-integrator" }));
+jest.mock("../utils/config", () => ({ copilotName: () => "Copilot", WI_EXTENSION_ID: "wso2.wso2-integrator", isCopilotCloudSignInEnabled: () => true }));
 jest.mock("@wso2/ballerina-core", () => ({ LoginMethod: { BI_INTEL: "biIntel" } }));
 
 import { getAccessToken, storeBiIntelCredentials } from "../utils/ai/auth";

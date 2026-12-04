@@ -107,6 +107,8 @@ export interface AIPanelAPI {
     // ==================================
     getLoginMethod: () => Promise<LoginMethod>;
     isPlatformExtensionAvailable: () => Promise<boolean>;
+    /** Whether a Choreo Cloud session can be exchanged for a Copilot token on this host at all. */
+    isCopilotTokenExchangeAvailable: () => Promise<boolean>;
     getDefaultPrompt: () => Promise<AIPanelPrompt>; //starting args
     getAIMachineSnapshot: () => Promise<AIMachineSnapshot>; //login state machine
     clearInitialPrompt: () => void; //starting args
