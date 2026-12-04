@@ -62,6 +62,7 @@ module.exports = {
     path: path.resolve(__dirname, 'dist'),
     filename: 'extension.js',
     libraryTarget: 'commonjs2',
+    strictModuleExceptionHandling: true,
     devtoolModuleFilenameTemplate: '../[resource-path]'
   },
   devtool: !process.env.CI ? "source-map" : undefined,
