@@ -24,9 +24,9 @@ import { escapeMarkdown } from "../features/tracing/utils";
 
 const PORT = 59591;
 
-function canConnect(host: string): Promise<boolean> {
+function canConnect(host: string, port = PORT): Promise<boolean> {
     return new Promise((resolve) => {
-        const socket = net.connect({ host, port: PORT });
+        const socket = net.connect({ host, port });
         socket.once("connect", () => { socket.destroy(); resolve(true); });
         socket.once("error", () => resolve(false));
     });
@@ -36,8 +36,16 @@ describe("trace server", () => {
     beforeAll(() => TraceServer.start(PORT));
     afterAll(() => TraceServer.stop());
 
-    it("accepts connections on the loopback address", async () => {
+    it("accepts connections on the IPv4 loopback address", async () => {
         expect(await canConnect("127.0.0.1")).toBe(true);
+    });
+
+    const ipv6Loopback = Object.values(os.networkInterfaces()).flat()
+        .some((i) => i && i.family === "IPv6" && i.internal && i.address === "::1");
+
+    // Skipped, and reported as skipped, on a machine without IPv6 loopback.
+    (ipv6Loopback ? it : it.skip)("accepts connections on the IPv6 loopback address", async () => {
+        expect(await canConnect("::1")).toBe(true);
     });
 
     const external = Object.values(os.networkInterfaces()).flat()
@@ -49,6 +57,21 @@ describe("trace server", () => {
     });
 });
 
+describe("trace server, port taken on 127.0.0.1", () => {
+    let blocker: net.Server;
+
+    beforeAll(() => new Promise<void>((resolve) => {
+        blocker = net.createServer().listen(PORT + 1, "127.0.0.1", resolve);
+    }));
+    afterAll(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
+
+    it("fails to start and leaves nothing listening", async () => {
+        await expect(TraceServer.start(PORT + 1)).rejects.toThrow("EADDRINUSE");
+        expect(TraceServer.isRunning()).toBe(false);
+        expect(await canConnect("::1", PORT + 1)).toBe(false);
+    });
+});
+
 describe("escapeMarkdown", () => {
     it("escapes link syntax so the text renders literally", () => {
         expect(escapeMarkdown("[open](command:x.y)")).toBe("\\[open\\]\\(command:x\\.y\\)");
@@ -57,6 +80,10 @@ describe("escapeMarkdown", () => {
     it("escapes table pipes and keeps the text on one line", () => {
         expect(escapeMarkdown("a|b\nc")).toBe("a\\|b c");
         expect(escapeMarkdown("a\r\nb\rc")).toBe("a b c");
+    });
+
+    it("escapes ampersands so entities render literally", () => {
+        expect(escapeMarkdown("a &amp; b")).toBe("a \\&amp; b");
     });
 
     it("leaves plain text unchanged", () => {

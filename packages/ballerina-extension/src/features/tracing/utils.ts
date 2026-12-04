@@ -26,12 +26,8 @@ const TRACING_PROVIDER = 'otel';
 // Keys the extension writes to [ballerina.otel] so traces reach the local trace server.
 const OTEL_TRACE_CONFIG = {
     tracesProtocol: 'http/protobuf',
-    // 127.0.0.1, the address the trace server listens on: localhost can resolve to ::1 first.
-    tracesEndpoint: `http://127.0.0.1:${OTLP_PORT}/v1/traces`
+    tracesEndpoint: `http://localhost:${OTLP_PORT}/v1/traces`
 };
-
-// Endpoint that earlier versions wrote. Configs that still have it are the IDE's, not the user's.
-const PREVIOUS_TRACES_ENDPOINT = `http://localhost:${OTLP_PORT}/v1/traces`;
 
 // Previous setup: trace_enabled.bal imports ballerinax/idetraceprovider. Projects that already
 // use it keep it until tracing is disabled.
@@ -92,8 +88,7 @@ function parseConfig(content: string): any {
  * @returns true if [ballerina.otel] tracesEndpoint is the IDE's endpoint
  */
 function exportsToTraceServer(parsedConfig: any): boolean {
-    const endpoint = parsedConfig?.ballerina?.otel?.tracesEndpoint;
-    return endpoint === OTEL_TRACE_CONFIG.tracesEndpoint || endpoint === PREVIOUS_TRACES_ENDPOINT;
+    return parsedConfig?.ballerina?.otel?.tracesEndpoint === OTEL_TRACE_CONFIG.tracesEndpoint;
 }
 
 /**
@@ -113,7 +108,7 @@ function usesIdeTracing(parsedConfig: any): boolean {
  * This function will:
  * - Read existing Config.toml if it exists
  * - Update or add [ballerina.observe] section with tracingEnabled = true and tracingProvider = "otel"
- * - Update or add [ballerina.otel] section to export traces to "http://127.0.0.1:<port>/v1/traces"
+ * - Update or add [ballerina.otel] section to export traces to "http://localhost:<port>/v1/traces"
  * - Remove a stale legacy [ballerinax.idetraceprovider] section
  * - For a project that already uses the legacy trace_enabled.bal setup, keep tracingProvider = "idetraceprovider"
  *   and leave [ballerina.otel] untouched instead
@@ -574,5 +569,5 @@ function removeKeysFromSection(content: string, sectionName: string, keysToRemov
 
 // Escapes markdown syntax, and replaces line breaks so the text stays in one table cell.
 export function escapeMarkdown(text: string): string {
-    return String(text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, '\\$&').replace(/\r\n|[\r\n]/g, ' ');
+    return String(text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, '\\$&').replace(/\r\n|[\r\n]/g, ' ');
 }

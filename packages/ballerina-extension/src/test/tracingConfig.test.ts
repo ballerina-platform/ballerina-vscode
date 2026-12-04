@@ -24,7 +24,7 @@ import { parse } from "@iarna/toml";
 import { isTracingEnabled, removeTracingConfig, setTracingConfig } from "../features/tracing/utils";
 import { OTLP_PORT } from "../features/tracing/constants";
 
-const IDE_ENDPOINT = `http://127.0.0.1:${OTLP_PORT}/v1/traces`;
+const IDE_ENDPOINT = `http://localhost:${OTLP_PORT}/v1/traces`;
 
 // Projects as they may exist before the user enables tracing in the IDE.
 const PROJECTS: Record<string, { config?: string; ballerinaToml?: string }> = {
@@ -142,38 +142,5 @@ describe("tracing config — a project exporting to its own collector", () => {
 
         expect(fs.readFileSync(path.join(dir, "Config.toml"), "utf-8")).toBe(project.config);
         expect(fs.readFileSync(path.join(dir, "Ballerina.toml"), "utf-8")).toBe(project.ballerinaToml);
-    });
-});
-
-describe("tracing config — a project an earlier version set up with the localhost endpoint", () => {
-    const project = {
-        config: [
-            `[ballerina.observe]`,
-            `tracingEnabled = true`,
-            `tracingProvider = "otel"`,
-            ``,
-            `[ballerina.otel]`,
-            `tracesProtocol = "http/protobuf"`,
-            `tracesEndpoint = "http://localhost:${OTLP_PORT}/v1/traces"`,
-            ``,
-        ].join("\n"),
-    };
-
-    it("is reported as traced by the IDE", () => {
-        writeProject(project);
-        expect(isTracingEnabled(dir)).toBe(true);
-    });
-
-    it("re-enabling moves it to the 127.0.0.1 endpoint, and disabling removes the IDE's settings", async () => {
-        writeProject(project);
-
-        await setTracingConfig(dir);
-        expect(readToml("Config.toml").ballerina.otel.tracesEndpoint).toBe(IDE_ENDPOINT);
-
-        await removeTracingConfig(dir);
-        const config = readToml("Config.toml");
-        expect(config.ballerina?.otel?.tracesEndpoint).toBeUndefined();
-        expect(config.ballerina?.observe?.tracingEnabled).toBeUndefined();
-        expect(isTracingEnabled(dir)).toBe(false);
     });
 });

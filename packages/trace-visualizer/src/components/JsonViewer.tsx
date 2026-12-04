@@ -23,6 +23,7 @@ import { JsonTreeViewer, DEFAULT_AUTO_EXPAND_DEPTH } from "./JsonTreeViewer";
 import { CopyButton } from "./CopyButton";
 import { tryParseJSON, isJSONString, parseNestedJSON, highlightText } from "../utils";
 import { Highlight, ToggleGroup, ToggleButton, ToggleButtonProps } from "./shared-styles";
+import { mightContainMarkdown, preprocessLatex } from "./markdownText";
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import remarkGfm from 'remark-gfm';
@@ -386,64 +387,6 @@ function syntaxHighlightJSON(json: string, searchQuery: string): ReactNode[] {
     }
 
     return tokens;
-}
-
-// Preprocess LaTeX delimiters to convert \(...\) and \[...\] to $...$ and $$...$$
-function preprocessLatex(text: string): string {
-    if (!text || typeof text !== 'string') return text;
-
-    // Convert display math \[...\] to $$...$$
-    let processed = replaceDelimited(text, '\\[', '\\]', math => `$$${math}$$`);
-
-    // Convert inline math \(...\) to $...$
-    processed = replaceDelimited(processed, '\\(', '\\)', math => `$${math}$`);
-
-    return processed;
-}
-
-// Replaces each open...close pair, matching each open with the next close. Same result as a lazy
-// regex, but an indexOf scan runs in linear time on input with many opens and no close.
-function replaceDelimited(text: string, open: string, close: string, wrap: (inner: string) => string): string {
-    let result = '';
-    let i = 0;
-    while (true) {
-        const start = text.indexOf(open, i);
-        if (start === -1) break;
-        const end = text.indexOf(close, start + open.length);
-        if (end === -1) break;
-        result += text.slice(i, start) + wrap(text.slice(start + open.length, end));
-        i = end + close.length;
-    }
-    return result + text.slice(i);
-}
-
-// Check if text might contain markdown syntax
-function mightContainMarkdown(text: string): boolean {
-    if (!text || typeof text !== 'string') return false;
-    // Check for common markdown patterns with more lenient matching
-    const markdownPatterns = [
-        /^#{1,6}\s+.+/m,           // Headers (# Header)
-        /\*\*.+?\*\*/,              // Bold (**text**)
-        /__.+?__/,                  // Bold (__text__)
-        /\*.+?\*/,                  // Italic (*text*)
-        /_.+?_/,                    // Italic (_text_)
-        /`[^`\n]+`/,                // Inline code (`code`)
-        /```/,                      // Code blocks (```)
-        /^\s*[-*+]\s+.+/m,          // Unordered lists (- item)
-        /^\s*\d+\.\s+.+/m,          // Ordered lists (1. item)
-        /\[.+?\]\(.+?\)/,           // Links ([text](url))
-        /^>\s*.+/m,                 // Blockquotes (> quote)
-        /\$\$.+?\$\$/s,              // Block LaTeX ($$...$$)
-        /\$.+?\$/,                  // Inline LaTeX ($...$)
-        /\\\[.*?\\\]/s,            // LaTeX display math (\[...\])
-        /\\\(.*?\\\)/s,            // LaTeX inline math (\(...\))
-        /\\[a-zA-Z]+\{/,            // LaTeX commands (\command{)
-        /^\|.+\|.+\|/m,             // Tables (| col | col |)
-        /!\[.*?\]\(.+?\)/,          // Images (![alt](url))
-        /^\s*[-*_]{3,}\s*$/m,       // Horizontal rules (--- or ***)
-    ];
-
-    return markdownPatterns.some(pattern => pattern.test(text));
 }
 
 export function JsonViewer({
