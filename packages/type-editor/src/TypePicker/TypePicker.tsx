@@ -19,14 +19,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import styled from "@emotion/styled";
 import { Codicon, Icon, ThemeColors } from "@wso2/ui-toolkit";
-import { matchType, splitTypeQuery, TypeOption } from "./typeSearch";
-
-export interface TypeSection {
-    title: string;
-    options: TypeOption[];
-    // Shown under the title, e.g. while a search is still running.
-    note?: string;
-}
+import { matchType, splitTypeQuery, TypeOption, TypeSection } from "./typeSearch";
 
 interface TypePickerProps {
     query: string;
@@ -116,7 +109,7 @@ namespace S {
 const CARET_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
 const CREATE_ROW = "create";
 
-const optionKey = (option: TypeOption) => `${option.source}:${option.module ?? ""}:${option.item.name}`;
+const rowKey = (option: TypeOption) => `${option.source}:${option.module ?? ""}:${option.item.name}`;
 
 function HighlightedName({ name, query }: { name: string; query: string }) {
     const typed = splitTypeQuery(query).name;
@@ -136,7 +129,7 @@ function HighlightedName({ name, query }: { name: string; query: string }) {
 
 export function TypePicker({ query, sections, loading, createName, input, width, onPick, onCreate, onClose }: TypePickerProps) {
     const options = sections.flatMap((section) => section.options);
-    const rowKeys = [...options.map(optionKey), ...(onCreate ? [CREATE_ROW] : [])];
+    const rowKeys = [...options.map(rowKey), ...(onCreate ? [CREATE_ROW] : [])];
     const rowCount = rowKeys.length;
     // The row an arrow key or the pointer chose, by key, so it stays chosen while results arrive.
     const [chosen, setChosen] = useState<string>();
@@ -193,7 +186,7 @@ export function TypePicker({ query, sections, loading, createName, input, width,
 
     const row = (option: TypeOption, index: number) => (
         <S.Row
-            key={optionKey(option)}
+            key={rowKey(option)}
             role="option"
             aria-selected={index === active}
             active={index === active}

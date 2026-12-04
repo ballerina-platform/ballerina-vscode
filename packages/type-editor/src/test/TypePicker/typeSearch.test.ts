@@ -16,8 +16,8 @@
  * under the License.
  */
 
-import type { TypeHelperItem } from "@wso2/type-editor";
-import { canCreateType, matchType, rankTypes, replaceTypeAt, toTypeOptions, typeQueryAt, TypeOption } from "./typeSearch";
+import type { TypeHelperItem } from "../../TypeHelper";
+import { canCreateType, matchType, rankTypes, replaceTypeAt, toTypeOptions, typeQueryAt, TypeOption } from "../../TypePicker/typeSearch";
 
 const option = (name: string, source: TypeOption["source"], module?: string): TypeOption =>
     ({ item: { name, insertText: name } as TypeHelperItem, source, module });

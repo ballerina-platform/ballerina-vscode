@@ -97,7 +97,7 @@ export class GraphQLServiceUtils {
         const createFromScratchTab = this.webView.getByTestId('create-from-scratch-tab');
         await this.getTypeEditorByLabel('Field Type').click();
         console.log('Clicked on Field Type textbox');
-        await this.webView.getByText('Create New Type').click();
+        await this.webView.getByTestId('add-type-completion').click();
 
         const form = new Form(this.page, BI_INTEGRATOR_LABEL, this.webView);
         await form.switchToFormView(false, this.webView);
@@ -126,7 +126,7 @@ export class GraphQLServiceUtils {
         const form = new Form(this.page, BI_INTEGRATOR_LABEL, this.webView);
         await this.webView.getByText('Add Argument').click();
         await this.getTypeEditorByLabel('Argument Type').click();
-        await this.webView.getByText('Create New Type').click();
+        await this.webView.getByTestId('add-type-completion').click();
         await form.fill({
             values: {
                 'Name': {

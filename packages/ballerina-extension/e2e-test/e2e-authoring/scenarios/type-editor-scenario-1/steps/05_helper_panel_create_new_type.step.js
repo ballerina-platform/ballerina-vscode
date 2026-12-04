@@ -16,8 +16,8 @@
   await typeField.dblclick();
   console.log('opened helper panel from type field');
 
-  // In the helper panel, use "Create New Type" — opens a nested type editor popup
-  const createNewTypeBtn = frame.getByRole('button', { name: 'Create New Type' });
+  // In the type picker, use "Create Type" — opens a nested type editor popup
+  const createNewTypeBtn = frame.getByTestId('add-type-completion');
   await createNewTypeBtn.waitFor({ state: 'visible', timeout: 15000 });
   await createNewTypeBtn.click();
   console.log('clicked Create New Type');

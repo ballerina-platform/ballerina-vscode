@@ -19,9 +19,9 @@
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
-import type { TypeHelperItem } from "@wso2/type-editor";
-import { TypePicker } from "./TypePicker";
-import { TypeOption } from "./typeSearch";
+import type { TypeHelperItem } from "../../TypeHelper";
+import { TypePicker } from "../../TypePicker/TypePicker";
+import { TypeOption } from "../../TypePicker/typeSearch";
 
 // The toolkit ships ES modules jest does not transform here; the picker only needs plain icons and colors.
 jest.mock("@wso2/ui-toolkit", () => ({

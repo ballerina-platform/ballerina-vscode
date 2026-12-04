@@ -54,7 +54,6 @@ jest.mock("@wso2/ui-toolkit", () => ({ Overlay: (): null => null, ThemeColors: {
 jest.mock("@tanstack/react-query", () => ({ useMutation: () => ({ mutateAsync: jest.fn(), isPending: false }) }));
 jest.mock("../../../components/Loader", () => ({ LoadingRing: (): null => null }));
 jest.mock("../../../constants", () => ({ TypeHelperContext: {} }));
-jest.mock("./constants", () => ({ TYPE_HELPER_OPERATORS: [] as unknown[] }));
 jest.mock("./utils", () => ({}));
 jest.mock("../Forms/form-utils", () => ({ assistFormInForm: jest.fn() }));
 
