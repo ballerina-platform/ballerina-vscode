@@ -68,8 +68,8 @@ export function TypeDiagram(props: TypeDiagramProps) {
         editingType: undefined,
     });
 
-    const createNewType = (): Type => ({
-        name: "",
+    const createNewType = (name?: string): Type => ({
+        name: name ?? "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -145,9 +145,16 @@ export function TypeDiagram(props: TypeDiagramProps) {
         });
     }
 
-    // Memoised so the provider does not hand every consumer a new object on each render of this
-    const editorContextValue = useMemo(
-        () => ({ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }),
+    // One context per editor, so a parent's edits never land on the type created from one of its fields. Memoised so the
+    // providers do not hand every consumer a new object on each render of this view.
+    const levelContexts = useMemo(
+        () => stack.map((_, level) => ({
+            stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack,
+            replaceTop: (item: StackItem) => {
+                setStack((prev) => prev.map((current, i) =>
+                    i === level ? { ...item, fieldIndex: item.fieldIndex ?? current.fieldIndex } : current));
+            },
+        })),
         [stack]
     );
 
@@ -269,10 +276,15 @@ export function TypeDiagram(props: TypeDiagramProps) {
                 const newStack = [...stack]
                 const currentTop = newStack[newStack.length - 1];
                 const newTop = newStack[newStack.length - 2];
-                newTop.type.members[newTop.fieldIndex!].type = currentTop!.type.name;
+                const member = newTop.type?.members?.[newTop.fieldIndex];
+                if (member) {
+                    member.type = currentTop.type.name;
+                }
                 newStack[newStack.length - 2] = newTop;
                 newStack.pop();
                 setStack(newStack);
+                // The closed popup's entry goes with it, so the refetch below reaches the editor that holds the new type's field.
+                setRefetchStates((prev) => prev.slice(0, -1));
             }
             else {
                 popTypeStack();
@@ -293,7 +305,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
             replaceTop(currentTop);
         }
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });
@@ -607,7 +619,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                     </>
                 </ViewContent>
             </View>
-            <EditorContext.Provider value={editorContextValue}>
+            <EditorContext.Provider value={levelContexts[0]}>
                 {/* Panel for editing and creating types */}
                 <PanelContainer
                     title={typeEditorState.editingTypeId ?
@@ -628,48 +640,51 @@ export function TypeDiagram(props: TypeDiagramProps) {
                         isPopupTypeForm={false}
                         onSaveType={onSaveType}
                         getNewTypeCreateForm={getNewTypeCreateForm}
-                        refetchTypes={true}
+                        // Loads again once a nested popup closes, so a type made there is known to the panel's fields.
+                        refetchTypes={stack.length === 1 || refetchStates[0]}
                     />
                 </PanelContainer>
+            </EditorContext.Provider>
 
-                {stack.slice(1).map((item, i) => {
-                    return (
-                        <DynamicModal
-                            key={i}
-                            width={420}
-                            height={600}
-                            anchorRef={undefined}
-                            title="Create New Type"
-                            openState={typeEditorState.isTypeCreatorOpen}
-                            setOpenState={handleTypeEditorStateChange}>
-                            <BreadcrumbContainer>
-                                {stack.slice(1, i + 2).map((stackItem, index) => (
-                                    <React.Fragment key={index}>
-                                        {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                                        <BreadcrumbItem>
-                                            {stackItem?.type?.name || "NewType"}
-                                        </BreadcrumbItem>
-                                    </React.Fragment>
-                                ))}
-                            </BreadcrumbContainer>
-                            <div style={{ height: '560px', overflow: 'auto' }}>
+            {stack.slice(1).map((item, i) => {
+                return (
+                    <DynamicModal
+                        key={i}
+                        width={420}
+                        height={600}
+                        anchorRef={undefined}
+                        title="Create New Type"
+                        openState={typeEditorState.isTypeCreatorOpen}
+                        setOpenState={handleTypeEditorStateChange}>
+                        <BreadcrumbContainer>
+                            {stack.slice(1, i + 2).map((stackItem, index) => (
+                                <React.Fragment key={index}>
+                                    {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                                    <BreadcrumbItem>
+                                        {stackItem?.type?.name || "NewType"}
+                                    </BreadcrumbItem>
+                                </React.Fragment>
+                            ))}
+                        </BreadcrumbContainer>
+                        <div style={{ height: '560px', overflow: 'auto' }}>
+                            <EditorContext.Provider value={levelContexts[i + 1]}>
                                 <FormTypeEditor
                                     key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? 'new-type'}
-                                    type={peekTypeStack()?.type}
-                                    newType={peekTypeStack()?.isDirty}
+                                    type={item.type}
+                                    newType={item.isDirty}
                                     isPopupTypeForm={true}
-                                    onTypeChange={onTypeChange}
+                                    // A nested type belongs to its parent's field; only the side panel's editor drives the view.
+                                    onTypeChange={() => undefined}
                                     onTypeCreate={() => { }}
                                     onSaveType={onSaveType}
                                     getNewTypeCreateForm={getNewTypeCreateForm}
                                     refetchTypes={refetchStates[i + 1]}
                                 />
-                            </div>
-                        </DynamicModal>
-                    )
-                })}
-            </EditorContext.Provider>
-
+                            </EditorContext.Provider>
+                        </div>
+                    </DynamicModal>
+                )
+            })}
         </>
     );
 }

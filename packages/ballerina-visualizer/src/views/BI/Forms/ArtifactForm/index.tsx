@@ -386,6 +386,15 @@ function ArtifactFormContent(props: ArtifactFormProps) {
         });
     }
 
+    // Each popup edits its own level, so the parent's edits never land on the type created from one of its fields.
+    const levelEditorContext = (level: number) => ({
+        stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack,
+        replaceTop: (item: StackItem) => {
+            setStack((prev) => prev.map((current, i) =>
+                i === level ? { ...item, fieldIndex: item.fieldIndex ?? current.fieldIndex } : current));
+        },
+    });
+
     const setRefetchForCurrentModal = (shouldRefetch: boolean) => {
         setRefetchStates((prev) => {
             const newStates = [...prev];
@@ -1061,6 +1070,8 @@ function ArtifactFormContent(props: ArtifactFormProps) {
                 newStack[newStack.length - 2] = newTop;
                 newStack.pop();
                 setStack(newStack);
+                // The closed popup's entry goes with it, so the refetch below reaches the popup that holds the new type's field.
+                setRefetchStates((prev) => prev.slice(0, -1));
             }
             setRefetchForCurrentModal(true);
         }
@@ -1276,19 +1287,21 @@ function ArtifactFormContent(props: ArtifactFormProps) {
                         </BreadcrumbContainer>
                     )}
                     <div style={{ height: '560px', overflow: 'auto' }}>
-                        <FormTypeEditor
-                            type={peekTypeStack() && peekTypeStack().type ? peekTypeStack().type : defaultType()}
-                            newType={peekTypeStack() ? peekTypeStack().isDirty : false}
-                            newTypeValue={typeEditorState.newTypeValue}
-                            isPopupTypeForm={true}
-                            isGraphql={isGraphqlEditor}
-                            // payloadContext={{protocol: "GRAPHQL"}}
-                            onTypeChange={handleTypeChange}
-                            onSaveType={onSaveType}
-                            onTypeCreate={() => { }}
-                            getNewTypeCreateForm={getNewTypeCreateForm}
-                            refetchTypes={refetchStates[i]}
-                        />
+                        <EditorContext.Provider value={levelEditorContext(i)}>
+                            <FormTypeEditor
+                                type={item.type ?? defaultType()}
+                                newType={item.isDirty}
+                                newTypeValue={typeEditorState.newTypeValue}
+                                isPopupTypeForm={true}
+                                isGraphql={isGraphqlEditor}
+                                // A type made inside another belongs to that type's field; the form's field takes the outermost one.
+                                onTypeChange={i === 0 ? handleTypeChange : () => undefined}
+                                onSaveType={onSaveType}
+                                onTypeCreate={() => { }}
+                                getNewTypeCreateForm={getNewTypeCreateForm}
+                                refetchTypes={refetchStates[i]}
+                            />
+                        </EditorContext.Provider>
                     </div>
                 </DynamicModal>)
             }
