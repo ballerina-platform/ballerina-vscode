@@ -77,7 +77,12 @@ export interface TraceServer {
 
 
 const app = express();
-let server: ReturnType<typeof app.listen> | undefined;
+let servers: ReturnType<typeof app.listen>[] = [];
+
+// Loopback only, so nothing but the local runtime reaches the server. Both addresses, because the runtime
+// sends spans to localhost, which resolves to 127.0.0.1 or ::1 depending on the machine.
+const IPV4_LOOPBACK = '127.0.0.1';
+const IPV6_LOOPBACK = '::1';
 
 // Parse both JSON and Protobuf
 app.use(express.json());
@@ -469,36 +474,37 @@ app.get('/health', (req, res) => {
 
 
 export const TraceServer: TraceServer = {
-    start: (port: number) => new Promise((resolve, reject) => {
-        if (server) {
+    start: async (port: number) => {
+        if (servers.length > 0) {
             // Server already running
-            resolve();
             return;
         }
 
-        server = app.listen(port, () => {
-            resolve();
+        const listen = (host: string) => new Promise<void>((resolve, reject) => {
+            const listener = app.listen(port, host, () => resolve());
+            listener.on('error', reject);
+            servers.push(listener);
         });
-        server.on('error', (error) => {
-            reject(error);
+        // Without ::1 (IPv6 off, or the address taken), keep serving 127.0.0.1.
+        const ipv6 = listen(IPV6_LOOPBACK).catch((error) => {
+            console.warn(`Trace server is not listening on ${IPV6_LOOPBACK}:`, error instanceof Error ? error.message : error);
         });
-    }),
-    stop: () => new Promise((resolve, reject) => {
-        if (!server) {
-            resolve();
-            return;
+        // Wait for both before cleaning up, so a ::1 listener that starts late is closed too.
+        const [ipv4Error] = await Promise.all([listen(IPV4_LOOPBACK).then(() => undefined, (error: Error) => error), ipv6]);
+        if (ipv4Error) {
+            await TraceServer.stop();
+            throw ipv4Error;
         }
-        server.close((error) => {
-            if (error) {
-                reject(error);
-            } else {
-                server = undefined;
-                resolve();
-            }
-        });
-    }),
+    },
+    stop: async () => {
+        const listening = servers.filter((listener) => listener.listening);
+        servers = [];
+        await Promise.all(listening.map((listener) => new Promise<void>((resolve, reject) => {
+            listener.close((error) => (error ? reject(error) : resolve()));
+        })));
+    },
     isRunning: () => {
-        return server?.listening ?? false;
+        return servers.some((listener) => listener.listening);
     },
     getTraces: () => {
         return Array.from(traceStore.values());
