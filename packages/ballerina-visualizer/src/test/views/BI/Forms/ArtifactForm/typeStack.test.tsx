@@ -26,7 +26,7 @@ jest.mock("@wso2/ballerina-rpc-client", () => {
 });
 jest.mock("@wso2/ballerina-core", () => ({
     EVENT_TYPE: {},
-    TRIGGER_CHARACTERS: [],
+    TRIGGER_CHARACTERS: [] as string[],
     getPrimaryInputType: (types: any[]) => types?.[0],
 }));
 let mockFormProps: any;
@@ -48,7 +48,7 @@ jest.mock("../../../../../views/BI/DataBrowser", () => ({
 jest.mock("../../../../../utils/bi", () => ({
     getImportsForFormFields: () => ({}),
     mergeFormImports: (current: any) => current,
-    injectHighlightTheme: () => undefined,
+    injectHighlightTheme: (): void => undefined,
     updateLineRange: (range: any) => range,
 }));
 jest.mock("../../../../../utils/type-constraint", () => ({ isTypedescField: () => false }));
@@ -67,7 +67,7 @@ jest.mock("../../../../../views/BI/TypeEditor", () => {
     const { EditorContext } = require("@wso2/type-editor");
     return {
         FormTypeEditor: (props: any): null => {
-            const ref = useRef<number>();
+            const ref: { current?: number } = useRef();
             ref.current ??= mockNextLevel++;
             const level = ref.current;
             mockLevels.set(level, { props, context: useContext(EditorContext) });

@@ -55,7 +55,7 @@ import { level, record, resetProbe } from "../../typeEditorProbe";
 const rpcClient = {
     getCommonRpcClient: () => ({ executeCommand: jest.fn() }),
     getVisualizerLocation: () => Promise.resolve({ metadata: { recordFilePath: "types.bal" } }),
-    onProjectContentUpdated: () => () => undefined,
+    onProjectContentUpdated: () => (): void => undefined,
     getBIDiagramRpcClient: () => ({ getTypes: () => Promise.resolve({ types: [] as unknown[] }) }),
 };
 

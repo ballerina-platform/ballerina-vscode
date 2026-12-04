@@ -50,9 +50,9 @@ const BOOK = {
     includes: [] as string[],
 };
 jest.mock("@tanstack/react-query", () => ({
-    keepPreviousData: undefined,
+    keepPreviousData: undefined as unknown,
     useQueryClient: () => ({ invalidateQueries: jest.fn() }),
-    useQuery: () => ({
+    useQuery: (): Record<string, unknown> => ({
         data: { type: { name: "/graphql" }, refs: [BOOK] },
         isLoading: false,
         isPlaceholderData: false,
@@ -69,9 +69,9 @@ jest.mock("../../../views/GraphQLDiagram/ObjectViewer", () => ({ GraphqlObjectVi
 jest.mock("../../../views/GraphQLDiagram/RequestContext/RequestContextPanel", () => ({ RequestContextPanel: (): null => null }));
 jest.mock("../../../views/GraphQLDiagram/RequestContext/useGraphqlContext", () => ({
     GRAPHQL_CONTEXT_QUERY_KEY: "context",
-    useGraphqlContext: () => ({ data: undefined, isLoading: false, isPlaceholderData: false }),
+    useGraphqlContext: (): Record<string, unknown> => ({ data: undefined, isLoading: false, isPlaceholderData: false }),
 }));
-jest.mock("../../../views/BI/PackageOverview/utils", () => ({ useProjectContentRefresh: () => undefined }));
+jest.mock("../../../views/BI/PackageOverview/utils", () => ({ useProjectContentRefresh: (): void => undefined }));
 jest.mock("../../../views/BI/Forms/FlowNodeForm", () => ({
     BreadcrumbContainer: ({ children }: any) => children,
     BreadcrumbItem: ({ children }: any) => children,

@@ -27,7 +27,7 @@ import React, { useContext, useRef } from "react";
 
 // The type editor's own default: an editor outside any provider writes nowhere.
 const EditorContext = React.createContext<any>({
-    stack: [], push: () => undefined, pop: () => undefined, peek: (): null => null, replaceTop: () => undefined,
+    stack: [], push: (): void => undefined, pop: (): void => undefined, peek: (): null => null, replaceTop: (): void => undefined,
 });
 export const typeEditorModule = { EditorContext };
 
