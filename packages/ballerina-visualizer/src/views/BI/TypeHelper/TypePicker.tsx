@@ -32,7 +32,7 @@ interface TypePickerProps {
     query: string;
     sections: TypeSection[];
     loading: boolean;
-    // A plain name no type has yet; offered at the end, never selected by default.
+    // A plain name no type has yet; fills in the create row, which is never selected by default.
     createName?: string;
     // The field being typed into: its arrow, Enter, Tab and Escape keys drive the list.
     input?: HTMLElement | null;
@@ -136,7 +136,7 @@ function HighlightedName({ name, query }: { name: string; query: string }) {
 
 export function TypePicker({ query, sections, loading, createName, input, width, onPick, onCreate, onClose }: TypePickerProps) {
     const options = sections.flatMap((section) => section.options);
-    const rowKeys = [...options.map(optionKey), ...(createName && onCreate ? [CREATE_ROW] : [])];
+    const rowKeys = [...options.map(optionKey), ...(onCreate ? [CREATE_ROW] : [])];
     const rowCount = rowKeys.length;
     // The row an arrow key or the pointer chose, by key, so it stays chosen while results arrive.
     const [chosen, setChosen] = useState<string>();
@@ -154,8 +154,8 @@ export function TypePicker({ query, sections, loading, createName, input, width,
     const choose = (index: number) => {
         if (index < options.length) {
             onPick(options[index]);
-        } else if (createName) {
-            onCreate?.(createName);
+        } else {
+            onCreate?.(createName ?? "");
         }
     };
 
@@ -228,7 +228,7 @@ export function TypePicker({ query, sections, loading, createName, input, width,
                     <S.Message>{query ? `No types match ${query}.` : "No types available here."}</S.Message>
                 )}
             </S.List>
-            {createName && onCreate && (
+            {onCreate && (
                 <S.Footer>
                     <S.Row
                         role="option"
@@ -238,10 +238,10 @@ export function TypePicker({ query, sections, loading, createName, input, width,
                         data-testid="add-type-completion"
                         onMouseDown={(event) => event.preventDefault()}
                         onMouseEnter={() => setActive(options.length)}
-                        onClick={() => onCreate(createName)}
+                        onClick={() => choose(options.length)}
                     >
                         <Codicon name="add" />
-                        <S.Name>Create Type {createName}</S.Name>
+                        <S.Name>{createName ? `Create Type ${createName}` : "Create Type"}</S.Name>
                     </S.Row>
                 </S.Footer>
             )}

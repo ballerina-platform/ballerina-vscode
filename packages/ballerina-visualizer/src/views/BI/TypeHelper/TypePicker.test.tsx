@@ -96,18 +96,20 @@ describe("TypePicker", () => {
     });
 
     it("leaves Enter to the form when nothing is typed, and closes on Escape", () => {
-        const { key, onPick, onClose } = setup("");
+        const { key, onPick, onCreate, onClose } = setup("");
         key("Enter");
         expect(onPick).not.toHaveBeenCalled();
+        expect(onCreate).not.toHaveBeenCalled();
         key("Escape");
         expect(onClose).toHaveBeenCalled();
     });
 
-    it("goes to the last row with ArrowUp when no row is chosen", () => {
-        const { key, onPick } = setup("");
+    it("offers Create Type with nothing typed", () => {
+        const { key, onCreate } = setup("");
+        expect(container.querySelector("[data-testid=add-type-completion]")?.textContent).toBe("Create Type");
         key("ArrowUp");
         key("Enter");
-        expect(onPick.mock.calls[0][0].item.name).toBe("StringSchema");
+        expect(onCreate).toHaveBeenCalledWith("");
     });
 
     it("goes to the create row with ArrowUp when it is offered", () => {

@@ -274,11 +274,11 @@ const TypeHelperEl = (props: TypeHelperProps) => {
                 query={query}
                 sections={sections}
                 loading={!visible}
-                createName={!recordsOnly && onTypeCreate && canCreateType(query, local) ? query : undefined}
+                createName={canCreateType(query, local) ? query : undefined}
                 input={input}
                 width={input?.getBoundingClientRect().width}
                 onPick={pick}
-                onCreate={onTypeCreate ? create : undefined}
+                onCreate={!recordsOnly && onTypeCreate ? create : undefined}
                 onClose={close}
             />
             {isAddingType && createPortal(
