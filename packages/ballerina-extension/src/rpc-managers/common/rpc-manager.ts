@@ -61,7 +61,6 @@ import child_process from 'child_process';
 import path from "path";
 import os from "os";
 import fs from "fs";
-import * as unzipper from 'unzipper';
 import { commands, env, MarkdownString, ProgressLocation, QuickPickItem, Uri, window, workspace } from "vscode";
 import { URI } from "vscode-uri";
 import { agentStatusManager } from "../../features/ai/state/AgentStatusManager";
@@ -97,6 +96,7 @@ import {
     toIntegrationRelative
 } from "./utils";
 import { getBalaDirPath, getBalaPath } from "./bala";
+import { extractSampleFolder, SampleFolderExistsError } from "../../utils/archive";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 
 export class CommonRpcManager implements CommonRPCAPI {
@@ -425,7 +425,6 @@ export class CommonRpcManager implements CommonRPCAPI {
 
         if (isSuccess) {
             const successMsg = `The Integration sample file has been downloaded successfully to the following directory: ${filePath}.`;
-            const zipReadStream = fs.createReadStream(filePath);
             if (fs.existsSync(path.join(selectedPath, params.zipFileName))) {
                 // already extracted
                 let uri = Uri.file(path.join(selectedPath, params.zipFileName));
@@ -433,71 +432,7 @@ export class CommonRpcManager implements CommonRPCAPI {
                 return true;
             }
 
-            let extractionError: Error | null = null;
-            const parseStream = unzipper.Parse();
-
-            // Handle errors on the read stream
-            zipReadStream.on("error", (error) => {
-                extractionError = error;
-                window.showErrorMessage(`Failed to read zip file: ${error.message}`);
-            });
-
-            // Handle errors on the parse stream
-            parseStream.on("error", (error) => {
-                extractionError = error;
-                window.showErrorMessage(`Failed to parse zip file. The file may be corrupted: ${error.message}`);
-            });
-
-            parseStream.on("entry", function (entry) {
-                // Skip processing if we've already encountered an error
-                if (extractionError) {
-                    entry.autodrain();
-                    return;
-                }
-
-                var isDir = entry.type === "Directory";
-                var fullpath = path.join(selectedPath, entry.path);
-                var directory = isDir ? fullpath : path.dirname(fullpath);
-
-                try {
-                    if (!fs.existsSync(directory)) {
-                        fs.mkdirSync(directory, { recursive: true });
-                    }
-                } catch (error) {
-                    extractionError = error as Error;
-                    window.showErrorMessage(`Failed to create directory "${directory}": ${error instanceof Error ? error.message : String(error)}`);
-                    entry.autodrain();
-                    return;
-                }
-
-                if (!isDir) {
-                    const writeStream = fs.createWriteStream(fullpath);
-
-                    // Handle write stream errors
-                    writeStream.on("error", (error) => {
-                        extractionError = error;
-                        window.showErrorMessage(`Failed to write file "${fullpath}": ${error.message}. This may be due to insufficient disk space or permission issues.`);
-                        entry.autodrain();
-                    });
-
-                    // Handle entry stream errors
-                    entry.on("error", (error) => {
-                        extractionError = error;
-                        window.showErrorMessage(`Failed to extract entry "${entry.path}": ${error.message}`);
-                        writeStream.destroy();
-                    });
-
-                    entry.pipe(writeStream);
-                }
-            });
-
-            parseStream.on("close", () => {
-                if (extractionError) {
-                    console.error("Extraction failed:", extractionError);
-                    window.showErrorMessage(`Sample extraction failed: ${extractionError.message}`);
-                    return;
-                }
-
+            extractSampleFolder(filePath, selectedPath, params.zipFileName).then(() => {
                 console.log("Extraction complete!");
                 window.showInformationMessage('Where would you like to open the project?',
                     { modal: true },
@@ -516,9 +451,21 @@ export class CommonRpcManager implements CommonRPCAPI {
                         commands.executeCommand('vscode.openFolder', Uri.file(path.join(selectedPath, params.zipFileName)));
                     }
                 });
+            }, (error: Error) => {
+                if (error instanceof SampleFolderExistsError) {
+                    // Extracted by another run in the meantime, for example a second click: same as already extracted.
+                    commands.executeCommand("vscode.openFolder", Uri.file(error.folder), true);
+                    return;
+                }
+                console.error("Extraction failed:", error);
+                window.showErrorMessage(`Sample extraction failed: ${error.message}`);
+                // Remove the zip, so the next try downloads it again instead of extracting a bad file.
+                try {
+                    fs.rmSync(filePath, { force: true });
+                } catch (cleanupError) {
+                    console.error(`Failed to remove "${filePath}":`, cleanupError);
+                }
             });
-
-            zipReadStream.pipe(parseStream);
             window.showInformationMessage(
                 successMsg,
             );
