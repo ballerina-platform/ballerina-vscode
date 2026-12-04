@@ -62,6 +62,8 @@ module.exports = {
     path: path.resolve(__dirname, 'dist'),
     filename: 'extension.js',
     libraryTarget: 'commonjs2',
+    // Like Node, retry a module that threw; a cached empty `bufferutil` breaks ws when two ws copies load it.
+    strictModuleExceptionHandling: true,
     devtoolModuleFilenameTemplate: '../[resource-path]'
   },
   devtool: !process.env.CI ? "source-map" : undefined,
