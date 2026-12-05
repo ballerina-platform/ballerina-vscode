@@ -141,6 +141,15 @@ export const GraphqlDefinition: React.FC<any> = styled.div`
     white-space: pre;
 `;
 
+// The full type behind a shortened label, in its tooltip, laid out as source the way a GraphQL definition is.
+export const TypeSignature: React.FC<any> = GraphqlDefinition;
+
+// The tooltip around a shortened label: no wrapper line box around it, and no pointer of its own.
+export const TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX = {
+    display: "flex",
+    cursor: "inherit",
+};
+
 export const AttributeType: React.FC<any> = styled.span`
     background-color: ${ThemeColors.SURFACE_CONTAINER};
     border-radius: 3px;
