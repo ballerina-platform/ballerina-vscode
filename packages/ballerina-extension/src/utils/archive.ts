@@ -97,8 +97,16 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
             if (isDir) {
                 return;
             }
+            let writeStream: fs.WriteStream;
+            try {
+                // Throws synchronously for a path Node rejects, for example one with a NUL byte.
+                writeStream = fs.createWriteStream(fullPath);
+            } catch (error) {
+                fail(`Failed to write file "${fullPath}": ${error instanceof Error ? error.message : String(error)}`);
+                entry.autodrain();
+                return;
+            }
             writes.push(new Promise((done) => {
-                const writeStream = fs.createWriteStream(fullPath);
                 openWrites.add(writeStream);
                 writeStream.on("error", (error) => {
                     fail(`Failed to write file "${fullPath}": ${error.message}. This may be due to insufficient disk space or permission issues.`);
@@ -121,6 +129,11 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
     });
 }
 
+/** Returns whether `name` is a single folder name, with no path separator and not `.` or `..`. */
+export function isSampleFolderName(name: string): boolean {
+    return /^[^\\/\0]+$/.test(name) && name !== "." && name !== "..";
+}
+
 /** Thrown by `extractSampleFolder` when the sample folder already exists, for example from another run. */
 export class SampleFolderExistsError extends Error {
     constructor(readonly folder: string) {
@@ -137,12 +150,15 @@ export class SampleFolderExistsError extends Error {
  * of the move.
  */
 export async function extractSampleFolder(zipPath: string, parentDir: string, name: string): Promise<void> {
+    if (!isSampleFolderName(name)) {
+        throw new Error(`Invalid sample name "${name}".`);
+    }
     const tempDir = fs.mkdtempSync(path.join(parentDir, `.${name}-`));
     try {
         await extractArchive(zipPath, tempDir);
         const extracted = path.join(tempDir, name);
         const target = path.join(parentDir, name);
-        if (!fs.existsSync(extracted)) {
+        if (!fs.statSync(extracted, { throwIfNoEntry: false })?.isDirectory()) {
             throw new Error(`The sample archive has no "${name}" folder.`);
         }
         if (fs.existsSync(target)) {

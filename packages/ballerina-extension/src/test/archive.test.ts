@@ -151,6 +151,12 @@ describe("extractArchive", () => {
         await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to parse zip file");
     });
 
+    it("rejects an entry name that the file system rejects, and settles", async () => {
+        writeZip(zip, [["sample/bad\u0000.bal", "x"], ["sample/ok.bal", "y"]]);
+
+        await expect(extractArchive(zip, dest)).rejects.toThrow("Failed to write file");
+    });
+
     it("rejects a missing archive", async () => {
         await expect(extractArchive(path.join(dir, "missing.zip"), dest)).rejects.toThrow("Failed to read zip file");
     });
@@ -191,6 +197,21 @@ describe("extractSampleFolder", () => {
 
     it("rejects an archive without the sample folder", async () => {
         writeZip(zip, [["other/main.bal", "main"]]);
+
+        await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow('has no "sample" folder');
+        expect(fs.readdirSync(parent)).toEqual([]);
+    });
+
+    it.each(["../sample", "a/b", "a\\b", "..", "."])("rejects the sample name %j and writes nothing", async (name) => {
+        writeZip(zip, [["sample/main.bal", "main"]]);
+
+        await expect(extractSampleFolder(zip, parent, name)).rejects.toThrow("Invalid sample name");
+        expect(fs.readdirSync(parent)).toEqual([]);
+        expect(fs.readdirSync(dir).sort()).toEqual(["downloads", "sample.zip"]);
+    });
+
+    it("rejects an archive whose sample is a file, not a folder", async () => {
+        writeZip(zip, [["sample", "not a folder"]]);
 
         await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow('has no "sample" folder');
         expect(fs.readdirSync(parent)).toEqual([]);

@@ -96,7 +96,7 @@ import {
     toIntegrationRelative
 } from "./utils";
 import { getBalaDirPath, getBalaPath } from "./bala";
-import { extractSampleFolder, SampleFolderExistsError } from "../../utils/archive";
+import { extractSampleFolder, isSampleFolderName, SampleFolderExistsError } from "../../utils/archive";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 
 export class CommonRpcManager implements CommonRPCAPI {
@@ -383,6 +383,11 @@ export class CommonRpcManager implements CommonRPCAPI {
 
 
     async downloadSelectedSampleFromGithub(params: SampleDownloadRequest): Promise<boolean> {
+        // The name is used in the download path and the extracted folder path below.
+        if (!isSampleFolderName(params.zipFileName)) {
+            window.showErrorMessage(`Invalid sample name "${params.zipFileName}".`);
+            return false;
+        }
         const repoUrl = 'https://devant-cdn.wso2.com/bi-samples/v1/';
         const rawFileLink = repoUrl + params.zipFileName + '.zip';
         const defaultDownloadsPath = path.join(os.homedir(), 'Downloads'); // Construct the default downloads path
