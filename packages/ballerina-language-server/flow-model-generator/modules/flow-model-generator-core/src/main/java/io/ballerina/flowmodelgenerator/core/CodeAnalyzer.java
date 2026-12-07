@@ -23,6 +23,7 @@ import io.ballerina.compiler.api.ModuleID;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
 import io.ballerina.compiler.api.symbols.ClassSymbol;
+import io.ballerina.compiler.api.symbols.ConstantSymbol;
 import io.ballerina.compiler.api.symbols.Documentation;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
 import io.ballerina.compiler.api.symbols.FunctionTypeSymbol;
@@ -158,6 +159,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentDataResultBui
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterEventBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentResultBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentStartBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentUpdateBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.EmbeddingProviderBuilder;
@@ -1246,6 +1248,88 @@ public class CodeAnalyzer extends NodeVisitor {
                 "The structured input the run was given", agentArgumentSource(runArguments, 1, AGENT_RUN_INPUT_PARAM));
 
         nodeBuilder.properties().checkError(isCheckedAgentCall(callNode));
+    }
+
+    // Object-model durable agent: builds the node for `<agentVar>.runWithId(...)`. The properties
+    // are keyed as DurableAgentRunWithIdBuilder keys them, so an existing statement opens its form
+    // with its own agent, id, query, input and policies, and a save writes them back unchanged.
+    private void populateDurableAgentObjectRunWithId(MethodCallExpressionNode callNode, ExpressionNode agentRef,
+                                                     FunctionSymbol functionSymbol) {
+        String agentVarName = agentRef.toSourceCode().trim();
+        nodeBuilder
+                .symbolInfo(functionSymbol)
+                .metadata()
+                    .label(Constants.Workflow.AGENT_RUN_WITH_ID_LABEL)
+                    .description(Constants.Workflow.AGENT_RUN_WITH_ID_DESCRIPTION)
+                    .stepOut()
+                .codedata()
+                    .node(NodeKind.DURABLE_AGENT_RUN_WITH_ID)
+                    .org(WORKFLOW_ORG)
+                    .module(WORKFLOW_MODULE)
+                    .object(Constants.Workflow.DURABLE_AGENT_OBJECT_CLASS_NAME)
+                    .parentSymbol(agentVarName)
+                    .symbol(Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME);
+        // The widget points the call at the agent it starts.
+        nodeBuilder.metadata().addData("agentName", agentVarName);
+
+        SeparatedNodeList<FunctionArgumentNode> arguments = callNode.arguments();
+        addAgentCallProperty(DurableAgentStartBuilder.AGENT_KEY, DurableAgentStartBuilder.AGENT_LABEL,
+                DurableAgentStartBuilder.AGENT_DOC, agentVarName);
+        addAgentCallProperty(DurableAgentRunWithIdBuilder.INSTANCE_ID_KEY,
+                DurableAgentRunWithIdBuilder.INSTANCE_ID_LABEL, DurableAgentRunWithIdBuilder.INSTANCE_ID_DOC,
+                agentArgumentSource(arguments, 0, AGENT_INSTANCE_ID_PARAM));
+        addAgentCallProperty(DurableAgentStartBuilder.QUERY_KEY, DurableAgentStartBuilder.QUERY_LABEL,
+                DurableAgentStartBuilder.QUERY_DOC, agentArgumentSource(arguments, 1, AGENT_RUN_QUERY_PARAM));
+        addAgentCallProperty(DurableAgentStartBuilder.INPUT_KEY, DurableAgentStartBuilder.INPUT_LABEL,
+                DurableAgentStartBuilder.INPUT_DOC, agentArgumentSource(arguments, 2, AGENT_RUN_INPUT_PARAM));
+        // The policies follow the input, positionally or by name. Their dropdowns list the policies
+        // as string literals, so a policy written as the module's constant (`workflow:USE_EXISTING`)
+        // is read as the literal it stands for, or the dropdown would not find it among its options.
+        List<String> policies = DurableAgentRunWithIdBuilder.POLICY_KEYS;
+        for (int i = 0; i < policies.size(); i++) {
+            String policy = policies.get(i);
+            argumentExpression(arguments, AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX + i, policy)
+                    .map(this::policyLiteral)
+                    .ifPresent(value -> addAgentCallProperty(policy, policyLabel(policy), policyDoc(policy), value));
+        }
+        Map<String, Property> properties = nodeBuilder.properties().build();
+        for (String policy : policies) {
+            Property property = properties.get(policy);
+            if (property != null) {
+                properties.put(policy, Property.Builder.copyFrom(property).advanced(true).build());
+            }
+        }
+
+        nodeBuilder.properties().checkError(isCheckedAgentCall(callNode));
+    }
+
+    // runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
+    private static final int AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX = 3;
+
+    private static String policyLabel(String policy) {
+        return DurableAgentRunWithIdBuilder.IF_RUNNING_KEY.equals(policy)
+                ? DurableAgentRunWithIdBuilder.IF_RUNNING_LABEL : DurableAgentRunWithIdBuilder.IF_CLOSED_LABEL;
+    }
+
+    private static String policyDoc(String policy) {
+        return DurableAgentRunWithIdBuilder.IF_RUNNING_KEY.equals(policy)
+                ? DurableAgentRunWithIdBuilder.IF_RUNNING_DOC : DurableAgentRunWithIdBuilder.IF_CLOSED_DOC;
+    }
+
+    // A policy argument as the string literal its dropdown offers, when it names one of the
+    // module's string constants; otherwise its own source.
+    private String policyLiteral(ExpressionNode expression) {
+        Optional<Symbol> symbol = semanticModel.symbol(expression);
+        if (symbol.isPresent() && symbol.get() instanceof ConstantSymbol constant) {
+            Object value = constant.constValue();
+            if (value instanceof ConstantValue constantValue) {
+                value = constantValue.value();
+            }
+            if (value instanceof String text) {
+                return "\"" + text + "\"";
+            }
+        }
+        return expression.toSourceCode().trim();
     }
 
     /**
@@ -4724,6 +4808,13 @@ public class CodeAnalyzer extends NodeVisitor {
             if (Constants.Workflow.AGENT_OBJECT_RUN_METHOD_NAME.equals(functionName)) {
                 startNode(NodeKind.DURABLE_AGENT_RUN, methodCallExpressionNode.parent());
                 populateDurableAgentObjectRun(methodCallExpressionNode, expressionNode, functionSymbol, functionName);
+                return;
+            }
+            // A start under a chosen id is its own node: it takes the id and the policies the
+            // agent box's form has no place for.
+            if (Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME.equals(functionName)) {
+                startNode(NodeKind.DURABLE_AGENT_RUN_WITH_ID, methodCallExpressionNode.parent());
+                populateDurableAgentObjectRunWithId(methodCallExpressionNode, expressionNode, functionSymbol);
                 return;
             }
             // The agent's other driving methods have their own node kinds, and the palette
