@@ -1272,8 +1272,12 @@ public class CodeAnalyzer extends NodeVisitor {
                     .object(Constants.Workflow.DURABLE_AGENT_OBJECT_CLASS_NAME)
                     .parentSymbol(agentVarName)
                     .symbol(Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME);
-        // The widget points the call at the agent it starts.
+        // Drawn as the same agent box a `run` call is, with the same way to open the agent. Only
+        // the declaration's location is taken from it: the agent's own fields stay out of this
+        // node, whose form is the call's arguments.
         nodeBuilder.metadata().addData("agentName", agentVarName);
+        nodeBuilder.metadata().addData("agentBox", true);
+        agentVariableNode(agentRef).ifPresent(this::addAgentDeclarationRange);
 
         SeparatedNodeList<FunctionArgumentNode> arguments = callNode.arguments();
         addAgentCallProperty(DurableAgentStartBuilder.AGENT_KEY, DurableAgentStartBuilder.AGENT_LABEL,
@@ -1690,20 +1694,21 @@ public class CodeAnalyzer extends NodeVisitor {
     // Parses the agent variable's `check new ({...})` config literal and attaches the agent-box
     // metadata: agent role/instructions, model, and the capability lists.
     private void populateAgentDeclarationMetadata(ExpressionNode agentVarRef) {
+        agentVariableNode(agentVarRef).ifPresent(this::populateAgentDeclarationMetadata);
+    }
+
+    // The node the agent variable is declared by, wherever in the project that is.
+    private Optional<NonTerminalNode> agentVariableNode(ExpressionNode agentVarRef) {
         Optional<Symbol> symbol = semanticModel.symbol(agentVarRef);
         if (symbol.isEmpty() || !(symbol.get() instanceof VariableSymbol variableSymbol)
                 || variableSymbol.getLocation().isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Document document = CommonUtils.getDocument(project, variableSymbol.getLocation().get());
         if (document == null) {
-            return;
+            return Optional.empty();
         }
-        Optional<NonTerminalNode> varNodeOpt = CommonUtil.findNode(variableSymbol, document.syntaxTree());
-        if (varNodeOpt.isEmpty()) {
-            return;
-        }
-        populateAgentDeclarationMetadata(varNodeOpt.get());
+        return CommonUtil.findNode(variableSymbol, document.syntaxTree());
     }
 
     // Variant taking the declaration node directly (used when the declaration itself is the
@@ -1819,7 +1824,11 @@ public class CodeAnalyzer extends NodeVisitor {
         nodeBuilder.metadata().addData("tools", agentTools);
         nodeBuilder.metadata().addData("events", updateEvents);
         nodeBuilder.metadata().addData("peers", peers);
-        // The declaration's own range lets a run-site box navigate to the agent's model.
+        addAgentDeclarationRange(varNode);
+    }
+
+    // The declaration's own range lets a run-site box navigate to the agent's model.
+    private void addAgentDeclarationRange(NonTerminalNode varNode) {
         NonTerminalNode declarationNode = varNode;
         while (declarationNode != null && declarationNode.kind() != SyntaxKind.MODULE_VAR_DECL) {
             declarationNode = declarationNode.parent();

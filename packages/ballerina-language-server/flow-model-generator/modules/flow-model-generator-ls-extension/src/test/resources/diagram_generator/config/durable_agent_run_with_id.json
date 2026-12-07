@@ -52,7 +52,19 @@
           "description": "Start a durable agent instance under an id you choose",
           "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_workflow_1.0.0.png",
           "data": {
-            "agentName": "reviewAgent"
+            "agentName": "reviewAgent",
+            "agentBox": true,
+            "declaration": {
+              "fileName": "durable_agent_run_with_id.bal",
+              "startLine": {
+                "line": 5,
+                "offset": 0
+              },
+              "endLine": {
+                "line": 8,
+                "offset": 3
+              }
+            }
           }
         },
         "codedata": {
