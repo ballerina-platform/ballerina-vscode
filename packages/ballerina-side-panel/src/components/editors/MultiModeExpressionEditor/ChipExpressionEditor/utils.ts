@@ -211,44 +211,80 @@ const accessRank = (kind: string): number => {
     return 2;
 };
 
-/**
- * The language server has already scoped the list to the cursor context, so every kind it
- * returns is a valid continuation (constants, types, classes, keywords...). Only narrow by the
- * typed prefix; with no prefix (right after `.` or `module:`) keep everything, fields and
- * methods first.
- */
-export const filterCompletionsByPrefix = (completions: CompletionItem[], prefix: string): CompletionItem[] => {
-    if (!prefix) {
-        return [...completions].sort((a, b) => accessRank(a.kind) - accessRank(b.kind));
-    }
+// Kinds offered while typing a plain word, where the LS also returns keywords, types and snippets.
+const isPlainTypingKind = (kind: string): boolean =>
+    kind === 'function' || kind === 'variable' || kind === 'field' || kind === 'enum-member';
 
-    return completions.filter(completion =>
+/**
+ * Narrows the LS completions to the typed prefix.
+ *
+ * In a member context (after `.` or `module:`) the LS has already scoped the list to the
+ * accessible members, so every kind is kept (records, classes, unions, errors...), fields and
+ * methods first. While typing a plain word only values and functions are offered.
+ */
+export const filterCompletions = (
+    completions: CompletionItem[],
+    prefix: string,
+    isMemberContext: boolean
+): CompletionItem[] => {
+    const candidates = isMemberContext
+        ? completions
+        : completions.filter(completion => isPlainTypingKind(completion.kind));
+    if (!prefix) {
+        return [...candidates].sort((a, b) => accessRank(a.kind) - accessRank(b.kind));
+    }
+    return candidates.filter(completion =>
         completion.label.toLowerCase().startsWith(prefix.toLowerCase())
     );
 };
 
-const OPENING_BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+const CLOSING_TO_OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-const nearestUnclosedBracket = (text: string): string | undefined => {
-    const closers: string[] = [];
-    for (let i = text.length - 1; i >= 0; i--) {
+/**
+ * Scans Ballerina source from the start, skipping string literals and string templates, and
+ * reports whether the end of `text` sits inside a string and which bracket encloses it
+ * (`${` for a template interpolation).
+ */
+const scanCodeContext = (text: string): { inString: boolean; enclosingBracket?: string } => {
+    const stack: string[] = [];
+    let inDoubleQuote = false;
+    for (let i = 0; i < text.length; i++) {
         const char = text[i];
-        if (char in OPENING_BRACKETS) {
-            closers.push(char);
-        } else if (char === '(' || char === '[' || char === '{') {
-            if (closers.length === 0) {
-                return char;
+        const top = stack[stack.length - 1];
+        if (inDoubleQuote) {
+            if (char === '\\') i++;
+            else if (char === '"') inDoubleQuote = false;
+            continue;
+        }
+        if (top === '`') {
+            if (char === '\\') i++;
+            else if (char === '`') stack.pop();
+            else if (char === '$' && text[i + 1] === '{') {
+                stack.push('${');
+                i++;
             }
-            closers.pop();
+            continue;
+        }
+        if (char === '"') {
+            inDoubleQuote = true;
+        } else if (char === '`' || char === '(' || char === '[' || char === '{') {
+            stack.push(char);
+        } else if (char in CLOSING_TO_OPENING) {
+            const opening = CLOSING_TO_OPENING[char];
+            if (top === opening || (char === '}' && top === '${')) {
+                stack.pop();
+            }
         }
     }
-    return undefined;
+    const top = stack[stack.length - 1];
+    return { inString: inDoubleQuote || top === '`', enclosingBracket: top };
 };
 
 /**
  * True when the text before the cursor ends in a module prefix such as `kafka:`, i.e. an
- * identifier directly followed by `:`. A mapping-constructor key (`{name:` or `{a: 1, name:`)
- * has the same shape, so an identifier that opens a mapping field is not treated as a prefix.
+ * identifier directly followed by `:` in code. A mapping-constructor key (`{name:` or
+ * `{a: 1, name:`) has the same shape, so an identifier that opens a mapping field is not a
+ * prefix, and neither is `word:` inside a string literal.
  */
 export const endsWithModulePrefix = (textBeforeCursor: string): boolean => {
     const match = textBeforeCursor.match(/(?:^|[^\w'.:])([A-Za-z_]\w*):$/);
@@ -256,28 +292,15 @@ export const endsWithModulePrefix = (textBeforeCursor: string): boolean => {
         return false;
     }
 
-    const beforeIdentifier = textBeforeCursor.slice(0, textBeforeCursor.length - match[1].length - 1).trimEnd();
-    const precedingChar = beforeIdentifier.slice(-1);
-    if (precedingChar === '{') {
+    const beforeIdentifier = textBeforeCursor.slice(0, textBeforeCursor.length - match[1].length - 1);
+    const { inString, enclosingBracket } = scanCodeContext(beforeIdentifier);
+    if (inString) {
         return false;
     }
-    if (precedingChar === ',' && nearestUnclosedBracket(beforeIdentifier) === '{') {
-        return false;
-    }
-    return true;
+    const precedingChar = beforeIdentifier.trimEnd().slice(-1);
+    const opensMappingField = precedingChar === '{' || precedingChar === ',';
+    return !(opensMappingField && enclosingBracket === '{');
 };
-
-// In these modes the editor holds prose, where `Note:` is just text, not a module prefix.
-const PROSE_INPUT_MODES = new Set<InputMode>([
-    InputMode.TEXT,
-    InputMode.TEMPLATE,
-    InputMode.PROMPT,
-    InputMode.TEXT_ARRAY,
-    InputMode.SIMPLE_TEXT,
-]);
-
-export const endsWithModulePrefixInMode = (textBeforeCursor: string, inputMode?: InputMode): boolean =>
-    !PROSE_INPUT_MODES.has(inputMode) && endsWithModulePrefix(textBeforeCursor);
 
 const splitTopLevelFields = (body: string): Record<string, string> => {
     const fields: Record<string, string> = {};

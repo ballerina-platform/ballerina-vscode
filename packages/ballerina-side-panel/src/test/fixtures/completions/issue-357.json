@@ -1,0 +1,13 @@
+{
+  "issue": "wso2/product-integrator#357",
+  "description": "Module members after a module prefix: one item of every kind expressionEditor/completion returns for `kafka:` (ballerinax/kafka 4.6.7). The chip editor must offer all of them right after the prefix.",
+  "text": "kafka:",
+  "items": [
+    { "label": "DEFAULT_URL", "value": "DEFAULT_URL", "kind": "variable", "description": "", "sortText": "A" },
+    { "label": "SSL", "value": "SSL", "kind": "enum-member", "description": "", "sortText": "A" },
+    { "label": "ProducerConfiguration", "value": "ProducerConfiguration", "kind": "struct", "description": "", "sortText": "A" },
+    { "label": "Producer", "value": "Producer", "kind": "interface", "description": "", "sortText": "A" },
+    { "label": "CompressionType", "value": "CompressionType", "kind": "type-parameter", "description": "", "sortText": "A" },
+    { "label": "Error", "value": "Error", "kind": "event", "description": "", "sortText": "A" }
+  ]
+}

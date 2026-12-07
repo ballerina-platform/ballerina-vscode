@@ -76,4 +76,11 @@ export class ChipExpressionEditorDefaultConfiguration {
     getHelperInsertionWrap(_doc: string, _pos: number): HelperInsertionWrap {
         return NO_WRAP;
     }
+
+    // Whether `identifier:` before the cursor is a module prefix (`kafka:`) that opens the
+    // completion popup. False for template text (Text, Template, Prompt, SQL), where `Note:` is
+    // just text and `:` opens the helper pane.
+    supportsModulePrefix(): boolean {
+        return true;
+    }
 }

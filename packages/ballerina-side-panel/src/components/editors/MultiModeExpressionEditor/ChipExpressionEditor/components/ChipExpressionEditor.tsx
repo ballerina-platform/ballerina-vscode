@@ -49,7 +49,7 @@ import {
     createTooltipPositioningHandlers,
     AVERAGE_HELPER_PANE_HEIGHT
 } from "../CodeUtils";
-import { coerceChipEditorValue, correctTokenStreamPositions, endsWithModulePrefixInMode, normalizeEditorValue } from "../utils";
+import { coerceChipEditorValue, correctTokenStreamPositions, endsWithModulePrefix, normalizeEditorValue } from "../utils";
 import { history } from "@codemirror/commands";
 import { autocompletion } from "@codemirror/autocomplete";
 import { FloatingButtonContainer, FloatingToggleButton, ChipEditorContainer } from "../styles";
@@ -222,11 +222,11 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         setIsTokenUpdateScheduled(true);
     });
 
-    // The CodeMirror extensions are built once on mount, so they read the current mode through a ref.
-    const inputModeRef = useRef(props.inputMode);
-    inputModeRef.current = props.inputMode;
     const isModulePrefix = (textBeforeCursor: string) =>
-        endsWithModulePrefixInMode(textBeforeCursor, inputModeRef.current);
+        configuration.supportsModulePrefix() && endsWithModulePrefix(textBeforeCursor);
+
+    // Where the helper pane would have opened for the `module:` just typed, until the next edit.
+    const modulePrefixCursorRef = useRef<CursorInfo | null>(null);
 
     const handleChangeListner = buildOnChangeListner((newValue, cursor) => {
         completionsFetchScheduledRef.current = true;
@@ -234,8 +234,9 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
         const textBeforeCursor = newValue.slice(0, cursor.position.to);
         const lastNonSpaceChar = textBeforeCursor.trimEnd().slice(-1);
         // `module:` is answered by the completion popup; the helper pane would cover it.
-        const isTrigger = lastNonSpaceChar === '+' ||
-            (lastNonSpaceChar === ':' && !isModulePrefix(textBeforeCursor));
+        const isModulePrefixTyped = lastNonSpaceChar === ':' && isModulePrefix(textBeforeCursor);
+        modulePrefixCursorRef.current = isModulePrefixTyped ? cursor : null;
+        const isTrigger = lastNonSpaceChar === '+' || (lastNonSpaceChar === ':' && !isModulePrefixTyped);
         const isRangeSelection = cursor.position.to !== cursor.position.from;
 
         if (newValue === '' || isTrigger || isRangeSelection) {
@@ -273,9 +274,16 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
 
     const completionSource = useMemo(() => {
         return buildCompletionSource(waitForStateChange, (docValue, item) =>
-            completionAcceptRef.current?.(docValue, item),
-            isModulePrefix
-        );
+            completionAcceptRef.current?.(docValue, item), {
+            isModulePrefix,
+            // Nothing to list after `module:` (e.g. an unimported module): fall back to the helper pane.
+            onNoModuleMembers: () => {
+                const cursor = modulePrefixCursorRef.current;
+                if (cursor) {
+                    setHelperPaneState({ isOpen: true, top: cursor.top, left: cursor.left, isFlipped: cursor.isFlipped });
+                }
+            }
+        });
     }, [props.completions]);
 
     const helperPaneKeymap = buildHelperPaneKeymap(
