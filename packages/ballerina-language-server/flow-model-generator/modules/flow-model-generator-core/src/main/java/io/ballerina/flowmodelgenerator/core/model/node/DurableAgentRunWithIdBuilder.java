@@ -202,7 +202,8 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
 
     // Writes `<type> <variable> = check ` for the started instance's id. A new node is written as
     // `string instanceId = check `; a node read back from source carries its declared type and whether the call
-    // was checked, so re-saving keeps both. An unchecked call gets `|error` back to keep the statement compiling.
+    // was checked, so re-saving keeps both. An unchecked call gets `|error` back to keep the statement compiling,
+    // except under `var`, which already infers the error and cannot take a union.
     private static void startAssignment(SourceBuilder sourceBuilder) {
         String variableName = propertyValue(sourceBuilder, Property.VARIABLE_KEY).orElse(DEFAULT_VARIABLE);
         String type = propertyValue(sourceBuilder, Property.TYPE_KEY).orElse(SyntaxKind.STRING_KEYWORD.stringValue());
@@ -210,7 +211,9 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
                 .map(p -> Boolean.TRUE.equals(p.value()))
                 .orElse(true);
         String errorType = SyntaxKind.ERROR_KEYWORD.stringValue();
-        if (!checked && Arrays.stream(type.split("\\|")).map(String::trim).noneMatch(errorType::equals)) {
+        boolean inferred = SyntaxKind.VAR_KEYWORD.stringValue().equals(type);
+        if (!checked && !inferred
+                && Arrays.stream(type.split("\\|")).map(String::trim).noneMatch(errorType::equals)) {
             type = type + "|" + errorType;
         }
         SourceBuilder.TokenBuilder tokens = sourceBuilder.token()
