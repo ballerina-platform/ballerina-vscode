@@ -132,12 +132,12 @@
       // flagged, so leave it untouched.
       "browserslist@4.28.4": "4.28.7",
       "compression@1": "1.8.2",
-      // Security fix: CVE-2026-137199. Each line is pinned to its own fix.
-      "cross-spawn@>=6 <7": "6.0.7",
-      "cross-spawn@>=7 <8": "7.1.0",
+      // Security fix: CVE-2026-137199, CVE-2026-137197. Each line is pinned to its own fix.
+      "cross-spawn@>=6 <7": "6.0.8",
+      "cross-spawn@>=7 <8": "7.1.1",
       // Security fix: bump past the previous override version, which is now
       // itself flagged.
-      "dompurify": "3.4.17",
+      "dompurify": "3.5.0",
       // Security fix: 3.1.7 is the current 3.x line fix. Bump past the
       // previous override version, which is now itself flagged.
       "fast-uri": "3.1.9",
@@ -194,9 +194,9 @@
       "linkify-it@5": "5.0.2",
       "markdown-it@>=14 <15": "14.3.3",
       "micromatch": "4.0.8",
-      // Security fix: CVE-2026-140006/140007/140008, fixed in 11.0.8. The 10.x
+      // Security fix: CVE-2026-140006/140007/140008 (11.0.8), CVE-2026-141514 (11.0.10). The 10.x
       // line has no fix; see .trivyignore.
-      "minimatch@>=11 <12": "11.0.8",
+      "minimatch@>=11 <12": "11.0.10",
       // Security fix: DoS via infinite loop in random ID generation
       "nanoid@3.3.17": "3.3.18",
       "pbkdf2": "3.1.7",
@@ -235,9 +235,9 @@
       // flagged, so leave it untouched.
       "webpack-dev-server@>=5 <6": "5.2.6",
       "webpack-dev-middleware@>=7 <8": "7.4.6",
-      // Security fix: CVE-2026-140001 to 140005. Pulled in by faye-websocket 0.11
+      // Security fix: CVE-2026-140001 to 140005, 140000, 144302, 144303. Pulled in by faye-websocket 0.11
       // (sockjs, webpack-dev-server), which accepts >=0.5.1. Dev server only.
-      "websocket-driver": "0.8.1",
+      "websocket-driver": "0.8.3",
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
       // The range stops below 8.23.0 so it does not rewrite the submodule's
       // direct pin in vscode-webview-bridge, which is at 8.23.0.
