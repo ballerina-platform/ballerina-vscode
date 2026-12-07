@@ -336,6 +336,9 @@ public class CodeAnalyzer extends NodeVisitor {
     private static final String IS_SERVICE_FUNCTION_KEY = "isServiceFunction";
     private static final String ACCESSOR_KEY = "accessor";
 
+    // DurableAgent.runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
+    private static final int AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX = 3;
+
     // Lazily gathered once per analysis; see workflowOptions().
     private List<Option> workflowOptions;
     // Data mapper checks resolved once per analysis, keyed by the function's module and name
@@ -1302,9 +1305,6 @@ public class CodeAnalyzer extends NodeVisitor {
 
         nodeBuilder.properties().checkError(isCheckedAgentCall(callNode));
     }
-
-    // runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
-    private static final int AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX = 3;
 
     private static String policyLabel(String policy) {
         return DurableAgentRunWithIdBuilder.IF_RUNNING_KEY.equals(policy)
