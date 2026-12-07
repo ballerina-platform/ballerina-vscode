@@ -147,6 +147,10 @@ export class StringTemplateEditorConfig extends ChipExpressionEditorDefaultConfi
     getHelperPaneHiddenItems(): HelperPaneMenuItem[] {
         return [HelperPaneMenuItem.FUNCTIONS];
     }
+
+    supportsModulePrefix(): boolean {
+        return false;
+    }
 }
 
 export class RawTemplateEditorConfig extends ChipExpressionEditorDefaultConfiguration {
@@ -183,6 +187,10 @@ export class RawTemplateEditorConfig extends ChipExpressionEditorDefaultConfigur
             return value;
         }
         return `${prefix}${value}${suffix}`;
+    }
+
+    supportsModulePrefix(): boolean {
+        return false;
     }
 }
 
@@ -229,6 +237,9 @@ export class SQLExpressionEditorConfig extends ChipExpressionEditorDefaultConfig
             sql(),
             syntaxHighlighting(customSqlHighlightStyle)
         ];
+    }
+    supportsModulePrefix(): boolean {
+        return false;
     }
 }
 

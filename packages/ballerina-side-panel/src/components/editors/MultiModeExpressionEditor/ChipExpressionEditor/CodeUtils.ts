@@ -19,7 +19,7 @@
 import { StateEffect, StateField, RangeSet, Transaction, SelectionRange, Annotation } from "@codemirror/state";
 import { WidgetType, Decoration, ViewPlugin, EditorView, ViewUpdate } from "@codemirror/view";
 import {
-    filterCompletionsByPrefix,
+    filterCompletions,
     endsWithModulePrefix,
     getParsedExpressionTokens,
     detectTokenPatterns,
@@ -899,19 +899,28 @@ export const buildOnChangeListner = (
     return onChangeListner;
 }
 
+export type CompletionSourceOptions = {
+    // Whether the text before the cursor ends in a module prefix such as `kafka:`.
+    isModulePrefix?: (textBeforeCursor: string) => boolean;
+    // Called when `module:` was typed but there is no member to offer, e.g. an unimported module.
+    onNoModuleMembers?: () => void;
+};
+
 export const buildCompletionSource = (
     getCompletions: () => Promise<CompletionItem[]>,
     onAccept?: (docValue: string, item: CompletionItem) => void,
-    isModulePrefix: (textBeforeCursor: string) => boolean = endsWithModulePrefix
+    { isModulePrefix = endsWithModulePrefix, onNoModuleMembers }: CompletionSourceOptions = {}
 ) => {
     return async (context: CompletionContext): Promise<CompletionResult | null> => {
         const textBeforeCursor = context.state.doc.toString().slice(0, context.pos);
         const lastNonSpaceChar = textBeforeCursor.trimEnd().slice(-1);
 
         const word = context.matchBefore(/\w*/);
-        // Right after `.` or `module:` the list is the accessible members, so show it without a typed prefix.
-        const isMemberAccess = lastNonSpaceChar === '.' || isModulePrefix(textBeforeCursor);
-        if (!isMemberAccess && (
+        const textBeforeWord = word ? textBeforeCursor.slice(0, word.from) : textBeforeCursor;
+        const isAfterModulePrefix = isModulePrefix(textBeforeWord);
+        // After `.` or `module:` the list is the accessible members, so show it without a typed prefix.
+        const isMemberContext = textBeforeWord.trimEnd().slice(-1) === '.' || isAfterModulePrefix;
+        if (!isMemberContext && (
             !word || (word.from === word.to && !context.explicit)
         )) {
             return null;
@@ -923,10 +932,16 @@ export const buildCompletionSource = (
         }
 
         const completions = await getCompletions();
+        if (context.aborted) {
+            return null;
+        }
         const prefix = word.text;
-        const filteredCompletions = filterCompletionsByPrefix(completions, prefix);
+        const filteredCompletions = filterCompletions(completions, prefix, isMemberContext);
 
         if (filteredCompletions.length === 0) {
+            if (isAfterModulePrefix && !prefix) {
+                onNoModuleMembers?.();
+            }
             return null;
         }
 

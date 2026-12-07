@@ -16,28 +16,24 @@
  * under the License.
  */
 
-import { EditorState } from "@codemirror/state";
 import type { CompletionItem } from "@wso2/ui-toolkit";
-import { buildCompletionSource } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
+import { loadFixture } from "@wso2/test-config/fixtures";
 import {
     endsWithModulePrefix,
-    endsWithModulePrefixInMode,
-    filterCompletionsByPrefix,
+    filterCompletions,
 } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/utils";
+import { ChipExpressionEditorDefaultConfiguration } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/ChipExpressionDefaultConfig";
+import * as Configurations from "../components/editors/MultiModeExpressionEditor/Configurations";
+import { getEditorConfiguration } from "../components/editors/ExpressionField";
 import { InputMode } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
 
 const item = (label: string, kind: string): CompletionItem =>
     ({ label, value: label, kind, description: "", sortText: "A" } as unknown as CompletionItem);
 
-// One member of every kind `expressionEditor/completion` returns for `kafka:` (ballerinax/kafka 4.6.7).
-const KAFKA_MODULE_MEMBERS: CompletionItem[] = [
-    item("DEFAULT_URL", "variable"),
-    item("SSL", "enum-member"),
-    item("ProducerConfiguration", "struct"),
-    item("Producer", "interface"),
-    item("CompressionType", "type-parameter"),
-    item("Error", "event"),
-];
+// One member of every kind the LS returns for `kafka:` (fixtures/completions/issue-357.json).
+const KAFKA_MODULE_MEMBERS = loadFixture<{ items: CompletionItem[] }>(
+    __dirname, "fixtures", "completions", "issue-357.json"
+).items;
 
 const ACCESS_MEMBERS: CompletionItem[] = [
     item("toString", "function"),
@@ -47,49 +43,55 @@ const ACCESS_MEMBERS: CompletionItem[] = [
     item("age", "field"),
 ];
 
-// Builds the context CodeMirror hands a completion source while the user is typing (not Ctrl+Space).
-const typingContext = (doc: string) => {
-    const word = doc.match(/\w*$/)![0];
-    return {
-        state: EditorState.create({ doc }),
-        pos: doc.length,
-        explicit: false,
-        matchBefore: () => ({ from: doc.length - word.length, to: doc.length, text: word }),
-    } as any;
-};
+const PLAIN_TYPING_ITEMS: CompletionItem[] = [
+    item("from", "keyword"),
+    item("string", "type-parameter"),
+    item("start", "snippet"),
+    item("fromJson", "function"),
+    item("frequency", "variable"),
+    item("first", "field"),
+    item("FREE", "enum-member"),
+];
 
-const labelsShownWhileTyping = async (doc: string, items: CompletionItem[]) => {
-    const result = await buildCompletionSource(async () => items)(typingContext(doc));
-    return result?.options.map((option) => option.label) ?? null;
-};
-
-describe("filterCompletionsByPrefix", () => {
+describe("filterCompletions in a member context (after `.` or `module:`)", () => {
     it("INVARIANT: every kind the LS returns survives an empty prefix", () => {
-        const shown = filterCompletionsByPrefix(KAFKA_MODULE_MEMBERS, "");
+        const shown = filterCompletions(KAFKA_MODULE_MEMBERS, "", true);
         expect(shown.map((c) => c.label).sort()).toEqual(KAFKA_MODULE_MEMBERS.map((c) => c.label).sort());
     });
 
     it("INVARIANT: with a prefix, every kind whose label starts with it is kept", () => {
         for (const member of KAFKA_MODULE_MEMBERS) {
             const prefix = member.label.slice(0, 2).toLowerCase();
-            expect(filterCompletionsByPrefix(KAFKA_MODULE_MEMBERS, prefix)).toContain(member);
+            expect(filterCompletions(KAFKA_MODULE_MEMBERS, prefix, true)).toContain(member);
         }
     });
 
     it("drops labels that do not start with the prefix", () => {
-        expect(filterCompletionsByPrefix(KAFKA_MODULE_MEMBERS, "Pro").map((c) => c.label))
+        expect(filterCompletions(KAFKA_MODULE_MEMBERS, "Pro", true).map((c) => c.label))
             .toEqual(["ProducerConfiguration", "Producer"]);
     });
 
     it("orders fields, then functions/methods, then the rest when there is no prefix", () => {
-        expect(filterCompletionsByPrefix(ACCESS_MEMBERS, "").map((c) => c.kind))
+        expect(filterCompletions(ACCESS_MEMBERS, "", true).map((c) => c.kind))
             .toEqual(["field", "field", "function", "method", "variable"]);
     });
 
     it("does not reorder the caller's array", () => {
         const input = [...ACCESS_MEMBERS];
-        filterCompletionsByPrefix(input, "");
+        filterCompletions(input, "", true);
         expect(input).toEqual(ACCESS_MEMBERS);
+    });
+});
+
+describe("filterCompletions while typing a plain word", () => {
+    it("INVARIANT: only functions, variables, fields and enum members are offered", () => {
+        expect(filterCompletions(PLAIN_TYPING_ITEMS, "f", false).map((c) => c.kind))
+            .toEqual(["function", "variable", "field", "enum-member"]);
+    });
+
+    it("drops keywords, types and snippets that match the prefix", () => {
+        const labels = filterCompletions(PLAIN_TYPING_ITEMS, "st", false).map((c) => c.label);
+        expect(labels).toEqual([]);
     });
 });
 
@@ -104,6 +106,9 @@ describe("endsWithModulePrefix", () => {
         "cond ? kafka:",
         "{a: kafka:",
         "{a: 1, b: foo(x, kafka:",
+        "\"a:b\" + kafka:",
+        "string `x ${kafka:",
+        "`a, ${b}, ` + kafka:",
     ])("treats %p as a module prefix", (text) => {
         expect(endsWithModulePrefix(text)).toBe(true);
     });
@@ -120,53 +125,63 @@ describe("endsWithModulePrefix", () => {
         "{ name:",
         "{a: 1, name:",
         "{a: 1,\n  name:",
+        "{a: \"x(\", b:",
+        "{a: \"x\\\"(\", b:",
+        "{a: `x(`, b:",
+        "{a: [1, 2], b:",
         "a.b:",
         "'quoted:",
+        "\"Note:",
+        "\"a\" + \"Note:",
+        "string `Note:",
+        "`${a} Note:",
     ])("does not treat %p as a module prefix", (text) => {
         expect(endsWithModulePrefix(text)).toBe(false);
     });
 });
 
-describe("endsWithModulePrefixInMode", () => {
-    it.each([InputMode.EXP, InputMode.RECORD, InputMode.MAP, InputMode.ARRAY, undefined])(
-        "detects `kafka:` in code mode %p",
-        (mode) => {
-            expect(endsWithModulePrefixInMode("kafka:", mode)).toBe(true);
+// The chip editor asks its configuration whether `word:` can be a module prefix, since not every
+// call site passes an input mode. Configurations whose text is a template (Text, Template, Prompt,
+// SQL), where `Note:` is just text, must say no.
+const configurationClasses = [
+    ChipExpressionEditorDefaultConfiguration,
+    ...Object.values(Configurations).filter(
+        (value): value is new () => ChipExpressionEditorDefaultConfiguration =>
+            typeof value === "function" && value.prototype instanceof ChipExpressionEditorDefaultConfiguration
+    ),
+];
+
+const isTemplateText = (configuration: ChipExpressionEditorDefaultConfiguration) =>
+    configuration.getSerializationPrefix().endsWith("`");
+
+describe("supportsModulePrefix", () => {
+    it("has configurations to check, template text and code", () => {
+        const configurations = configurationClasses.map((Config) => new Config());
+        expect(configurations.some(isTemplateText)).toBe(true);
+        expect(configurations.some((c) => !isTemplateText(c))).toBe(true);
+    });
+
+    it.each(configurationClasses.map((Config) => [Config.name, Config] as const))(
+        "INVARIANT: %s supports a module prefix exactly when its text is not a template",
+        (_name, Config) => {
+            const configuration = new Config();
+            expect(configuration.supportsModulePrefix()).toBe(!isTemplateText(configuration));
         }
     );
 
-    it.each([InputMode.TEXT, InputMode.TEMPLATE, InputMode.PROMPT, InputMode.TEXT_ARRAY, InputMode.SIMPLE_TEXT])(
-        "INVARIANT: `word:` is prose, not a module prefix, in %p mode",
-        (mode) => {
-            expect(endsWithModulePrefixInMode("Note:", mode)).toBe(false);
-        }
-    );
-});
-
-describe("buildCompletionSource while typing", () => {
-    it("INVARIANT: right after `module:` every returned member is offered", async () => {
-        expect(await labelsShownWhileTyping("kafka:", KAFKA_MODULE_MEMBERS))
-            .toEqual(KAFKA_MODULE_MEMBERS.map((c) => c.label));
+    it.each([
+        ["inline Text", getEditorConfiguration(InputMode.TEXT)],
+        ["Template", getEditorConfiguration(InputMode.TEMPLATE)],
+        ["text array item", Configurations.getArrayItemEditorConfiguration(true)],
+    ])("INVARIANT: the %s editor treats `Note:` as text", (_name, configuration) => {
+        expect(isTemplateText(configuration)).toBe(true);
+        expect(configuration.supportsModulePrefix()).toBe(false);
     });
 
-    it("stays closed after `word:` when the caller says it is not a module prefix", async () => {
-        const source = buildCompletionSource(async () => KAFKA_MODULE_MEMBERS, undefined, () => false);
-        expect(await source(typingContext("Note:"))).toBeNull();
+    it.each([
+        ["Expression", getEditorConfiguration(InputMode.EXP)],
+        ["expression array item", Configurations.getArrayItemEditorConfiguration(false)],
+    ])("the %s editor detects `kafka:`", (_name, configuration) => {
+        expect(configuration.supportsModulePrefix()).toBe(true);
     });
-
-    it("narrows module members by the typed prefix, across kinds", async () => {
-        expect(await labelsShownWhileTyping("kafka:Pro", KAFKA_MODULE_MEMBERS))
-            .toEqual(["ProducerConfiguration", "Producer"]);
-    });
-
-    it("still offers members right after `.`", async () => {
-        expect(await labelsShownWhileTyping("person.", ACCESS_MEMBERS)).not.toBeNull();
-    });
-
-    it.each(["x + ", "x +", "{name:", "cond ? a : "])(
-        "stays closed after an operator or separator: %p",
-        async (doc) => {
-            expect(await labelsShownWhileTyping(doc, KAFKA_MODULE_MEMBERS)).toBeNull();
-        }
-    );
 });
