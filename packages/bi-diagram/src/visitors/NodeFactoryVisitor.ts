@@ -805,10 +805,10 @@ export class NodeFactoryVisitor implements BaseVisitor {
         }
     }
 
-    // Starting a durable agent under a chosen id is the same action as starting a workflow: the
-    // statement, the instance id it binds, and an arrow to the agent it starts.
+    // Starting a durable agent under a chosen id is the same action as `run`, so it takes the same
+    // agent box.
     beginVisitDurableAgentRunWithId(node: FlowNode, parent?: FlowNode): void {
-        this.beginVisitWorkflowRun(node, parent);
+        this.beginVisitDurableAgentRun(node, parent);
     }
 
     beginVisitSendData(node: FlowNode, parent?: FlowNode): void {

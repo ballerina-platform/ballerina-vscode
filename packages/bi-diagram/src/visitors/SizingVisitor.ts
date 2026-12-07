@@ -338,7 +338,7 @@ export class SizingVisitor implements BaseVisitor {
     }
 
     endVisitDurableAgentRunWithId(node: FlowNode, parent?: FlowNode): void {
-        this.endVisitWorkflowRun(node, parent);
+        this.endVisitDurableAgentRun(node, parent);
     }
 
     endVisitActivityCall(node: FlowNode, parent?: FlowNode): void {

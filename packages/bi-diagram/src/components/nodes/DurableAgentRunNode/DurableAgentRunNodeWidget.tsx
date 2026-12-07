@@ -929,7 +929,8 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                             </NodeStyles.IconBox>
                             <NodeStyles.Row readOnly={readOnly}>
                                 <NodeStyles.Header onClick={handleOnClick}>
-                                    <NodeStyles.Title>durable agent : run</NodeStyles.Title>
+                                    {/* `run` or `runWithId`: both are drawn as this box. */}
+                                    <NodeStyles.Title>durable agent : {model.node.codedata.symbol || "run"}</NodeStyles.Title>
                                     <NodeStyles.Description>
                                         {getResultVariableName(model.node)}
                                     </NodeStyles.Description>

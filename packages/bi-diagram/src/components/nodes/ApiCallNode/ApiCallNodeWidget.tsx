@@ -309,17 +309,8 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
     const runWorkflowTarget = model.node.codedata?.node === "WORKFLOW_RUN"
         ? model.node.codedata?.symbol
         : undefined;
-    // A durable agent started under a chosen id points at the agent it starts, the way a workflow run
-    // points at its workflow. A statement read back from source names the agent in its metadata; a new
-    // node only has the form's selection.
-    const isAgentRunWithId = model.node.codedata?.node === "DURABLE_AGENT_RUN_WITH_ID";
-    const runAgentTarget = isAgentRunWithId
-        ? (model.node.metadata?.data as { agentName?: string } | undefined)?.agentName
-            ?? ((model.node.properties as any)?.agent?.value as string | undefined)
-        : undefined;
     const endpointLabel =
-        connectionValue ?? fallbackEndpointValue ?? workflowValue ?? childWorkflowTarget ?? runWorkflowTarget
-        ?? runAgentTarget ?? "";
+        connectionValue ?? fallbackEndpointValue ?? workflowValue ?? childWorkflowTarget ?? runWorkflowTarget ?? "";
     // The workflow the side icon stands for: clicking it opens that workflow, the way clicking a
     // connection opens the connection it stands for.
     const workflowTargetName = isWorkflowTarget ? getWorkflowFunctionName(endpointLabel) : "";
@@ -542,7 +533,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                 onMouseEnter={() => !readOnly && setIsCircleHovered(true)}
                 onMouseLeave={() => setIsCircleHovered(false)}
             >
-                {isWorkflowTarget || isAgentRunWithId ? (
+                {isWorkflowTarget ? (
                     <rect
                         x="58"
                         y="2"
@@ -581,11 +572,8 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                     {endpointLabel.length > 16 ? `${endpointLabel.slice(0, 16)}...` : endpointLabel}
                 </text>
                 <foreignObject x="68" y="12" width="24" height="24" fill={NODE_TEXT_COLOR}>
-                    {isWorkflowTarget || isAgentRunWithId ? (
-                        <Icon
-                            name={isAgentRunWithId ? "bi-ai-agent" : "bi-flowchart"}
-                            sx={{ width: 24, height: 24, fontSize: 24 }}
-                        />
+                    {isWorkflowTarget ? (
+                        <Icon name="bi-flowchart" sx={{ width: 24, height: 24, fontSize: 24 }} />
                     ) : (
                     <ConnectorIcon
                         url={model.node.metadata.icon}
