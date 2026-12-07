@@ -109,7 +109,7 @@
         "types": [
           {
             "fieldType": "EXPRESSION",
-            "ballerinaType": "anydata",
+            "ballerinaType": "json",
             "selected": false
           }
         ],

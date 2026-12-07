@@ -43,7 +43,7 @@ import static io.ballerina.flowmodelgenerator.core.Constants.Workflow.WORKFLOW_O
 
 /**
  * Starts a durable agent instance. Mirrors the driver signature
- * {@code run(string query, anydata input = ())} and generates
+ * {@code run(string query, json input = ())} and generates
  * {@code string instanceId = check agent.run(query, input);} — always binding the new
  * instance ID, never the result (a durable agent may suspend for days on a human task).
  *
@@ -118,7 +118,7 @@ public class DurableAgentStartBuilder extends FunctionCall {
                     .label(INPUT_LABEL)
                     .description(INPUT_DOC)
                     .stepOut()
-                .typeWithExpression(semanticModel.types().ANYDATA, moduleInfo)
+                .typeWithExpression(semanticModel.types().JSON, moduleInfo)
                 .codedata()
                     .kind(ParameterData.Kind.DEFAULTABLE.name())
                     .stepOut()
