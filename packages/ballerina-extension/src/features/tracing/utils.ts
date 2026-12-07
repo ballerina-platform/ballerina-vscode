@@ -568,6 +568,7 @@ function removeKeysFromSection(content: string, sectionName: string, keysToRemov
 }
 
 // Escapes markdown syntax, and replaces line breaks so the text stays in one table cell.
+// Escaping ':' stops GFM from turning a bare URL into a link.
 export function escapeMarkdown(text: string): string {
-    return String(text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, '\\$&').replace(/\r\n|[\r\n]/g, ' ');
+    return String(text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~&:]/g, '\\$&').replace(/\r\n|[\r\n]/g, ' ');
 }

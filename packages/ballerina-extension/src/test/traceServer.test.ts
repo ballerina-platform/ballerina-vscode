@@ -74,12 +74,16 @@ describe("trace server, port taken on 127.0.0.1", () => {
 
 describe("escapeMarkdown", () => {
     it("escapes link syntax so the text renders literally", () => {
-        expect(escapeMarkdown("[open](command:x.y)")).toBe("\\[open\\]\\(command:x\\.y\\)");
+        expect(escapeMarkdown("[open](command:x.y)")).toBe("\\[open\\]\\(command\\:x\\.y\\)");
     });
 
     it("escapes table pipes and keeps the text on one line", () => {
         expect(escapeMarkdown("a|b\nc")).toBe("a\\|b c");
         expect(escapeMarkdown("a\r\nb\rc")).toBe("a b c");
+    });
+
+    it("escapes the URL scheme so a bare URL is not turned into a link", () => {
+        expect(escapeMarkdown("https://example.com")).toBe("https\\://example\\.com");
     });
 
     it("escapes ampersands so entities render literally", () => {

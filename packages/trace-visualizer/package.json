@@ -11,7 +11,8 @@
     "start": "webpack-dev-server --mode=development --progress",
     "build": "webpack --config webpack.config.js --mode=production && pnpm run postbuild",
     "postbuild": "copyfiles -u 1 -V build/*.js build/fonts/* build/images/* -e build/*.txt ../ballerina-extension/resources/jslibs",
-    "test": "jest --coverage"
+    "test": "jest --coverage",
+    "test:typecheck": "tsc --noEmit -p tsconfig.spec.json"
   },
   "keywords": [],
   "dependencies": {

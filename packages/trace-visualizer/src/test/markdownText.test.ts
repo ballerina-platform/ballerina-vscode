@@ -68,8 +68,8 @@ describe("mightContainMarkdown", () => {
     it("finishes quickly on input that was slow for the old regexes", () => {
         const start = Date.now();
         for (const text of SLOW_FOR_REGEX) {
-            mightContainMarkdown(text);
-            preprocessLatex(text);
+            expect(mightContainMarkdown(text)).toBe(false);
+            expect(preprocessLatex(text)).toBe(text);
         }
         expect(Date.now() - start).toBeLessThan(1000);
     });
