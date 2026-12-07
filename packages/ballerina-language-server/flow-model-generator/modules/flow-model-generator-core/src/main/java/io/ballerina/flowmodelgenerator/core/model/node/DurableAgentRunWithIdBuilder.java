@@ -158,12 +158,12 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
         if (agent == null || agent.isBlank()) {
             throw new UserFacingException("A durable agent must be selected");
         }
-        Optional<String> instanceId = propertyValue(sourceBuilder, INSTANCE_ID_KEY);
+        Optional<String> instanceId = sourceValue(sourceBuilder, INSTANCE_ID_KEY);
         if (instanceId.isEmpty() && !sourceBuilder.isForDiagnostics()) {
             throw new UserFacingException("Enter an id in the " + INSTANCE_ID_LABEL + " field");
         }
         String query = requireValue(sourceBuilder, QUERY_KEY, "The query is required");
-        Optional<String> input = propertyValue(sourceBuilder, INPUT_KEY);
+        Optional<String> input = sourceValue(sourceBuilder, INPUT_KEY);
 
         startAssignment(sourceBuilder);
         sourceBuilder.token()
@@ -180,7 +180,7 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
         // The policies are defaultable and the input may be left out, so they are written by name. A
         // dropdown always shows a choice, so a policy left at its default is not written.
         for (String policy : POLICY_KEYS) {
-            propertyValue(sourceBuilder, policy)
+            sourceValue(sourceBuilder, policy)
                     .filter(value -> !value.equals(POLICY_DEFAULTS.get(policy)))
                     .ifPresent(value -> sourceBuilder.token()
                             .keyword(SyntaxKind.COMMA_TOKEN)
@@ -222,6 +222,15 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
         if (checked) {
             tokens.keyword(FlowNodeUtil.checkKeyword(sourceBuilder.flowNode));
         }
+    }
+
+    // A filled argument as the call is written with it, read the way the parent reads the query: a plain string
+    // template becomes its string literal. Empty when the property is absent or blank; the blank check comes first
+    // because toSourceCode falls back to the placeholder.
+    private static Optional<String> sourceValue(SourceBuilder sourceBuilder, String key) {
+        return sourceBuilder.getProperty(key)
+                .filter(p -> p.value() != null && !p.value().toString().isBlank())
+                .map(p -> p.toSourceCode().trim());
     }
 
     // A property's trimmed value, empty when the property is absent or blank.
