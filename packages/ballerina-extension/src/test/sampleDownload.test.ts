@@ -84,12 +84,17 @@ describe("handleDownloadFile", () => {
     it("stops the transfer when cancelled, and shows no error", async () => {
         const showError = jest.spyOn(window, "showErrorMessage");
         const abort = new AbortController();
-        setTimeout(() => abort.abort(), 100);
-        const started = Date.now();
+        const download = handleDownloadFile(`${baseUrl}/endless.zip`, file, progress, abort.signal);
+        // Cancel only once the transfer has written bytes to the file.
+        while (!(fs.existsSync(file) && fs.statSync(file).size > 0)) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        const cancelled = Date.now();
+        abort.abort();
 
-        await expect(handleDownloadFile(`${baseUrl}/endless.zip`, file, progress, abort.signal)).rejects.toThrow();
+        await expect(download).rejects.toThrow();
 
-        expect(Date.now() - started).toBeLessThan(2000);
+        expect(Date.now() - cancelled).toBeLessThan(2000);
         expect(showError).not.toHaveBeenCalled();
         // Nothing is written after the rejection.
         const size = fs.statSync(file).size;
