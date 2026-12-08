@@ -706,7 +706,7 @@ export function LibraryOverview({ projectStructure, isNPSupported, projectPath, 
         } else if (key === DIRECTORY_MAP.TYPE) {
             rpcClient.getVisualizerRpcClient().openView({
                 type: EVENT_TYPE.OPEN_VIEW,
-                location: { view: MACHINE_VIEW.TypeDiagram, addType: true },
+                location: { view: MACHINE_VIEW.TypeDiagram, addType: true, addTypeRequestId: Date.now() },
             });
         } else if (key === DIRECTORY_MAP.FUNCTION) {
             rpcClient.getVisualizerRpcClient().openView({

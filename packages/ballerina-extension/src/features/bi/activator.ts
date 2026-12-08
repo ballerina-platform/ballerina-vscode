@@ -128,7 +128,7 @@ export function activate(context: BallerinaExtension) {
     });
 
     commands.registerCommand(BI_COMMANDS.ADD_TYPE, async (item?: TreeItem) => {
-        await handleCommandWithContext(item, MACHINE_VIEW.TypeDiagram, { addType: true });
+        await handleCommandWithContext(item, MACHINE_VIEW.TypeDiagram, { addType: true, addTypeRequestId: Date.now() });
     });
 
     commands.registerCommand(BI_COMMANDS.VIEW_TYPE_DIAGRAM, async (item?: TreeItem) => {

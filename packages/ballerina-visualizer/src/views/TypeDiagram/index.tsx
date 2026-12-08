@@ -40,6 +40,7 @@ export const Title: React.FC<any> = styled.div`
 interface TypeDiagramProps {
     selectedTypeId?: string;
     addType?: boolean;
+    addTypeRequestId?: number;
     projectPath?: string;
 }
 
@@ -53,7 +54,7 @@ interface TypeEditorState {
 const MAX_TYPES_FOR_FULL_VIEW = 80;
 
 export function TypeDiagram(props: TypeDiagramProps) {
-    const { selectedTypeId, addType, projectPath } = props;
+    const { selectedTypeId, addType, addTypeRequestId, projectPath } = props;
     const { rpcClient } = useRpcContext();
     const commonRpcClient = rpcClient.getCommonRpcClient();
     const [visualizerLocation, setVisualizerLocation] = React.useState<VisualizerLocation>();
@@ -171,6 +172,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
+    // Closing the creator leaves `addType` set, so a repeated request on this view only differs by its request id.
     useEffect(() => {
         if (addType) {
             setTypeEditorState((prevState) => ({
@@ -178,7 +180,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                 isTypeCreatorOpen: true,
             }));
         }
-    }, [addType]);
+    }, [addType, addTypeRequestId]);
 
     useEffect(() => {
         if (rpcClient) {

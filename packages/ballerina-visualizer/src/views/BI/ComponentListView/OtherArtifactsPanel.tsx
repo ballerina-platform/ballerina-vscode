@@ -89,7 +89,8 @@ export function OtherArtifactsPanel(props: OtherArtifactsPanelProps) {
                 type: EVENT_TYPE.OPEN_VIEW,
                 location: {
                     view: MACHINE_VIEW.TypeDiagram,
-                    addType: true
+                    addType: true,
+                    addTypeRequestId: Date.now()
                 },
             });
         } else if (key === DIRECTORY_MAP.CONFIGURABLE) {

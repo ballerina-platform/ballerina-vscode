@@ -63,9 +63,14 @@ jest.mock("@wso2/ui-toolkit", () => ({
     View: ({ children }: any) => <div>{children}</div>,
     ViewContent: ({ children }: any) => <div>{children}</div>,
 }));
+// The stub exposes whether the type creator panel is shown and hands its close callback to the test.
+let capturedOnPanelClose: (() => void) | undefined;
 jest.mock("@wso2/ballerina-side-panel", () => ({
     __esModule: true,
-    PanelContainer: ({ children }: any) => <div>{children}</div>,
+    PanelContainer: ({ children, show, onClose }: any) => {
+        capturedOnPanelClose = onClose;
+        return <div data-testid="type-creator-panel" data-show={String(!!show)}>{children}</div>;
+    },
 }));
 jest.mock("@wso2/type-editor", () => {
     const react = require("react");
@@ -349,5 +354,79 @@ describe("TypeDiagram class method open", () => {
 
         expect(getServiceClassModel).not.toHaveBeenCalled();
         expect(openView).not.toHaveBeenCalled();
+    });
+});
+
+// L2: opening the type creator on request. A request arrives as `addType` with a request id. Closing the creator does
+// not clear `addType` in the extension, so a repeated request on the Types view differs only by its id and must still
+// reopen the creator, while a re-render that carries the same request must not reopen it (#1496).
+describe("TypeDiagram add type request", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        capturedOnPanelClose = undefined;
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const render = async (rpcClient: any, addType?: boolean, addTypeRequestId?: number) => {
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient }}>
+                    <TypeDiagram projectPath="/p" addType={addType} addTypeRequestId={addTypeRequestId} />
+                </TestRpcContext.Provider>
+            );
+        });
+        for (let i = 0; i < 5; i++) {
+            await act(async () => undefined);
+        }
+    };
+
+    const isCreatorShown = () =>
+        container.querySelector('[data-testid="type-creator-panel"]')?.getAttribute("data-show") === "true";
+
+    const closeCreator = async () => {
+        expect(capturedOnPanelClose).toBeDefined();
+        await act(async () => capturedOnPanelClose());
+    };
+
+    it("does not open the creator without a request", async () => {
+        await render(makeRpc().rpcClient);
+
+        expect(isCreatorShown()).toBe(false);
+    });
+
+    it("opens the creator when the view is opened with a request", async () => {
+        await render(makeRpc().rpcClient, true, 1);
+
+        expect(isCreatorShown()).toBe(true);
+    });
+
+    it("reopens the creator for a new request after it was closed", async () => {
+        const { rpcClient } = makeRpc();
+        await render(rpcClient, true, 1);
+        await closeCreator();
+        expect(isCreatorShown()).toBe(false);
+
+        await render(rpcClient, true, 2);
+
+        expect(isCreatorShown()).toBe(true);
+    });
+
+    it("keeps the creator closed when the view re-renders with the same request", async () => {
+        const { rpcClient } = makeRpc();
+        await render(rpcClient, true, 1);
+        await closeCreator();
+
+        await render(rpcClient, true, 1);
+
+        expect(isCreatorShown()).toBe(false);
     });
 });
