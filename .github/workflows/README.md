@@ -238,6 +238,13 @@ Ballerina distribution version to what the nightly LS actually shipped with, not
 `gradle.properties` on the current checkout — otherwise a version bump on the default branch
 between nightly builds would fail the whole suite in a way indistinguishable from flakiness.
 
+**Stale nightly VSIX.** The `nightly` tag stays on the last good build, so when `schedule.yml`
+fails night after night, every scheduled run keeps installing that old VSIX while its tests
+come from the current default branch. A test written for a feature merged after that build then
+fails in every run, and the failure looks like flakiness. The `Prepare` job warns when the
+`nightly` release is more than 36 hours old (one missed nightly plus margin), and reports how
+many commits the VSIX is behind the tested commit. It only warns: the run still goes ahead.
+
 **Runs on Linux and Windows.** The `E2E` matrix is platform × group, so a run executes 8 legs.
 `run-e2e-group` lowercases `runner.os` into a platform label and puts it in every artifact name
 (`Ballerina-e2e-test-results-windows-group1-1`), and skips the Linux-only setup on Windows: no
