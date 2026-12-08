@@ -89,7 +89,7 @@ import {
     opensListFromPalette,
     countSectionLeafNodes,
 } from "./utils";
-import { getSaveArtifactData, isDurableAgentNode } from "./artifactData";
+import { getSaveArtifactData } from "./artifactData";
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
 import { ExpressionFormField, Category as PanelCategory, S } from "@wso2/ballerina-side-panel";
@@ -1308,20 +1308,15 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         );
     };
 
-    /**
-     * @param awaitCapabilityRecompile set for a durable-agent capability write or an accepted AI suggestion. Those are
-     * raw text edits with no artifact event, so the first fetch can race the recompile (seconds on projects importing
-     * ai/mcp) and the canvas is refreshed a few more times on a backoff ladder. Every other save refreshes once: each
-     * refresh reloads the diagram, so a ladder on an ordinary save flickers it for no gain.
-     */
-    const closeSidePanelAndFetchUpdatedFlowModel = (awaitCapabilityRecompile = false) => {
+    const closeSidePanelAndFetchUpdatedFlowModel = () => {
         resetNodeSelectionStates();
         clearRefreshTimers();
         // Fetch the updated flow model
         debouncedGetFlowModel();
-        if (awaitCapabilityRecompile) {
-            scheduleFlowModelRefreshes(1500, 4000, 8000);
-        }
+        // Capability writes on the agent declaration are raw text edits with no artifact
+        // event: the fetch above can race the recompile (which runs to seconds on projects
+        // importing ai/mcp), so refresh a few more times on a backoff ladder.
+        scheduleFlowModelRefreshes(1500, 4000, 8000);
         if (hasDraft) {
             // completeDraft();
             setSuggestedModel(undefined);
@@ -1347,7 +1342,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 pendingCapabilityCloseRef.current = false;
                 setShowProgressSpinner(false);
                 setProgressMessage(LOADING_MESSAGE);
-                closeSidePanelAndFetchUpdatedFlowModel(true);
+                closeSidePanelAndFetchUpdatedFlowModel();
             }
         }, 10000);
     };
@@ -2671,7 +2666,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     }
                     if (options?.closeSidePanel) {
                         selectedNodeRef.current = undefined;
-                        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(updatedNode));
+                        closeSidePanelAndFetchUpdatedFlowModel();
                     }
                     shouldUpdateLineRangeRef.current = options?.isChangeFromHelperPane;
                     if (options?.isChangeFromHelperPane) {
@@ -2768,7 +2763,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         await updateArtifactLocation(deleteNodeResponse);
 
         selectedNodeRef.current = undefined;
-        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(node));
+        closeSidePanelAndFetchUpdatedFlowModel();
         setShowProgressIndicator(false);
         debouncedGetFlowModel();
     };
@@ -3551,7 +3546,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     // ai suggestions callbacks
-    const onAcceptSuggestions = async () => {
+    const onAcceptSuggestions = () => {
         if (!suggestedModel) {
             return;
         }
@@ -3562,25 +3557,10 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
-        const acceptedText = suggestedText.current;
-        const isSuperseded = capturePanelNav();
-        await applyModifications(rpcClient, modifications);
+        applyModifications(rpcClient, modifications);
 
-        // The write goes straight to the file with no artifact event to wait on, so the canvas keeps refreshing until
-        // the recompile lands.
-        if (isSuperseded()) {
-            // The user has moved on to another panel while the write was pending; refresh without closing it.
-            clearRefreshTimers();
-            debouncedGetFlowModel();
-            scheduleFlowModelRefreshes(1500, 4000, 8000);
-            // The accepted suggestion is written now; showing it again would let it be accepted twice. A newer
-            // suggestion for the panel the user moved to is left alone.
-            if (suggestedText.current === acceptedText) {
-                onDiscardSuggestions();
-            }
-            return;
-        }
-        closeSidePanelAndFetchUpdatedFlowModel(true);
+        // clear diagram
+        closeSidePanelAndFetchUpdatedFlowModel();
         onDiscardSuggestions();
     };
 
@@ -3970,7 +3950,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: model?.fileName, flowNode: node });
             // The entry removal is a raw text edit on the declaration — no artifact event
             // follows, so refresh the canvas explicitly.
-            closeSidePanelAndFetchUpdatedFlowModel(true);
+            closeSidePanelAndFetchUpdatedFlowModel();
         } finally {
             setShowProgressIndicator(false);
             durableAgentObjectVarRef.current = null;

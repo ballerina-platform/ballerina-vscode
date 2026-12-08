@@ -24,8 +24,8 @@ jest.mock("@wso2/ballerina-core", () => ({
 }));
 
 import { DIRECTORY_MAP, EditorDisplayMode, MACHINE_VIEW } from "@wso2/ballerina-core";
-import type { FlowNode, NodeKind, ParentMetadata } from "@wso2/ballerina-core";
-import { getSaveArtifactData, isDurableAgentNode } from "../../../../views/BI/FlowDiagram/artifactData";
+import type { ParentMetadata } from "@wso2/ballerina-core";
+import { getSaveArtifactData } from "../../../../views/BI/FlowDiagram/artifactData";
 
 // The EVENT_START metadata the Language Server sends for each kind of method a flow diagram can show.
 const classMethods: Record<string, ParentMetadata> = {
@@ -80,36 +80,5 @@ describe("getSaveArtifactData", () => {
             .toEqual({ artifactType: DIRECTORY_MAP.CONNECTION });
         const dataMapper = { view: MACHINE_VIEW.DataMapper, displayMode: EditorDisplayMode.POPUP };
         expect(getSaveArtifactData(undefined, dataMapper, undefined)).toEqual({ artifactType: DIRECTORY_MAP.DATA_MAPPER });
-    });
-});
-
-describe("isDurableAgentNode", () => {
-    const node = (kind: NodeKind) => ({ codedata: { node: kind } }) as FlowNode;
-
-    // A durable-agent capability write gets no artifact event, so only these keep refreshing after the save; every
-    // other node refreshes the diagram once, or the Flow|Sequence switch flickers on each extra reload.
-    it.each<NodeKind>([
-        "DURABLE_AGENT",
-        "DURABLE_AGENT_ADD_ACTIVITY",
-        "DURABLE_AGENT_HUMAN_TASK",
-        "DURABLE_AGENT_PEER",
-        "DURABLE_AGENT_REGISTER_EVENT",
-        "DURABLE_AGENT_REGISTER_TOOL",
-        "DURABLE_AGENT_RUN",
-        "DURABLE_AGENT_UPDATE",
-        "DURABLE_AGENT_START",
-    ])("is true for %s", (kind) => {
-        expect(isDurableAgentNode(node(kind))).toBe(true);
-    });
-
-    it.each<NodeKind>(["VARIABLE", "RETURN", "IF", "REMOTE_ACTION_CALL", "AGENT_CALL", "ACTIVITY_CALL"])(
-        "is false for %s",
-        (kind) => {
-            expect(isDurableAgentNode(node(kind))).toBe(false);
-        }
-    );
-
-    it("is false without a node", () => {
-        expect(isDurableAgentNode(undefined)).toBe(false);
     });
 });
