@@ -3562,6 +3562,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
+        const acceptedText = suggestedText.current;
         const isSuperseded = capturePanelNav();
         await applyModifications(rpcClient, modifications);
 
@@ -3572,6 +3573,11 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             clearRefreshTimers();
             debouncedGetFlowModel();
             scheduleFlowModelRefreshes(1500, 4000, 8000);
+            // The accepted suggestion is written now; showing it again would let it be accepted twice. A newer
+            // suggestion for the panel the user moved to is left alone.
+            if (suggestedText.current === acceptedText) {
+                onDiscardSuggestions();
+            }
             return;
         }
         closeSidePanelAndFetchUpdatedFlowModel(true);
