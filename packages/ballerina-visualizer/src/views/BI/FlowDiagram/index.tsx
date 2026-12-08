@@ -3551,7 +3551,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     // ai suggestions callbacks
-    const onAcceptSuggestions = () => {
+    const onAcceptSuggestions = async () => {
         if (!suggestedModel) {
             return;
         }
@@ -3562,7 +3562,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
-        applyModifications(rpcClient, modifications);
+        await applyModifications(rpcClient, modifications);
 
         // clear diagram
         closeSidePanelAndFetchUpdatedFlowModel();
