@@ -129,8 +129,9 @@ public final class GraphqlTypeMapper {
      * Returns whether the resolver behind a field can fail, i.e. its return type has an error member. The schema has
      * no notion of this (an error surfaces in the response's {@code errors} list, so {@code toFieldTypeSdl} drops it),
      * but a design view of the service still shows it. For a subscription, an error the stream can end with
-     * ({@code stream<T, error?>}) counts as well as one around it ({@code stream<T>|error}), matching the field
-     * form's Returns Error flag.
+     * ({@code stream<T, error?>}) counts as well as one around it ({@code stream<T>|error}). Aliases and custom error
+     * types count too ({@code Book|BookNotFound}, {@code BookOrError}), so this can be true where the field form's
+     * Returns Error flag, which reads the type as written, is off.
      */
     public static boolean returnsError(MethodSymbol method) {
         Optional<TypeSymbol> returnType = method.typeDescriptor().returnTypeDescriptor();
