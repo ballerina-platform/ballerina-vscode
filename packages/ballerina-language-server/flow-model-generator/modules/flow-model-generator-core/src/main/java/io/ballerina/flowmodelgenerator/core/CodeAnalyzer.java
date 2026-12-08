@@ -1272,12 +1272,12 @@ public class CodeAnalyzer extends NodeVisitor {
                     .object(Constants.Workflow.DURABLE_AGENT_OBJECT_CLASS_NAME)
                     .parentSymbol(agentVarName)
                     .symbol(Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME);
-        // Drawn as the same agent box a `run` call is, with the same way to open the agent. Only
-        // the declaration's location is taken from it: the agent's own fields stay out of this
-        // node, whose form is the call's arguments.
+        // Drawn as the same agent box a `run` call is, with the same agent details and the same way to
+        // open the agent. The agent's own fields stay out of this node's properties: its form is the
+        // call's arguments.
         nodeBuilder.metadata().addData("agentName", agentVarName);
         nodeBuilder.metadata().addData("agentBox", true);
-        agentVariableNode(agentRef).ifPresent(this::addAgentDeclarationRange);
+        agentVariableNode(agentRef).ifPresent(varNode -> populateAgentDeclarationMetadata(varNode, false));
 
         SeparatedNodeList<FunctionArgumentNode> arguments = callNode.arguments();
         addAgentCallProperty(DurableAgentStartBuilder.AGENT_KEY, DurableAgentStartBuilder.AGENT_LABEL,
@@ -1694,7 +1694,7 @@ public class CodeAnalyzer extends NodeVisitor {
     // Parses the agent variable's `check new ({...})` config literal and attaches the agent-box
     // metadata: agent role/instructions, model, and the capability lists.
     private void populateAgentDeclarationMetadata(ExpressionNode agentVarRef) {
-        agentVariableNode(agentVarRef).ifPresent(this::populateAgentDeclarationMetadata);
+        agentVariableNode(agentVarRef).ifPresent(varNode -> populateAgentDeclarationMetadata(varNode, true));
     }
 
     // The node the agent variable is declared by, wherever in the project that is.
@@ -1712,8 +1712,9 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     // Variant taking the declaration node directly (used when the declaration itself is the
-    // diagram canvas).
-    private void populateAgentDeclarationMetadata(NonTerminalNode varNode) {
+    // diagram canvas). Without form properties, only the box's display data is attached: a node whose
+    // form is not the declaration's must not carry the declaration's fields.
+    private void populateAgentDeclarationMetadata(NonTerminalNode varNode, boolean withFormProperties) {
         ExpressionNode initializer = getInitializerFromVariableNode(varNode);
         if (initializer == null) {
             return;
@@ -1735,6 +1736,9 @@ public class CodeAnalyzer extends NodeVisitor {
             }
             String fieldName = specificField.fieldName().toSourceCode().trim();
             ExpressionNode valueExpr = specificField.valueExpr().get();
+            if (!withFormProperties && AGENT_FORM_ONLY_FIELDS.contains(fieldName)) {
+                continue;
+            }
             switch (fieldName) {
                 case "systemPrompt" -> {
                     if (valueExpr.kind() == SyntaxKind.MAPPING_CONSTRUCTOR) {
@@ -1754,13 +1758,18 @@ public class CodeAnalyzer extends NodeVisitor {
                         nodeBuilder.metadata().addData("agent", agentData);
                         // The box's edit form exposes the declaration identity: Role/Instructions
                         // prompt fields, saved back into the declaration's systemPrompt.
-                        DurableAgentRunBuilder.applyAgentFormShape(nodeBuilder, promptValues);
+                        if (withFormProperties) {
+                            DurableAgentRunBuilder.applyAgentFormShape(nodeBuilder, promptValues);
+                        }
                     }
                 }
                 case "model" -> {
                     ModelData modelData = getModelIconUrl(valueExpr);
                     nodeBuilder.metadata().addData("model", modelData != null ? modelData
                             : new ModelData(valueExpr.toSourceCode().trim(), null, ""));
+                    if (!withFormProperties) {
+                        break;
+                    }
                     nodeBuilder.properties().custom()
                             .metadata()
                                 .label("Model")
@@ -1996,6 +2005,10 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private static final Set<String> ROLE_FIELDS = Set.of("roles", "userRoles");
+    // Declaration fields that only become form properties of an agent box: a box whose form is not
+    // the declaration's skips them.
+    private static final Set<String> AGENT_FORM_ONLY_FIELDS =
+            Set.of("resultType", "inputType", "eventTimeout", "maxEventWaits", "maxIter");
 
     // The policy decomposes into the approval dropdown's selection plus its review fields, the way
     // retryPolicy does; a policy the form cannot read is carried under the expression option.
@@ -4649,7 +4662,7 @@ public class CodeAnalyzer extends NodeVisitor {
         // Marks the synthetic agent-only view: an in-chain `agent.run(...)` statement carries the
         // agentBox marker too, but is a real statement whose diagram edges stay editable.
         nodeBuilder.metadata().addData("agentDeclarationCanvas", true);
-        populateAgentDeclarationMetadata(varDecl);
+        populateAgentDeclarationMetadata(varDecl, true);
         endNode();
         return true;
     }

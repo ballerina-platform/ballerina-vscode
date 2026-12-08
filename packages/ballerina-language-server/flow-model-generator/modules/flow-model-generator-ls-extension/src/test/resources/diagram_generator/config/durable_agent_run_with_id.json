@@ -54,6 +54,20 @@
           "data": {
             "agentName": "reviewAgent",
             "agentBox": true,
+            "agent": {
+              "role": "Reviewer",
+              "instructions": "Review the input."
+            },
+            "model": {
+              "name": "reviewModel",
+              "path": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png",
+              "type": "Wso2ModelProvider"
+            },
+            "activities": [],
+            "humanTasks": [],
+            "tools": [],
+            "events": [],
+            "peers": [],
             "declaration": {
               "fileName": "durable_agent_run_with_id.bal",
               "startLine": {
