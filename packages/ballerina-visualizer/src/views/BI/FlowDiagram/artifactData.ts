@@ -21,7 +21,9 @@ import { ArtifactData, DIRECTORY_MAP, EditorConfig, EditorDisplayMode, FlowNode,
 /**
  * The artifact a node save in the flow diagram changes. The extension waits for the Language Server to report an
  * update to this artifact before it treats the save as done, so naming the wrong one makes the save time out even
- * though the edit applied. `undefined` waits for any artifact update.
+ * though the edit applied. `undefined` leaves the choice to the extension: it falls back to the artifact the node
+ * kind writes (`getArtifactDataFromNodeKind` in the BI diagram RPC manager, e.g. `FUNCTION` for a function definition
+ * and `AGENT` for a `DURABLE_AGENT*` node), and only waits for any artifact update when the node kind names none.
  *
  * @param currentArtifactType the artifact type of the view location the diagram was opened at
  * @param editorConfig the form's editor config, when the save comes from a form shown over another view
@@ -53,8 +55,9 @@ export function getSaveArtifactData(
     const { kind, label, isServiceFunction, isClassFunction } = parentData;
     if (isClassFunction) {
         // A class method also carries isServiceFunction, but the class is listed apart from services: as a type (a
-        // GraphQL object type's resolvers), an agent definition, or under its TCP service. Waiting on any update is
-        // right for all three; waiting on a service update would never see the class's.
+        // GraphQL object type's resolvers), an agent definition, or under its TCP service. Waiting on a service update
+        // would never see the class's, so leave it to the node kind: a node that writes its own artifact waits on that
+        // one, and any other waits on any update, which is right for all three.
         return undefined;
     }
     if (!isServiceFunction && kind === "Function") {
