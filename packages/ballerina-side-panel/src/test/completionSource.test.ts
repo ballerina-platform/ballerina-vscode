@@ -24,6 +24,7 @@ import { loadFixtures } from "@wso2/test-config/fixtures";
 import {
     buildCompletionSource,
     CompletionSourceOptions,
+    createCompletionsGate,
 } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
 
 const crossModuleItem = {
@@ -184,5 +185,66 @@ describe("buildCompletionSource while typing", () => {
             await labelsShownWhileTyping(doc, items, { onNoModuleMembers });
             expect(onNoModuleMembers).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("createCompletionsGate", () => {
+    const PENDING = "pending";
+    // Settles with PENDING when `promise` has not settled within a few frames.
+    const settledOrPending = <T>(promise: Promise<T>) =>
+        Promise.race([promise, new Promise<typeof PENDING>((resolve) => setTimeout(() => resolve(PENDING), 50))]);
+    const rejected = () => Promise.reject(new Error("completion request failed"));
+
+    it("waits for the latest edit's answer, then hands it over", async () => {
+        const gate = createCompletionsGate([]);
+        void gate.track(new Promise(() => undefined));
+        const waiting = gate.wait();
+        expect(await settledOrPending(waiting)).toBe(PENDING);
+
+        gate.publish(KAFKA_MODULE_MEMBERS);
+        expect(await waiting).toBe(KAFKA_MODULE_MEMBERS);
+    });
+
+    it("INVARIANT: a failed request for the latest edit releases the wait with no completions", async () => {
+        const gate = createCompletionsGate(ACCESS_MEMBERS);
+        const tracked = gate.track(rejected());
+        const waiting = gate.wait();
+
+        await expect(tracked).rejects.toThrow("completion request failed");
+        expect(await waiting).toEqual([]);
+    });
+
+    it("keeps waiting when an older edit's request fails after a newer edit", async () => {
+        const gate = createCompletionsGate([]);
+        const older = gate.track(rejected());
+        void gate.track(new Promise(() => undefined));
+
+        await expect(older).rejects.toThrow();
+        const waiting = gate.wait();
+        expect(await settledOrPending(waiting)).toBe(PENDING);
+        gate.publish(KAFKA_MODULE_MEMBERS);
+        expect(await waiting).toBe(KAFKA_MODULE_MEMBERS);
+    });
+
+    it("does not drop an answer that arrived before the request settled as failed", async () => {
+        const gate = createCompletionsGate([]);
+        let fail!: (error: Error) => void;
+        const tracked = gate.track(new Promise((_resolve, reject) => { fail = reject; }));
+        gate.publish(KAFKA_MODULE_MEMBERS);
+        fail(new Error("late failure"));
+
+        await expect(tracked).rejects.toThrow("late failure");
+        expect(await gate.wait()).toBe(KAFKA_MODULE_MEMBERS);
+    });
+
+    it("lets `module:` fall back to the helper pane when the request fails", async () => {
+        const gate = createCompletionsGate(KAFKA_MODULE_MEMBERS);
+        const onNoModuleMembers = jest.fn();
+        const tracked = gate.track(rejected());
+        tracked.catch(() => undefined);
+
+        const source = buildCompletionSource(gate.wait, undefined, { onNoModuleMembers });
+        expect(await source(contextFor("crypto:", false))).toBeNull();
+        expect(onNoModuleMembers).toHaveBeenCalledTimes(1);
     });
 });

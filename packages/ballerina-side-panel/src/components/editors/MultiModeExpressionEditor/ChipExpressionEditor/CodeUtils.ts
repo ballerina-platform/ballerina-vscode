@@ -899,6 +899,50 @@ export const buildOnChangeListner = (
     return onChangeListner;
 }
 
+/**
+ * Holds the completions for the latest edit. Each edit asks the host for completions through
+ * `onChange`, and the host answers by passing new `completions` (`publish`). `wait` resolves once
+ * the latest edit's answer is in. When the host's request for that edit rejects, no answer will
+ * come, so `wait` resolves with an empty list instead of polling until the next edit.
+ */
+export const createCompletionsGate = (initial: CompletionItem[]) => {
+    let completions = initial;
+    let isAwaitingAnswer = false;
+    let latestEdit = 0;
+
+    return {
+        // Called for every edit, with what the host's `onChange` returned. Returns that result,
+        // still rejecting on failure, so the error is reported as before.
+        track(onChangeResult: unknown): Promise<unknown> {
+            const edit = ++latestEdit;
+            isAwaitingAnswer = true;
+            return Promise.resolve(onChangeResult).catch((error) => {
+                if (edit === latestEdit && isAwaitingAnswer) {
+                    completions = [];
+                    isAwaitingAnswer = false;
+                }
+                throw error;
+            });
+        },
+        publish(next: CompletionItem[]) {
+            completions = next;
+            isAwaitingAnswer = false;
+        },
+        wait(): Promise<CompletionItem[]> {
+            return new Promise((resolve) => {
+                const check = () => {
+                    if (isAwaitingAnswer) {
+                        requestAnimationFrame(check);
+                    } else {
+                        resolve(completions);
+                    }
+                };
+                check();
+            });
+        },
+    };
+};
+
 export type CompletionSourceOptions = {
     // Whether the text before the cursor ends in a module prefix such as `kafka:`.
     isModulePrefix?: (textBeforeCursor: string) => boolean;
