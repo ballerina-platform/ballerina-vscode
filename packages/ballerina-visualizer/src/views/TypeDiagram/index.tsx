@@ -172,11 +172,14 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
-    // Closing the creator leaves `addType` set, so a repeated request on this view only differs by its request id.
+    // A request opens the New Type form, in place of a type being edited, as the Add Type button does. Closing the
+    // creator leaves `addType` set, so a repeated request on this view only differs by its request id.
     useEffect(() => {
         if (addType) {
             setTypeEditorState((prevState) => ({
                 ...prevState,
+                editingTypeId: undefined,
+                editingType: undefined,
                 isTypeCreatorOpen: true,
             }));
         }

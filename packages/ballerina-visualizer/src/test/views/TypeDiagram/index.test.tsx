@@ -43,11 +43,14 @@ jest.mock("@wso2/ballerina-rpc-client", () => {
 // Heavy children are irrelevant to fetch ordering; stub them so the test stays in jsdom
 // with no diagram canvas, no type editor and no VSCode.
 // The stub also hands the method-open callback to the test, which drives it the way a click on a class method would.
+// It also hands over the type-edit callback, which a node's Edit menu item calls.
 let capturedOnFunctionOpen: ((node: any, func: any) => Promise<void>) | undefined;
+let capturedOnTypeEdit: ((typeId: string) => Promise<void>) | undefined;
 jest.mock("@wso2/type-diagram", () => ({
     __esModule: true,
-    TypeDiagram: ({ typeModel, onFunctionOpen }: any) => {
+    TypeDiagram: ({ typeModel, onFunctionOpen, onTypeEdit }: any) => {
         capturedOnFunctionOpen = onFunctionOpen;
+        capturedOnTypeEdit = onTypeEdit;
         return <div data-testid="type-model">{(typeModel ?? []).map((t: any) => t.name).join(",")}</div>;
     },
 }));
@@ -63,13 +66,13 @@ jest.mock("@wso2/ui-toolkit", () => ({
     View: ({ children }: any) => <div>{children}</div>,
     ViewContent: ({ children }: any) => <div>{children}</div>,
 }));
-// The stub exposes whether the type creator panel is shown and hands its close callback to the test.
+// The stub exposes whether the type creator panel is shown and its title, and hands its close callback to the test.
 let capturedOnPanelClose: (() => void) | undefined;
 jest.mock("@wso2/ballerina-side-panel", () => ({
     __esModule: true,
-    PanelContainer: ({ children, show, onClose }: any) => {
+    PanelContainer: ({ children, show, onClose, title }: any) => {
         capturedOnPanelClose = onClose;
-        return <div data-testid="type-creator-panel" data-show={String(!!show)}>{children}</div>;
+        return <div data-testid="type-creator-panel" data-show={String(!!show)} data-title={title}>{children}</div>;
     },
 }));
 jest.mock("@wso2/type-editor", () => {
@@ -89,6 +92,7 @@ jest.mock("../../../views/BI/Forms/FlowNodeForm", () => ({
 }));
 
 import { TestRpcContext } from "../../rpcHarness";
+import issue1496 from "./fixtures/issue-1496.json";
 import { TypeDiagram } from "../../../views/TypeDiagram/index";
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -358,14 +362,25 @@ describe("TypeDiagram class method open", () => {
 });
 
 // L2: opening the type creator on request. A request arrives as `addType` with a request id. Closing the creator does
-// not clear `addType` in the extension, so a repeated request on the Types view differs only by its id and must still
-// reopen the creator, while a re-render that carries the same request must not reopen it (#1496).
-describe("TypeDiagram add type request", () => {
+// not clear `addType` in the extension, and a re-render can carry a request that was already handled, so the view must
+// act on each request once. The rule, checked after every step of every sequence in the fixtures:
+//   - a render that carries a request (`addType`) it has not seen opens the New Type form, even over a type being edited
+//   - any other render leaves the panel as it was
+//   - closing the panel closes it, and editing a type opens that type's edit form
+type RequestStep =
+    | { render: { addType?: boolean; addTypeRequestId?: number } }
+    | { close: boolean }
+    | { editType: string };
+
+const requestSequences: Array<{ name: string; steps: RequestStep[] }> = issue1496.sequences;
+
+describe("TypeDiagram add type request (issue-1496)", () => {
     let container: HTMLDivElement;
     let root: Root;
 
     beforeEach(() => {
         capturedOnPanelClose = undefined;
+        capturedOnTypeEdit = undefined;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -376,57 +391,63 @@ describe("TypeDiagram add type request", () => {
         container.remove();
     });
 
-    const render = async (rpcClient: any, addType?: boolean, addTypeRequestId?: number) => {
-        await act(async () => {
-            root.render(
-                <TestRpcContext.Provider value={{ rpcClient }}>
-                    <TypeDiagram projectPath="/p" addType={addType} addTypeRequestId={addTypeRequestId} />
-                </TestRpcContext.Provider>
-            );
-        });
+    const panel = () => container.querySelector('[data-testid="type-creator-panel"]');
+    // A closed panel keeps its last title, so the title only counts while the panel is shown.
+    const panelState = () => {
+        const shown = panel()?.getAttribute("data-show") === "true";
+        return { shown, title: shown ? panel()?.getAttribute("data-title") : undefined };
+    };
+
+    const settle = async () => {
         for (let i = 0; i < 5; i++) {
             await act(async () => undefined);
         }
     };
 
-    const isCreatorShown = () =>
-        container.querySelector('[data-testid="type-creator-panel"]')?.getAttribute("data-show") === "true";
+    it.each(requestSequences)("follows the request rule for $name", async ({ steps }) => {
+        const { rpcClient, pending } = makeRpc();
+        let resolved = 0;
+        let lastRequest: string | undefined;
 
-    const closeCreator = async () => {
-        expect(capturedOnPanelClose).toBeDefined();
-        await act(async () => capturedOnPanelClose());
-    };
+        for (const [index, step] of steps.entries()) {
+            const before = panelState();
+            const at = `step ${index + 1} (${JSON.stringify(step)})`;
 
-    it("does not open the creator without a request", async () => {
-        await render(makeRpc().rpcClient);
+            if ("render" in step) {
+                const { addType, addTypeRequestId } = step.render;
+                await act(async () => {
+                    root.render(
+                        <TestRpcContext.Provider value={{ rpcClient }}>
+                            <TypeDiagram projectPath="/p" addType={addType} addTypeRequestId={addTypeRequestId} />
+                        </TestRpcContext.Provider>
+                    );
+                });
+                await settle();
+                // The type model the diagram fetched, so that a later step can edit a type in it
+                while (resolved < pending.length) {
+                    await act(async () => pending[resolved++].resolve(["Customer"]));
+                }
+                await settle();
 
-        expect(isCreatorShown()).toBe(false);
-    });
-
-    it("opens the creator when the view is opened with a request", async () => {
-        await render(makeRpc().rpcClient, true, 1);
-
-        expect(isCreatorShown()).toBe(true);
-    });
-
-    it("reopens the creator for a new request after it was closed", async () => {
-        const { rpcClient } = makeRpc();
-        await render(rpcClient, true, 1);
-        await closeCreator();
-        expect(isCreatorShown()).toBe(false);
-
-        await render(rpcClient, true, 2);
-
-        expect(isCreatorShown()).toBe(true);
-    });
-
-    it("keeps the creator closed when the view re-renders with the same request", async () => {
-        const { rpcClient } = makeRpc();
-        await render(rpcClient, true, 1);
-        await closeCreator();
-
-        await render(rpcClient, true, 1);
-
-        expect(isCreatorShown()).toBe(false);
+                const request = JSON.stringify([addType, addTypeRequestId]);
+                const isNewRequest = request !== lastRequest;
+                lastRequest = request;
+                if (addType && isNewRequest) {
+                    expect({ at, ...panelState() }).toEqual({ at, shown: true, title: "New Type" });
+                } else {
+                    expect({ at, ...panelState() }).toEqual({ at, ...before });
+                }
+            } else if ("close" in step) {
+                expect(capturedOnPanelClose).toBeDefined();
+                await act(async () => capturedOnPanelClose());
+                expect({ at, shown: panelState().shown }).toEqual({ at, shown: false });
+            } else {
+                expect(capturedOnTypeEdit).toBeDefined();
+                await act(async () => capturedOnTypeEdit(step.editType));
+                await settle();
+                expect({ at, shown: panelState().shown }).toEqual({ at, shown: true });
+                expect(panelState().title).toMatch(/^Edit Type/);
+            }
+        }
     });
 });
