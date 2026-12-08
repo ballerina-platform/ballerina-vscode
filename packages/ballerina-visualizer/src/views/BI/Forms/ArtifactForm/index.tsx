@@ -17,6 +17,7 @@
  */
 
 import { ReactNode, RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createRequestGate } from "../../../../utils/request-gate";
 import {
     EVENT_TYPE,
     LineRange,
@@ -209,6 +210,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related state and ref variables */
     const prevCompletionFetchText = useRef<string>("");
+    const completionsRequestGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const typesCache = useRef<Map<string, CompletionItem[]>>(new Map());
@@ -538,6 +540,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related functions */
     const handleExpressionEditorCancel = () => {
+        completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
         setFilteredTypes([]);
@@ -549,7 +552,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string
+            triggerCharacter?: string,
+            // Only the latest edit's request publishes; a direct call counts as the latest.
+            requestToken = completionsRequestGate.begin()
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -602,7 +607,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
-                setCompletions(convertedCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    setCompletions(convertedCompletions);
+                }
 
                 if (triggerCharacter) {
                     expressionCompletions = convertedCompletions;
@@ -618,8 +625,10 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 }
             }
 
-            prevCompletionFetchText.current = parentContent ?? "";
-            setFilteredCompletions(expressionCompletions);
+            if (completionsRequestGate.isCurrent(requestToken)) {
+                prevCompletionFetchText.current = parentContent ?? "";
+                setFilteredCompletions(expressionCompletions);
+            }
             return expressionCompletions;
         },
         [rpcClient, completions, fileName, targetLineRange]
@@ -633,7 +642,10 @@ export function ArtifactForm(props: ArtifactFormProps) {
         offset: number,
         triggerCharacter?: string
     ) => {
-        await debouncedRetrieveCompletions(value, property, offset, triggerCharacter);
+        // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+        // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+        const requestToken = completionsRequestGate.begin();
+        await debouncedRetrieveCompletions(value, property, offset, triggerCharacter, requestToken);
 
         if (triggerCharacter) {
             await debouncedRetrieveCompletions.flush();

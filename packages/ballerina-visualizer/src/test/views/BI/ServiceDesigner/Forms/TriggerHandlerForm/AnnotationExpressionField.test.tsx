@@ -22,11 +22,16 @@ import { act } from "react-dom/test-utils";
 import type { PropertyModel } from "@wso2/ballerina-core";
 
 const getExpressionDiagnostics = jest.fn();
+const getExpressionCompletions = jest.fn();
+// The form context the field last provided, so a test can drive its expression editor.
+const provided: {
+    context?: { expressionEditor: { completions: { label: string }[]; retrieveCompletions: (...args: unknown[]) => Promise<void> } };
+} = {};
 
 jest.mock("@wso2/ballerina-core", () => ({ TRIGGER_CHARACTERS: [] as string[] }));
 jest.mock("@wso2/ballerina-rpc-client", () => ({
     useRpcContext: () => ({
-        rpcClient: { getBIDiagramRpcClient: () => ({ getExpressionDiagnostics }) },
+        rpcClient: { getBIDiagramRpcClient: () => ({ getExpressionDiagnostics, getExpressionCompletions }) },
     }),
 }));
 jest.mock("@wso2/ballerina-side-panel", () => {
@@ -37,7 +42,10 @@ jest.mock("@wso2/ballerina-side-panel", () => {
     return {
         DiagnosticsStoreContext: createContext(undefined),
         FieldFactory: () => <div />,
-        Provider: (props: { children?: React.ReactNode }) => <div>{props.children}</div>,
+        Provider: (props: { children?: React.ReactNode }) => {
+            provided.context = props as typeof provided.context;
+            return <div>{props.children}</div>;
+        },
         evaluateClientRules: (): unknown[] => [],
         getPropertyFromFormField: (field: { metadata: unknown; types: unknown }) => ({
             metadata: field.metadata,
@@ -79,6 +87,7 @@ describe("AnnotationExpressionField", () => {
 
     beforeEach(() => {
         getExpressionDiagnostics.mockReset();
+        getExpressionCompletions.mockReset();
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -105,5 +114,41 @@ describe("AnnotationExpressionField", () => {
         expect(getExpressionDiagnostics).toHaveBeenCalledTimes(1);
         expect(getExpressionDiagnostics.mock.calls[0][0].context.property.types).toEqual(property.types);
         expect(diagnostics.some((diagnostic) => diagnostic.severity === 1)).toBe(true);
+    });
+
+    it("INVARIANT: a completion response for an earlier edit is never published once a later edit asked", async () => {
+        // `kaf.`'s request is in flight when `kafka:` is typed. The debouncer holds `kafka:`'s request until
+        // `kaf.`'s answer is in, so that answer lands while `kafka:` is waiting, and must not be shown for it.
+        const responses: Array<(items: unknown[]) => void> = [];
+        getExpressionCompletions.mockImplementation(() => new Promise((resolve) => responses.push(resolve)));
+        const item = (label: string) => ({ label, detail: "kafka", sortText: "A", kind: "variable" });
+        act(() => {
+            root.render(<AnnotationExpressionField value="" property={property}
+                filePath="/project/functions.bal" onChange={jest.fn()} />);
+        });
+        const shown = () => provided.context!.expressionEditor.completions.map((c) => c.label);
+        const retrieve = (...args: unknown[]) => provided.context!.expressionEditor.retrieveCompletions(...args);
+
+        let forKaf: Promise<void>;
+        let forKafkaColon: Promise<void>;
+        await act(async () => {
+            forKaf = retrieve("kaf.", {}, 4, ".");
+        });
+        await act(async () => {
+            forKafkaColon = retrieve("kafka:", {}, 6, ":");
+        });
+
+        await act(async () => {
+            responses[0]([item("kafkaStale")]);
+            await forKaf;
+        });
+        expect(shown()).toEqual([]);
+
+        await act(async () => {
+            responses[1]([item("DEFAULT_URL")]);
+            await forKafkaColon;
+        });
+        expect(getExpressionCompletions.mock.calls.map((call) => call[0].context.expression)).toEqual(["kaf.", "kafka:"]);
+        expect(shown()).toEqual(["DEFAULT_URL"]);
     });
 });
