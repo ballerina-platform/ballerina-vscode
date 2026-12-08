@@ -622,7 +622,7 @@ export class TraceTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
         // Span data comes from the traced program, so it is escaped and the hover is not trusted.
         const md = new vscode.MarkdownString();
 
-        md.appendMarkdown(`**Trace ID:** \`${trace.traceId.replace(/`/g, '')}\`\n\n`);
+        md.appendMarkdown(`**Trace ID:** \`${trace.traceId.replace(/[`\r\n]/g, '')}\`\n\n`);
         md.appendMarkdown(`**Resource:** ${escapeMarkdown(trace.resource.name)}\n\n`);
         md.appendMarkdown(`**Scope:** ${escapeMarkdown(trace.scope.name)}\n\n`);
         md.appendMarkdown(`**Spans:** ${trace.spans.length}\n\n`);

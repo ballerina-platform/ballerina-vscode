@@ -88,6 +88,7 @@ function hasPair(text: string, open: string, close: string): boolean {
 // minLabel 0), but linear time: those regexes take cubic time on many "[a](" with no ")".
 // The first `open` and the first `](` after it leave the most room for the rest, so checking them is enough.
 function hasLink(text: string, open: string, minLabel: number): boolean {
+    if (!text.includes(open)) return false;
     return text.split(/[\n\r\u2028\u2029]/).some(line => {
         const start = line.indexOf(open);
         if (start === -1) return false;

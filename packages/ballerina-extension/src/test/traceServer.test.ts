@@ -27,10 +27,15 @@ const PORT = 59591;
 function canConnect(host: string, port = PORT): Promise<boolean> {
     return new Promise((resolve) => {
         const socket = net.connect({ host, port });
+        // Resolve false on a host that drops the connection instead of refusing it.
+        socket.setTimeout(1000, () => { socket.destroy(); resolve(false); });
         socket.once("connect", () => { socket.destroy(); resolve(true); });
         socket.once("error", () => resolve(false));
     });
 }
+
+const ipv6Loopback = Object.values(os.networkInterfaces()).flat()
+    .some((i) => i && i.family === "IPv6" && i.internal && i.address === "::1");
 
 describe("trace server", () => {
     beforeAll(() => TraceServer.start(PORT));
@@ -39,9 +44,6 @@ describe("trace server", () => {
     it("accepts connections on the IPv4 loopback address", async () => {
         expect(await canConnect("127.0.0.1")).toBe(true);
     });
-
-    const ipv6Loopback = Object.values(os.networkInterfaces()).flat()
-        .some((i) => i && i.family === "IPv6" && i.internal && i.address === "::1");
 
     // Skipped, and reported as skipped, on a machine without IPv6 loopback.
     (ipv6Loopback ? it : it.skip)("accepts connections on the IPv6 loopback address", async () => {
@@ -69,6 +71,21 @@ describe("trace server, port taken on 127.0.0.1", () => {
         await expect(TraceServer.start(PORT + 1)).rejects.toThrow("EADDRINUSE");
         expect(TraceServer.isRunning()).toBe(false);
         expect(await canConnect("::1", PORT + 1)).toBe(false);
+    });
+});
+
+(ipv6Loopback ? describe : describe.skip)("trace server, port taken on ::1", () => {
+    let blocker: net.Server;
+
+    beforeAll(() => new Promise<void>((resolve) => {
+        blocker = net.createServer().listen(PORT + 2, "::1", resolve);
+    }));
+    afterAll(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
+
+    it("fails to start and leaves nothing listening", async () => {
+        await expect(TraceServer.start(PORT + 2)).rejects.toThrow("EADDRINUSE");
+        expect(TraceServer.isRunning()).toBe(false);
+        expect(await canConnect("127.0.0.1", PORT + 2)).toBe(false);
     });
 });
 

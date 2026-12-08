@@ -485,15 +485,21 @@ export const TraceServer: TraceServer = {
             listener.on('error', reject);
             servers.push(listener);
         });
-        // Without ::1 (IPv6 off, or the address taken), keep serving 127.0.0.1.
-        const ipv6 = listen(IPV6_LOOPBACK).catch((error) => {
-            console.warn(`Trace server is not listening on ${IPV6_LOOPBACK}:`, error instanceof Error ? error.message : error);
+        // Without IPv6 on the machine, keep serving 127.0.0.1. Any other ::1 failure, such as another process
+        // holding the port there, fails the start: the runtime may send its spans to ::1.
+        const ipv6 = listen(IPV6_LOOPBACK).then(() => undefined, (error: NodeJS.ErrnoException) => {
+            if (error?.code === 'EADDRNOTAVAIL' || error?.code === 'EAFNOSUPPORT') {
+                console.warn(`Trace server is not listening on ${IPV6_LOOPBACK}:`, error.message);
+                return undefined;
+            }
+            return error;
         });
-        // Wait for both before cleaning up, so a ::1 listener that starts late is closed too.
-        const [ipv4Error] = await Promise.all([listen(IPV4_LOOPBACK).then(() => undefined, (error: Error) => error), ipv6]);
-        if (ipv4Error) {
+        // Wait for both before cleaning up, so a listener that starts late is closed too.
+        const errors = await Promise.all([listen(IPV4_LOOPBACK).then(() => undefined, (error: Error) => error), ipv6]);
+        const error = errors.find(Boolean);
+        if (error) {
             await TraceServer.stop();
-            throw ipv4Error;
+            throw error;
         }
     },
     stop: async () => {
