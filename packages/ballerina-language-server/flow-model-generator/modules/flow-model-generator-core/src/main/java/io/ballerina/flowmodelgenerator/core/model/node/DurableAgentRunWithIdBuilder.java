@@ -165,32 +165,29 @@ public class DurableAgentRunWithIdBuilder extends DurableAgentStartBuilder {
         String query = requireValue(sourceBuilder, QUERY_KEY, "The query is required");
         Optional<String> input = sourceValue(sourceBuilder, INPUT_KEY);
 
-        startAssignment(sourceBuilder);
-        sourceBuilder.token()
-                .name(agent + "." + AGENT_RUN_WITH_ID_METHOD_NAME)
-                .keyword(SyntaxKind.OPEN_PAREN_TOKEN)
-                .name(instanceId.orElse(UNFILLED_INSTANCE_ID))
-                .keyword(SyntaxKind.COMMA_TOKEN)
-                .whiteSpace()
-                .name(query);
-        input.ifPresent(value -> sourceBuilder.token()
-                .keyword(SyntaxKind.COMMA_TOKEN)
-                .whiteSpace()
-                .name(value));
+        StringBuilder arguments = new StringBuilder(instanceId.orElse(UNFILLED_INSTANCE_ID)).append(", ").append(query);
+        input.ifPresent(value -> arguments.append(", ").append(value));
         // The policies are defaultable and the input may be left out, so they are written by name. A
         // dropdown always shows a choice, so a policy left at its default is not written.
         for (String policy : POLICY_KEYS) {
             sourceValue(sourceBuilder, policy)
                     .filter(value -> !value.equals(POLICY_DEFAULTS.get(policy)))
-                    .ifPresent(value -> sourceBuilder.token()
-                            .keyword(SyntaxKind.COMMA_TOKEN)
-                            .whiteSpace()
-                            .name(policy)
-                            .whiteSpace()
-                            .keyword(SyntaxKind.EQUAL_TOKEN)
-                            .name(value));
+                    .ifPresent(value -> arguments.append(", ").append(policy).append(" = ").append(value));
         }
+
+        // A call already in the source keeps the statement it is in, which may assign an existing variable, return
+        // the id or discard it: only its arguments are rewritten.
+        if (isExistingCall(sourceBuilder.flowNode.codedata())) {
+            return DurableAgentRunBuilder.replaceCallArguments(sourceBuilder,
+                    sourceBuilder.flowNode.codedata().parentSymbol(), AGENT_RUN_WITH_ID_METHOD_NAME,
+                    arguments.toString());
+        }
+
+        startAssignment(sourceBuilder);
         sourceBuilder.token()
+                .name(agent + "." + AGENT_RUN_WITH_ID_METHOD_NAME)
+                .keyword(SyntaxKind.OPEN_PAREN_TOKEN)
+                .name(arguments.toString())
                 .keyword(SyntaxKind.CLOSE_PAREN_TOKEN)
                 .endOfStatement();
 

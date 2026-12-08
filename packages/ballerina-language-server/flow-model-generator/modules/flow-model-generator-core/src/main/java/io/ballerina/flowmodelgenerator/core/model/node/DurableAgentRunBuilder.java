@@ -415,21 +415,40 @@ public class DurableAgentRunBuilder extends CallBuilder {
         Optional<String> input = sourceBuilder.getProperty(DurableAgentStartBuilder.INPUT_KEY)
                 .filter(property -> property.value() != null && !property.value().toString().isBlank())
                 .map(Property::toSourceCode);
-        MethodCallExpressionNode call = findRunCall(sourceBuilder, agentVarName);
+        return replaceCallArguments(sourceBuilder, agentVarName, Constants.Workflow.AGENT_OBJECT_RUN_METHOD_NAME,
+                query + input.map(value -> ", " + value).orElse(""));
+    }
+
+    /**
+     * Replaces the arguments of the {@code <agent>.<method>(...)} call inside the statement the node was read from,
+     * keeping the statement around the call (a declaration, an assignment, a {@code return}, a {@code check}) as
+     * it was written.
+     *
+     * @param sourceBuilder the source builder carrying the edited node
+     * @param agentVarName  the agent the call is made on
+     * @param methodName    the method called on the agent
+     * @param arguments     the arguments to write between the call's parentheses
+     * @return the text edits for the call's arguments and the imports they need, keyed by file path
+     */
+    static Map<Path, List<TextEdit>> replaceCallArguments(SourceBuilder sourceBuilder, String agentVarName,
+                                                          String methodName, String arguments) {
+        MethodCallExpressionNode call = findAgentCall(sourceBuilder, agentVarName, methodName);
         if (call == null) {
-            throw new UserFacingException("Cannot locate the " + agentVarName + ".run(...) call to update");
+            throw new UserFacingException("Cannot locate the " + agentVarName + "." + methodName
+                    + "(...) call to update");
         }
         LinePosition start = call.openParenToken().lineRange().endLine();
         LinePosition end = call.closeParenToken().lineRange().startLine();
         TextEdit edit = new TextEdit(new Range(new Position(start.line(), start.offset()),
-                new Position(end.line(), end.offset())), query + input.map(value -> ", " + value).orElse(""));
-        // Built through the source builder so the imports the query and input were picked with are written too.
+                new Position(end.line(), end.offset())), arguments);
+        // Built through the source builder so the imports the arguments were picked with are written too.
         sourceBuilder.addTextEdit(sourceBuilder.filePath, edit);
         return sourceBuilder.build();
     }
 
-    // The `<agent>.run(...)` call inside the statement the node was read from.
-    private static MethodCallExpressionNode findRunCall(SourceBuilder sourceBuilder, String agentVarName) {
+    // The `<agent>.<method>(...)` call inside the statement the node was read from.
+    private static MethodCallExpressionNode findAgentCall(SourceBuilder sourceBuilder, String agentVarName,
+                                                          String methodName) {
         LineRange lineRange = sourceBuilder.flowNode.codedata().lineRange();
         Document document = FileSystemUtils.getDocument(sourceBuilder.workspaceManager, sourceBuilder.filePath);
         if (lineRange == null || document == null) {
@@ -440,18 +459,18 @@ public class DurableAgentRunBuilder extends CallBuilder {
         int endPos = textDocument.textPositionFrom(lineRange.endLine());
         ModulePartNode root = document.syntaxTree().rootNode();
         NonTerminalNode statement = root.findNode(TextRange.from(startPos, endPos - startPos));
-        return statement == null ? null : findRunCall(statement, agentVarName);
+        return statement == null ? null : findAgentCall(statement, agentVarName, methodName);
     }
 
-    private static MethodCallExpressionNode findRunCall(Node node, String agentVarName) {
+    private static MethodCallExpressionNode findAgentCall(Node node, String agentVarName, String methodName) {
         if (node instanceof MethodCallExpressionNode call
-                && Constants.Workflow.AGENT_OBJECT_RUN_METHOD_NAME.equals(call.methodName().toSourceCode().trim())
+                && methodName.equals(call.methodName().toSourceCode().trim())
                 && agentVarName.equals(call.expression().toSourceCode().trim())) {
             return call;
         }
         if (node instanceof NonTerminalNode nonTerminal) {
             for (Node child : nonTerminal.children()) {
-                MethodCallExpressionNode found = findRunCall(child, agentVarName);
+                MethodCallExpressionNode found = findAgentCall(child, agentVarName, methodName);
                 if (found != null) {
                     return found;
                 }
