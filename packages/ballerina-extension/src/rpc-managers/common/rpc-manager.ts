@@ -407,18 +407,25 @@ export class CommonRpcManager implements CommonRPCAPI {
                 title: 'Downloading file',
                 cancellable: true
             }, async (progress, cancellationToken) => {
+                // Cancel stops the transfer; the finally block removes the partial file.
+                const abort = new AbortController();
+                const cancelListener = cancellationToken.onCancellationRequested(() => abort.abort());
                 try {
-                    await handleDownloadFile(rawFileLink, partialPath, progress);
-                    if (cancellationToken.isCancellationRequested) {
+                    await handleDownloadFile(rawFileLink, partialPath, progress, abort.signal);
+                    if (abort.signal.aborted) {
                         return false;
                     }
                     fs.renameSync(partialPath, filePath);
                     return true;
                 } catch (error) {
+                    if (abort.signal.aborted) {
+                        return false;
+                    }
                     // handleDownloadFile has shown the error. A rename can fail if another run renamed its zip first.
                     console.error("Sample download failed:", error);
                     return fs.existsSync(filePath);
                 } finally {
+                    cancelListener.dispose();
                     try {
                         fs.rmSync(partialPath, { force: true });
                     } catch (cleanupError) {

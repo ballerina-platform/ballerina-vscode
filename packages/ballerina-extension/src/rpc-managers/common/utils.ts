@@ -286,11 +286,12 @@ export async function selectSampleDownloadPath(): Promise<string> {
     return "";
 }
 
-async function downloadFile(url: string, filePath: string, progressCallback?: (downloadProgress: any) => void) {
+async function downloadFile(url: string, filePath: string, progressCallback?: (downloadProgress: any) => void, signal?: AbortSignal) {
     let totalBytes = 0;
     try {
         const response = await axios.get(url, {
             responseType: 'stream',
+            signal,
             headers: {
                 "User-Agent": "axios"
             },
@@ -320,19 +321,23 @@ async function downloadFile(url: string, filePath: string, progressCallback?: (d
         });
         // Creates the file only once the server responds, and settles after the file is closed, also when the
         // connection drops mid-download.
-        await pipeline(response.data, fs.createWriteStream(filePath));
+        await pipeline(response.data, fs.createWriteStream(filePath), { signal });
     } catch (error) {
+        if (signal?.aborted) {
+            // Cancelled by the user: no error message.
+            throw error;
+        }
         window.showErrorMessage(`Error while downloading the file: ${error}`);
         throw error;
     }
 }
 
-export async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>) {
+export async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, signal?: AbortSignal) {
     const handleProgress = (progressPercentage) => {
         progress.report({ message: "Downloading file...", increment: progressPercentage });
     };
     // downloadFile shows the error message.
-    await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
+    await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress, signal);
     progress.report({ message: "Download finished" });
 }
 
