@@ -54,7 +54,6 @@ import org.eclipse.lsp4j.TextEdit;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -424,9 +423,9 @@ public class DurableAgentRunBuilder extends CallBuilder {
         LinePosition end = call.closeParenToken().lineRange().startLine();
         TextEdit edit = new TextEdit(new Range(new Position(start.line(), start.offset()),
                 new Position(end.line(), end.offset())), query + input.map(value -> ", " + value).orElse(""));
-        Map<Path, List<TextEdit>> edits = new HashMap<>();
-        edits.put(sourceBuilder.filePath, new ArrayList<>(List.of(edit)));
-        return edits;
+        // Built through the source builder so the imports the query and input were picked with are written too.
+        sourceBuilder.addTextEdit(sourceBuilder.filePath, edit);
+        return sourceBuilder.build();
     }
 
     // The `<agent>.run(...)` call inside the statement the node was read from.
