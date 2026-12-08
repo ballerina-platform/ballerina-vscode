@@ -331,7 +331,12 @@ public final class GraphqlTypeMapper {
                 members.addAll(valueMembers(anonymousUnion));
                 continue;
             }
-            TypeDescKind kind = CommonUtils.getRawType(member).typeKind();
+            TypeSymbol rawType = CommonUtils.getRawType(member);
+            // An alias of nil and errors only (`type MaybeError error?`) adds nothing a value can be.
+            if (rawType instanceof UnionTypeSymbol aliasedUnion && valueMembers(aliasedUnion).isEmpty()) {
+                continue;
+            }
+            TypeDescKind kind = rawType.typeKind();
             if (kind != TypeDescKind.NIL && kind != TypeDescKind.ERROR) {
                 members.add(member);
             }

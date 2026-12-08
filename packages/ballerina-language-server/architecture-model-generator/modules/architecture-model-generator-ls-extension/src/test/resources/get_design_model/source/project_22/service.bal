@@ -12,6 +12,12 @@ type BookNotFound distinct error;
 
 type BookOrError Book|error;
 
+type MaybeError error?;
+
+type MaybeBookOrError Book|error?;
+
+type MaybeBookOrAuthor (Book|Author)?;
+
 // Resolver errors in each shape a field can be written in. An error goes to the response's `errors` list, so it never
 // changes the field's type; only a nil does.
 listener graphql:Listener booksListener = new (9097);
@@ -48,6 +54,18 @@ service /books on booksListener {
     }
 
     resource function get bookOrAuthor() returns Book|Author|error? {
+        return ();
+    }
+
+    resource function get aliasedNil() returns Book|MaybeError {
+        return ();
+    }
+
+    resource function get namedMaybeBook() returns MaybeBookOrError {
+        return ();
+    }
+
+    resource function get namedUnion() returns MaybeBookOrAuthor {
         return ();
     }
 

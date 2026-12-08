@@ -60,7 +60,8 @@ public class GraphqlTypeMapperConformanceTest {
 
     // GraphQL services covering the mapper's rules: scalars, @graphql:ID, nullability, lists, tables, aliases,
     // readonly intersections, defaults, injected parameters, deprecation and subscription streams; and resolver errors
-    // in each shape a return type can hold them (`T|error`, `T|error?`, `T?|error`, a custom or aliased error).
+    // in each shape a return type can hold them (`T|error`, `T|error?`, `T?|error`, a custom or aliased error, an
+    // alias of `error?`, and aliases of `T|error?` and `(T|U)?`).
     private static final List<String> PROJECTS = List.of("project_19", "project_22");
 
     // Fields where the diagram knowingly differs from the plugin, with both signatures (`null` where a side has no
@@ -82,7 +83,11 @@ public class GraphqlTypeMapperConformanceTest {
                             + "shows the members, `(Profile|Badge)`. Both make it nullable."),
             "Query.bookOrAuthor", new KnownDifference("bookOrAuthor(): Book_Author", "bookOrAuthor(): (Book|Author)",
                     "The plugin names an anonymous union after its members (`Book_Author`); the diagram shows the "
-                            + "members, `(Book|Author)`. Both make it nullable, from the nil in `error?`.")
+                            + "members, `(Book|Author)`. Both make it nullable, from the nil in `error?`."),
+            "Query.aliasedNil", new KnownDifference("aliasedNil(): Book_MaybeError", "aliasedNil(): Book",
+                    "The plugin names the union after its members as written, keeping an alias of `error?` "
+                            + "(`Book_MaybeError`); the diagram drops that alias's nil and error, leaving `Book`. Both "
+                            + "make it nullable.")
     );
 
     private record KnownDifference(String plugin, String mapper, String reason) {
