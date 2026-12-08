@@ -397,85 +397,88 @@ export class CommonRpcManager implements CommonRPCAPI {
         }
         const selectedPath = pathFromDialog === "" ? defaultDownloadsPath : pathFromDialog;
         const filePath = path.join(selectedPath, params.zipFileName + '.zip');
-        let isSuccess = false;
 
-        if (fs.existsSync(filePath)) {
-            // already downloaded
-            isSuccess = true;
-        } else {
-            await window.withProgress({
+        if (!fs.existsSync(filePath)) {
+            // Download to a temporary name and rename on completion, so a download still in progress, for
+            // example from a second click, is never taken for a complete zip.
+            const partialPath = `${filePath}.${process.pid}-${Date.now()}.part`;
+            const downloaded = await window.withProgress({
                 location: ProgressLocation.Notification,
                 title: 'Downloading file',
                 cancellable: true
             }, async (progress, cancellationToken) => {
-
-                let cancelled: boolean = false;
-                cancellationToken.onCancellationRequested(async () => {
-                    cancelled = true;
-                    // Clean up partial download
-                    if (fs.existsSync(filePath)) {
-                        fs.unlinkSync(filePath);
-                    }
-                });
-
                 try {
-                    await handleDownloadFile(rawFileLink, filePath, progress);
-                    isSuccess = true;
-                    return;
+                    await handleDownloadFile(rawFileLink, partialPath, progress);
+                    if (cancellationToken.isCancellationRequested) {
+                        return false;
+                    }
+                    fs.renameSync(partialPath, filePath);
+                    return true;
                 } catch (error) {
-                    window.showErrorMessage(`Error while downloading the file: ${error}`);
+                    // handleDownloadFile has shown the error. A rename can fail if another run renamed its zip first.
+                    console.error("Sample download failed:", error);
+                    return fs.existsSync(filePath);
+                } finally {
+                    try {
+                        fs.rmSync(partialPath, { force: true });
+                    } catch (cleanupError) {
+                        console.error(`Failed to remove "${partialPath}":`, cleanupError);
+                    }
                 }
             });
+            if (!downloaded) {
+                return false;
+            }
         }
 
-        if (isSuccess) {
-            const successMsg = `The Integration sample file has been downloaded successfully to the following directory: ${filePath}.`;
-            if (fs.existsSync(path.join(selectedPath, params.zipFileName))) {
-                // already extracted
-                let uri = Uri.file(path.join(selectedPath, params.zipFileName));
-                commands.executeCommand("vscode.openFolder", uri, true);
+        const sampleFolder = path.join(selectedPath, params.zipFileName);
+        if (fs.existsSync(sampleFolder)) {
+            // already extracted
+            commands.executeCommand("vscode.openFolder", Uri.file(sampleFolder), true);
+            return true;
+        }
+
+        try {
+            await extractSampleFolder(filePath, selectedPath, params.zipFileName);
+        } catch (error) {
+            if (error instanceof SampleFolderExistsError) {
+                // Extracted by another run in the meantime, for example a second click: same as already extracted.
+                commands.executeCommand("vscode.openFolder", Uri.file(error.folder), true);
                 return true;
             }
-
-            extractSampleFolder(filePath, selectedPath, params.zipFileName).then(() => {
-                console.log("Extraction complete!");
-                window.showInformationMessage('Where would you like to open the project?',
-                    { modal: true },
-                    'Current Window',
-                    'New Window'
-                ).then(selection => {
-                    if (selection === "Current Window") {
-                        // Dispose the current webview
-                        VisualizerWebview.currentPanel?.dispose();
-                        const folderUri = Uri.file(path.join(selectedPath, params.zipFileName));
-                        const workspaceFolders = workspace.workspaceFolders || [];
-                        if (!workspaceFolders.some(folder => folder.uri.fsPath === folderUri.fsPath)) {
-                            workspace.updateWorkspaceFolders(workspaceFolders.length, 0, { uri: folderUri });
-                        }
-                    } else if (selection === "New Window") {
-                        commands.executeCommand('vscode.openFolder', Uri.file(path.join(selectedPath, params.zipFileName)));
-                    }
-                });
-            }, (error: Error) => {
-                if (error instanceof SampleFolderExistsError) {
-                    // Extracted by another run in the meantime, for example a second click: same as already extracted.
-                    commands.executeCommand("vscode.openFolder", Uri.file(error.folder), true);
-                    return;
-                }
-                console.error("Extraction failed:", error);
-                window.showErrorMessage(`Sample extraction failed: ${error.message}`);
-                // Remove the zip, so the next try downloads it again instead of extracting a bad file.
-                try {
-                    fs.rmSync(filePath, { force: true });
-                } catch (cleanupError) {
-                    console.error(`Failed to remove "${filePath}":`, cleanupError);
-                }
-            });
-            window.showInformationMessage(
-                successMsg,
-            );
+            console.error("Extraction failed:", error);
+            window.showErrorMessage(`Sample extraction failed: ${error instanceof Error ? error.message : String(error)}`);
+            // Remove the zip, so the next try downloads it again instead of extracting a bad file.
+            try {
+                fs.rmSync(filePath, { force: true });
+            } catch (cleanupError) {
+                console.error(`Failed to remove "${filePath}":`, cleanupError);
+            }
+            return false;
         }
-        return isSuccess;
+
+        console.log("Extraction complete!");
+        window.showInformationMessage(
+            `The Integration sample file has been downloaded successfully to the following directory: ${filePath}.`,
+        );
+        window.showInformationMessage('Where would you like to open the project?',
+            { modal: true },
+            'Current Window',
+            'New Window'
+        ).then(selection => {
+            if (selection === "Current Window") {
+                // Dispose the current webview
+                VisualizerWebview.currentPanel?.dispose();
+                const folderUri = Uri.file(sampleFolder);
+                const workspaceFolders = workspace.workspaceFolders || [];
+                if (!workspaceFolders.some(folder => folder.uri.fsPath === folderUri.fsPath)) {
+                    workspace.updateWorkspaceFolders(workspaceFolders.length, 0, { uri: folderUri });
+                }
+            } else if (selection === "New Window") {
+                commands.executeCommand('vscode.openFolder', Uri.file(sampleFolder));
+            }
+        });
+        return true;
     }
 
     async setWebviewCache(params: SetWebviewCacheRequestParam): Promise<void> {

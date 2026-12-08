@@ -24,6 +24,7 @@ import { isPathInside, isSamePath, PackageVisibility, PROJECT_KIND, ProjectInfo,
 import axios from 'axios';
 import fs from 'fs';
 import * as path from 'path';
+import { pipeline } from 'stream/promises';
 
 import {
     checkIsBallerinaPackage,
@@ -286,7 +287,6 @@ export async function selectSampleDownloadPath(): Promise<string> {
 }
 
 async function downloadFile(url: string, filePath: string, progressCallback?: (downloadProgress: any) => void) {
-    const writer = fs.createWriteStream(filePath);
     let totalBytes = 0;
     try {
         const response = await axios.get(url, {
@@ -318,17 +318,9 @@ async function downloadFile(url: string, filePath: string, progressCallback?: (d
                 }
             }
         });
-        response.data.pipe(writer);
-        await new Promise<void>((resolve, reject) => {
-            writer.on('finish', () => {
-                writer.close();
-                resolve();
-            });
-
-            writer.on('error', (error) => {
-                reject(error);
-            });
-        });
+        // Creates the file only once the server responds, and settles after the file is closed, also when the
+        // connection drops mid-download.
+        await pipeline(response.data, fs.createWriteStream(filePath));
     } catch (error) {
         window.showErrorMessage(`Error while downloading the file: ${error}`);
         throw error;
@@ -339,11 +331,8 @@ export async function handleDownloadFile(rawFileLink: string, defaultDownloadsPa
     const handleProgress = (progressPercentage) => {
         progress.report({ message: "Downloading file...", increment: progressPercentage });
     };
-    try {
-        await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
-    } catch (error) {
-        window.showErrorMessage(`Failed to download file: ${error}`);
-    }
+    // downloadFile shows the error message.
+    await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
     progress.report({ message: "Download finished" });
 }
 

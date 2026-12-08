@@ -22,6 +22,10 @@ import * as path from "path";
 
 import { extractArchive, extractSampleFolder, resolveArchiveEntryPath, SampleFolderExistsError } from "../utils/archive";
 
+// A plain copy of fs, so the tests can replace renameSync on it. The real module's properties cannot be redefined.
+jest.mock("fs", () => ({ ...jest.requireActual("fs") }));
+const mockableFs: typeof fs = jest.requireMock("fs");
+
 const root = path.resolve("/tmp/samples");
 
 describe("resolveArchiveEntryPath", () => {
@@ -110,7 +114,7 @@ describe("extractArchive", () => {
     });
 
     it("extracts every entry under the destination", async () => {
-        writeZip(zip, [["sample/main.bal", "main"], ["sample/lib/util.bal", "util"]]);
+        writeZip(zip, [["sample/", ""], ["sample/main.bal", "main"], ["sample/lib/", ""], ["sample/lib/util.bal", "util"]]);
 
         await extractArchive(zip, dest);
 
@@ -225,5 +229,50 @@ describe("extractSampleFolder", () => {
         await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow(SampleFolderExistsError);
         expect(fs.readdirSync(parent)).toEqual(["sample"]);
         expect(fs.readdirSync(path.join(parent, "sample"))).toEqual(["mine.bal"]);
+    });
+
+    describe("when the move fails", () => {
+        const renameSync = fs.renameSync;
+        const errnoError = (code: string) => Object.assign(new Error(code), { code });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it("rejects with SampleFolderExistsError if another run moved its folder into place first", async () => {
+            writeZip(zip, [["sample/main.bal", "main"]]);
+            jest.spyOn(mockableFs, "renameSync").mockImplementation(() => {
+                fs.mkdirSync(path.join(parent, "sample"));
+                throw errnoError("ENOTEMPTY");
+            });
+
+            await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow(SampleFolderExistsError);
+            expect(fs.readdirSync(parent)).toEqual(["sample"]);
+        });
+
+        it("retries while the files are held, as antivirus does on Windows", async () => {
+            writeZip(zip, [["sample/main.bal", "main"]]);
+            const rename = jest.spyOn(mockableFs, "renameSync")
+                .mockImplementationOnce(() => { throw errnoError("EPERM"); })
+                .mockImplementationOnce(() => { throw errnoError("EBUSY"); })
+                .mockImplementation(renameSync);
+
+            await extractSampleFolder(zip, parent, "sample");
+
+            expect(rename).toHaveBeenCalledTimes(3);
+            expect(fs.readdirSync(parent)).toEqual(["sample"]);
+        });
+
+        it("gives up after a few attempts, and does not retry other errors", async () => {
+            writeZip(zip, [["sample/main.bal", "main"]]);
+            const held = jest.spyOn(mockableFs, "renameSync").mockImplementation(() => { throw errnoError("EACCES"); });
+            await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow("EACCES");
+            expect(held).toHaveBeenCalledTimes(5);
+
+            held.mockReset().mockImplementation(() => { throw errnoError("EXDEV"); });
+            await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow("EXDEV");
+            expect(held).toHaveBeenCalledTimes(1);
+            expect(fs.readdirSync(parent)).toEqual([]);
+        });
     });
 });

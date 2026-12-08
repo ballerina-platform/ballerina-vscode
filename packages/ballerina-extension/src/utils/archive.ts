@@ -79,7 +79,7 @@ export function extractArchive(zipPath: string, destDir: string): Promise<void> 
 
             const fullPath = resolveArchiveEntryPath(destDir, entry.path);
             if (!fullPath) {
-                fail(`Invalid entry path "${entry.path}" in the sample archive.`);
+                fail(`Invalid entry path "${entry.path}" in the archive.`);
                 entry.autodrain();
                 return;
             }
@@ -164,12 +164,38 @@ export async function extractSampleFolder(zipPath: string, parentDir: string, na
         if (fs.existsSync(target)) {
             throw new SampleFolderExistsError(target);
         }
-        fs.renameSync(extracted, target);
+        await moveFolder(extracted, target);
     } finally {
         try {
             fs.rmSync(tempDir, { recursive: true, force: true });
         } catch (error) {
             console.error(`Failed to remove "${tempDir}":`, error);
+        }
+    }
+}
+
+const RENAME_ATTEMPTS = 5;
+const RETRYABLE_RENAME_ERRORS = ["EPERM", "EACCES", "EBUSY"];
+
+/**
+ * Renames `from` to `to`. Rejects with `SampleFolderExistsError` if `to` exists when the rename fails, for
+ * example because another run moved its folder into place after the caller checked. Retries on EPERM, EACCES
+ * and EBUSY for about a second, because on Windows antivirus or the search indexer can hold files just written.
+ */
+async function moveFolder(from: string, to: string): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            fs.renameSync(from, to);
+            return;
+        } catch (error) {
+            if (fs.existsSync(to)) {
+                throw new SampleFolderExistsError(to);
+            }
+            const code = (error as NodeJS.ErrnoException).code;
+            if (attempt >= RENAME_ATTEMPTS || !RETRYABLE_RENAME_ERRORS.includes(code ?? "")) {
+                throw error;
+            }
+            await new Promise((resolve) => setTimeout(resolve, attempt * 100));
         }
     }
 }
