@@ -20,7 +20,6 @@ import { ReactNode } from "react";
 import { Icon } from "@wso2/ui-toolkit";
 import { DurableAgentIcon } from "@wso2/bi-diagram";
 import { DIRECTORY_MAP } from "@wso2/ballerina-core";
-import { glyphScaleSx } from "./glyphScale";
 
 export { ARTIFACT_TOOLTIP_MAX_WIDTH, triggerTooltip } from "./artifactTooltips";
 export type { TriggerTooltipKind } from "./artifactTooltips";
@@ -282,7 +281,7 @@ export const OTHER_ARTIFACT_CARDS: OtherArtifactCard[] = [
     {
         id: "configurable",
         displayName: "Configuration",
-        icon: <Icon name="configurable-icon" iconSx={glyphScaleSx("configurable-icon")} />,
+        icon: <Icon name="configurable-icon" />,
         directoryKey: DIRECTORY_MAP.CONFIGURABLE,
         tooltip: "A value that can be configured externally without changing code.",
     },

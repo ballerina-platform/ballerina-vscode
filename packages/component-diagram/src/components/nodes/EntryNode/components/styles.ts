@@ -185,8 +185,10 @@ export const ServiceBox = styled.div<{ readonly?: boolean }>`
     width: ${ENTRY_NODE_WIDTH}px;
     height: ${ENTRY_HEADER_CONTENT_HEIGHT}px;
     cursor: ${(props) => props.readonly ? "default" : "pointer"};
-    /* No hover fill: the card's border and title already light up, and a fill here sat inset in the card's
-       padding, so the header read as a box inside the card with the menu button's hover square inside that. */
+    &:hover {
+        background-color: ${(props) => !props.readonly ? ThemeColors.PRIMARY_CONTAINER : "transparent"};
+        border-radius: 8px;
+    }
 `;
 
 export const FunctionBoxWrapper = styled.div`
@@ -204,10 +206,6 @@ export const StyledServiceBox = styled(ServiceBox) <NodeStyleProp>`
         ${(props: NodeStyleProp) => (props.hovered ? ThemeColors.HIGHLIGHT : NODE_BORDER_COLOR)};
     border-radius: 8px;
     background-color: ${ThemeColors.SURFACE_DIM};
-    /* A row is its own bordered box, so the fill covers it edge to edge (unlike the card header). */
-    &:hover {
-        background-color: ${(props: NodeStyleProp & { readonly?: boolean }) => !props.readonly ? ThemeColors.PRIMARY_CONTAINER : ThemeColors.SURFACE_DIM};
-    }
 `;
 
 // Rows fill the group whatever their content. A fixed-width flex item cannot shrink below its
