@@ -21,6 +21,7 @@ package io.ballerina.flowmodelgenerator.core.model.node;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.flowmodelgenerator.core.UserFacingException;
+import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
@@ -131,6 +132,40 @@ public class DurableAgentStartBuilder extends FunctionCall {
         properties().data(DEFAULT_RESULT_VAR, context.getAllVisibleSymbolNames(),
                 "Instance ID Variable Name", "Variable name to receive the new agent instance ID", false);
         properties().checkError(true);
+
+        // Saving a call already in the source rewrites only its arguments, so the statement around it stays as
+        // written. The agent it is made on and the variable it binds are not arguments, so the form does not offer
+        // them: a change to either would be dropped on save.
+        if (isExistingCall(context.codedata())) {
+            Map<String, Property> properties = properties().build();
+            hideProperty(properties, AGENT_KEY, context.codedata().parentSymbol());
+            hideProperty(properties, Property.VARIABLE_KEY, null);
+        }
+    }
+
+    /**
+     * Whether a form or a save is for a call already in the source rather than a new node. Such a call is asked for
+     * with the codedata it was read with, which has its range and names the agent it is made on; a new node has no
+     * agent in its codedata, or is marked new.
+     *
+     * @param codedata the codedata the form or the save is for
+     * @return whether it is a call already in the source
+     */
+    static boolean isExistingCall(Codedata codedata) {
+        return codedata != null && !Boolean.TRUE.equals(codedata.isNew()) && codedata.lineRange() != null
+                && codedata.parentSymbol() != null && !codedata.parentSymbol().isBlank();
+    }
+
+    private static void hideProperty(Map<String, Property> properties, String key, String value) {
+        Property property = properties.get(key);
+        if (property == null) {
+            return;
+        }
+        Property.Builder<Object> builder = Property.Builder.copyFrom(property).hidden(true).optional(true);
+        if (value != null) {
+            builder.value(value);
+        }
+        properties.put(key, builder.build());
     }
 
     @Override
