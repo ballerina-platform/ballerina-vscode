@@ -358,11 +358,10 @@ public class DurableAgentRunBuilder extends CallBuilder {
         // (role/instructions) and model fields of the config literal.
         WorkflowUtil.requireDurableAgentObjectTarget(sourceBuilder);
         String agentVarName = sourceBuilder.flowNode.codedata().parentSymbol();
-        // From a resource's flow the box stands for the run call, and its form is the call's own:
-        // it carries the query and input and none of the declaration's fields (the definition's
-        // form always carries the model). Those edits belong to the call, not the declaration.
-        if (sourceBuilder.getProperty(MODEL_KEY).isEmpty()
-                && sourceBuilder.getProperty(DurableAgentStartBuilder.QUERY_KEY).isPresent()) {
+        // From a resource's flow the box stands for the run call, and its form is the call's own. Only that
+        // form has a query: the definition's form has none, and a save keeps only its form's fields. So a query
+        // means the edits belong to the call, not the declaration, whatever else the node was read with.
+        if (sourceBuilder.getProperty(DurableAgentStartBuilder.QUERY_KEY).isPresent()) {
             return updateRunCallArguments(sourceBuilder, agentVarName);
         }
         Property role = sourceBuilder.getProperty(ROLE_KEY).orElse(null);
