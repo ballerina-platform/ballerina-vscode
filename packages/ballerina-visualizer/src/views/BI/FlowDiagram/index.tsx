@@ -1309,8 +1309,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     /**
-     * @param awaitCapabilityRecompile set for a durable-agent capability write. Those are raw text edits on the agent
-     * declaration with no artifact event, so the first fetch can race the recompile (seconds on projects importing
+     * @param awaitCapabilityRecompile set for a durable-agent capability write or an accepted AI suggestion. Those are
+     * raw text edits with no artifact event, so the first fetch can race the recompile (seconds on projects importing
      * ai/mcp) and the canvas is refreshed a few more times on a backoff ladder. Every other save refreshes once: each
      * refresh reloads the diagram, so a ladder on an ordinary save flickers it for no gain.
      */
@@ -3562,10 +3562,19 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
+        const isSuperseded = capturePanelNav();
         await applyModifications(rpcClient, modifications);
 
-        // clear diagram
-        closeSidePanelAndFetchUpdatedFlowModel();
+        // The write goes straight to the file with no artifact event to wait on, so the canvas keeps refreshing until
+        // the recompile lands.
+        if (isSuperseded()) {
+            // The user has moved on to another panel while the write was pending; refresh without closing it.
+            clearRefreshTimers();
+            debouncedGetFlowModel();
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+            return;
+        }
+        closeSidePanelAndFetchUpdatedFlowModel(true);
         onDiscardSuggestions();
     };
 
