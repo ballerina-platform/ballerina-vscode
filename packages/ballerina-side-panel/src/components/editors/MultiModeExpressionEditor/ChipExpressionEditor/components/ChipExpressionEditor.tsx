@@ -35,6 +35,7 @@ import {
     chipCommitKeymap,
     expressionEditorKeymap,
     buildCompletionSource,
+    createCompletionsGate,
     buildHelperPaneKeymap,
     buildOnFocusListner,
     CursorInfo,
@@ -83,7 +84,8 @@ export type ChipExpressionEditorComponentProps = {
         helperPaneHeight: HelperPaneHeight
     ) => React.ReactNode;
     completions: CompletionItem[];
-    onChange: (updatedValue: string, updatedCursorPosition: number) => void;
+    // May return the host's completion request for this edit, so a failed request is noticed.
+    onChange: (updatedValue: string, updatedCursorPosition: number) => void | Promise<void>;
     value: string | undefined;
     fileName?: string;
     extractArgsFromFunction?: (value: string, cursorPosition: number) => Promise<{
@@ -135,9 +137,8 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     useEffect(() => {
         props.onLoadingStateChange?.(isValueResolving);
     }, [isValueResolving]);
-    const completionsRef = useRef<CompletionItem[]>(props.completions);
     const helperPaneToggleButtonRef = useRef<HTMLButtonElement>(null);
-    const completionsFetchScheduledRef = useRef<boolean>(false);
+    const completionsGate = useMemo(() => createCompletionsGate(props.completions), []);
 
     const { expressionEditor } = useFormContext();
     const expressionEditorRpcManager = expressionEditor?.rpcManager;
@@ -229,8 +230,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     const modulePrefixCursorRef = useRef<CursorInfo | null>(null);
 
     const handleChangeListner = buildOnChangeListner((newValue, cursor) => {
-        completionsFetchScheduledRef.current = true;
-        props.onChange(configuration.deserializeValue(newValue), cursor.position.to);
+        void completionsGate.track(props.onChange(configuration.deserializeValue(newValue), cursor.position.to));
         const textBeforeCursor = newValue.slice(0, cursor.position.to);
         const lastNonSpaceChar = textBeforeCursor.trimEnd().slice(-1);
         // `module:` is answered by the completion popup; the helper pane would cover it.
@@ -255,31 +255,20 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     }, props.containerRef);
 
     const handleFocusOutListner = buildOnFocusOutListner(() => {
+        modulePrefixCursorRef.current = null;
         setIsTokenUpdateScheduled(true);
         props.onBlur?.();
     });
 
-    const waitForStateChange = (): Promise<CompletionItem[]> => {
-        return new Promise((resolve) => {
-            const checkState = () => {
-                if (!completionsFetchScheduledRef.current) {
-                    resolve(completionsRef.current);
-                } else {
-                    requestAnimationFrame(checkState);
-                }
-            };
-            checkState();
-        });
-    };
-
     const completionSource = useMemo(() => {
-        return buildCompletionSource(waitForStateChange, (docValue, item) =>
+        return buildCompletionSource(completionsGate.wait, (docValue, item) =>
             completionAcceptRef.current?.(docValue, item), {
             isModulePrefix,
-            // Nothing to list after `module:` (e.g. an unimported module): fall back to the helper pane.
+            // Nothing to list after `module:` (e.g. an unimported module): fall back to the helper pane,
+            // unless the user has left the editor while the answer was on its way.
             onNoModuleMembers: () => {
                 const cursor = modulePrefixCursorRef.current;
-                if (cursor) {
+                if (cursor && viewRef.current?.hasFocus) {
                     setHelperPaneState({ isOpen: true, top: cursor.top, left: cursor.left, isFlipped: cursor.isFlipped });
                 }
             }
@@ -533,8 +522,7 @@ export const ChipExpressionEditorComponent = (props: ChipExpressionEditorCompone
     }, [normalizedValue, props.fileName, props.targetLineRange?.startLine, isTokenUpdateScheduled]);
 
     useEffect(() => {
-        completionsRef.current = props.completions;
-        completionsFetchScheduledRef.current = false;
+        completionsGate.publish(props.completions);
     }, [props.completions]);
 
     // Update editor editable state when disabled prop changes
