@@ -16,10 +16,14 @@
  * under the License.
  */
 
-// L2: how the type diagram shows fields typed by inline records, and optional fields, from the type model the language
-// server sends. A field holding inline records reads `record {…}` with the full type on hover, never every nested
-// field on one line (product-integrator#374); an optional field is marked on its name and keeps its declared type
-// (product-integrator#725).
+// L2: how the type diagram shows each field, from the type model the language server sends. Two rules hold for every
+// type in the corpus (fixtures/issue-374.json, the get_types/config/get_all_types7.json LS output, copied verbatim):
+//
+// 1. A label holding inline records reads `record {…}` in place of each of them, with the full type laid out on hover.
+//    No node row writes an inline record's fields (product-integrator#374). A field's label is its type; a member of a
+//    union or an array type is named by its type.
+// 2. A field's row reads its name, with `?` when the field is optional, then its declared type as the LS sends it. Being
+//    optional never adds a nil to the type (product-integrator#725).
 
 import React from "react";
 import { waitFor } from "@testing-library/dom";
@@ -27,15 +31,21 @@ import { render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Member, Type } from "@wso2/ballerina-core";
 import { TypeDiagram } from "../Diagram";
-import { formatInlineRecords } from "../utils/utils";
+import { abbreviateInlineRecords, formatInlineRecords, hasInlineRecord } from "../utils/utils";
+import issue374 from "./fixtures/issue-374.json";
 
-// Captured `typesManager/getTypes` output, copied verbatim from the language server test fixture
-// get_types/config/get_all_types7.json.
-import inlineRecordTypeModel from "./fixtures/inline-record-type-model.json";
+const types = issue374.types as unknown as Type[];
+const membersOf = (type: Type) => (type.members ?? []) as Member[];
+const isNamedByType = (type: Type) => type.codedata.node === "UNION" || type.codedata.node === "ARRAY";
 
-const types = inlineRecordTypeModel.types as unknown as Type[];
-const typeNamed = (name: string) => types.find((type) => type.name === name);
-const memberOf = (type: Type, name: string) => (type.members as Member[]).find((member) => member.name === name);
+// Each label in the corpus a node row shows: a field's type, or the name of a union or array type's member.
+const labels = types.flatMap((type) => membersOf(type).map((member) => ({
+    type,
+    member,
+    label: isNamedByType(type) ? member.name : member.typeName,
+})));
+const inlineRecordLabels = labels.filter(({ label }) => hasInlineRecord(label));
+const plainFields = labels.filter(({ type, label }) => !isNamedByType(type) && !hasInlineRecord(label));
 
 async function renderDiagram() {
     const dom = render(
@@ -47,48 +57,47 @@ async function renderDiagram() {
             verifyTypeDelete={jest.fn().mockResolvedValue(true)}
         />
     );
-    await waitFor(() => expect(dom.container.textContent).toContain("Output"), { timeout: 10000 });
+    await waitFor(() => {
+        for (const type of types) {
+            expect(dom.container.textContent).toContain(type.name);
+        }
+    }, { timeout: 10000 });
     return dom;
 }
 
-const signatures = () => screen.queryAllByTestId("inline-record-signature").map((element) => element.textContent);
+const textsOf = (testId: string) => screen.queryAllByTestId(testId).map((element) => element.textContent);
 
-describe("Type diagram inline records", () => {
-    test("the captured model has fields typed by inline records, and union and array members written as one", () => {
-        expect(memberOf(typeNamed("Output"), "dtos").typeName).toMatch(/^record \{\|.*MessageGuid.*\|\}\[\]$/);
-        expect(typeNamed("Payload").codedata.node).toBe("UNION");
-        expect(typeNamed("Entries").codedata.node).toBe("ARRAY");
+describe("Type diagram field labels (issue-374)", () => {
+    test("the corpus holds inline record fields, inline record union and array members, and optional fields", () => {
+        expect(inlineRecordLabels.map(({ type }) => type.codedata.node).sort()).toEqual(["ARRAY", "RECORD", "UNION", "UNION"]);
+        expect(plainFields.some(({ member }) => member.optional && member.typeName.endsWith("?"))).toBe(true);
+        expect(plainFields.some(({ member }) => member.optional && !member.typeName.endsWith("?"))).toBe(true);
     });
 
-    test("a field typed by inline records reads `record {…}`, with the full type laid out on hover", async () => {
+    test("every label holding inline records reads `record {…}`, with its full type on hover", async () => {
         const dom = await renderDiagram();
-        const dtos = memberOf(typeNamed("Output"), "dtos");
 
-        const chips = screen.getAllByTestId("inline-record-type").map((element) => element.textContent);
-        expect(chips).toEqual(["record {…}[]"]);
-        expect(signatures()).toContain(formatInlineRecords(dtos.typeName));
-        // No nested field is written on the node itself; they are in the tooltip only.
-        const tooltipText = signatures().join("");
-        expect(dom.container.textContent.replace(tooltipText, "")).not.toContain("MessageGuid");
-    }, 15000);
-
-    test("a member of a union or an array type written as an inline record reads `record {…}`", async () => {
-        await renderDiagram();
-        const names = screen.getAllByTestId("inline-record-name").map((element) => element.textContent);
-
-        expect(names).toEqual(["record {…}", "record {…}", "record {…}"]);
-        for (const member of [...typeNamed("Payload").members, ...typeNamed("Entries").members] as Member[]) {
-            expect(signatures()).toContain(formatInlineRecords(member.name));
+        const shortLabels = [...textsOf("inline-record-type"), ...textsOf("inline-record-name")].sort();
+        expect(shortLabels).toEqual(inlineRecordLabels.map(({ label }) => abbreviateInlineRecords(label)).sort());
+        const signatures = textsOf("inline-record-signature");
+        for (const { label } of inlineRecordLabels) {
+            expect(signatures).toContain(formatInlineRecords(label));
         }
+
+        // Outside the tooltips, the canvas never writes an inline record's fields.
+        let canvasText = dom.container.textContent;
+        for (const signature of signatures) {
+            canvasText = canvasText.replace(signature, "");
+        }
+        expect(canvasText).not.toMatch(/record \{(?!…)/);
     }, 15000);
 
-    test("an optional field is marked on its name and keeps its declared type", async () => {
+    test("every other field reads its name, marked when optional, then its declared type", async () => {
         const dom = await renderDiagram();
 
-        expect(memberOf(typeNamed("Foo"), "name1")).toEqual(expect.objectContaining({ optional: true, typeName: "string?" }));
-        expect(dom.container.textContent).toContain("name1?string?");
-        expect(dom.container.textContent).toContain("name2?string");
-        expect(dom.container.textContent).toContain("name3int?");
+        for (const { member } of plainFields) {
+            expect(dom.container.textContent).toContain(`${member.name}${member.optional ? "?" : ""}${member.typeName}`);
+        }
         expect(dom.container.textContent).not.toContain("|()");
     }, 15000);
 });
