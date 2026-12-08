@@ -21,7 +21,7 @@ import type { OpenInConsoleParams } from "@wso2/wso2-cloud-client/contract";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { Codicon, Dropdown, Popover, ThemeColors, VSCodeColors, Button } from "@wso2/ui-toolkit";
 import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import {
     ICmdParamsBase,
     ICreateDirCtxCmdParams,
@@ -98,6 +98,7 @@ export interface DiagnosticsPopUpProps {
 export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
     const { isVisible, onClose, anchorEl, projectPath } = props;
     const { platformExtState, platformRpcClient, loginToDevant, handleLinkWorkspace } = usePlatformExtContext();
+    const cloud = useCloudName();
     const { rpcClient } = useRpcContext();
 
     const handleSignOut = () => {
@@ -239,7 +240,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                             <PanelItemTitle>Project</PanelItemTitle>
                                             <PanelItemValButton
                                                 onClick={handleSwitchProject}
-                                                title="Link with a different WSO2 Cloud project"
+                                                title={`Link with a different ${cloud} project`}
                                             >
                                                 {platformExtState?.selectedContext?.project?.name ?? platformExtState?.selectedContext?.projectName}
                                             </PanelItemValButton>
@@ -269,7 +270,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                                             {nonCriticalEnvs?.length > 1 ? (
                                                                 <PanelItemValButton
                                                                     onClick={handleEnvSelect}
-                                                                    title="Select a different WSO2 Cloud Environment"
+                                                                    title={`Select a different ${cloud} Environment`}
                                                                 >
                                                                     {platformExtState?.selectedEnv?.name}
                                                                 </PanelItemValButton>
@@ -285,14 +286,14 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                                 <PanelItem>
                                                     <PanelItemContent>
                                                         <PanelItemTitle style={{ marginBottom: 0 }}>
-                                                            Using {platformExtState?.devantConns?.list?.length} WSO2 Cloud{" "}
+                                                            Using {platformExtState?.devantConns?.list?.length} {cloud}{" "}
                                                             {platformExtState?.devantConns?.list?.length < 2
                                                                 ? "Connection"
                                                                 : "Connections"}
                                                         </PanelItemTitle>
 
                                                         <PanelItemVal>
-                                                            Connect to WSO2 Cloud <br />
+                                                            Connect to {cloud} <br />
                                                             while running or debugging
                                                         </PanelItemVal>
                                                     </PanelItemContent>
@@ -317,7 +318,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                         <PanelItemVSCodeLink onClick={handleLinkWorkspace}>
                                             Link workspace
                                         </PanelItemVSCodeLink>{" "}
-                                        with a WSO2 Cloud project to activate cloud features
+                                        with a {cloud} project to activate cloud features
                                     </PanelItemVal>
                                 </PanelItem>
                             )}

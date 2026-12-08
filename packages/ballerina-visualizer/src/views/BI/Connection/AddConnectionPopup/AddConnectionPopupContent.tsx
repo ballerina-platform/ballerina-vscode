@@ -27,7 +27,7 @@ import { ConnectorIcon } from "@wso2/bi-diagram";
 import { BodyTinyInfo } from "../../../styles";
 import { ArrowIcon, ConnectorOptionButtons, ConnectorOptionCard, ConnectorOptionContent, ConnectorOptionDescription, ConnectorOptionIcon, ConnectorOptionTitle, ConnectorOptionTitleContainer, ConnectorsGrid, ConnectorTypeLabel, CreateConnectorOptions, FilterButton, FilterButtons, IntroText, SearchContainer, Section, SectionHeader, SectionTitle, StyledSearchBox } from "./styles";
 import { AddConnectionPopupProps } from "./index";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
 import { CloudAccessNotice, isCloudAccessMissing, useCloudAccessRefresh } from "../DevantConnections/CloudAccessNotice";
 import { DevantSignInIntro } from "../DevantLegacyConnections/DevantSignInIntro";
@@ -47,6 +47,7 @@ export function AddConnectionPopupContent(props: Props) {
     const { fileName, target, handleDatabaseConnection, handleApiSpecConnection, handleSelectConnector, DevantServicesSection, selectionOnly = false, } = props;
     const { rpcClient } = useRpcContext();
     const { platformExtState, loginToDevant, handleLinkWorkspace, platformRpcClient } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     // Access allowed from the Accounts menu is not announced by VS Code: read the sign-in again on open.
     useCloudAccessRefresh();
@@ -278,7 +279,7 @@ export function AddConnectionPopupContent(props: Props) {
                 <IntroText>
                     To establish your connection, first define a connector. You may create a custom connector using an
                     API specification. Alternatively, you can select one of the pre-built
-                    connectors below or connect to services running in WSO2 Cloud or services configured in WSO2 Cloud. You will
+                    connectors below or connect to services running in {cloud} or services configured in {cloud}. You will
                     then be guided to provide the required details to complete the connection setup.
                 </IntroText>
             ) : (
@@ -368,17 +369,17 @@ export function AddConnectionPopupContent(props: Props) {
                     platformExtState?.isExtInstalled && platformExtState?.platform !== DEVANT_PLATFORM && (
                         // Where the cloud resources will be listed, what it takes to list them.
                         <Section>
-                            <SectionTitle variant="h4">WSO2 Cloud Resources</SectionTitle>
+                            <SectionTitle variant="h4">Choreo Cloud Resources</SectionTitle>
                             {isCloudAccessMissing(platformExtState?.cloudAccess) ? (
                                 <CloudAccessNotice purpose="to connect with cloud dependencies" />
                             ) : !platformExtState?.isLoggedIn && platformExtState?.hasPossibleComponent ? (
                                 <IntroText>
-                                    <VSCodeLink onClick={loginToDevant}>Sign in</VSCodeLink> to WSO2 Cloud to connect
+                                    <VSCodeLink onClick={loginToDevant}>Sign in</VSCodeLink> to Choreo Cloud to connect
                                     to services and databases running there.
                                 </IntroText>
                             ) : platformExtState?.selectedContext?.foreignOrg ? (
                                 <IntroText>
-                                    This workspace is linked to the WSO2 Cloud organization{" "}
+                                    This workspace is linked to the Choreo Cloud organization{" "}
                                     {platformExtState.selectedContext.orgHandle}. Sign in to that organization, or{" "}
                                     <VSCodeLink onClick={handleLinkWorkspace}>associate the workspace</VSCodeLink> with a
                                     project of yours, to connect to services and databases running there.
@@ -386,10 +387,10 @@ export function AddConnectionPopupContent(props: Props) {
                             ) : (
                                 <IntroText>
                                     <VSCodeLink onClick={() => platformRpcClient.deployIntegrationInDevant()}>
-                                        Create the integration in WSO2 Cloud
+                                        Create the integration in Choreo Cloud
                                     </VSCodeLink>{" "}
                                     or <VSCodeLink onClick={handleLinkWorkspace}>associate the workspace</VSCodeLink>{" "}
-                                    with a WSO2 Cloud project to connect to services and databases running there.
+                                    with a Choreo Cloud project to connect to services and databases running there.
                                 </IntroText>
                             )}
                         </Section>

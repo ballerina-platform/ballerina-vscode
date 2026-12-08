@@ -32,6 +32,7 @@ let duringStore: () => void = () => undefined;
 jest.mock("../utils/cloud-auth", () => ({
     getCloudEnvName: () => cloudEnv,
     getCloudPlatform: () => cloudPlatform,
+    currentCloudName: () => jest.requireActual("@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces").cloudName(cloudPlatform),
     getPlatformGate: async () => undefined,
     withPlatformAPI: async (use: (api: unknown) => Promise<unknown>) =>
         use({
