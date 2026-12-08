@@ -263,6 +263,19 @@ describe("extractSampleFolder", () => {
             expect(fs.readdirSync(parent)).toEqual(["sample"]);
         });
 
+        it("keeps an empty folder that appears during a retry wait", async () => {
+            writeZip(zip, [["sample/main.bal", "main"]]);
+            const rename = jest.spyOn(mockableFs, "renameSync").mockImplementationOnce(() => {
+                // Appears after this attempt fails, before the next one. A rename would replace it.
+                setTimeout(() => fs.mkdirSync(path.join(parent, "sample")), 20);
+                throw errnoError("EPERM");
+            });
+
+            await expect(extractSampleFolder(zip, parent, "sample")).rejects.toThrow(SampleFolderExistsError);
+            expect(rename).toHaveBeenCalledTimes(1);
+            expect(fs.readdirSync(path.join(parent, "sample"))).toEqual([]);
+        });
+
         it("gives up after a few attempts, and does not retry other errors", async () => {
             writeZip(zip, [["sample/main.bal", "main"]]);
             const held = jest.spyOn(mockableFs, "renameSync").mockImplementation(() => { throw errnoError("EACCES"); });

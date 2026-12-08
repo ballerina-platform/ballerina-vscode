@@ -411,19 +411,30 @@ export class CommonRpcManager implements CommonRPCAPI {
                 const abort = new AbortController();
                 const cancelListener = cancellationToken.onCancellationRequested(() => abort.abort());
                 try {
-                    await handleDownloadFile(rawFileLink, partialPath, progress, abort.signal);
+                    try {
+                        await handleDownloadFile(rawFileLink, partialPath, progress, abort.signal);
+                    } catch (error) {
+                        if (!abort.signal.aborted) {
+                            // handleDownloadFile has shown the error.
+                            console.error("Sample download failed:", error);
+                        }
+                        return false;
+                    }
                     if (abort.signal.aborted) {
                         return false;
                     }
-                    fs.renameSync(partialPath, filePath);
+                    try {
+                        fs.renameSync(partialPath, filePath);
+                    } catch (error) {
+                        if (fs.existsSync(filePath)) {
+                            // Another run renamed its zip into place first: use that one.
+                            return true;
+                        }
+                        console.error(`Failed to rename "${partialPath}" to "${filePath}":`, error);
+                        window.showErrorMessage(`Failed to save the downloaded sample to "${filePath}": ${error instanceof Error ? error.message : String(error)}`);
+                        return false;
+                    }
                     return true;
-                } catch (error) {
-                    if (abort.signal.aborted) {
-                        return false;
-                    }
-                    // handleDownloadFile has shown the error. A rename can fail if another run renamed its zip first.
-                    console.error("Sample download failed:", error);
-                    return fs.existsSync(filePath);
                 } finally {
                     cancelListener.dispose();
                     try {

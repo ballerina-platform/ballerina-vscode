@@ -178,12 +178,17 @@ const RENAME_ATTEMPTS = 5;
 const RETRYABLE_RENAME_ERRORS = ["EPERM", "EACCES", "EBUSY"];
 
 /**
- * Renames `from` to `to`. Rejects with `SampleFolderExistsError` if `to` exists when the rename fails, for
- * example because another run moved its folder into place after the caller checked. Retries on EPERM, EACCES
+ * Renames `from` to `to`. Rejects with `SampleFolderExistsError` if `to` exists before an attempt or when the
+ * rename fails, for example because another run moved its folder into place after the caller checked.
+ * On Linux and macOS a rename replaces an empty folder, so the check before each attempt keeps one that
+ * appeared during a retry wait. Retries on EPERM, EACCES
  * and EBUSY for about a second, because on Windows antivirus or the search indexer can hold files just written.
  */
 async function moveFolder(from: string, to: string): Promise<void> {
     for (let attempt = 1; ; attempt++) {
+        if (fs.existsSync(to)) {
+            throw new SampleFolderExistsError(to);
+        }
         try {
             fs.renameSync(from, to);
             return;
