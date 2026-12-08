@@ -933,8 +933,12 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                             </NodeStyles.IconBox>
                             <NodeStyles.Row readOnly={readOnly}>
                                 <NodeStyles.Header onClick={handleOnClick}>
-                                    {/* `run` or `runWithId`: both are drawn as this box. */}
-                                    <NodeStyles.Title>durable agent : {model.node.codedata.symbol || "run"}</NodeStyles.Title>
+                                    {/* `run` or `runWithId`: both are drawn as this box. The title names the method
+                                        from the node kind, since a run box's symbol is the LS's internal
+                                        `buildAndRunAgent`. */}
+                                    <NodeStyles.Title>
+                                        durable agent : {model.node.codedata.node === "DURABLE_AGENT_RUN_WITH_ID" ? "runWithId" : "run"}
+                                    </NodeStyles.Title>
                                     <NodeStyles.Description>
                                         {getResultVariableName(model.node)}
                                     </NodeStyles.Description>

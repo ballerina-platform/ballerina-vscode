@@ -43,9 +43,11 @@ const mockProps = {
     openView: jest.fn(),
 };
 
-const RUN_KINDS: { kind: NodeKind; symbol: string }[] = [
-    { kind: "DURABLE_AGENT_RUN", symbol: "run" },
-    { kind: "DURABLE_AGENT_RUN_WITH_ID", symbol: "runWithId" },
+// The symbols the language server gives each kind: a run box carries its internal `buildAndRunAgent`,
+// which the title must not show.
+const RUN_KINDS: { kind: NodeKind; symbol: string; method: string }[] = [
+    { kind: "DURABLE_AGENT_RUN", symbol: "buildAndRunAgent", method: "run" },
+    { kind: "DURABLE_AGENT_RUN_WITH_ID", symbol: "runWithId", method: "runWithId" },
 ];
 
 // The agent details the language server attaches to a read-back run or runWithId call.
@@ -76,7 +78,7 @@ function flowWithRunCall(kind: NodeKind, symbol: string): Flow {
                 startLine: { line: 2, offset: 4 },
                 endLine: { line: 2, offset: 60 },
             },
-            sourceCode: `string instanceId = check reviewAgent.${symbol}("Review this");`,
+            sourceCode: `string instanceId = check reviewAgent.${symbol === "runWithId" ? "runWithId" : "run"}("Review this");`,
         },
         properties: {},
         returning: false,
@@ -104,9 +106,10 @@ async function renderBox(kind: NodeKind, symbol: string, durableAgentReference =
 describe("durable agent run box in a caller's flow", () => {
     it("draws run and runWithId with the same icon, titled with the method each calls", async () => {
         const boxes: (string | undefined)[] = [];
-        for (const { kind, symbol } of RUN_KINDS) {
+        for (const { kind, symbol, method } of RUN_KINDS) {
             const box = await renderBox(kind, symbol);
-            expect(box.text).toContain(`durable agent : ${symbol}`);
+            expect(box.text).toContain(`durable agent : ${method}`);
+            expect(box.text).not.toContain("buildAndRun");
             boxes.push(box.icon);
         }
 
