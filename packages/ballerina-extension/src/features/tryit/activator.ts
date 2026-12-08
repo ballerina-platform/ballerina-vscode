@@ -36,6 +36,7 @@ import { requiresPackageSelection, selectIntegrationOrPrompt } from "../../utils
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import { TracerMachine } from "../tracing";
 import { resolveServiceType, ServiceType } from "./service-type";
+import { toHttpBasePath } from "./service-path";
 import { readExistingConfigValues } from "../../utils/toml-utils";
 
 // File constants
@@ -86,6 +87,10 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
     try {
         if (!clientManager.hasClient()) {
             throw new Error('Ballerina Language Server is not connected');
+        }
+
+        if (serviceMetadata) {
+            serviceMetadata = { ...serviceMetadata, basePath: toHttpBasePath(serviceMetadata.basePath) };
         }
 
         const projectAndServices = await getProjectPathAndServices(serviceMetadata, filePath, projectRoot);
@@ -443,7 +448,7 @@ async function getAvailableServices(projectDir: string): Promise<ServiceInfo[] |
         const services = response.designModel.services
             .filter(({ type }) => resolveServiceType(type) !== undefined)
             .map(({ displayName, absolutePath, location, attachedListeners, type }) => {
-                const trimmedPath = absolutePath.trim();
+                const trimmedPath = toHttpBasePath(absolutePath);
                 const name = displayName || (trimmedPath.startsWith('/') ? trimmedPath.substring(1) : trimmedPath);
 
                 const serviceType = resolveServiceType(type)!;
