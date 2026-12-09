@@ -21,7 +21,8 @@
 //
 // 1. A label holding inline records reads `record {…}` in place of each of them, with the full type laid out on hover.
 //    No node row writes an inline record's fields (product-integrator#374). A field's label is its type; a member of a
-//    union or an array type is named by its type.
+//    union or an array type is named by its type. The tooltip shows the whole type, so it never clamps it behind
+//    "Show more", and it scrolls within the view's height, since a large record is taller than the view.
 // 2. A field's row reads its name, with `?` when the field is optional, then its declared type as the LS sends it. Being
 //    optional never adds a nil to the type (product-integrator#725).
 
@@ -68,6 +69,15 @@ async function renderDiagram() {
 const textsOf = (testId: string) => screen.queryAllByTestId(testId).map((element) => element.textContent);
 
 describe("Type diagram field labels (issue-374)", () => {
+    // A bounded tooltip measures its text with a Range, which jsdom has no layout for.
+    const rangeRect = Range.prototype.getBoundingClientRect;
+    beforeAll(() => {
+        Range.prototype.getBoundingClientRect = () => document.createElement("div").getBoundingClientRect();
+    });
+    afterAll(() => {
+        Range.prototype.getBoundingClientRect = rangeRect;
+    });
+
     test("the corpus holds inline record fields, inline record union and array members, and optional fields", () => {
         expect(inlineRecordLabels.map(({ type }) => type.codedata.node).sort()).toEqual(["ARRAY", "RECORD", "UNION", "UNION"]);
         expect(plainFields.some(({ member }) => member.optional && member.typeName.endsWith("?"))).toBe(true);
@@ -82,6 +92,20 @@ describe("Type diagram field labels (issue-374)", () => {
         const signatures = textsOf("inline-record-signature");
         for (const { label } of inlineRecordLabels) {
             expect(signatures).toContain(formatInlineRecords(label));
+        }
+        for (const signature of screen.queryAllByTestId("inline-record-signature")) {
+            // The tooltip box is the nearest ancestor the toolkit sizes; it is bounded to the view and scrolls.
+            let box = signature.parentElement;
+            while (box && !box.style.maxHeight) {
+                box = box.parentElement;
+            }
+            expect(box?.style.maxHeight).toMatch(/100vh/);
+            expect(box?.style.overflowY).toBe("auto");
+            // Nothing between them clips it to a few lines.
+            for (let element = signature.parentElement; element && element !== box; element = element.parentElement) {
+                expect(getComputedStyle(element).overflow).not.toBe("hidden");
+            }
+            expect(box?.textContent).not.toMatch(/Show (more|less)/);
         }
 
         // Outside the tooltips, the canvas never writes an inline record's fields.

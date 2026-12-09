@@ -38,7 +38,7 @@ import {
     GraphqlDefinition,
     GRAPHQL_ROW_TOOLTIP_CONTAINER_SX,
     TypeSignature,
-    TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX,
+    TYPE_SIGNATURE_TOOLTIP_PROPS,
 } from '../styles';
 import { CtrlClickGo2Source, DiagramContext } from '../../../common';
 import {
@@ -181,7 +181,7 @@ export function AttributeWidget(props: AttributeProps) {
     const typeCell = hasInlineRecordType ? (
         <Tooltip
             content={<TypeSignatureTooltip typeLabel={attributeType} />}
-            containerSx={TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX}
+            {...TYPE_SIGNATURE_TOOLTIP_PROPS}
         >
             {typeChip}
         </Tooltip>
@@ -219,7 +219,7 @@ export function AttributeWidget(props: AttributeProps) {
                 {hasInlineRecordName ? (
                     <Tooltip
                         content={<TypeSignatureTooltip typeLabel={attribute.name} />}
-                        containerSx={TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX}
+                        {...TYPE_SIGNATURE_TOOLTIP_PROPS}
                     >
                         <span data-testid="inline-record-name">{abbreviateInlineRecords(attribute.name)}</span>
                     </Tooltip>

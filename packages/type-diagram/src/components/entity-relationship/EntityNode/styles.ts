@@ -150,6 +150,16 @@ export const TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX = {
     cursor: "inherit",
 };
 
+// A full type can be taller than the view, or wider. Setting a maximum width makes the toolkit's tooltip bounded to the
+// view's height, scrollable, and kept open while hovered so it can be scrolled. Its lines are preformatted, so a line
+// longer than this scrolls sideways rather than wrapping. A `maxLines` of 0 turns off the toolkit's "Show more"
+// clamp, which would hide all but the first few fields.
+export const TYPE_SIGNATURE_TOOLTIP_PROPS = {
+    containerSx: TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX,
+    maxWidth: "min(720px, 90vw)",
+    maxLines: 0,
+};
+
 export const AttributeType: React.FC<any> = styled.span`
     background-color: ${ThemeColors.SURFACE_CONTAINER};
     border-radius: 3px;
