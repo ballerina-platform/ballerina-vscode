@@ -28,6 +28,9 @@ import {
     Form,
     FormField,
     FormImports,
+    IdentifierRenameLog,
+    useTrustedRange,
+    UNTRUSTED_RANGE_MESSAGE,
 } from "@wso2/ballerina-side-panel";
 import { convertNodePropertiesToFormFields, getFormProperties, getImportsForFormFields } from "../../../../utils/bi";
 import { cloneDeep } from "lodash";
@@ -98,6 +101,8 @@ interface KnowledgeBaseFormProps {
     footerActionButton?: boolean;
     onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
     injectedComponents?: { component: ReactNode; index: number }[];
+    /** The host's log of in-place renames: the node is saved with its range moved by them. */
+    renameLog?: IdentifierRenameLog;
 }
 
 export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
@@ -114,11 +119,14 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         showProgressIndicator,
         footerActionButton,
         onChange,
-        injectedComponents
+        injectedComponents,
+        renameLog
     } = props;
 
     const { rpcClient } = useRpcContext();
     const { addModal, closeModal, popModal } = useModalStack();
+    // A rename the log could not follow leaves the node's range unreliable: saving waits until the form reopens.
+    const rangeTrusted = useTrustedRange(renameLog, targetLineRange);
     const [knowledgeBaseFields, setKnowledgeBaseFields] = useState<FormField[]>([]);
     const [formImports, setFormImports] = useState<FormImports>({});
     const [isFormValid, setIsFormValid] = useState(true);
@@ -246,9 +254,13 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     };
 
     const handleSubmit = async () => {
+        if (renameLog && !renameLog.isTrusted(targetLineRange)) {
+            return;
+        }
         try {
             setSaving(true);
-            const knowledgeBaseNode = mergeFormDataWithFlowNode(knowledgeBaseFormValues, targetLineRange);
+            const knowledgeBaseNode = mergeFormDataWithFlowNode(knowledgeBaseFormValues,
+                renameLog?.current(targetLineRange) ?? targetLineRange);
             onSubmit(knowledgeBaseNode, undefined, formImports);
         } catch (error) {
             console.error("Error creating vector knowledge base:", error);
@@ -290,6 +302,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                         <S.FormWrapper>
                             <Form
                                 formFields={knowledgeBaseFields}
+                                renameLog={renameLog}
                                 fileName={fileName}
                                 targetLineRange={targetLineRange}
                                 selectedNode={node.codedata.node}
@@ -303,7 +316,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 nestedForm={!footerActionButton}
                                 footerActionButton={footerActionButton}
                                 onSubmit={handleSubmit}
-                                disableSaveButton={!isFormValid}
+                                disableSaveButton={!isFormValid || !rangeTrusted}
+                                saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                                 isSaving={showProgressIndicator || saving}
                                 onChange={(fieldKey, value, allValues) => {
                                     updateNodePropertyValue(fieldKey, value);

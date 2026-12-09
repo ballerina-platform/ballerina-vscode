@@ -35,7 +35,7 @@ import type { AgentManagerStatus } from "@wso2/ballerina-core";
 import { Typography, Codicon, ProgressRing, Button, Divider, CheckBox, ThemeColors } from "@wso2/ui-toolkit";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { IOpenInConsoleCmdParams, WICommandIds } from "@wso2/wso2-platform-core";
-import { usePlatformExtContext } from "../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../providers/platform-ext-ctx-provider";
 import { DeploymentControlState, WorkspaceIcpState, useWorkspaceIcp } from "../../hooks/useDeploymentControl";
 import { getWorkspaceDeploymentState } from "../../views/BI/PackageOverview/utils";
 import { AgentManagerSection, agentManagerTag, useAgentManagerStatus } from "./AgentManagerSection";
@@ -554,6 +554,7 @@ interface DevantDashboardProps {
 function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantDashboardProps) {
     const { rpcClient } = useRpcContext();
     const { platformExtState } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     const handleSaveAndDeployToDevant = () => {
         handleDeploy();
@@ -571,17 +572,17 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
 
     return (
         <React.Fragment>
-            {platformExtState?.selectedIntegration ? <Title variant="h3">Deployed in Choreo Cloud</Title> : <Title variant="h3">Deploy to Choreo Cloud</Title>}
+            {platformExtState?.selectedIntegration ? <Title variant="h3">Deployed in {cloud}</Title> : <Title variant="h3">Deploy to {cloud}</Title>}
             {!hasDeployableArtifact ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can deploy your integration to Choreo Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can deploy your integration to {cloud}, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     {platformExtState?.selectedIntegration ? (
                         <>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                This integration is deployed in Choreo Cloud.
+                                This integration is deployed in {cloud}.
                             </Typography>
                             <Button
                                 appearance="secondary"
@@ -595,7 +596,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
                                     mx: "auto"
                                 }}
                             >
-                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to Choreo Cloud
+                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to {cloud}
                             </Button>
                             <Button
                                 appearance="icon"
@@ -614,7 +615,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: DevantD
                     ) : (
                         <React.Fragment>
                             <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                Deploy your integration in Choreo Cloud.
+                                Deploy your integration in {cloud}.
                             </Typography>
                             <Button
                                 appearance="primary"

@@ -20,6 +20,7 @@ import styled from "@emotion/styled";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AIMachineEventType, ChoreoIcon, ProductMode } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import React from "react";
 import { Banner } from "../../../components/Banner";
@@ -358,6 +359,7 @@ const InstallButton = styled.button`
 
 const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> = ({ embedded, subtitle }) => {
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const assistantName = useAssistantName();
     const tagline = useAssistantTagline();
     const agentBuilder = useProductMode() === ProductMode.AGENT_BUILDER;
@@ -438,7 +440,7 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                     <>
                         <WSO2LoginButton onClick={handleCopilotLogin}>
                             <ChoreoIcon size={22} color={ThemeColors.ON_PRIMARY} />
-                            Login using your Choreo Cloud account
+                            Login using your {cloud} account
                         </WSO2LoginButton>
                         <RecommendedBadge>
                             Recommended • Managed authentication • No API keys required

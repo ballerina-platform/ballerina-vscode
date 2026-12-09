@@ -217,14 +217,20 @@ export const extractUserErrorDetails = (text: string | null) => {
 
   const results = [];
 
-  // Match body="...json..."
-  const bodyRegex = /body="(\{[\s\S]*?\})"/g;
-  let match;
+  // Match body="{...}" up to the next }". An indexOf scan, because a regex takes quadratic time
+  // on many body="{ with no closing }".
+  const marker = 'body="{';
+  let from = 0;
+  let start;
 
-  while ((match = bodyRegex.exec(text)) !== null) {
+  while ((start = text.indexOf(marker, from)) !== -1) {
+    const jsonStart = start + marker.length - 1;
+    const end = text.indexOf('}"', jsonStart + 1);
+    if (end === -1) break;
+    from = end + 2;
     try {
       // Unescape embedded quotes
-      const jsonText = match[1].replace(/\\"/g, '"');
+      const jsonText = text.slice(jsonStart, end + 1).replace(/\\"/g, '"');
       const parsed = JSON.parse(jsonText);
 
       results.push({

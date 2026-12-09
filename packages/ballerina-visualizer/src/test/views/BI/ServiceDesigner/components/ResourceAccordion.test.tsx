@@ -11,12 +11,15 @@
  * Unless required by applicable law or agreed to in writing,
  * software distributed under the License is distributed on an
  * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
- * KIND, either express or implied.  See the License for the
+ * KIND, either express or implied. See the License for the
  * specific language governing permissions and limitations
  * under the License.
  */
 
-// L2: a trigger's resource handler (e.g. a Foundry hosted agent's `get readiness`) is listed the way an
+// L2: the badge of a handler row. By default it carries a label ("Event", or the model's badge) and the name follows
+// it; with nameInBadge the name moves into the badge and appears once, so rows whose labels would all match are told
+// apart by name. The optional description follows either way.
+// A trigger's resource handler (e.g. a Foundry hosted agent's `get readiness`) is listed the way an
 // HTTP resource is — its accessor is the badge, colored per method — while a non-resource handler keeps
 // the generic "Event" badge, and an explicit badge or color from the caller/trigger still wins.
 
@@ -25,17 +28,17 @@ import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import type { FunctionModel } from "@wso2/ballerina-core";
 
-// The real barrel drags in the LS websocket client; only the path formatter is used here.
+// The barrel pulls in ESM-only transport deps; take the one helper the component uses from its own module.
 jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
     toDisplayPath: jest.requireActual("../../../../../../../ballerina-core/src/utils/source-name-utils").toDisplayPath,
 }));
 jest.mock("@wso2/ui-toolkit", () => ({
     __esModule: true,
-    Button: ({ children }: any) => <button>{children}</button>,
+    Button: ({ children, onClick, id }: any) => <button id={id} onClick={onClick}>{children}</button>,
     Codicon: (): null => null,
-    Confirm: (): null => null,
     Icon: (): null => null,
+    Confirm: (): null => null,
 }));
 jest.mock("../../../../../components/Skeletons", () => ({
     __esModule: true,
@@ -47,6 +50,8 @@ jest.mock("../../../../../views/BI/ServiceDesigner/utils", () => ({
 }));
 
 import { getColorByMethod, ResourceAccordion } from "../../../../../views/BI/ServiceDesigner/components/ResourceAccordion";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ACCESSORS = ["get", "post", "put", "delete", "patch", "options", "head"];
 
@@ -64,29 +69,8 @@ function fn(kind: FunctionModel["kind"], name: string, accessor?: string, badge?
     };
 }
 
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-});
-
-afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-});
-
-function renderBadge(props: Partial<React.ComponentProps<typeof ResourceAccordion>> & { functionModel: FunctionModel }) {
-    act(() => {
-        root.render(<ResourceAccordion goToSource={() => { }} onResourceImplement={() => { }} {...props} />);
-    });
-    const header = container.querySelector("[data-testid='service-agent-view-resource']")!;
-    const badge = header.querySelector(":scope > div > div > div") as HTMLElement;
-    return { text: badge.textContent, color: badge.style.backgroundColor, header: header.textContent };
-}
+const handler = (name: string, badge?: string) =>
+    ({ name: { value: name }, kind: "REMOTE", metadata: badge ? { badge } : undefined } as unknown as FunctionModel);
 
 function cssColor(hex: string): string {
     const probe = document.createElement("div");
@@ -95,6 +79,73 @@ function cssColor(hex: string): string {
 }
 
 describe("ResourceAccordion badge", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const render = (element: React.ReactElement) => act(() => root.render(element));
+    const occurrences = (text: string) => container.textContent.split(text).length - 1;
+
+    function renderBadge(props: Partial<React.ComponentProps<typeof ResourceAccordion>> & { functionModel: FunctionModel }) {
+        render(<ResourceAccordion goToSource={() => { }} onResourceImplement={() => { }} {...props} />);
+        const header = container.querySelector("[data-testid='service-agent-view-resource']")!;
+        const badge = header.querySelector(":scope > div > div > div") as HTMLElement;
+        return { text: badge.textContent, color: badge.style.backgroundColor, header: header.textContent };
+    }
+
+    it.each([
+        ["no badge", undefined, "Event"],
+        ["a model badge", "Tool", "Tool"],
+    ])("labels the badge and follows it with the name when given %s", (_case, badge, label) => {
+        render(<ResourceAccordion functionModel={handler("onMessage", badge)} onResourceImplement={jest.fn()} />);
+
+        expect(container.textContent).toContain(label);
+        expect(occurrences("onMessage")).toBe(1);
+    });
+
+    it.each(["onBytes", "onConnect"])("shows %s once, in the badge, with nameInBadge", (name) => {
+        render(<ResourceAccordion functionModel={handler(name, "Ignored")} nameInBadge onResourceImplement={jest.fn()} />);
+
+        expect(occurrences(name)).toBe(1);
+        expect(container.textContent).not.toContain("Event");
+        expect(container.textContent).not.toContain("Ignored");
+    });
+
+    it("follows the badge with the description in either mode", () => {
+        render(
+            <ResourceAccordion
+                functionModel={handler("onBytes")}
+                nameInBadge
+                description="Runs each time a client sends data"
+                onResourceImplement={jest.fn()}
+            />
+        );
+
+        expect(container.textContent).toBe("onBytesRuns each time a client sends data");
+    });
+
+    it("opens the handler when the row is clicked", () => {
+        const onResourceImplement = jest.fn();
+        const model = handler("onBytes");
+        render(<ResourceAccordion functionModel={model} nameInBadge onResourceImplement={onResourceImplement} />);
+
+        act(() => {
+            (container.querySelector('[data-testid="service-agent-view-resource"] > div') as HTMLElement).click();
+        });
+
+        expect(onResourceImplement).toHaveBeenCalledWith(model);
+    });
+
     it.each(ACCESSORS)("a %s resource shows its accessor, colored like the HTTP resource list", (accessor) => {
         const { text, color } = renderBadge({ functionModel: fn("RESOURCE", "invocations/[string invocationId]", accessor) });
         expect(text).toBe(accessor.toUpperCase());

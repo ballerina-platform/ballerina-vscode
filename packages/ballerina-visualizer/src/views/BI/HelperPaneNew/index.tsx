@@ -28,6 +28,7 @@ import { CompletionItem, HelperPaneCustom, HelperPaneHeight, Typography } from '
 import { SlidingPane, SlidingPaneHeader, SlidingPaneNavContainer, SlidingWindow } from '@wso2/ui-toolkit';
 import { FunctionsPage } from './Views/Functions';
 import { FormSubmitOptions } from '../FlowDiagram';
+import { useCloudName } from '../../../providers/platform-ext-ctx-provider';
 import { Configurables } from './Views/Configurables';
 import { DevantConfigurables } from './Views/DevantConfigurables';
 import styled from '@emotion/styled';
@@ -93,6 +94,7 @@ const HelperPaneNewEl = ({
     inputMode,
     devantExpressionEditor,
 }: HelperPaneNewProps) => {
+    const cloud = useCloudName();
     const [selectedItem, setSelectedItem] = useState<number>();
     const hiddenMenuItems = getEditorConfiguration(inputMode).getHelperPaneHiddenItems();
     const currentMenuItemCount = getPrimaryInputType(types)?.ballerinaType === AI_PROMPT_TYPE ? 5 : 4; 
@@ -198,7 +200,7 @@ const HelperPaneNewEl = ({
                                         <ExpandableList.Item>
                                             {getHelperPaneIcon(HelperPaneIconType.CONFIGURABLE)}
                                             <Typography variant="body3" sx={{ fontWeight: 600 }}>
-                                                Choreo Cloud Configs
+                                                {cloud} Configs
                                             </Typography>
                                         </ExpandableList.Item>
                                     </SlidingPaneNavContainer>
@@ -316,7 +318,7 @@ const HelperPaneNewEl = ({
 
                     {devantExpressionEditor && (
                         <SlidingPane name="DEVANT_CONFIGS" paneWidth={300}>
-                            <SlidingPaneHeader> Choreo Cloud Configs</SlidingPaneHeader>
+                            <SlidingPaneHeader> {cloud} Configs</SlidingPaneHeader>
                             <DevantConfigurables
                                 anchorRef={anchorRef}
                                 fileName={fileName}

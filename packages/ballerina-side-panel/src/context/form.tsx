@@ -32,7 +32,7 @@ import {
     UseFormTrigger,
     UseFormResetField
 } from 'react-hook-form';
-import { FormExpressionEditorProps, FormField } from '../components/Form/types';
+import { FieldFooterRenderer, FormExpressionEditorProps, FormField } from '../components/Form/types';
 import type { IdentifierRenameLog } from '../components/editors/identifierRenames';
 import type { AssistHostValue } from '../components/editors/FieldAssist/AssistHost';
 
@@ -93,6 +93,8 @@ export interface FormContext {
     assistPrefix?: string;
     /** The prefix a form nested in this field takes. */
     nestedAssistPrefix?: string;
+    /** Draws under each field's editor what the host adds for that field. */
+    renderFieldFooter?: FieldFooterRenderer;
 }
 
 const defaultState: any = {};
