@@ -286,6 +286,14 @@ export const toConfigValue = (text: string, type: string): string => {
     return toTomlStringLiteral(text);
 };
 
+// Validates a value as the language server returned it. A string literal is re-quoted first, so one handed
+// back in a non-canonical form (e.g. with a raw newline) is not flagged; any other value is validated as
+// stored, so a type error in Config.toml (e.g. 42 for a string) still shows.
+export const validateStoredTomlValue = (storedValue: string, type: string): string => {
+    const text = fromTomlStringLiteral(storedValue);
+    return validateTomlValue(text !== undefined ? toTomlStringLiteral(text) : storedValue, type);
+};
+
 type ConfigurableDiagnostics = { diagnostics?: { message?: string; severity?: string }[] };
 
 type ConfigurableDiagnosticSource = {

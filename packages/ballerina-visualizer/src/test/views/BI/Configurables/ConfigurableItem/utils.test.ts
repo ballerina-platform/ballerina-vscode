@@ -26,6 +26,7 @@ import {
     toConfigValue,
     toConfigValueText,
     toTomlStringLiteral,
+    validateStoredTomlValue,
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
@@ -100,6 +101,18 @@ describe("configurable value text <-> stored value", () => {
             expect(toConfigValue('"x"\n', type)).toBe('"x"\n');
             expect(toConfigValueText('"x"', type)).toBe('"x"');
         }
+    });
+});
+
+describe("validateStoredTomlValue", () => {
+    it("accepts a string the language server returns with a raw newline", () => {
+        expect(validateStoredTomlValue('"first line\nsecond line"', "string")).toBe("");
+    });
+
+    it("flags a stored value that does not match the type", () => {
+        expect(validateStoredTomlValue("42", "string")).not.toBe("");
+        expect(validateStoredTomlValue("true", "string")).not.toBe("");
+        expect(validateStoredTomlValue("true", "string|int")).not.toBe("");
     });
 });
 

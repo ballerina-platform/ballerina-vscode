@@ -31,6 +31,7 @@ import {
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
+    validateStoredTomlValue,
     validateTomlValue
 } from "./utils";
 
@@ -179,12 +180,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         const storedValue = variable?.properties?.[activeValueKey]?.value
             ? String(variable.properties[activeValueKey].value)
             : '';
-        // Validate the value as this box would store it, so a string the language server hands back in a
-        // non-canonical form (e.g. with a raw newline) is not flagged as invalid.
-        setValidationError(validateTomlValue(
-            storedValue ? toConfigValue(toConfigValueText(storedValue, type), type) : '',
-            type
-        ));
+        setValidationError(validateStoredTomlValue(storedValue, type));
     }, [variable, activeValueKey]);
 
     useEffect(() => {
