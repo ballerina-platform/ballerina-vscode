@@ -104,6 +104,7 @@ const NODE_COLOR_GROUPS = {
         // Starting a durable agent and sending it a data event are the two ways work is handed to
         // one, so they read as the other work-doing steps do.
         "DURABLE_AGENT_START",
+        "DURABLE_AGENT_RUN_WITH_ID",
         "DURABLE_AGENT_UPDATE",
         // The workflow accessors are plain function calls on the context, and they render the
         // function glyph, so they share the function colour.
@@ -384,6 +385,7 @@ const NODE_ICONS: Record<NodeKind, React.FC<{ size: number; color: string; isDBC
     // (receive) for the result readers, and the agent glyph for starting an agent.
     DURABLE_AGENT_RUN: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
     DURABLE_AGENT_START: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
+    DURABLE_AGENT_RUN_WITH_ID: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
     DURABLE_AGENT_UPDATE: ({ size, color }) => <Icon name="bi-send" sx={{ fontSize: size, width: size, height: size, color }} />,
     DURABLE_AGENT_RESULT: ({ size, color }) => <Icon name="bi-flowchart" sx={{ fontSize: size, width: size, height: size, color }} />,
     DURABLE_AGENT_DATA_RESULT: ({ size, color }) => <Icon name="bi-import" sx={{ fontSize: size, width: size, height: size, color }} />,

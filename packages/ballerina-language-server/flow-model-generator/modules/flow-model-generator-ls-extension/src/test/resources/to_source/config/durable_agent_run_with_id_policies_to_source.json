@@ -1,0 +1,126 @@
+{
+  "source": "durable_agent_module.bal",
+  "description": "Run Durable Agent with ID writes a non-default policy by name and leaves the default one out",
+  "diagram": {
+    "id": "1",
+    "metadata": {
+      "label": "Run Durable Agent with ID writes a non-default policy by name and leaves the default one out"
+    },
+    "codedata": {
+      "node": "DURABLE_AGENT_RUN_WITH_ID",
+      "org": "ballerina",
+      "module": "workflow",
+      "lineRange": {
+        "fileName": "durable_agent_module.bal",
+        "startLine": {
+          "line": 16,
+          "offset": 0
+        },
+        "endLine": {
+          "line": 16,
+          "offset": 0
+        }
+      },
+      "isNew": true
+    },
+    "returning": false,
+    "properties": {
+      "agent": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "supportAgent",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "instanceId": {
+        "metadata": {
+          "label": "Instance ID"
+        },
+        "valueType": "TEXT",
+        "value": "\"case-42\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "query": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "\"Handle the case\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "ifRunning": {
+        "metadata": {
+          "label": "ifRunning"
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "\"USE_EXISTING\"",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false
+      },
+      "ifClosed": {
+        "metadata": {
+          "label": "ifClosed"
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "\"ALLOW_DUPLICATE\"",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false
+      },
+      "variable": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "IDENTIFIER",
+        "value": "instanceId",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "FLAG",
+        "value": true,
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      }
+    },
+    "branches": [],
+    "flags": 0
+  },
+  "output": {
+    "durable_agent_module.bal": [
+      {
+        "range": {
+          "start": {
+            "line": 16,
+            "character": 0
+          },
+          "end": {
+            "line": 16,
+            "character": 0
+          }
+        },
+        "newText": "\nstring instanceId = check supportAgent.runWithId(\"case-42\", \"Handle the case\", ifRunning = \"USE_EXISTING\");"
+      }
+    ]
+  }
+}
