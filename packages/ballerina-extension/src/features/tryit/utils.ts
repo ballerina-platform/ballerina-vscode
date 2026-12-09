@@ -270,21 +270,38 @@ export async function getPortConflictMessage(projectPath: string, port: number):
     return undefined;
 }
 
-export async function waitForBallerinaService(projectDir: string): Promise<void> {
-    const maxAttempts = 100; // Try for 10 seconds
-    const timeout = 100; // 100ms
+const SERVICE_START_TIMEOUT_MS = 120_000;
+const SERVICE_POLL_INTERVAL_MS = 100;
 
-    let attempt = 0;
-    while (attempt < maxAttempts) {
-        const runningProcesses = await findRunningBallerinaProcesses(projectDir);
-        if (runningProcesses.length > 0) {
-            return;
+/**
+ * Waits until a Ballerina process for `projectDir` listens on a port. Building and starting an
+ * integration often takes longer than ten seconds, so the wait lasts as long as `session`, the run
+ * that starts the service: it gives up when that session ends, or after two minutes.
+ */
+export async function waitForBallerinaService(projectDir: string, session?: vscode.DebugSession): Promise<void> {
+    let sessionEnded = false;
+    const sessionListener = session && vscode.debug.onDidTerminateDebugSession(ended => {
+        if (ended.id === session.id) {
+            sessionEnded = true;
         }
+    });
 
-        await new Promise(resolve => setTimeout(resolve, timeout));
-        attempt++;
+    try {
+        const deadline = Date.now() + SERVICE_START_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+            const runningProcesses = await findRunningBallerinaProcesses(projectDir);
+            if (runningProcesses.length > 0) {
+                return;
+            }
+            if (sessionEnded) {
+                throw new Error('The run ended before the Ballerina service(s) started');
+            }
+            await new Promise(resolve => setTimeout(resolve, SERVICE_POLL_INTERVAL_MS));
+        }
+        throw new Error('Timed out waiting for Ballerina service(s) to start');
+    } finally {
+        sessionListener?.dispose();
     }
-    throw new Error('Timed out waiting for Ballerina service(s) to start');
 }
 
 /**

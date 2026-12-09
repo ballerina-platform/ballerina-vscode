@@ -639,9 +639,9 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
         }
 
         clearTerminal();
-        await startDebugging(Uri.file(projectDir), false, false, true);
+        const started = await startDebugging(Uri.file(projectDir), false, false, true);
 
-        const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+        const newProcesses = await waitForBallerinaService(projectDir, started ? vscode.debug.activeDebugSession : undefined).then(() => {
             return findRunningBallerinaProcesses(projectDir);
         });
 
@@ -689,10 +689,10 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
                 // Execute the run command
                 clearTerminal();
-                await startDebugging(Uri.file(projectDir), false, false, true);
+                const started = await startDebugging(Uri.file(projectDir), false, false, true);
 
                 // Wait for the Ballerina service(s) to start
-                const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+                const newProcesses = await waitForBallerinaService(projectDir, started ? vscode.debug.activeDebugSession : undefined).then(() => {
                     return findRunningBallerinaProcesses(projectDir);
                 });
 
