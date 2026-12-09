@@ -11,6 +11,6 @@
   const save = frame.getByRole('button', { name: 'Save' });
   await save.waitFor({ state: 'visible', timeout: 10000 });
   await domClick(save);
-  await frame.locator('div#greeting-variable').waitFor({ state: 'visible', timeout: 30000 });
+  await frame.getByTestId('config-value-greeting').waitFor({ state: 'visible', timeout: 30000 });
   console.log('greeting configurable created');
 }

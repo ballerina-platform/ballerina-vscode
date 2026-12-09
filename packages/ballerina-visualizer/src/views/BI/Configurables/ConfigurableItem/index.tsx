@@ -493,6 +493,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     <AutoResizeTextArea
                         name={`${String(variable?.properties?.variable?.value)}-config-value`}
                         aria-label={`${String(variable?.properties?.variable?.value)} value`}
+                        data-testid={`config-value-${String(variable?.properties?.variable?.value)}`}
                         growRange={VALUE_GROW_RANGE}
                         resize="none"
                         value={configVariable?.properties?.[activeValueKey]?.value

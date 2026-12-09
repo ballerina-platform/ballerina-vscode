@@ -1,6 +1,6 @@
 {
   const frame = await getBIWebview();
-  const box = frame.locator('textarea[name="greeting-config-value"]');
+  const box = frame.getByTestId('config-value-greeting').locator('textarea');
   await box.waitFor({ state: 'visible', timeout: 30000 });
   const startHeight = (await box.boundingBox()).height;
 

@@ -55,7 +55,7 @@ export default function createTests() {
             await configEditor.verifyConfigurableVariable('greeting', '', '');
 
             logStep('Type three lines into the value box');
-            const valueBox = configurationWebView.locator('textarea[name="greeting-config-value"]');
+            const valueBox = configurationWebView.getByTestId('config-value-greeting').locator('textarea');
             await valueBox.waitFor({ state: 'visible', timeout: 30000 });
             const startHeight = (await valueBox.boundingBox())!.height;
             await valueBox.click();
