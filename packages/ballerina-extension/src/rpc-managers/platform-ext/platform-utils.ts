@@ -17,7 +17,8 @@
  */
 
 import { isSamePath, SyntaxTree } from "@wso2/ballerina-core";
-import { ModulePart, STKindChecker, CaptureBindingPattern } from "@wso2/syntax-tree";
+import { ModulePart, CaptureBindingPattern, STKindChecker } from "@wso2/syntax-tree";
+import type { AddDevantTempConfigReq, AddDevantTempConfigResp, DeleteDevantTempConfigReq } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
@@ -25,11 +26,12 @@ import { StateMachine } from "../../stateMachine";
 import { Uri, WorkspaceEdit, workspace } from "vscode";
 import { OpenAPIDefinition } from "./types";
 import * as yaml from "js-yaml";
-import { MarketplaceItem } from "@wso2/wso2-platform-core";
+import { readContextDocument } from "@wso2/wso2-cloud-client";
 import { extension } from "../../BalExtensionContext";
 import { PersistOptions, createJSONStorage } from "zustand/middleware";
 import Handlebars from "handlebars";
 import { updateSourceCode } from "../../utils";
+import { log } from "../../utils/logger";
 
 export const getConfigFileUri = () => {
     const configBalFile = path.join(StateMachine.context().projectPath, "config.bal");
@@ -73,35 +75,6 @@ export const addConfigurable = async (
         textEdits: { [configBalFileUri.toString()]: configBalEdits.get(configBalFileUri) || [] },
         skipPayloadCheck: true,
     });
-};
-
-export const addProxyConfigurable = async (configBalFileUri: Uri) => {
-    const configBalEdits = new WorkspaceEdit();
-
-    const syntaxTree = (await StateMachine.context().langClient.getSyntaxTree({
-        documentIdentifier: { uri: configBalFileUri.toString() },
-    })) as SyntaxTree;
-    if (
-        !(syntaxTree?.syntaxTree as ModulePart)?.imports?.some((item) => item.source?.includes("import ballerina/http"))
-    ) {
-        const importHttpTemplate = Templates.importBalHttp();
-        configBalEdits.insert(configBalFileUri, new vscode.Position(0, 0), importHttpTemplate);
-    }
-
-    if (
-        !(syntaxTree?.syntaxTree as ModulePart)?.members?.find(
-            (member) =>
-                STKindChecker.isModuleVarDecl(member) &&
-                (member.typedBindingPattern?.bindingPattern as CaptureBindingPattern)?.variableName?.value ===
-                    ProxyConfigEnvVars.proxyConfig.varName,
-        )
-    ) {
-        const proxyConfigTemplate = Templates.proxyConfigurable();
-        const newConfigEditLine = (syntaxTree?.syntaxTree?.position?.endLine ?? 0) + 1;
-        configBalEdits.insert(configBalFileUri, new vscode.Position(newConfigEditLine, 0), proxyConfigTemplate);
-    }
-
-    await workspace.applyEdit(configBalEdits);
 };
 
 export const addConnection = async (
@@ -213,7 +186,8 @@ export const getYamlString = (yamlString: string) => {
     }
 };
 
-export const processOpenApiWithApiKeyAuth = (yamlString: string, securityType: "" | "oauth" | "apikey"): string => {
+/** Adds the connection's auth to an OpenAPI definition; an API key goes in `apiKeyHeader`, the header the API takes it in. */
+export const processOpenApiWithApiKeyAuth = (yamlString: string, securityType: "" | "oauth" | "apikey", apiKeyHeader?: string): string => {
     try {
         const openApiDefinition = yaml.load(getYamlString(yamlString)) as OpenAPIDefinition;
         const oAuthSchemaName = "wso2CloudOAuth2";
@@ -221,6 +195,10 @@ export const processOpenApiWithApiKeyAuth = (yamlString: string, securityType: "
 
         if (!openApiDefinition) {
             throw new Error("Invalid YAML: Unable to parse OpenAPI definition");
+        }
+
+        if (securityType === "apikey" && !apiKeyHeader) {
+            throw new Error("The API key's header is unknown");
         }
 
         if (!openApiDefinition.components) {
@@ -245,8 +223,8 @@ export const processOpenApiWithApiKeyAuth = (yamlString: string, securityType: "
             openApiDefinition.components.securitySchemes[apiKeySchemaName] = {
                 type: "apiKey",
                 in: "header",
-                name: "Choreo-API-Key",
-                "x-ballerina-name": "choreoAPIKey",
+                name: apiKeyHeader,
+                "x-ballerina-name": "apiKey",
             };
         }
 
@@ -294,14 +272,102 @@ export const processOpenApiWithApiKeyAuth = (yamlString: string, securityType: "
     }
 };
 
+/** Persisted-store version; bumped from v1 to v2 when the state moved to the platform's shapes (session, integrations, environments). */
+const PLATFORM_STORE_VERSION = "v2";
+
+/** Removes configurables from config.bal, such as the placeholders of a connection that was not created. */
+export async function deleteTempConfigs(params: DeleteDevantTempConfigReq): Promise<void> {
+    try {
+        const configBalFileUri = getConfigFileUri();
+
+        const configBalEdits = new WorkspaceEdit();
+        for (const node of params.nodes) {
+            configBalEdits.delete(
+                configBalFileUri,
+                new vscode.Range(
+                    new vscode.Position(node.position.startLine, node.position.startColumn),
+                    new vscode.Position(node.position.endLine, node.position.endColumn),
+                ),
+            );
+        }
+
+        await updateSourceCode({
+            textEdits: { [configBalFileUri.toString()]: configBalEdits.get(configBalFileUri) || [] },
+            skipPayloadCheck: true,
+        });
+    } catch (err) {
+        log(`Failed to invoke deleteDevantTempConfigs: ${err}`);
+    }
+}
+
+/** Adds a configurable to config.bal as a placeholder for a connection's value, and answers its node. */
+export async function addTempConfig(params: AddDevantTempConfigReq): Promise<AddDevantTempConfigResp> {
+    try {
+        const configBalFileUri = getConfigFileUri();
+        const syntaxTree = (await StateMachine.context().langClient.getSyntaxTree({
+            documentIdentifier: { uri: configBalFileUri.toString() },
+        })) as SyntaxTree;
+
+        const newConfigEditLine = (syntaxTree?.syntaxTree?.position?.endLine ?? 0) + 1;
+        const configBalEdits = new WorkspaceEdit();
+
+        if (params.newLine) {
+            configBalEdits.insert(
+                configBalFileUri,
+                new vscode.Position(newConfigEditLine, 0),
+                Templates.emptyLine(),
+            );
+        }
+
+        const newConfigTemplate = Templates.newDefaultEnvConfigurable({ CONFIG_NAME: params.name });
+        configBalEdits.insert(configBalFileUri, new vscode.Position(newConfigEditLine, 0), newConfigTemplate);
+
+        await updateSourceCode({
+            textEdits: { [configBalFileUri.toString()]: configBalEdits.get(configBalFileUri) || [] },
+            skipPayloadCheck: true,
+        });
+
+        const updatedSyntaxTree = (await StateMachine.context().langClient.getSyntaxTree({
+            documentIdentifier: { uri: configBalFileUri.toString() },
+        })) as SyntaxTree;
+
+        const matchingConfig = (updatedSyntaxTree?.syntaxTree as ModulePart)?.members?.find((member) => {
+            return (
+                (member.typedBindingPattern?.bindingPattern as CaptureBindingPattern)?.variableName?.value ===
+                params.name
+            );
+        });
+        if (STKindChecker.isModuleVarDecl(matchingConfig)) {
+            return { configNode: matchingConfig };
+        }
+
+        throw new Error("failed to add new temp config");
+    } catch (err) {
+        log(`Failed to invoke addDevantTempConfig: ${err}`);
+    }
+}
+
+/**
+ * Where a connection's API definition is kept under `dir`. A name that would put the file anywhere else, such as
+ * one holding `..` or a path separator, is refused.
+ */
+export function specFileIn(dir: string, moduleName: string): string {
+    const file = path.join(dir, `${moduleName}-spec.yaml`);
+    if (path.dirname(file) !== path.normalize(dir)) {
+        throw new Error(`${moduleName} is not a name a connection's files can take.`);
+    }
+    return file;
+}
+
 export const getWorkspaceStateStore = (storeName: string): PersistOptions<any, any> => {
-    const version = "v1";
+    const version = PLATFORM_STORE_VERSION;
     return {
         name: `${storeName}-${version}`,
         storage: createJSONStorage(() => ({
             getItem: async (name) => {
                 const value = await extension.context.workspaceState.get(name);
-                return value ? (value as string) : "";
+                // Nothing stored yet is not a failed read: null, since "" does not parse.
+                return value ? (value as string) : null;
             },
             removeItem: (name) => extension.context.workspaceState.update(name, undefined),
             setItem: (name, value) => extension.context.workspaceState.update(name, value),
@@ -329,21 +395,9 @@ export const Templates = {
         const template = Handlebars.compile(`import ballerina/os;\n`);
         return template({});
     },
-    importBalHttp: () => {
-        const template = Handlebars.compile(`import ballerina/http;\n`);
-        return template({});
-    },
     importConnection: (params: { PACKAGE_NAME: string; MODULE_NAME: string }) => {
         const template = Handlebars.compile(`import {{PACKAGE_NAME}}.{{MODULE_NAME}};\n`);
         return template(params);
-    },
-    proxyConfigurable: () => {
-        const template = Handlebars.compile(`
-configurable string? ${ProxyConfigEnvVars.proxyHost.varName} = ();
-configurable int? ${ProxyConfigEnvVars.proxyPort.varName} = ();
-http:ProxyConfig? ${ProxyConfigEnvVars.proxyConfig.varName} = ${ProxyConfigEnvVars.proxyHost.varName} is string && ${ProxyConfigEnvVars.proxyPort.varName} is int ? { host: <string> ${ProxyConfigEnvVars.proxyHost.varName}, port: <int> ${ProxyConfigEnvVars.proxyPort.varName} } : ();
-\n`);
-        return template({});
     },
     newConnectionNoSecurity: (params: {
         MODULE_NAME: string;
@@ -361,7 +415,7 @@ http:ProxyConfig? ${ProxyConfigEnvVars.proxyConfig.varName} = ${ProxyConfigEnvVa
     }) => {
         return `final ${params.MODULE_NAME}:Client ${
             params.CONNECTION_NAME
-        } = check new (apiKeyConfig = { choreoAPIKey: ${params.API_KEY_VAR_NAME} }, config = { ${
+        } = check new (apiKeyConfig = { apiKey: ${params.API_KEY_VAR_NAME} }, config = { ${
             params.requireProxy ? `proxy: ${ProxyConfigEnvVars.proxyConfig.varName}, ` : ""
         }timeout: 60 }, serviceUrl = ${params.SERVICE_URL_VAR_NAME});\n`;
     },
@@ -386,18 +440,18 @@ http:ProxyConfig? ${ProxyConfigEnvVars.proxyConfig.varName} = ${ProxyConfigEnvVa
     },
 };
 
+/**
+ * Whether the repository holding `projectPath` is linked to a cloud project: its `.wso2/context.yaml` has to
+ * be a v2 document with an entry, as the cloud features read it. A v1 or unreadable file links nothing.
+ */
 export const hasContextYaml = (projectPath: string): boolean => {
     try {
         const repoRoot = getRepoRoot(projectPath);
-        if (repoRoot) {
-            const contextYamlPath = path.join(repoRoot, ".wso2", "context.yaml");
-            // leaving .choreo/context.yaml check for backward compatibility, can remove after some time
-            const choreoContextYamlPath = path.join(repoRoot, ".choreo", "context.yaml");
-            if (fs.existsSync(contextYamlPath) || fs.existsSync(choreoContextYamlPath)) {
-                return true;
-            }
+        if (!repoRoot) {
+            return false;
         }
-        return false;
+        const content = fs.readFileSync(path.join(repoRoot, ".wso2", "context.yaml"), "utf-8");
+        return readContextDocument(yaml.load(content)).length > 0;
     } catch {
         return false;
     }
@@ -426,18 +480,18 @@ export function getDomain(rawURL: string): string {
 }
 
 /**
- * Finds a unique connection name by checking against existing marketplace items.
+ * Finds a unique connection name by checking against the existing names.
  * If the base name exists, appends a numeric counter until a unique name is found.
  * If the initial name is shorter than 3 characters, appends '-connection' to it.
  */
-export const findUniqueConnectionName = (name: string, existingMarketplaceItems: MarketplaceItem[]): string => {
+export const findUniqueConnectionName = (name: string, existing: { name: string }[]): string => {
     // If name is too short, append '-connection'
     let baseName = name;
     if (baseName.length < 3) {
         baseName = `${baseName}-connection`;
     }
 
-    const existingNames = new Set(existingMarketplaceItems.map((item) => item.name.toLowerCase()));
+    const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
 
     // Check if the base name exists
     let uniqueName = baseName;

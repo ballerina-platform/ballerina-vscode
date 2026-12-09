@@ -17,7 +17,7 @@
  */
 
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { PlatformExtState } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import { PlatformExtState, cloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { PlatformExtRpcClient } from "@wso2/ballerina-rpc-client/lib/rpc-clients/platform-ext/platform-ext-client";
 import {
@@ -39,7 +39,7 @@ const defaultPlatformExtContext: {
         setConnection: (item?: ConnectionListItem) => void;
     };
 } = {
-    platformExtState: { components: [], isLoggedIn: false, userInfo: null },
+    platformExtState: { integrations: [], isLoggedIn: false, session: null },
     onLinkDevantProject: () => {},
     loginToDevant: () => {},
     handleLinkWorkspace: async () => {},
@@ -52,6 +52,9 @@ const PlatformExtContext = React.createContext(defaultPlatformExtContext);
 export const usePlatformExtContext = () => {
     return useContext(PlatformExtContext) || defaultPlatformExtContext;
 };
+
+/** The cloud's name as the person knows it on the platform in use. */
+export const useCloudName = (): string => cloudName(usePlatformExtContext().platformExtState?.platform);
 
 export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ children }) => {
     const queryClient = useQueryClient();
@@ -71,15 +74,18 @@ export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ childr
     }, []);
 
     const { data: devantConsoleUrl = "" } = useQuery({
-        queryKey: ["console-url"],
+        // The console is the platform's own.
+        queryKey: ["console-url", platformExtState?.platform],
         queryFn: () => platformRpcClient.getDevantConsoleUrl(),
     });
 
+    // Signs in through WSO2 Integrator when nobody is signed in; when someone is, asks VS Code to let
+    // this extension use that sign-in. Running WSO2 Integrator's sign-in there would do nothing.
     const loginToDevant = () => {
-        rpcClient.getCommonRpcClient().executeCommand({
-            commands: [WICommandIds.SignIn],
-        })
-    }
+        platformRpcClient.requestCloudAccess().catch((error: unknown) => {
+            console.error("Failed to get access to the WSO2 Cloud sign-in:", error);
+        });
+    };
 
     const handleLinkWorkspace = async () => {
         const visualizerLocation = await rpcClient.getVisualizerLocation();
@@ -94,12 +100,19 @@ export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ childr
         });
     };
 
+    const cloud = cloudName(platformExtState?.platform);
+
     const onLinkDevantProject = () => {
+        if (platformExtState?.cloudAccess === "no-access" || platformExtState?.cloudAccess === "declined") {
+            // Signed in already: what is missing is VS Code's permission for this extension to use the sign-in.
+            loginToDevant();
+            return;
+        }
         if (!platformExtState?.isLoggedIn && platformExtState?.hasPossibleComponent) {
             rpcClient
                 .getCommonRpcClient()
                 .showInformationModal({
-                    message: "Please login to WSO2 Integration Platform in order to use WSO2 Cloud connections",
+                    message: `Please login to WSO2 Integration Platform in order to use ${cloud} connections`,
                     items: ["Login"],
                 })
                 .then((resp) => {
@@ -114,7 +127,7 @@ export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ childr
                 .getCommonRpcClient()
                 .showInformationModal({
                     message:
-                        "To use WSO2 Cloud connections, you can either deploy your source code now or associate this directory with an existing WSO2 Cloud project where you plan to deploy later.",
+                        `To use ${cloud} connections, you can either deploy your source code now or associate this directory with an existing ${cloud} project where you plan to deploy later.`,
                     items: ["Deploy Now", "Associate Project"],
                 })
                 .then(async (resp) => {
@@ -133,8 +146,8 @@ export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ childr
                 platformExtState: {
                     ...platformExtState,
                     selectedContext: platformExtState?.isLoggedIn ? platformExtState.selectedContext : undefined,
-                    selectedComponent: platformExtState?.isLoggedIn ? platformExtState.selectedComponent : undefined,
-                    components: platformExtState?.isLoggedIn ? platformExtState.components : [],
+                    selectedIntegration: platformExtState?.isLoggedIn ? platformExtState.selectedIntegration : undefined,
+                    integrations: platformExtState?.isLoggedIn ? platformExtState.integrations : [],
                     devantConns: platformExtState?.isLoggedIn ? platformExtState.devantConns : {},
                 },
                 loginToDevant,

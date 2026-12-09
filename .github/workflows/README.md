@@ -14,7 +14,7 @@ workflow because the extension manifest owns the shared extension/LS version.
 |---|---|---|
 | `reusable-build.yml` | `workflow_call` only | Reusable build pipeline (ballerina-only) |
 | `devBuild.yml` | manual + `workflow_call` | Builds a custom branch as a timestamped pre-release VSIX. It creates workflow artifacts only: no GitHub release and no marketplace publication. `schedule.yml` reuses this workflow after stamping the nightly branch. |
-| `schedule.yml` | nightly cron + manual | Syncs the `builds/nightly` branch, runs the LS multi-branch pack/test/Windows-build matrix, calls `devBuild.yml`, and moves the `nightly` tag after every job passes. Manual runs can select a source branch and set `skipLSTests` to drop the LS Ubuntu test and Windows build jobs (e.g. to unblock a release; pack, Trivy and the extension build still gate the tag), and otherwise behave exactly like scheduled nightlies, including notifications. The VSIX remains a workflow artifact; no GitHub Release is created. See [Versioning](#versioning) and [The nightly branch](#the-nightly-branch). |
+| `schedule.yml` | nightly cron + manual | Syncs the `builds/nightly` branch, runs the LS multi-branch pack/test/reliability/Windows-build matrix, calls `devBuild.yml`, and moves the `nightly` tag after every job passes. Manual runs can select a source branch and set `skipLSTests` to drop the LS Ubuntu test, Ubuntu reliability and Windows build jobs (e.g. to unblock a release; pack, Trivy and the extension build still gate the tag), and otherwise behave exactly like scheduled nightlies, including notifications. The VSIX remains a workflow artifact; no GitHub Release is created. See [Versioning](#versioning) and [The nightly branch](#the-nightly-branch). |
 | `e2e-scheduled.yml` | every 6h cron + manual | Runs the Playwright E2E suite on Linux and Windows against the nightly VSIX without rebuilding, and tracks flakiness over time. See [Scheduled E2E testing](#scheduled-e2e-testing). |
 | `pull-request.yml` | PRs + manual | Detects changes with `dorny/paths-filter`; if anything build-relevant changed, runs `reusable-build.yml` which builds the entire chain (LS via Gradle, then all TS packages and the extension VSIX via rush) in a single job. Windows LS tests run without coverage (`-PskipCoverage`). |
 | `release-pre-release.yml` | manual dispatch | Builds either a timestamped pre-release or the release version authored in the extension manifest. Its `githubRelease` input creates a GitHub Release with the VSIX and LS jar and publishes the matching `io.ballerina:ballerina-language-server` package. Real releases also perform the release branch/PR handling. |
@@ -251,10 +251,12 @@ as an output so the matrix and `Report`'s download/aggregation loops read the sa
 Windows-only aggregation failure into a warning, so `needs.E2E.result` stays `success` and the chat
 notification does not fire on a Windows failure. Windows results still reach the step summary and the
 `e2e-metrics` history — `aggregate-e2e-results.js` runs once per platform, and every history row now
-carries an `os` field (absent on rows written before this). It is not a gate yet because parts of
-the suite are still Linux-only — a `zip` shell-out for failure snapshots, a `bal` invocation that
-does not resolve `bal.bat`, a hard-coded `/tmp` path in one spec, and `SIGKILL` teardown that leaves
-Windows file locks behind. Those are tracked separately.
+carries an `os` field (absent on rows written before this). It is not a gate yet because Windows hosted
+runners still lose their connection mid-run, for a reason not yet known. A lost leg uploads nothing, so
+as a gate it would fail `Report` and fire the notification with no test at fault. GitHub keeps no log
+for a lost job either. Tests that cannot pass on Windows yet are skipped there with
+`test.skip(process.platform === 'win32', …)` and a comment giving the reason; remove the skip with the
+fix.
 
 There are three places that let Windows through, and making it a gate means reverting all three: the
 `continue-on-error` expression on the `E2E` job, the `windows` branch in `Report`'s download loop, and
@@ -262,26 +264,19 @@ the `windows` branch in `Report`'s aggregation loop. (`run-e2e-group`'s re-run s
 `Surface first-attempt failure` guard are no longer Windows-specific — see below — so they don't need
 reverting to gate on Windows specifically.)
 
-**The Windows legs run with `BI_E2E_RETRIES: 0`.** `playwright.config.js` otherwise retries a failed
-test twice, and the suite is serial (`workers: 1`) with a 20-minute per-test timeout — so while the
-blockers above are still open, retries burn the 60-minute job budget re-running tests that fail for a
-platform reason rather than a flaky one. A leg killed by that timeout uploads no artifact, and the
-run records nothing. Zero retries reaches more distinct tests per run, which is the pass rate this
-phase exists to measure; the cost is that Windows flakiness is not distinguishable from Windows
-failure until retries are turned back on. `maxFailures: 10` is deliberately left alone: it truncates
-a badly-failing group early, which is what keeps a leg inside the job timeout and producing an
-artifact at all.
-
-One thing follows from zero retries specifically: `trace: 'on-first-retry'` captures nothing when
-nothing is retried, so the Windows legs set `BI_E2E_TRACE: retain-on-first-failure`; the trace is the
-only one of the three diagnostics that depends on a retry, since the screenshots and video are the
-suite's own.
+**The Windows legs retry like Linux.** `playwright.config.js` retries a failed test twice on both
+platforms. With no retries, a test that failed once on the slower Windows runner failed the leg, and the
+set of failing tests changed from run to run; with them, a test that fails and then passes is reported
+as flaky, as on Linux. The suite is serial (`workers: 1`) and each Windows test starts a new VS Code
+(about 2 minutes), so a retry, which re-runs the whole serial block, costs more there: the Windows legs
+have a 90-minute job timeout instead of 60. A leg killed by the timeout uploads no artifact.
+`maxFailures: 10` still ends a badly failing group early.
 
 `run-e2e-group`'s re-run step (replaying any failing `test.describe.serial()` block — see
 `extract-failed-serial-groups.js`) is a second whole invocation that is *not* run automatically on
-either platform, independent of the retry count: a failing block already spent 3 tries on Linux
-(`playwright.config.js` `retries: 2`) and 1 on Windows (`BI_E2E_RETRIES: 0`) inside the first attempt,
-so an automatic re-run would spend what's left of the 60-minute budget re-covering ground retries
+either platform, independent of the retry count: a failing block already spent 3 tries on both platforms
+(`playwright.config.js` `retries: 2`) inside the first attempt, so an automatic re-run would spend
+what's left of the job budget re-covering ground retries
 already covered, for up to ten failing blocks under `maxFailures: 10`. It only runs on a manual
 "Re-run failed jobs" (`check-results` success), the resume path it exists for and where there is no
 in-run retry history to lean on instead. The `Surface first-attempt failure` step just above it exists
@@ -413,6 +408,51 @@ from nowhere else): coverage is reported but never fails a build. To flip it to 
 set `informational: false` on the statuses there — worth doing only after the first full CI
 run establishes the real baseline, since the `range` there is currently a placeholder.
 
+## TypeScript test coverage
+
+The `fast-tests` action (`.github/actions/fast-tests`) runs Jest with `--coverage` in every
+package that has a `jest.config.js`, and uploads the per-package `lcov.info` files to Codecov
+under the `typescript` flag. Two jobs call it: `fast-tests` in `reusable-build.yml` for PR
+builds, and `fast-tests-coverage` in `schedule.yml` for each nightly matrix branch. Each package listed as a component in `codecov.yml` gets its own
+line in the PR comment. Components need explicit paths, so a package that gets a
+`jest.config.js` also needs a component there.
+
+- **Paths are rewritten before the upload.** Jest writes paths relative to the package
+  (`SF:src/...`), which Codecov cannot map because the same `src/` path exists in several
+  packages. The `Make lcov paths repo-relative` step prefixes each path with its package
+  directory. The `fast-tests-coverage-<branch>` artifact is uploaded before that step, so
+  it keeps the package-relative paths.
+- **The nightly run gives PRs a base report.** PR builds upload only for the PR head. The
+  nightly `fast-tests-coverage` job uploads for each matrix branch, attributed with
+  `codecov-branch` as in the language server upload, so Codecov has a `typescript` report on
+  the base branch to compare a PR against. Only the `X.Y.x` leg is an ancestor of PR bases;
+  `builds/nightly` carries a version commit that no PR branches from.
+- **Untested files show at 0%, except in two packages.** `collectCoverageFrom` makes Jest
+  list source files that no test loads, at 0%. `ballerina-extension` and `ballerina-core`
+  set `roots` to `src/test`, and Jest finds untested files only under `roots`, so those two
+  packages list only files that a test loads.
+- **No upload when a jest run fails.** A package that stopped partway leaves partial or no
+  lcov, which would read as a coverage drop. This differs from the language server upload,
+  which runs even when tests fail.
+- **Carried forward.** When a build runs but skips the fast tests, Codecov reuses the base
+  commit's `typescript` report instead of reporting 0%. When `pull-request.yml` skips the
+  whole build, no upload reaches the commit and Codecov posts no TypeScript number.
+
+## Integration tests
+
+The `integration-tests` job in `reusable-build.yml` runs the L3 suite
+(`packages/ballerina-extension`, `jest.integration.config.js`) and the capture drift
+checks (`bi-diagram` `jest.realdata.config.js`, `record-creator`
+`jest.headless-view.config.js`) against the LS jar `Build_Stage` packed, passed as
+`BAL_LS_JAR`. The tests fail when the jar, distribution or JDK is missing. It runs every suite, then fails if any
+failed.
+
+- **Nightly:** `schedule.yml` sets `runIntegrationTests` on `devBuild.yml` (unless
+  `skipLSTests` is set). The `Tag` job needs `Build`, so a failure stops the `nightly` tag.
+- **Release:** `release-pre-release.yml` always sets it. `Release` needs `Build`, so a
+  failure blocks the release.
+- **PR:** the `Checks/Run Integration Tests` label sets it.
+
 ## Required GitHub secrets for publishing and notifications
 
 - `BALLERINA_BOT_USERNAME` / `BALLERINA_BOT_TOKEN` — `release-pre-release.yml`, when
@@ -430,10 +470,12 @@ run establishes the real baseline, since the `range` there is currently a placeh
 - `COPILOT_ROOT_URL` / `COPILOT_DEV_ROOT_URL` / `APPINSIGHTS_INSTRUMENTATION_KEY` —
   `schedule.yml`, `devBuild.yml`, and `release-pre-release.yml`: optional build-time
   endpoint and telemetry configuration. Pull-request builds receive none of these secrets.
-- `CODECOV_TOKEN` — every workflow that runs LS tests: authenticates the language server
-  coverage upload. Unset, the upload falls back to Codecov's tokenless flow for public
-  repositories; either way it never fails a build. See
-  [Language server test coverage](#language-server-test-coverage).
+- `CODECOV_TOKEN` — every workflow that runs LS tests or the fast tests: authenticates the
+  language server and TypeScript coverage uploads. Unset, Codecov accepts an upload only
+  from a fork PR, or from any branch if the organization has turned off token
+  authentication for public repositories; either way it never fails a build. See
+  [Language server test coverage](#language-server-test-coverage) and
+  [TypeScript test coverage](#typescript-test-coverage).
 
 Configure these in the new repo's settings before triggering anything.
 

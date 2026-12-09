@@ -37,7 +37,7 @@ CVE-2026-118764
 
 # minimatch minimatch.escape() mismatch. Fixed only in 11.0.8; no 10.x backport.
 # The 10.x copy comes from @swagger-api/apidom-reference, which asks for ^10.2.1,
-# so it is not forced onto 11. The 11.x copies are overridden in
+# so it is not forced onto 11. The 11.x copies are overridden to 11.0.8 in
 # pnpm-config.json. Remove once apidom-reference moves to minimatch 11 or a 10.x
 # fix is published.
 CVE-2026-140006
@@ -50,11 +50,3 @@ CVE-2026-140006
 # consumers call, so 7.x cannot be forced onto 14 via an override. Remove once
 # those consumers move to glob 14 or a 7.x fix is published.
 CVE-2026-144291
-
-# ws unbounded automatic pong responses. Fixed in 8.23.0. The remaining 8.21.0
-# copy is the submodule's own direct pin in vscode-webview-bridge, which an
-# override cannot rewrite without Rush rejecting the lockfile; the transitive
-# copies are overridden in pnpm-config.json. 6.0.x fixes it by moving the
-# submodule to wso2/vscode-extensions#2518, which this hotfix line does not take
-# (it would bring in unrelated submodule work). Remove with the hotfix line.
-CVE-2026-140009

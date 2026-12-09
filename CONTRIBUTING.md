@@ -152,9 +152,7 @@ Open the repo in VS Code and press **F5**. The root `.vscode/launch.json` provid
 |---|---|
 | **Ballerina Extension** | Primary: extension host + `watch-ballerina` |
 | **Ballerina Extension (no watch)** | Faster launch if you've already built |
-| **Ballerina Extension Tests** | Mocha tests in extension host |
 | **Ballerina Extension AI Tests** | AI test fixtures |
-| **Debug Ballerina UI Tests** | vscode-extension-tester (Selenium-style) |
 | **Attach to Ballerina Language Server** | Java debugger attach on port 5005 |
 
 To debug the language server: run the **`build:ballerina-language-server (with debug agent)`**
@@ -165,21 +163,23 @@ task (Cmd+Shift+P → "Tasks: Run Task") and then launch **Attach to Ballerina L
 How to run, write, and add tests at every level is in [docs/TEST_GUIDE.md](docs/TEST_GUIDE.md). In short,
 we push tests **down** a layered pyramid so most coverage is fast and deterministic:
 
-| Layer | What | Runs in |
+| Level | What | Runs in |
 |---|---|---|
-| **L0** Static | TS strict + shared contract types | compile |
-| **L1** Unit | pure logic (codegen, search, range math) | Jest, node |
+| **L1** Unit / contract | pure logic (codegen, search, range math) + shared-type (enum) invariants | Jest, node |
 | **L2** Component | fixture → render → assert *semantics* (the workhorse: forms, diagrams) | Jest + jsdom + RTL |
-| **L3** Contract | rpc-manager request/response shapes vs recorded LS fixtures | Jest, node, `vscode` mocked |
-| **L4** LS integration | a real headless LS over stdio (no VSCode) + nightly fixture validation | Jest, node |
-| **L5** E2E smoke | ~critical journeys only | Playwright + VSCode |
-| **L6** QA-owned | visual / UX / perf — not automated | humans + perf scripts |
+| **L3** Integration | a real headless LS over stdio (no VSCode) + nightly fixture validation | Jest, node |
+| **L4** E2E smoke | ~critical journeys only | Playwright + VSCode |
+| _orthogonal_ · **Perf / QA** | latency baselines, visual / a11y | Jest, node + humans |
 
 **Deciding where a test goes:** pure in/out → L1. "Does the right UI render for this
-data?" → L2. "Do the two sides exchange the right message?" → L3. "Does the LS produce
-the right model?" → L4. Whole app → L5 (only if no lower layer can see it).
+data?" → L2. "Do the host and the real LS exchange the right message and produce the
+right model?" → L3. Whole app → L4 (only if no lower level can see it).
 
-### Running the fast tests (L0–L3)
+The language server also has its own Gradle/TestNG suite in
+`packages/ballerina-language-server`, outside this pyramid. See
+[Language server tests (Java)](docs/TEST_GUIDE.md#language-server-tests-java).
+
+### Running the fast tests (L1–L2)
 
 Fast tests use **Jest** (Node ≥ 20 required):
 
@@ -315,9 +315,7 @@ monorepo. If you want them to land here, push them upstream to
   it anywhere; anything committed to it is gone by the next run.
 
 PR → `main` triggers `pull-request.yml` (extension build + tests, LS build if you
-touched LS code). PR → a `X.Y.x` release line is intended to add the bal E2E suite
-automatically, but that suite is currently disabled and does not run until the
-`ExtTest_Ballerina` job is re-enabled.
+touched LS code).
 
 The version lives in **`packages/ballerina-extension/package.json`** — that is the single
 source of truth — and on `main` it always names the *next* release as a snapshot, e.g.
@@ -348,7 +346,10 @@ Release process is documented at `.github/workflows/README.md`:
 - Prefer descriptive messages over template-driven ones. A PR description that explains
   *why* is far more valuable than ten one-line conventional commits.
 - Add labels on PRs to opt into heavier CI:
-    - `Checks/Run Ballerina UI Tests` — runs the bal E2E suite on the PR
+    - `Checks/Run Ballerina UI Tests` — runs the bal E2E suite on the PR, on Linux (groups 1–5) and
+      Windows (groups 1–4). Linux group5 and the Windows groups report but do not block the PR.
+    - `Checks/Run Integration Tests` — runs the L3 integration tests and capture drift
+      checks against the LS jar the PR builds
     - `Runner/AWS` — runs CI on the AWS CodeBuild runner pool
 
 ## Troubleshooting

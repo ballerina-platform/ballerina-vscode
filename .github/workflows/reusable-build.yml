@@ -43,10 +43,6 @@ on:
       isReleaseBuild:
         type: boolean
         default: false
-      runTests:
-        type: boolean
-        required: false
-        default: false
       runFastTests:
         description: Run the jest fast tests (unit + component + contract)
         type: boolean
@@ -60,6 +56,14 @@ on:
         type: boolean
         required: false
         default: false
+      runIntegrationTests:
+        description: >-
+          Run the L3 integration tests and capture drift checks against the LS jar this
+          build packed. The nightly and release builds set it; a PR sets it with the
+          'Checks/Run Integration Tests' label.
+        type: boolean
+        required: false
+        default: false
     secrets:
       COPILOT_ROOT_URL:
         required: false
@@ -68,8 +72,9 @@ on:
       APPINSIGHTS_INSTRUMENTATION_KEY:
         required: false
       CODECOV_TOKEN:
-        # Optional: language server coverage uploads fall back to Codecov's
-        # tokenless flow for public repositories when this is not set.
+        # Optional: unset, Codecov accepts the language server and TypeScript coverage
+        # uploads only from fork PRs, or from any branch if the organization has turned
+        # off token authentication for public repositories.
         required: false
 
 jobs:
@@ -77,9 +82,6 @@ jobs:
     name: Build repo
     timeout-minutes: 45
     runs-on: ${{ inputs.runOnAWS && inputs.awsRunnerId || 'ubuntu-latest' }}
-    outputs:
-      runBalExtTests: ${{ steps.testMatrix.outputs.runBalExtTests }}
-      ballerinaVersion: ${{ steps.build.outputs.ballerinaVersion }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -90,35 +92,6 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 2
           submodules: recursive
-
-      # Skipped for release builds: they ship the whole branch, so there is no
-      # meaningful baseline to diff against, and fetching one pulled in the
-      # submodule commits main references — which fails once any is unreachable.
-      - name: Analyze diff
-        if: ${{ !inputs.isReleaseBuild }}
-        shell: bash
-        id: diff
-        run: |
-          echo "hasBalDiff=false" >> $GITHUB_OUTPUT
-
-          CHANGED_DIRS=$(git diff --name-only HEAD^..HEAD | grep -E "^/*" || true)
-
-          echo "$CHANGED_DIRS"
-
-          # Ballerina-relevant changes: extension code, sibling packages,
-          # the LS, shared submodule common-libs, rush config, or workflows.
-          if echo "$CHANGED_DIRS" | grep -qE \
-              "^(packages/|submodules/wso2-vscode-extensions/workspaces/common-libs/|common/|rush\.json$|rush-config\.json$|\.github/)"; then
-            echo "hasBalDiff=true" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Set test matrix
-        if: ${{ !inputs.isReleaseBuild }}
-        shell: bash
-        id: testMatrix
-        run: |
-          echo "Ballerina Tests: ${{ steps.diff.outputs.hasBalDiff }}"
-          echo "runBalExtTests=${{ steps.diff.outputs.hasBalDiff }}" >> $GITHUB_OUTPUT
 
       - name: Build
         id: build
@@ -133,9 +106,34 @@ jobs:
           COPILOT_DEV_ROOT_URL: ${{ secrets.COPILOT_DEV_ROOT_URL }}
           APPINSIGHTS_INSTRUMENTATION_KEY: ${{ secrets.APPINSIGHTS_INSTRUMENTATION_KEY }}
 
+      - name: Install Trivy
+        # get.trivy.dev (used by setup-trivy's install.sh) stopped resolving on
+        # 2026-11-03; install from the GitHub release with a pinned sha256 instead.
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          TRIVY_VERSION: 0.69.3
+          TRIVY_SHA256_X64: 1816b632dfe529869c740c0913e36bd1629cb7688bd5634f4a858c1d57c88b75
+          TRIVY_SHA256_ARM64: 7e3924a974e912e57b4a99f65ece7931f8079584dae12eb7845024f97087bdfd
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) arch=64bit; sha="$TRIVY_SHA256_X64" ;;
+            ARM64) arch=ARM64; sha="$TRIVY_SHA256_ARM64" ;;
+            *) echo "::error::Unsupported runner arch: $RUNNER_ARCH"; exit 1 ;;
+          esac
+          tarball="trivy_${TRIVY_VERSION}_Linux-${arch}.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$tarball"
+          echo "$sha  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/trivy-bin/trivy" --version
+
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
+          skip-setup-trivy: true
           scan-type: 'fs'
           scan-ref: '.'
           format: 'table'
@@ -154,60 +152,13 @@ jobs:
           # and plain ignore files, and the submodule's file is plain.
           trivyignores: .trivyignore,submodules/wso2-vscode-extensions/.trivyignore
 
-  ExtTest_Ballerina:
-    name: Run Ballerina extension tests
-    needs: Build_Stage
-    if: false
-    # Re-enable once unit tests are stable in CI:
-    # if: ${{ inputs.runTests || endsWith(github.base_ref, '.x') }}
-    timeout-minutes: 45
-    runs-on: ${{ inputs.runOnAWS && inputs.awsRunnerId || 'ubuntu-latest' }}
-    steps:
-      - name: Restore build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ExtBuild
-          path: ./
-
-      - name: Set up workspace
-        run: |
-          unzip build.zip
-          rm build.zip
-
-      - name: Setup Rush
-        uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
-        with:
-          pnpm: 10.10.0
-          node: 22.x
-          rush-install: true
-
-      - name: Set up Ballerina
-        id: set-version
-        run: |
-          cd packages/ballerina-extension
-          mkdir extractedDistribution
-          ballerinaVersion="${{ needs.Build_Stage.outputs.ballerinaVersion }}"
-          wget "https://github.com/ballerina-platform/ballerina-distribution/releases/download/v${ballerinaVersion}/ballerina-${ballerinaVersion}-swan-lake.zip"
-          unzip -qq "./ballerina-${ballerinaVersion}-swan-lake.zip" -d ./extractedDistribution
-          rm "ballerina-${ballerinaVersion}-swan-lake.zip"
-          balVersion=$(ls ./extractedDistribution)
-          balHome=./extractedDistribution/$balVersion
-          echo "balVersion=$balVersion" >> $GITHUB_OUTPUT
-          echo "balHome=$balHome" >> $GITHUB_OUTPUT
-          echo "$balHome/bin" >> $GITHUB_PATH
-
-      - name: Run Test
-        run: |
-          cd packages/ballerina-extension
-          xvfb-run --auto-servernum pnpm run test
-        env:
-          balVersion: ${{ steps.set-version.outputs.balVersion }}
-          balHome: ${{ steps.set-version.outputs.balHome }}
-
   # Fast, deterministic tests (unit / component / contract) that run on every PR.
   # Auto-discovers every package that has a jest.config.js, so new jest packages
   # from the test-coverage rollout (docs/TEST_PLAN.md, docs/TEST_BACKLOG.md) are
-  # picked up automatically — no edits to this workflow needed.
+  # picked up automatically — no edits to this workflow needed. A new package's coverage
+  # is uploaded too, but it gets its own line in the Codecov PR comment only after it is
+  # added as a component in codecov.yml. schedule.yml runs the same action nightly on each
+  # release branch, which gives PRs a base report to compare against.
   fast-tests:
     name: Fast tests (unit + component + contract)
     needs: Build_Stage
@@ -233,21 +184,11 @@ jobs:
           node: 22.x
           rush-install: true
 
-      - name: Run jest across all packages with a jest.config.js
-        run: |
-          set -uo pipefail
-          shopt -s nullglob
-          failed=0
-          for cfg in packages/*/jest.config.js; do
-            pkg=$(dirname "$cfg")
-            echo "::group::jest ${pkg}"
-            if ! ( cd "$pkg" && xvfb-run --auto-servernum node --experimental-require-module ./node_modules/jest/bin/jest.js --coverage --ci ); then
-              echo "::error::jest failed in ${pkg}"
-              failed=1
-            fi
-            echo "::endgroup::"
-          done
-          exit $failed
+      # Runs jest with coverage and uploads it to Codecov; see the action for details.
+      - name: Run fast tests
+        uses: ./.github/actions/fast-tests
+        with:
+          codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Type-check test code
         # Test files are excluded from the emitting build and babel/ts-jest don't type-check
@@ -255,14 +196,68 @@ jobs:
         # (pre-existing production / cross-package errors are tallied but don't gate).
         run: node scripts/typecheck-tests.js
 
-      - name: Upload coverage (per-package lcov)
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+  integration-tests:
+    name: Integration tests
+    needs: Build_Stage
+    if: ${{ inputs.runIntegrationTests }}
+    timeout-minutes: 30
+    runs-on: ${{ inputs.runOnAWS && inputs.awsRunnerId || 'ubuntu-latest' }}
+    steps:
+      - name: Restore build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: fast-tests-coverage
-          path: packages/*/coverage/lcov.info
-          if-no-files-found: warn
-          retention-days: 5
+          name: ExtBuild
+          path: ./
+
+      - name: Set up workspace
+        run: |
+          unzip build.zip
+          rm build.zip
+
+      - name: Setup Rush
+        uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
+        with:
+          pnpm: 10.10.0
+          node: 22.x
+          rush-install: true
+
+      - name: Set Up Ballerina
+        uses: ./.github/actions/setup-ballerina
+
+      # Build_Stage packs the LS from this ref; point the suite at that jar explicitly.
+      - name: Locate the LS jar
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(ls packages/ballerina-language-server/build/ballerina-language-server-*.jar \
+            | grep -vE -- '-(sources|javadoc)\.jar$' | head -n 1 || true)
+          if [ -z "$jar" ]; then
+            echo "::error::No ballerina-language-server-*.jar in packages/ballerina-language-server/build"
+            exit 1
+          fi
+          echo "BAL_LS_JAR=$GITHUB_WORKSPACE/$jar" >> "$GITHUB_ENV"
+
+      # The integration suite plus the capture drift checks, which compare committed
+      # fixtures with the live LS. Every suite runs, then the job fails if any failed.
+      - name: Run integration tests and drift checks
+        shell: bash
+        run: |
+          set -uo pipefail
+          export BAL_LS_CMD="$(command -v bal)"
+          failed=0
+          run_suite() {
+            local dir="$1" config="$2"
+            echo "::group::${dir} (${config})"
+            if ! ( cd "$dir" && xvfb-run --auto-servernum node node_modules/jest/bin/jest.js --config "$config" --ci ); then
+              echo "::error::${dir} (${config}) failed"
+              failed=1
+            fi
+            echo "::endgroup::"
+          }
+          run_suite packages/ballerina-extension jest.integration.config.js
+          run_suite packages/bi-diagram jest.realdata.config.js
+          run_suite packages/record-creator jest.headless-view.config.js
+          exit $failed
 
   BalE2ETest:
     name: Run Ballerina e2e Test
@@ -278,8 +273,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [group1, group2, group3, group4, group5]
-    # Playwright 1.55.1 has no Chromium build for Ubuntu 26.04, which ubuntu-latest now is, and the
-    # Try It tests run hurl, whose Linux build needs libxml2.so.2; Ubuntu 26.04 only ships libxml2.so.16.
+    # The Try It tests run hurl, whose Linux build needs libxml2.so.2; Ubuntu 26.04 only ships libxml2.so.16.
     runs-on: ${{ inputs.runOnAWS && inputs.awsRunnerId || 'ubuntu-24.04' }}
     steps:
       - name: Restore build
@@ -302,6 +296,72 @@ jobs:
 
       - name: Install Ballerina distribution
         uses: ./.github/actions/setup-ballerina
+
+      - name: Run e2e test group
+        uses: ./.github/actions/run-e2e-group
+        with:
+          group: ${{ matrix.group }}
+
+  # The same groups on Windows, behind the same label. build.zip holds a Linux workspace, so this
+  # job installs its dependencies on the Windows runner and tests the VSIX this build produced,
+  # as e2e-scheduled.yml's Windows legs do with the nightly VSIX. group5 (the docs journeys) stays
+  # Linux-only. Non-blocking, like group5: Windows hosted runners still lose their connection mid-run
+  # (see "Scheduled E2E testing" in README.md), and a lost leg would block the PR with no test at fault.
+  BalE2ETest_Windows:
+    name: Run Ballerina e2e Test (windows ${{ matrix.group }})
+    needs: Build_Stage
+    if: ${{ inputs.runBalE2ETests }}
+    continue-on-error: true
+    # Each Windows test starts a new VS Code (about 2 minutes), and a retry re-runs the whole serial block.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [group1, group2, group3, group4]
+    runs-on: windows-latest
+    steps:
+      # The recursive submodule checkout has paths past the 260-character legacy limit.
+      - name: Enable long paths for Git
+        shell: bash
+        run: git config --system core.longpaths true
+
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Download VSIX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: VSIX
+          path: ./
+
+      # shell: bash — the default shell on a Windows runner is pwsh.
+      - name: Place VSIX
+        shell: bash
+        run: |
+          mkdir -p packages/ballerina-extension/vsix
+          unzip -o VSIX.zip -d packages/ballerina-extension/vsix
+          rm VSIX.zip
+
+      - name: Setup Rush
+        uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
+        with:
+          pnpm: 10.10.0
+          node: 22.x
+          rush-install: true
+
+      - name: Build playwright-vscode-tester
+        shell: bash
+        run: node common/scripts/install-run-rush.js build --to @wso2/playwright-vscode-tester
+
+      - name: Install Ballerina distribution
+        uses: ./.github/actions/setup-ballerina
+
+      - name: Move Ballerina out of Program Files
+        uses: ./.github/actions/move-ballerina-out-of-program-files
 
       - name: Run e2e test group
         uses: ./.github/actions/run-e2e-group

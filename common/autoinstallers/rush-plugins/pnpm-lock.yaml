@@ -171,8 +171,8 @@ packages:
   is-unsafe@2.0.3:
     resolution: {integrity: sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==}
 
-  json-with-bigint@3.5.13:
-    resolution: {integrity: sha512-kNq8c0VHwiWTX8JjrEWtav+XbzVp4Du/Oiv5gYoz43fU9f42FNi8JXpNnqC+FHfu54VSxsfrJ+1ObKcQ2r5DGQ==}
+  json-with-bigint@3.5.12:
+    resolution: {integrity: sha512-uwbF/wSSuOgC7qqlq27Xp5B6a2MHVug3t0idZdTqu0JnlFvgJuH7ju+KAk/J06C7GfhoYy2gnb9wz2INqcne7w==}
 
   minimatch@3.1.5:
     resolution: {integrity: sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==}
@@ -400,7 +400,7 @@ snapshots:
     dependencies:
       '@types/node': 25.9.12
       flatbuffers: 25.9.23
-      json-with-bigint: 3.5.13
+      json-with-bigint: 3.5.12
       tslib: 2.9.1
 
   balanced-match@1.0.2: {}
@@ -450,7 +450,7 @@ snapshots:
 
   is-unsafe@2.0.3: {}
 
-  json-with-bigint@3.5.13: {}
+  json-with-bigint@3.5.12: {}
 
   minimatch@3.1.5:
     dependencies:

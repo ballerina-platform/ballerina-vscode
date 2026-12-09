@@ -20,6 +20,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import styled from "@emotion/styled";
 import { ThemeColors, Typography, Button, TextField, Stepper, Icon, Codicon, SearchBox, ProgressIndicator } from "@wso2/ui-toolkit";
 import { IntrospectDatabaseResponse, TableInfo, PropertyModel } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { fetchConnectorCredentials, LSErrorDetails } from "../DatabaseConnectionPopup";
 import { isDatabaseSystemProperty, isPasswordProperty, formatDatabaseTypeDisplay } from "../utils";
@@ -40,7 +41,9 @@ import {
     ErrorDetailsText,
 } from "../styles";
 import { ConnectionListItem, DatabaseRequestStatusEnum } from "@wso2/wso2-platform-core";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { hasCloudProject } from "../../../../providers/cloud-project";
+import { devantIdsOf, hasDevantProject } from "../DevantLegacyConnections/utils";
 import { dbCredentialsToFieldValues, buildDbPropertiesFromFieldValues, fieldValuesToDbConfig } from "../DevantConnections/utils";
 import { LoadingRing } from "../../../../components/Loader";
 
@@ -199,6 +202,7 @@ export interface EditConnectorFormProps {
     handleClosePopup: () => void;
 }
 
+/** Edits a connection; a WSO2 Cloud database connection's fields come from its cloud credentials. */
 export function EditConnectorForm(props: EditConnectorFormProps) {
     const { properties, metadata, connectionName, targetModule, modelFilePath, handleClosePopup } = props;
     const { rpcClient } = useRpcContext();
@@ -216,6 +220,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
     });
     const [tableSearch, setTableSearch] = useState("");
     const { platformExtState, platformRpcClient } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     const steps = ["Introspect Database", "Select Tables"];
 
@@ -227,7 +232,16 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                 connectorWizardRpcClient: rpcClient.getConnectorWizardRpcClient(),
                 projectPath: visualizerLocation?.projectPath,
             });
-            const orgId = platformExtState?.selectedContext?.org.id?.toString() || "";
+            // The ids a cloud call takes; on Devant the legacy ones.
+            const { orgId, componentId, projectId, envKey } =
+                platformExtState?.platform === DEVANT_PLATFORM
+                    ? devantIdsOf(platformExtState)
+                    : {
+                          orgId: platformExtState?.session?.org.handle || "",
+                          componentId: platformExtState?.selectedIntegration?.integration.id || "",
+                          projectId: platformExtState?.selectedContext?.projectName || "",
+                          envKey: platformExtState?.selectedEnv?.id,
+                      };
             let credsToUse: Record<string, string> = {}
             if (devantConnection?.resourceType === "DATABASE") {
                  const marketplaceItem = await platformRpcClient.getMarketplaceDatabaseItem({
@@ -236,7 +250,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                 })
 
                 if(marketplaceItem?.resourceDetails?.status !== DatabaseRequestStatusEnum.Active) {
-                    throw new Error("Selected WSO2 Cloud database is not active. Please select an active database to proceed.");
+                    throw new Error(`Selected ${cloud} database is not active. Please select an active database to proceed.`);
                 }
 
                 const serverId = marketplaceItem?.resourceDetails?.databaseServerId;
@@ -257,8 +271,9 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                     password: adminCredential.password,
                 });
             } else {
+                let unresolvedSecrets: string[] = [];
                 const connectionItem = await platformRpcClient.getConnection({ connectionGroupId: devantConnection.groupUuid, orgId });
-                const matchingConfig = connectionItem.configurations[platformExtState?.selectedEnv?.templateId]
+                const matchingConfig = connectionItem.configurations[envKey]
                 if(matchingConfig){
                     const kv: Record<string, string> = {};
                     const secretValuesRefs: {key: string; valueRef: string}[] = []
@@ -273,15 +288,16 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                     if(secretValuesRefs.length > 0){
                         const secretsResp = await platformRpcClient.resolveConnectionSecrets({
                             orgId,
-                            componentId: platformExtState?.selectedComponent?.metadata?.id || "",
-                            projectId: platformExtState?.selectedContext?.project?.id || "",
+                            componentId,
+                            projectId,
                             groupId: devantConnection.groupUuid,
-                            envTemplateId: platformExtState?.selectedEnv?.templateId || "",
+                            envTemplateId: envKey || "",
                             secrets: secretValuesRefs
                         })
                         for(const secret of secretsResp.secrets){
                             kv[secret.key] = secret.value;
                         }
+                        unresolvedSecrets = secretValuesRefs.map((ref) => ref.key).filter((key) => !kv[key]);
                     }
 
                     let databaseType = "mysql"
@@ -304,11 +320,18 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
                     newFieldValues[key] = (prop.value as string) ?? "";
                 });
                 setFieldValues(newFieldValues);
+                if (unresolvedSecrets.length > 0) {
+                    // WSO2 Cloud does not hand secret values back; connecting with them blank would only fail.
+                    // The credentials step and its connect action are shown instead, prefilled with the rest.
+                    setIsDevantDb(false);
+                    setConnectionError(`${cloud} does not return secret values. Enter ${unresolvedSecrets.join(", ")} here to connect.`);
+                    return;
+                }
                 handleConnectAndIntrospect(dbProperties);
             }
         } catch (error) {
             console.error(">>> Error fetching WSO2 Cloud database credentials", error);
-            setConnectionError("Unable to fetch database credentials from WSO2 Cloud connection. Please try again.");
+            setConnectionError(`Unable to fetch database credentials from ${cloud} connection. Please try again.`);
             setLsErrorDetails({ errorMessage: error instanceof Error ? error.message : String(error) });
         } finally {
             setIsFetchingDevantCreds(false)
@@ -317,7 +340,8 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
 
     useEffect(() => {
         const matchingDevantConnection = platformExtState?.devantConns?.list?.find(item=>item.name?.replaceAll("-", "_").replaceAll(" ", "_") === connectionName);
-        if (platformExtState?.isLoggedIn && platformExtState?.selectedContext?.project && matchingDevantConnection){
+        const hasProject = platformExtState?.platform === DEVANT_PLATFORM ? hasDevantProject(platformExtState) : hasCloudProject(platformExtState);
+        if (hasProject && matchingDevantConnection){
             setIsDevantDb(true);
             getDevantDbCredentials(matchingDevantConnection);
         }
@@ -623,7 +647,7 @@ export function EditConnectorForm(props: EditConnectorFormProps) {
         return (
             <>
                 <ContentContainer hasFooterButton={true}>
-                    {isFetchingDevantCreds ? <LoadingRing message="Loading WSO2 Cloud Database Credentials..." />: renderStepContent(1)}
+                    {isFetchingDevantCreds ? <LoadingRing message={`Loading ${cloud} Database Credentials...`} />: renderStepContent(1)}
                 </ContentContainer>
                 <FooterContainer>
                     <ActionButton

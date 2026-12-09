@@ -19,6 +19,7 @@
 import { useEffect, useRef, ReactNode } from "react";
 import { Button, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { PanelContainer, NodeList, CardList, ExpressionFormField } from "@wso2/ballerina-side-panel";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import {
     FlowNode,
     LineRange,
@@ -140,6 +141,8 @@ interface PanelManagerProps {
     onAddDataLoader?: () => void;
     onAddChunker?: () => void;
     onSubmitForm: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void;
+    /** The open node form began (true) or finished (false) an in-place rename of its own. */
+    onInPlaceRenameChange?: (renaming: boolean) => void;
     onDiscardSuggestions: () => void;
     onSubPanel: (subPanel: SubPanel) => void;
     onUpdateExpressionField: (updatedExpressionField: ExpressionFormField) => void;
@@ -183,6 +186,7 @@ interface PanelManagerProps {
 }
 
 export function PanelManager(props: PanelManagerProps) {
+    const cloud = useCloudName();
     const {
         showSidePanel,
         sidePanelView,
@@ -225,6 +229,7 @@ export function PanelManager(props: PanelManagerProps) {
         onAddDataLoader,
         onAddChunker,
         onSubmitForm,
+        onInPlaceRenameChange,
         onDiscardSuggestions,
         onSubPanel,
         onUpdateExpressionField,
@@ -292,6 +297,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onImportDevantConn={onImportDevantConn}
                         onLinkDevantProject={onLinkDevantProject}
                         onRefreshDevantConnections={onRefreshDevantConnections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -313,6 +319,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onLoadMoreSection={onLoadMoreFunctionSection}
                         sectionsWithMore={functionSectionsWithMore}
                         loadingSections={loadingFunctionSections}
+                        cloudName={cloud}
                     />
                 );
 
@@ -327,6 +334,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Durable Workflows"}
                         searchPlaceholder={"Search durable workflows"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -342,6 +350,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Activities"}
                         searchPlaceholder={"Search activities"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -367,6 +376,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Natural Functions"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -383,6 +393,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"Data Mappers"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -398,6 +409,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search agents"}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -414,6 +426,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchModelProvider?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -444,6 +457,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSearchTextChange={(searchText) => onSearchVectorStore?.(searchText, FUNCTION_TYPE.REGULAR)}
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -476,6 +490,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -508,6 +523,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -531,7 +547,7 @@ export function PanelManager(props: PanelManagerProps) {
                         categories={[]}
                         onSelect={onSelectNode}
                         onClose={onClose}
-                        title={"WSO2 Cloud Knowledge Bases"}
+                        title={`${cloud} Knowledge Bases`}
                         searchPlaceholder={"Search knowledge bases"}
                         onBack={canGoBack ? onBack : undefined}
                         extraSection={wso2CloudKbListSection}
@@ -553,6 +569,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -585,6 +602,7 @@ export function PanelManager(props: PanelManagerProps) {
                         }
                         searchText={searchText}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -666,6 +684,7 @@ export function PanelManager(props: PanelManagerProps) {
                         title={"All Components"}
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
+                        cloudName={cloud}
                     />
                 );
 
@@ -683,13 +702,15 @@ export function PanelManager(props: PanelManagerProps) {
                         projectPath={projectPath}
                         editForm={editForm}
                         onSubmit={onSubmitForm}
+                        onInPlaceRenameChange={onInPlaceRenameChange}
                         showProgressIndicator={showProgressIndicator}
                         subPanelView={subPanel.view}
                         openSubPanel={onSubPanel}
                         updatedExpressionField={updatedExpressionField}
                         resetUpdatedExpressionField={onResetUpdatedExpressionField}
-                        //TODO: this should be merged with onSubmit prop
-                        handleOnFormSubmit={onSubmitForm}
+                        // Inserts a field's "+ New Variable" before this node. Kept apart from onSubmit:
+                        // not every form's save can take a variable (see FlowNodeForm).
+                        onSaveNewVariable={onSubmitForm}
                         navigateToPanel={onNavigateToPanel}
                     />
                     </>
@@ -708,6 +729,7 @@ export function PanelManager(props: PanelManagerProps) {
                         searchPlaceholder={"Search all components"}
                         onBack={canGoBack ? onBack : undefined}
                         onShowMoreFunctions={onShowMoreFunctions}
+                        cloudName={cloud}
                     />
                 );
 

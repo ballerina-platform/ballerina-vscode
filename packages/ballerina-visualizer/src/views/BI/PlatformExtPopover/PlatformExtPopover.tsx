@@ -17,15 +17,15 @@
  */
 
 import styled from "@emotion/styled";
+import type { OpenInConsoleParams } from "@wso2/wso2-cloud-client/contract";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { Codicon, Dropdown, Popover, ThemeColors, VSCodeColors, Button } from "@wso2/ui-toolkit";
 import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import {
     ICmdParamsBase,
     ICreateDirCtxCmdParams,
     IManageDirContextCmdParams,
-    IOpenInConsoleCmdParams,
     WICommandIds,
 } from "@wso2/wso2-platform-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -98,6 +98,7 @@ export interface DiagnosticsPopUpProps {
 export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
     const { isVisible, onClose, anchorEl, projectPath } = props;
     const { platformExtState, platformRpcClient, loginToDevant, handleLinkWorkspace } = usePlatformExtContext();
+    const cloud = useCloudName();
     const { rpcClient } = useRpcContext();
 
     const handleSignOut = () => {
@@ -145,23 +146,20 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
     };
 
     const openIntegrationInConsole = () => {
-        rpcClient.getCommonRpcClient().executeCommand({
-            commands: [
-                WICommandIds.OpenInConsole,
-                {
-                    componentFsPath: projectPath,
-                    component: platformExtState?.selectedComponent,
-                    newComponentParams: { buildPackLang: "ballerina" },
-                } as IOpenInConsoleCmdParams,
-            ],
-        });
+        const params: OpenInConsoleParams = {
+            componentFsPath: projectPath,
+            project: platformExtState?.selectedContext?.project,
+            component: platformExtState?.selectedIntegration?.integration,
+            newComponentParams: { buildPackLang: "ballerina" },
+        };
+        rpcClient.getCommonRpcClient().executeCommand({ commands: [WICommandIds.OpenInConsole, params] });
     };
 
     const handleIntegrationSelect = () => {
-        if (platformExtState?.components?.length === 0) {
+        if (platformExtState?.integrations?.length === 0) {
             return;
         }
-        if (platformExtState?.components?.length === 1) {
+        if (platformExtState?.integrations?.length === 1) {
             openIntegrationInConsole();
             return;
         }
@@ -172,10 +170,12 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                 detail: "Open the integration in WSO2 Integration Platform Console",
             },
             { kind: -1, label: "Associated Integrations" },
-            ...platformExtState?.components.map((item) => ({
-                label: item?.metadata?.name,
+            ...platformExtState?.integrations.map((item) => ({
+                label: item.integration.displayName || item.integration.name,
+                // The id tells two integrations with one display name apart.
+                detail: item.integration.id,
                 description:
-                    item.metadata?.id === platformExtState?.selectedComponent?.metadata?.id ? "Selected" : undefined,
+                    item.integration.id === platformExtState?.selectedIntegration?.integration.id ? "Selected" : undefined,
             })),
         ];
         rpcClient
@@ -189,11 +189,9 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                     openIntegrationInConsole();
                     return;
                 }
-                const selectedIntegration = platformExtState?.components.find(
-                    (env) => env.metadata.name === resp?.label,
-                );
+                const selectedIntegration = platformExtState?.integrations.find((item) => item.integration.id === resp?.detail);
                 if (selectedIntegration) {
-                    platformRpcClient.setSelectedComponent(selectedIntegration.metadata?.id || "");
+                    platformRpcClient.setSelectedIntegration(selectedIntegration.integration.id);
                 }
             });
     };
@@ -216,12 +214,12 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                 }}
             >
                 <PopupContainer>
-                    {platformExtState?.userInfo ? (
+                    {platformExtState?.session ? (
                         <>
                             <PanelItem>
                                 <PanelItemContent>
                                     <PanelItemTitle>Account</PanelItemTitle>
-                                    <PanelItemVal>{platformExtState?.userInfo?.userEmail}</PanelItemVal>
+                                    <PanelItemVal>{platformExtState?.session?.user.email ?? platformExtState?.session?.user.displayName}</PanelItemVal>
                                 </PanelItemContent>
                                 <ButtonGroup>
                                     <Button appearance="icon" tooltip="Sign Out" onClick={handleSignOut}>
@@ -234,7 +232,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                     <PanelItem>
                                         <PanelItemContent>
                                             <PanelItemTitle>Organization</PanelItemTitle>
-                                            <PanelItemVal>{platformExtState?.selectedContext?.org?.name}</PanelItemVal>
+                                            <PanelItemVal>{platformExtState?.session?.org.name}</PanelItemVal>
                                         </PanelItemContent>
                                     </PanelItem>
                                     <PanelItem>
@@ -242,15 +240,15 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                             <PanelItemTitle>Project</PanelItemTitle>
                                             <PanelItemValButton
                                                 onClick={handleSwitchProject}
-                                                title="Link with a different WSO2 Cloud project"
+                                                title={`Link with a different ${cloud} project`}
                                             >
-                                                {platformExtState?.selectedContext?.project?.name}
+                                                {platformExtState?.selectedContext?.project?.name ?? platformExtState?.selectedContext?.projectName}
                                             </PanelItemValButton>
                                         </PanelItemContent>
                                     </PanelItem>
                                     {projectPath && (
                                         <>
-                                            {platformExtState?.selectedComponent && (
+                                            {platformExtState?.selectedIntegration && (
                                                 <PanelItem>
                                                     <PanelItemContent>
                                                         <PanelItemTitle>Integration</PanelItemTitle>
@@ -258,7 +256,8 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                                             onClick={handleIntegrationSelect}
                                                             title="View Integration"
                                                         >
-                                                            {platformExtState?.selectedComponent?.metadata?.name}
+                                                            {platformExtState?.selectedIntegration?.integration.displayName ||
+                                                                platformExtState?.selectedIntegration?.integration.name}
                                                         </PanelItemValButton>
                                                     </PanelItemContent>
                                                 </PanelItem>
@@ -271,7 +270,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                                             {nonCriticalEnvs?.length > 1 ? (
                                                                 <PanelItemValButton
                                                                     onClick={handleEnvSelect}
-                                                                    title="Select a different WSO2 Cloud Environment"
+                                                                    title={`Select a different ${cloud} Environment`}
                                                                 >
                                                                     {platformExtState?.selectedEnv?.name}
                                                                 </PanelItemValButton>
@@ -287,14 +286,14 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                                 <PanelItem>
                                                     <PanelItemContent>
                                                         <PanelItemTitle style={{ marginBottom: 0 }}>
-                                                            Using {platformExtState?.devantConns?.list?.length} WSO2 Cloud{" "}
+                                                            Using {platformExtState?.devantConns?.list?.length} {cloud}{" "}
                                                             {platformExtState?.devantConns?.list?.length < 2
                                                                 ? "Connection"
                                                                 : "Connections"}
                                                         </PanelItemTitle>
 
                                                         <PanelItemVal>
-                                                            Connect to WSO2 Cloud <br />
+                                                            Connect to {cloud} <br />
                                                             while running or debugging
                                                         </PanelItemVal>
                                                     </PanelItemContent>
@@ -319,7 +318,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                                         <PanelItemVSCodeLink onClick={handleLinkWorkspace}>
                                             Link workspace
                                         </PanelItemVSCodeLink>{" "}
-                                        with a WSO2 Cloud project to activate cloud features
+                                        with a {cloud} project to activate cloud features
                                     </PanelItemVal>
                                 </PanelItem>
                             )}
