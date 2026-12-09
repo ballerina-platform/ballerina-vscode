@@ -1222,7 +1222,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
      * line breaks, because the Ballerina TOML parser (and so the runtime reading Config.toml) fails on a
      * {@code \n} or {@code \r} escape inside a single-line basic string. Escaped line breaks are kept where a real
      * one would change the value: right after the opening delimiter, where TOML drops a newline, and right after
-     * an escaped backslash, which the parser misreads as a line-ending backslash.
+     * an escaped backslash, which the parser misreads as a line-ending backslash. Leading whitespace, which the
+     * parser strips from multi-line content, is kept by escaping its first character.
      */
     private static String toTomlStringLiteral(String literal) {
         if (literal.length() < 2 || !literal.startsWith(DOUBLE_QUOTE) || !literal.endsWith(DOUBLE_QUOTE)) {
@@ -1248,7 +1249,14 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             }
             endsWithEscapedBackslash = escaped == '\\';
         }
-        return hasLineBreak ? TOML_MULTILINE_STRING_DELIMITER + multiline + TOML_MULTILINE_STRING_DELIMITER : literal;
+        if (!hasLineBreak) {
+            return literal;
+        }
+        // The parser strips leading whitespace from multi-line string content; escape it so it is kept.
+        if (!multiline.isEmpty() && Character.isWhitespace(multiline.charAt(0))) {
+            multiline.replace(0, 1, String.format("\\u%04X", (int) multiline.charAt(0)));
+        }
+        return TOML_MULTILINE_STRING_DELIMITER + multiline + TOML_MULTILINE_STRING_DELIMITER;
     }
 
     /**
