@@ -17,7 +17,7 @@
  */
 import { createContext, useContext } from "react"
 import { RecordCreatorContext } from "../types"
-import { TypeHelperCategory, TypeHelperItem, TypeHelperOperator } from "../TypeHelper";
+import { TypeHelperCategory, TypeHelperItem } from "../TypeHelper";
 import { AddImportItemResponse } from "@wso2/ballerina-core";
 
 const defaultContext: any = {}
@@ -25,7 +25,7 @@ const defaultContext: any = {}
 export const Context = createContext<RecordCreatorContext>(defaultContext);
 
 export type TypeHelperContext = {
-    // Whether the types or operators are being loaded
+    // Whether the types are being loaded
     loading?: boolean;
     // Whether the type browser is loading
     loadingTypeBrowser?: boolean;
@@ -37,8 +37,6 @@ export type TypeHelperContext = {
     importedTypes: TypeHelperCategory[];
     // Array of workspace types for the type helper
     workspaceTypes: TypeHelperCategory[];
-    // Array of operators for type helper
-    operators: TypeHelperOperator[];
     // Callback function to search the type helper
     onSearchTypeHelper: (searchText: string, isType: boolean) => void;
     // Array of types for the type browser
@@ -60,7 +58,6 @@ const defaultTypeHelperContext: TypeHelperContext = {
     basicTypes: [],
     importedTypes: [],
     workspaceTypes: [],
-    operators: [],
     typeBrowserTypes: [],
     onSearchTypeHelper: () => { },
     onSearchTypeBrowser: () => { },
