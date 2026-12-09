@@ -66,4 +66,31 @@ describe("A2A operations", () => {
         expect(core("get", "tasks/[string id]/subscribe")).toBe(false);
         expect(core("post", "tasks/[string id]/pushNotificationConfigs")).toBe(false);
     });
+
+    it("lists a JSON-RPC remote function as the same operation, named as it is on the wire", () => {
+        const described = (name: string) => {
+            const { group, title, method, path } = describeA2aOperation("", name);
+            return `${group} | ${title} | ${method} | ${path}`;
+        };
+        expect(described("sendMessage")).toBe("Core | Send message | RPC | SendMessage");
+        expect(described("getTask")).toBe("Core | Get task | RPC | GetTask");
+        expect(described("sendStreamingMessage")).toBe("Streaming | Stream message | RPC | SendStreamingMessage");
+        expect(described("subscribeToTask")).toBe("Streaming | Subscribe to task | RPC | SubscribeToTask");
+        expect(described("deleteTaskPushNotificationConfig"))
+            .toBe("Push notifications | Delete push notification config | RPC | DeleteTaskPushNotificationConfig");
+        expect(described("getExtendedAgentCard")).toBe("Agent card | Get extended agent card | RPC | GetExtendedAgentCard");
+    });
+
+    it("orders and groups the JSON-RPC operations like the HTTP+JSON ones", () => {
+        const order = (name: string) => describeA2aOperation("", name).order;
+        expect(order("sendMessage")).toBeLessThan(order("getTask"));
+        expect(order("getTask")).toBeLessThan(order("cancelTask"));
+        expect(order("sendStreamingMessage")).toBeLessThan(order("subscribeToTask"));
+        expect(describeA2aOperation("", "sendMessage").core).toBe(true);
+        expect(describeA2aOperation("", "sendStreamingMessage").core).toBe(false);
+    });
+
+    it("keeps a remote function it does not know under Other", () => {
+        expect(describeA2aOperation("", "ping")).toMatchObject({ group: "Other", title: "ping", method: "POST" });
+    });
 });

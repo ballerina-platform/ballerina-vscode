@@ -61,6 +61,11 @@ public interface AgentTriggerChannel {
         return List.of("ballerina/log");
     }
 
+    /** The imports the generated source needs for this filled form; by default the same for every form. */
+    default List<String> imports(Map<String, String> formValues) {
+        return imports();
+    }
+
     default boolean isSchemaDriven() {
         return true;
     }
