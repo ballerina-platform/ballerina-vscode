@@ -62,6 +62,12 @@ public record AgentTriggerContext(String emitAlias, String listenerVarName, Stri
     private static final String RUN_SLOT = "{{agentRun}}";
     private static final String ANSWER_TYPE_SLOT = "{{agentAnswerType}}";
     private static final String AS_TEXT_SLOT = "{{asText}}";
+    private static final String RUN_AND_LOG = """
+            {{agentAnswerType}} answer = check {{agentRun}};
+            log:printInfo("Agent answer", answer = answer);""";
+    private static final String START_AND_LOG = """
+            string instanceId = check {{agentRun}};
+            log:printInfo("Agent started", instanceId = instanceId);""";
     private static final String DURABLE_HELPERS_SLOT = "\n{{durableHelpers}}\n";
 
     private static final String DURABLE_HELPERS = """
@@ -134,6 +140,19 @@ public record AgentTriggerContext(String emitAlias, String listenerVarName, Stri
     /** Fills {@code source}'s agent slots for one request. */
     public String withAgentAnswer(String source, String queryExpr) {
         return withAnswerSlots(source.replace(RUN_SLOT, "%s(%s)".formatted(runTarget(), queryExpr)));
+    }
+
+    /**
+     * Runs the agent once and logs its answer; a durable agent's run returns only the started run's ID.
+     *
+     * @param sessionExpr the session to continue, or {@code null} for a new one each run
+     */
+    public String runAndLog(String queryExpr, String sessionExpr) {
+        if (isDurable()) {
+            return withAgentAnswer(START_AND_LOG, queryExpr);
+        }
+        return sessionExpr == null ? withAgentAnswer(RUN_AND_LOG, queryExpr)
+                : withAgentRun(RUN_AND_LOG, queryExpr, sessionExpr);
     }
 
     /** Whether the answer has a fixed type other than {@code string}, as a typed agent definition declares. */

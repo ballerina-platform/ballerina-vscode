@@ -16,9 +16,9 @@
  * under the License.
  */
 
-import { AgentEventChannel, AgentKind, AgentToolData, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
+import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
-import type { TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
+import { deleteComponentAt, removeAgentTrigger, type TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
 import { FormField } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
@@ -620,6 +620,39 @@ export const startAddAgentTrigger = (node: FlowNode, rpcClient: BallerinaRpcClie
     openAddAgentTrigger(rpcClient, agentVarName, kind === "durable" ? "ballerina" : node.codedata?.org, kind);
 };
 
+export const openServiceConfiguration = (rpcClient: BallerinaRpcClient, { documentUri, position }: AgentTriggerEdit) => {
+    void rpcClient.getVisualizerRpcClient().openView({
+        type: EVENT_TYPE.OPEN_VIEW,
+        location: { view: MACHINE_VIEW.BIServiceConfigView, documentUri, position },
+    });
+};
+
+// Asks for the form before opening the popup, so a schedule it cannot show goes straight to its configuration.
+export const startEditAgentTrigger = async (node: FlowNode, usage: AgentUsage, rpcClient: BallerinaRpcClient) => {
+    const agentName = agentVarNameOf(node);
+    const listenerName = usage.trigger?.listeners?.[0]?.symbol ?? usage.label;
+    if (!agentName || !listenerName) {
+        console.error("Cannot edit an agent trigger: missing agent variable name or listener");
+        return;
+    }
+    const agentKind = agentKindOf(node);
+    const agentOrgName = agentKind === "durable" ? "ballerina" : node.codedata?.org;
+    const edit: AgentTriggerEdit = {
+        listenerName,
+        documentUri: usage.trigger?.documentUri ?? usage.documentUri,
+        position: usage.trigger?.position ?? usage.position,
+    };
+    const form = await rpcClient.getServiceDesignerRpcClient().getServiceInitModel({
+        filePath: "", orgName: "ballerina", pkgName: SCHEDULE_MODULE, moduleName: SCHEDULE_MODULE,
+        listenerName, agentName, agentOrgName, agentKind,
+    }).catch((): undefined => undefined);
+    if (form?.serviceInitModel) {
+        openAddAgentTrigger(rpcClient, agentName, agentOrgName, agentKind, undefined, edit);
+    } else {
+        openServiceConfiguration(rpcClient, edit);
+    }
+};
+
 export const startAddDurableEventTrigger = (node: FlowNode, event: ToolData, rpcClient: BallerinaRpcClient) => {
     const agentVarName = agentVarNameOf(node);
     if (!agentVarName || !event?.name) {
@@ -652,14 +685,15 @@ export const openAddAgentTrigger = (
     agentName: string,
     agentOrgName?: string,
     agentKind?: AgentKind,
-    agentEvent?: AgentEventChannel
+    agentEvent?: AgentEventChannel,
+    editTrigger?: AgentTriggerEdit
 ) => {
     void rpcClient.getVisualizerRpcClient().openView({
         type: EVENT_TYPE.OPEN_VIEW,
         isPopup: true,
         location: {
             view: MACHINE_VIEW.BIAddAgentTrigger,
-            artifactInfo: { agentName, agentOrgName, agentKind, agentEvent },
+            artifactInfo: { agentName, agentOrgName, agentKind, agentEvent, editTrigger },
         },
     });
 };
@@ -1570,6 +1604,29 @@ export const resolveAuthConfig = async (
 
     return resolvedAuth;
 };
+
+export type TriggerRemoval = { run: () => Promise<unknown>; noun: "endpoint" | "trigger" };
+
+/** Asks to delete a trigger row and returns the edit that removes it, or nothing when the user cancels. */
+export async function confirmTriggerRemoval(
+    rpcClient: BallerinaRpcClient,
+    usage: AgentUsage
+): Promise<TriggerRemoval | undefined> {
+    if (usage.type === "automation") {
+        const choice = await rpcClient.getCommonRpcClient().showInformationModal({
+            message: "Are you sure you want to delete the automation?",
+            detail: "The automation and all of its steps will be deleted. The agent will no longer run when the integration starts.",
+            items: ["Delete Automation"],
+        });
+        return choice === "Delete Automation"
+            ? { run: () => deleteComponentAt(rpcClient, usage.label, usage.documentUri, usage.position), noun: "trigger" }
+            : undefined;
+    }
+    const choice = usage.trigger && await confirmTriggerDeletion(rpcClient, usage);
+    return choice
+        ? { run: () => removeAgentTrigger(rpcClient, usage.trigger, choice), noun: choice === "endpoint" ? "endpoint" : "trigger" }
+        : undefined;
+}
 
 export async function confirmTriggerDeletion(
     rpcClient: BallerinaRpcClient,

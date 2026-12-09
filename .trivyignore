@@ -42,8 +42,11 @@ CVE-2026-118764
 # fix is published.
 CVE-2026-140006
 
-# ws unbounded automatic pong responses. Fixed in 8.23.0. The transitive copies
-# are overridden in pnpm-config.json; the remaining 8.21.0 is a direct
-# dependency of the submodule's vscode-webview-bridge, which an override cannot
-# change. Remove once the submodule bumps ws to 8.23.0.
-CVE-2026-140009
+# glob ignore-option brace-expansion bypass. Fixed only in 14.0.6; no backport
+# to the 7.x line. glob@7 is pulled in only by build and test tooling (jest,
+# storybook 6, tslint, rimraf, copyfiles, @vscode/vsce, mocha, node-gyp, and
+# vscode-tmgrammar-test in packages/ballerina-grammar). The extension's own
+# glob dependency is already 14.0.6. glob 8+ dropped the callback API these
+# consumers call, so 7.x cannot be forced onto 14 via an override. Remove once
+# those consumers move to glob 14 or a 7.x fix is published.
+CVE-2026-144291

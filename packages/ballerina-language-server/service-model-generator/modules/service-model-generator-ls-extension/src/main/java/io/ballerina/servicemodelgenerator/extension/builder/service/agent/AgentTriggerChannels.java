@@ -35,19 +35,21 @@ public final class AgentTriggerChannels {
     private static final String EVENT_TRIGGER_KIND = "event";
     private static final String FILE_TRIGGER_KIND = "file";
 
-    private static final Map<String, AgentTriggerChannel> BESPOKE = Map.of(
-            key(AiChatChannel.ORG_NAME, AiChatChannel.MODULE_NAME), new AiChatChannel(),
-            key(WhatsAppBusinessChannel.ORG_NAME, WhatsAppBusinessChannel.MODULE_NAME),
-            new WhatsAppBusinessChannel(),
-            key(TelegramChannel.ORG_NAME, TelegramChannel.MODULE_NAME), new TelegramChannel(),
-            key(GoogleChatChannel.ORG_NAME, GoogleChatChannel.MODULE_NAME), new GoogleChatChannel(),
-            key(HttpAgentTriggerChannel.ORG_NAME, HttpAgentTriggerChannel.MODULE_NAME),
-            new HttpAgentTriggerChannel(),
-            key(VoiceAgentChannel.ORG_NAME, VoiceAgentChannel.MODULE_NAME), new VoiceAgentChannel(),
-            key(FoundryChannel.ORG_NAME, FoundryChannel.MODULE_NAME), new FoundryChannel(),
-            key(AgentManagerChannel.ORG_NAME, AgentManagerChannel.MODULE_NAME), new AgentManagerChannel(),
-            key(AgentCoreChannel.ORG_NAME, AgentCoreChannel.MODULE_NAME), new AgentCoreChannel(),
-            key(A2aChannel.ORG_NAME, A2aChannel.MODULE_NAME), new A2aChannel());
+    private static final Map<String, AgentTriggerChannel> BESPOKE = Map.ofEntries(
+            Map.entry(key(AiChatChannel.ORG_NAME, AiChatChannel.MODULE_NAME), new AiChatChannel()),
+            Map.entry(key(WhatsAppBusinessChannel.ORG_NAME, WhatsAppBusinessChannel.MODULE_NAME),
+                    new WhatsAppBusinessChannel()),
+            Map.entry(key(TelegramChannel.ORG_NAME, TelegramChannel.MODULE_NAME), new TelegramChannel()),
+            Map.entry(key(GoogleChatChannel.ORG_NAME, GoogleChatChannel.MODULE_NAME), new GoogleChatChannel()),
+            Map.entry(key(HttpAgentTriggerChannel.ORG_NAME, HttpAgentTriggerChannel.MODULE_NAME),
+                    new HttpAgentTriggerChannel()),
+            Map.entry(key(VoiceAgentChannel.ORG_NAME, VoiceAgentChannel.MODULE_NAME), new VoiceAgentChannel()),
+            Map.entry(key(FoundryChannel.ORG_NAME, FoundryChannel.MODULE_NAME), new FoundryChannel()),
+            Map.entry(key(AgentManagerChannel.ORG_NAME, AgentManagerChannel.MODULE_NAME), new AgentManagerChannel()),
+            Map.entry(key(AgentCoreChannel.ORG_NAME, AgentCoreChannel.MODULE_NAME), new AgentCoreChannel()),
+            Map.entry(key(A2aChannel.ORG_NAME, A2aChannel.MODULE_NAME), new A2aChannel()),
+            Map.entry(key(ScheduleChannel.ORG_NAME, ScheduleChannel.MODULE_NAME), new ScheduleChannel()),
+            Map.entry(key(AutomationChannel.ORG_NAME, AutomationChannel.MODULE_NAME), new AutomationChannel()));
 
     private AgentTriggerChannels() {
     }
@@ -74,6 +76,11 @@ public final class AgentTriggerChannels {
         AgentTriggerChannel channel = listedChannel(trigger.orgName(), trigger.moduleName(), trigger.type());
         return channel == null ? trigger
                 : trigger.withAgentTrigger(channel.kind().name(), channel.deletionScope().name());
+    }
+
+    public static boolean isPackageless(String orgName, String moduleName) {
+        AgentTriggerChannel channel = bespoke(orgName, moduleName);
+        return channel != null && !channel.isPackage();
     }
 
     public static String kindOf(String orgName, String moduleName, String triggerKind) {

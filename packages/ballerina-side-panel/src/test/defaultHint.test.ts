@@ -21,7 +21,7 @@
 
 import type { InputType } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
-import { getDefaultHint } from "../components/editors/defaultHint";
+import { displayPlaceholder, getDefaultHint } from "../components/editors/defaultHint";
 
 const field = (partial: Partial<FormField>): FormField => partial as FormField;
 
@@ -103,5 +103,32 @@ describe("getDefaultHint", () => {
 
     it.each(["()", "object {}", " () "])("states no default for %p", defaultValue => {
         expect(getDefaultHint(field({ types: [expression], defaultValue }))).toBeUndefined();
+    });
+});
+
+describe("displayPlaceholder", () => {
+    it("shows Default for an empty record", () => {
+        expect(displayPlaceholder(field({ types: [expression], placeholder: "{}" }))).toBe("Default");
+    });
+
+    it.each(["()", "[]", "\"\"", "object {}", "new ()", "true", "false", "0", "0.0", "0.0d", " () "])(
+        "hides the literal %p", placeholder => {
+            expect(displayPlaceholder(field({ types: [expression], placeholder }))).toBe("");
+        });
+
+    it.each(["4096", "0.5", "\"localhost\"", "How can I help?", "", undefined])("keeps %p", placeholder => {
+        expect(displayPlaceholder(field({ types: [expression], placeholder }))).toBe(placeholder);
+    });
+
+    // Ollama `mirostat`: a `0|1|2` select whose default option the placeholder names.
+    it.each(["0", "true", "\"\""])("keeps %p when it names a dropdown option", placeholder => {
+        const options = [{ label: placeholder, value: placeholder }, { label: "1", value: "1" }];
+        expect(displayPlaceholder(field({ types: [select(options), expression], placeholder }))).toBe(placeholder);
+    });
+
+    it("is stable once applied", () => {
+        const record = field({ types: [expression], placeholder: "{}" });
+        record.placeholder = displayPlaceholder(record);
+        expect(displayPlaceholder(record)).toBe("Default");
     });
 });

@@ -157,10 +157,14 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         if (channel.isEmpty() || (channel.get().isSchemaDriven() && triggerModel.isEmpty())) {
             return super.addServiceInitSource(context);
         }
-        ModulePartNode rootNode = context.document().syntaxTree().rootNode();
         Map<String, String> formValues = flattenFormValues(filledModel.getProperties());
         AgentRunShape runShape = AgentRunShape.of(context.semanticModel(),
                 ModuleInfo.from(context.document().module().descriptor()), formValues.get(AGENT_NAME_PROPERTY));
+        Optional<Map<String, List<TextEdit>>> own = channel.get().ownEdits(context, formValues, runShape);
+        if (own.isPresent()) {
+            return own.get();
+        }
+        ModulePartNode rootNode = context.document().syntaxTree().rootNode();
         Map<String, List<TextEdit>> edits = new LinkedHashMap<>(buildEdits(filledModel, triggerModel.orElse(null),
                 channel.get(), rootNode, moduleRoots(context, rootNode), context.filePath(), runShape));
         if (isDurableChat(channel.get(), formValues)) {

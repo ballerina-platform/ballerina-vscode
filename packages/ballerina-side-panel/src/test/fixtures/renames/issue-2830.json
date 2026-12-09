@@ -1,0 +1,169 @@
+{
+  "issue": "wso2/product-integrator#2830",
+  "description": "A form's node range after in-place renames and host refreshes. The range the rename log gives must cover the node's text where the source now has it.",
+  "cases": [
+    {
+      "name": "a rename to a longer name, with text after the node on its line",
+      "file": "connections.bal",
+      "source": "import ballerina/http;\n\nfinal http:Client httpClient = check new (serverUrl); // keep\nfinal http:Client other = check new (\"q\");\n",
+      "node": "final http:Client httpClient = check new (serverUrl);",
+      "steps": [
+        {
+          "rename": [
+            "httpClient",
+            "petStoreHttpClient"
+          ]
+        }
+      ],
+      "expect": "final http:Client petStoreHttpClient = check new (serverUrl);"
+    },
+    {
+      "name": "a rename to a shorter name, with text after the node on its line",
+      "file": "connections.bal",
+      "source": "import ballerina/http;\n\nfinal http:Client httpClient = check new (serverUrl); // keep\nfinal http:Client other = check new (\"q\");\n",
+      "node": "final http:Client httpClient = check new (serverUrl);",
+      "steps": [
+        {
+          "rename": [
+            "httpClient",
+            "pc"
+          ]
+        }
+      ],
+      "expect": "final http:Client pc = check new (serverUrl);"
+    },
+    {
+      "name": "two renames in a row on the node's line",
+      "file": "data_mappings.bal",
+      "source": "function transformPerson(Person person, Address address) returns Employee => {};\n",
+      "node": "Address address",
+      "steps": [
+        {
+          "rename": [
+            "transformPerson",
+            "toEmp"
+          ]
+        },
+        {
+          "rename": [
+            "person",
+            "p"
+          ]
+        }
+      ],
+      "expect": "Address address"
+    },
+    {
+      "name": "a rename whose reference on the same line moves what follows",
+      "file": "functions.bal",
+      "source": "function f(int a, int b = a, string c = \"hi\") {\n}\n",
+      "node": "string c = \"hi\"",
+      "steps": [
+        {
+          "rename": [
+            "a",
+            "abc"
+          ]
+        }
+      ],
+      "expect": "string c = \"hi\""
+    },
+    {
+      "name": "a host that rebuilds its range on every render from what it read at load",
+      "file": "config.bal",
+      "source": "configurable string serverUrl = \"u\"; // keep\n",
+      "node": "configurable string serverUrl = \"u\";",
+      "steps": [
+        {
+          "rename": [
+            "serverUrl",
+            "serviceEndpointUrl"
+          ]
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "expect": "configurable string serviceEndpointUrl = \"u\";"
+    },
+    {
+      "name": "renames that cancel out, then a re-read over the same span",
+      "file": "connections.bal",
+      "source": "import ballerina/http;\n\nfinal http:Client httpClient = check new (serverUrl); // keep\nfinal http:Client other = check new (\"q\");\n",
+      "node": "final http:Client httpClient = check new (serverUrl);",
+      "steps": [
+        {
+          "rename": [
+            "httpClient",
+            "httpClientX"
+          ]
+        },
+        {
+          "renameOutside": [
+            "serverUrl",
+            "urlABCDE"
+          ]
+        },
+        {
+          "reread": true
+        }
+      ],
+      "expect": "final http:Client httpClientX = check new (urlABCDE);"
+    },
+    {
+      "name": "a rename the log does not see, then a re-read over a new span",
+      "file": "connections.bal",
+      "source": "import ballerina/http;\n\nfinal http:Client httpClient = check new (serverUrl); // keep\nfinal http:Client other = check new (\"q\");\n",
+      "node": "final http:Client httpClient = check new (serverUrl);",
+      "steps": [
+        {
+          "renameOutside": [
+            "serverUrl",
+            "endpoint"
+          ]
+        },
+        {
+          "reread": true
+        },
+        {
+          "rename": [
+            "httpClient",
+            "c"
+          ]
+        }
+      ],
+      "expect": "final http:Client c = check new (endpoint);"
+    },
+    {
+      "name": "a host refresh while the rename is in flight",
+      "file": "connections.bal",
+      "source": "import ballerina/http;\n\nfinal http:Client httpClient = check new (serverUrl); // keep\nfinal http:Client other = check new (\"q\");\n",
+      "node": "final http:Client httpClient = check new (serverUrl);",
+      "steps": [
+        {
+          "refreshInFlight": [
+            "httpClient",
+            "petStoreHttpClient"
+          ]
+        }
+      ],
+      "expect": "final http:Client petStoreHttpClient = check new (serverUrl);"
+    },
+    {
+      "name": "a host range named by an absolute path, renames tagged with the relative one",
+      "file": "agents.bal",
+      "hostFile": "/work/app/agents.bal",
+      "source": "final mcp:Toolkit tools = check new (\"http://x\"); // keep\n",
+      "node": "final mcp:Toolkit tools = check new (\"http://x\");",
+      "steps": [
+        {
+          "rename": [
+            "tools",
+            "weatherTools"
+          ]
+        }
+      ],
+      "expect": "final mcp:Toolkit weatherTools = check new (\"http://x\");"
+    }
+  ]
+}

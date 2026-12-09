@@ -22,7 +22,7 @@ import { AIMachineStateValue, AIPanelPrompt, AIMachineEventType, AIMachineContex
 import { AiPanelWebview } from './webview';
 import { extension } from '../../BalExtensionContext';
 import { clearAuthCredentials, getAccessToken, getLoginMethod } from '../../utils/ai/auth';
-import { describeCloudAccess, getPlatformGate, onDidChangeCloudSessions, readCloudAccess } from '../../utils/cloud-auth';
+import { describeCloudAccess, getPlatformGate, onDidChangeCloudSignIn, readCloudAccess } from '../../utils/cloud-auth';
 import { checkToken, initiateDevantAuth, logout, validateApiKey, validateAwsCredentials, validateVertexAiCredentials, validateAnthropicAwsCredentials } from './utils';
 import {
     isDevantUserLoggedIn,
@@ -492,9 +492,6 @@ const aiMachine = createMachine<AIMachineContext, AIMachineSendableEvent>({
     }
 });
 
-// Whether WSO2 Integrator was signed in when the session listener last looked.
-let platformLoggedIn = false;
-
 const isInSsoFlow = (): boolean => {
     const state = aiStateService.getSnapshot().value;
     return typeof state === 'object' && 'Authenticating' in state && (state as any).Authenticating === 'ssoFlow';
@@ -510,7 +507,6 @@ const completeSsoSignIn = async (): Promise<void> => {
         throw new Error(reason);
     }
     await storeBiIntelCredentials(secrets);
-    platformLoggedIn = true;
     aiStateService.send(AIMachineEventType.COMPLETE_AUTH);
 };
 
@@ -661,9 +657,8 @@ const setupPlatformExtensionListener = () => {
                 return;
             }
 
-            // Signing in and out replaces the session, which VS Code reports to any extension; the
-            // gate tells which way it went. A connected API could not be subscribed to while signed out.
-            platformLoggedIn = gate.isLoggedIn();
+            // Signing in and out replaces the session, which VS Code reports to any extension.
+            // A connected API could not be subscribed to while signed out.
             const onLoginChange = async (wiLoggedIn: boolean) => {
                 const copilotState = aiStateService.getSnapshot().value;
 
@@ -697,13 +692,7 @@ const setupPlatformExtensionListener = () => {
                 }
             };
             disposePlatformLoginListener?.dispose();
-            disposePlatformLoginListener = onDidChangeCloudSessions(() => {
-                const isLoggedIn = gate.isLoggedIn();
-                if (isLoggedIn !== platformLoggedIn) {
-                    platformLoggedIn = isLoggedIn;
-                    void onLoginChange(isLoggedIn);
-                }
-            });
+            disposePlatformLoginListener = onDidChangeCloudSignIn(gate, (isLoggedIn) => void onLoginChange(isLoggedIn));
             platformListenerSetUp = true;
             platformListenerSetupInProgress = false;
             extensionChangeDisposable?.dispose();

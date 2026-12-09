@@ -22,6 +22,7 @@ import { Button, Icon, RequiredFormInput, ThemeColors, Tooltip } from "@wso2/ui-
 import { capitalize } from "./utils";
 import styled from "@emotion/styled";
 import { FieldTypeChip } from "./FieldTypeChip";
+import { FieldDescription } from "./FieldDescription";
 import { FIELD_INPUT_GAP, FIELD_RADIUS } from "./MultiModeExpressionEditor/ChipExpressionEditor/constants";
 import { BASE_CHIP_STYLES, BASE_ICON_STYLES, CHIP_TEXT_STYLES, DEFAULT_CHIP_COLOR } from "./MultiModeExpressionEditor/ChipExpressionEditor/chipStyles";
 
@@ -42,11 +43,9 @@ const Label = styled.div`
     margin-bottom: 4px;
 `;
 
-const Description = styled.div`
-    font-family: var(--font-family);
-    color: var(--vscode-list-deemphasizedForeground);
+// Styles FieldDescription's own container, so no margin is left behind when it renders nothing.
+const Description = styled(FieldDescription)`
     margin-top: 4px;
-    color: var(--vscode-list-deemphasizedForeground);
     margin-bottom: 4px;
     text-align: left;
 `;
@@ -206,7 +205,7 @@ export function ReadonlyField(props: ReadonlyFieldProps) {
                 {!field.optional && <RequiredFormInput />}
                 <FieldTypeChip types={field.types} />
             </Label>
-            {field.documentation && <Description>{field.documentation}</Description>}
+            <Description documentation={field.documentation} testId={`readonly-field-${field.key}-description`} />
             <InputContainer>
                 {isExpression && (
                     <ExpressionRibbon>

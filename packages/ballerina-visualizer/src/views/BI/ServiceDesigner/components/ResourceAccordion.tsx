@@ -68,6 +68,7 @@ const AccordionHeader = styled.div<HeaderProps>`
 const MethodSection = styled.div`
     display: flex;
     gap: 4px;
+    min-width: 0;
 `;
 
 const ButtonSection = styled.div<ButtonSectionProps>`
@@ -90,11 +91,25 @@ const MethodSubtitle = styled.span`
     color: var(--vscode-descriptionForeground);
 `;
 
-const MethodBox = styled.div`
+const MethodDescription = styled.span`
+    align-self: center;
+    margin-left: 12px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+`;
+
+type MethodBoxProps = {
+    minWidth?: number;
+};
+
+const MethodBox = styled.div<MethodBoxProps>`
     display: flex;
     justify-content: center;
     height: 25px;
-    min-width: 70px;
+    min-width: ${(p: MethodBoxProps) => p.minWidth ?? 70}px;
     width: auto;
     margin-left: 0px;
     text-align: center;
@@ -140,9 +155,11 @@ export function getColorByMethod(method: string) {
 export interface ResourceAccordionProps {
     functionModel: FunctionModel;
     method?: string;
-    goToSource: (resource: FunctionModel) => void;
+    goToSource?: (resource: FunctionModel) => void;
+    /** Omit to hide the edit button. */
     onEditResource?: (resource: FunctionModel) => void;
-    onDeleteResource?: (resource: FunctionModel) => void;
+    /** Omit to hide the delete button. A returned promise that rejects puts the row back. */
+    onDeleteResource?: (resource: FunctionModel) => void | Promise<void>;
     onResourceImplement: (resource: FunctionModel) => void;
     deletionTypeLabel?: string;
     /** Grays out the edit button even when the resource is otherwise editable (nothing to configure). */
@@ -150,10 +167,20 @@ export interface ResourceAccordionProps {
     badgeColor?: string;
     title?: string;
     subtitle?: string;
+    /** A one-line, plain-language summary shown after the name. */
+    description?: string;
+    /**
+     * Shows the function name in the badge, in place of a badge label and a separate name. For rows whose badges
+     * would all read the same (e.g. "Event"), so the name is what tells them apart.
+     */
+    nameInBadge?: boolean;
 }
 
+// Wide enough for the usual handler names (onConnect), so the descriptions after the badges line up.
+const NAME_BADGE_MIN_WIDTH = 96;
+
 export function ResourceAccordion(params: ResourceAccordionProps) {
-    const { functionModel, method, goToSource, onEditResource, onDeleteResource, onResourceImplement, deletionTypeLabel, editDisabled, badgeColor, title, subtitle } = params;
+    const { functionModel, method, goToSource, onEditResource, onDeleteResource, onResourceImplement, deletionTypeLabel, editDisabled, badgeColor, title, subtitle, description, nameInBadge } = params;
 
     const [isOpen, setIsOpen] = useState(false);
     const [isConfirmOpen, setConfirmOpen] = useState(false);
@@ -172,7 +199,7 @@ export function ResourceAccordion(params: ResourceAccordionProps) {
 
     const handleShowDiagram = (e: Event) => {
         e.stopPropagation(); // Stop the event propagation
-        goToSource(functionModel);
+        goToSource?.(functionModel);
     };
 
     const handleEditResource = (e: React.MouseEvent<HTMLElement | SVGSVGElement>) => {
@@ -190,17 +217,17 @@ export function ResourceAccordion(params: ResourceAccordionProps) {
         handleOpenConfirm();
     };
 
-    const handleConfirm = (status: boolean) => {
+    const handleConfirm = async (status: boolean) => {
+        setConfirmOpen(false);
+        setConfirmEl(null);
         if (status) {
             setIsDeleting(true);
             try {
-                onDeleteResource && onDeleteResource(functionModel);
+                await onDeleteResource?.(functionModel);
             } catch (error) {
                 setIsDeleting(false);
             }
         }
-        setConfirmOpen(false);
-        setConfirmEl(null);
     };
 
     const handleResourceImplement = () => {
@@ -215,11 +242,15 @@ export function ResourceAccordion(params: ResourceAccordionProps) {
         <AccordionContainer data-testid="service-agent-view-resource">
             <AccordionHeader onClick={handleResourceImplement}>
                 <MethodSection>
-                    <MethodBox style={resolvedBadgeColor ? { backgroundColor: resolvedBadgeColor } : undefined}>
-                        {badge}
+                    <MethodBox
+                        minWidth={nameInBadge ? NAME_BADGE_MIN_WIDTH : undefined}
+                        style={resolvedBadgeColor ? { backgroundColor: resolvedBadgeColor } : undefined}
+                    >
+                        {nameInBadge ? functionModel.name.value : badge}
                     </MethodBox>
-                    <MethodPath>{title ?? toDisplayPath(functionModel.name.value)}</MethodPath>
+                    {!nameInBadge && <MethodPath>{title ?? toDisplayPath(functionModel.name.value)}</MethodPath>}
                     {subtitle && <MethodSubtitle>{subtitle}</MethodSubtitle>}
+                    {description && <MethodDescription>{description}</MethodDescription>}
                 </MethodSection>
                 {functionModel &&
                     <ButtonSection>

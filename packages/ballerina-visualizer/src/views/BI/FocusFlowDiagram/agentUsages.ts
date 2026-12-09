@@ -37,7 +37,7 @@ import {
 } from "@wso2/ballerina-core";
 // Imported from its own module: the barrel pulls in an LS transport jest cannot load.
 import { agentUsageKey } from "@wso2/ballerina-core/lib/interfaces/bi";
-import { isVoiceAgentService } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
+import { attachedListenerName, isVoiceAgentService, SCHEDULE_MODULE, scheduledRunFunctions } from "@wso2/ballerina-core/lib/icons/brand-icon-registry";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 
 function iconUrl(icon?: string | IconDescriptor): string | undefined {
@@ -152,7 +152,7 @@ function entryPointTrigger(
     label: string,
     location: CDLocation
 ): AgentUsageTrigger {
-    const entryPoints = [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])];
+    const entryPoints = [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)];
     const wired = entryPoints.filter((fn) => (fn.connections?.length ?? 0) > 0 || (fn.workflows?.length ?? 0) > 0);
     return {
         ...trigger,
@@ -190,7 +190,8 @@ export function delegatedAgentUuids(model: CDModel): Set<string> {
 }
 
 function mentionedByHandler(service: CDService, uuid: string): boolean {
-    return [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])].some((fn) => fn.connections?.includes(uuid));
+    return [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+        .some((fn) => fn.connections?.includes(uuid));
 }
 
 function parentAgentUsages(model: CDModel, uuid: string): AgentUsage[] {
@@ -226,6 +227,7 @@ interface ServiceRows {
     isAgentChat: boolean;
     isVoiceChat: boolean;
     isHttp: boolean;
+    scheduleLabel?: string;
     tryIt?: AgentUsageTryIt;
     scopedTrigger: (rowLabel: string, location: CDLocation) => AgentUsageTrigger | undefined;
     serviceTrigger?: AgentUsageTrigger;
@@ -235,8 +237,10 @@ function serviceRows(model: CDModel, service: CDService, uuid: string, scope?: A
     const trigger = scope ? triggerFor(model, service) : undefined;
     const memberScoped = scope === "ENTRY_POINT" || scope === "ENTRY_POINT_BODY";
     const isVoiceChat = isVoiceAgentService(service.type, iconUrl(service.icon));
+    const isSchedule = modulePrefix(service.type) === SCHEDULE_MODULE;
     return {
-        subLabel: isVoiceChat && !service.absolutePath ? VOICE_SERVICE_LABEL : serviceSubLabel(service),
+        subLabel: isSchedule ? "Schedule" : isVoiceChat && !service.absolutePath ? VOICE_SERVICE_LABEL : serviceSubLabel(service),
+        scheduleLabel: isSchedule ? attachedListenerName(model, service) : undefined,
         name: serviceName(service),
         isAgentChat: modulePrefix(service.type) === "ai",
         isVoiceChat,
@@ -268,7 +272,7 @@ function resourceUsage(service: CDService, resource: CDResourceFunction, rows: S
 }
 
 function remoteUsage(service: CDService, fn: CDFunction, rows: ServiceRows): AgentUsage {
-    const rowLabel = rows.isVoiceChat ? VOICE_CHAT_LABEL : fn.name;
+    const rowLabel = rows.isVoiceChat ? VOICE_CHAT_LABEL : rows.scheduleLabel ?? fn.name;
     return {
         label: rowLabel,
         serviceLabel: rows.subLabel,
@@ -281,6 +285,7 @@ function remoteUsage(service: CDService, fn: CDFunction, rows: ServiceRows): Age
         position: toPosition(fn.location),
         trigger: rows.scopedTrigger(rowLabel, fn.location),
         tryIt: rows.tryIt,
+        editLabel: rows.scheduleLabel ? "Edit Schedule" : undefined,
     };
 }
 
@@ -319,7 +324,7 @@ function usagesForService(
         }
     }
 
-    for (const fn of service.remoteFunctions ?? []) {
+    for (const fn of [...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]) {
         if (runsAgent(fn, uuid, delegated)) {
             usages.push(remoteUsage(service, fn, rows));
         }
@@ -395,9 +400,8 @@ export function findAgentUsages(
     const automation = model.automation;
     if (automation && runsAgent(automation, uuid, delegated)) {
         usages.push({
-            label: automation.displayName || automation.name,
+            label: "Automation",
             type: "automation",
-            typeLabel: "Automation",
             documentUri: automation.location.filePath,
             position: toPosition(automation.location),
         });
@@ -429,7 +433,8 @@ function durableUsagesForService(model: CDModel, service: CDService, uuid: strin
     const rows = serviceRows(model, service, uuid, scope);
     return [
         ...(service.resourceFunctions ?? []).flatMap((resource) => durableRows(resource, uuid, resourceUsage(service, resource, rows))),
-        ...(service.remoteFunctions ?? []).flatMap((fn) => durableRows(fn, uuid, remoteUsage(service, fn, rows))),
+        ...[...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+            .flatMap((fn) => durableRows(fn, uuid, remoteUsage(service, fn, rows))),
     ];
 }
 
@@ -455,16 +460,16 @@ export function findDurableAgentUsages(model: CDModel, agent: AgentRef, triggerS
     const touches = (fn: DurableCaller) => Boolean(fn.workflows?.includes(uuid) || fn.workflowSendData?.[uuid]?.length);
     const services = (model.services ?? [])
         .filter((service) => !isGeneratedChatService(service.location?.filePath))
-        .filter((service) => [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? [])].some(touches));
+        .filter((service) => [...(service.resourceFunctions ?? []), ...(service.remoteFunctions ?? []), ...scheduledRunFunctions(service)]
+            .some(touches));
     const usages = groupByChannel(services).flatMap((service) =>
         durableUsagesForService(model, service, uuid, triggerScopes?.get(modulePrefix(service.type))));
 
     const automation = model.automation;
     if (automation?.workflows?.includes(uuid)) {
         usages.push({
-            label: automation.displayName || automation.name,
+            label: "Automation",
             type: "automation",
-            typeLabel: "Automation",
             documentUri: automation.location.filePath,
             position: toPosition(automation.location),
         });

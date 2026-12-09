@@ -24,6 +24,8 @@ let refusal: unknown;
 let cloudSignInEnabled = true;
 jest.mock("../utils/cloud-auth", () => ({
     getCloudEnvName: () => "prod-eu",
+    getCloudPlatform: () => undefined,
+    currentCloudName: () => "Choreo Cloud",
     withPlatformAPI: async () => {
         throw refusal;
     },

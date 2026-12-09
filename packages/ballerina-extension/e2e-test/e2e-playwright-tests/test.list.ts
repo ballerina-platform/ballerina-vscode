@@ -71,6 +71,7 @@ import directoryIntegration from './file-integration/directory.spec';
 import functionArtifact from './other-artifacts/function.spec';
 import naturalFunctionArtifact from './other-artifacts/np.spec';
 import connections from './connections/connections.spec';
+import inPlaceRename from './in-place-rename/in-place-rename.spec';
 
 import configuration from './configuration/configuration.spec';
 import typeTest from './type-editor/type.spec';
@@ -121,8 +122,10 @@ import projectExplorer from './project-explorer/project-explorer.spec';
 
 test.describe.configure({ mode: 'default' });
 
-test.beforeAll(async () => {
-    if (fs.existsSync(videosFolder)) {
+test.beforeAll(async ({ }, testInfo) => {
+    // Playwright starts a new worker after a failure and runs this hook again, so clear the videos only
+    // in the run's first worker. CI runners start empty, and CI's re-run step must keep the first run's videos.
+    if (!process.env.CI && testInfo.workerIndex === 0 && fs.existsSync(videosFolder)) {
         fs.rmSync(videosFolder, { recursive: true, force: true });
     }
     console.log('\n' + '='.repeat(80));
@@ -169,6 +172,10 @@ test.describe('Ballerina E2E Group 1', { tag: '@group1' }, async () => {
 
     // <----File Integration Test---->
     test.describe(ftpIntegration);
+
+    // <----Workflow Test---->
+    // The human task role fields, moved from Group 2 so its retries do not push it past the job timeout.
+    test.describe(workflowRoleFields);
 });
 
 test.describe('Ballerina E2E Group 2', { tag: '@group2' }, async () => {
@@ -203,7 +210,6 @@ test.describe('Ballerina E2E Group 2', { tag: '@group2' }, async () => {
     test.describe(projectExplorer);
 
     // <----Workflow Test---->
-    test.describe(workflowRoleFields);
     test.describe(workflowRuntimeSection);
     // The durable agent's event, human task, send-event and Generate forms (wso2/product-integrator#2809-#2811).
     test.describe(durableAgentForms);
@@ -258,6 +264,7 @@ test.describe('Ballerina E2E Group 4', { tag: '@group4' }, async () => {
     test.describe(testExplorer);
 
     test.describe(connections);
+    test.describe(inPlaceRename);
 });
 
 // Each workflow docs page followed as written; differences from the page are reported as doc-finding annotations.

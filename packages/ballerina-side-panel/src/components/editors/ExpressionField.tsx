@@ -110,9 +110,6 @@ const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
     );
 };
 
-// A nil default is code, not text a user could type; a text field shows it as empty.
-const NIL_DEFAULT = "()";
-
 export const getEditorConfiguration = (inputMode: InputMode) => {
     switch (inputMode) {
         case InputMode.EXP:
@@ -264,7 +261,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
                 onRemove={onRemove}
                 isInExpandedMode={isInExpandedMode}
                 configuration={getEditorConfiguration(inputMode)}
-                placeholder={field.placeholder === NIL_DEFAULT ? undefined : field.placeholder}
+                placeholder={field.placeholder}
                 onLoadingStateChange={onLoadingStateChange}
                 onNormalizeValue={onNormalizeValue}
                 disabled={disabled}
