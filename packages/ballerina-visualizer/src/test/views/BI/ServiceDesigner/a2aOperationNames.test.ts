@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { a2aPathOf, describeA2aOperation } from "../../../../views/BI/ServiceDesigner/a2aOperationNames";
+import { a2aPathOf, describeA2aOperation, groupFunctions, siblingFilePath } from "../../../../views/BI/ServiceDesigner/a2aOperationNames";
 
 describe("A2A operations", () => {
     it("writes path parameters as {name} and drops escapes", () => {
@@ -92,5 +92,23 @@ describe("A2A operations", () => {
 
     it("keeps a remote function it does not know under Other", () => {
         expect(describeA2aOperation("", "ping")).toMatchObject({ group: "Other", title: "ping", method: "POST" });
+    });
+
+    it("picks the operations of a group out of a service, whichever binding it serves", () => {
+        const op = (kind: string, name: string, accessor?: string, enabled = true) =>
+            ({ kind, enabled, name: { value: name }, accessor: accessor ? { value: accessor } : undefined });
+        const rpc = [op("REMOTE", "sendMessage"), op("REMOTE", "sendStreamingMessage"),
+            op("REMOTE", "subscribeToTask"), op("DEFAULT", "init")];
+        expect(groupFunctions(rpc, "Streaming").map((m) => m.name.value)).toEqual(["sendStreamingMessage", "subscribeToTask"]);
+        const rest = [op("RESOURCE", "message\\:stream", "post"), op("RESOURCE", "tasks/[string id]/subscribe", "get"),
+            op("RESOURCE", "message\\:send", "post"), op("RESOURCE", "tasks/[string id]/pushNotificationConfigs", "post", false)];
+        expect(groupFunctions(rest, "Streaming")).toHaveLength(2);
+        expect(groupFunctions(rest, "Push notifications")).toHaveLength(0);
+    });
+
+    it("finds a file next to the service's", () => {
+        expect(siblingFilePath("/work/pkg/main.bal", "agents.bal")).toBe("/work/pkg/agents.bal");
+        expect(siblingFilePath("C:\\work\\pkg\\main.bal", "agents.bal")).toBe("C:\\work\\pkg\\agents.bal");
+        expect(siblingFilePath("main.bal", "agents.bal")).toBe("agents.bal");
     });
 });

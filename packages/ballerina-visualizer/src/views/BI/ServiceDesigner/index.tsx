@@ -71,6 +71,7 @@ import {
 import { getTryItAIDefaultPromptService, getTryItDropdownOptions, TryItOptionValue, TryItQuickPickItem } from "../shared/tryIt";
 import { ServiceModelError } from "./ServiceModelError";
 import { A2aOperations } from "./A2aOperations";
+import { SHARED_SERVICES, groupFunctions, siblingFilePath } from "./a2aOperationNames";
 
 const LoadingContainer = styled.div`
     display: flex;
@@ -694,13 +695,35 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
         setShowForm(true);
     };
 
+    // The services of an agent that are served from one HTTP listener publish one Agent Card, so they must define the
+    // same capabilities: a group is deleted from every one of them, or the project fails to start.
+    const sharedA2aServices = (): string[] => (serviceModel?.properties?.[SHARED_SERVICES]?.values ?? []) as string[];
+
+    const deleteA2aGroup = async (models: FunctionModel[], group: string) => {
+        const siblings: FunctionModel[] = [];
+        for (const reference of sharedA2aServices()) {
+            const [fileName, startLine, startOffset, endLine, endOffset] = reference.split("|");
+            const lineRange: LineRange = {
+                fileName,
+                startLine: { line: Number(startLine), offset: Number(startOffset) },
+                endLine: { line: Number(endLine), offset: Number(endOffset) },
+            };
+            const sibling = await rpcClient
+                .getServiceDesignerRpcClient()
+                .getServiceModelFromCode({ filePath: siblingFilePath(filePath, fileName), codedata: { lineRange } });
+            siblings.push(...groupFunctions(sibling?.service?.functions ?? [], group));
+        }
+        await deleteFunctions([...models, ...siblings]);
+    };
+
     const handleFunctionDelete = async (model: FunctionModel) => {
         await deleteFunctions([model]);
     };
 
     const deleteFunctions = async (models: FunctionModel[]) => {
         const lastFirst = [...models].sort(
-            (a, b) => b.codedata.lineRange.startLine.line - a.codedata.lineRange.startLine.line
+            (a, b) => a.codedata.lineRange.fileName.localeCompare(b.codedata.lineRange.fileName)
+                || b.codedata.lineRange.startLine.line - a.codedata.lineRange.startLine.line
         );
         for (const model of lastFirst) {
             const component: ComponentInfo = {
@@ -1280,7 +1303,8 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                     ) : serviceModel.moduleName === "a2a" ? (
                                         <A2aOperations
                                             handlers={enabledHandlers}
-                                            onDeleteGroup={deleteFunctions}
+                                            onDeleteGroup={deleteA2aGroup}
+                                            shared={sharedA2aServices().length > 0}
                                             onImplement={handleOpenDiagram}
                                         />
                                     ) : (

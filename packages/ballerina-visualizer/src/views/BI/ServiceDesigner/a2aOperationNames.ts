@@ -77,3 +77,27 @@ export function describeA2aOperation(
         core: known?.group === CORE,
     };
 }
+
+// The service property the language server fills with the other A2A services on the same HTTP listener, each as
+// `fileName|startLine|startOffset|endLine|endOffset`.
+export const SHARED_SERVICES = "sharedServices";
+
+interface Operation {
+    enabled?: boolean;
+    kind?: string;
+    accessor?: { value?: string };
+    name?: { value?: string };
+}
+
+/** The operations of a service that belong to a group. */
+export function groupFunctions<T extends Operation>(functions: T[], group: string): T[] {
+    return functions.filter((model) =>
+        model.enabled && (model.kind === "REMOTE" || model.kind === "RESOURCE")
+        && describeA2aOperation(model.accessor?.value, model.name?.value).group === group);
+}
+
+/** The path of a file that sits next to the given one. */
+export function siblingFilePath(filePath: string, fileName: string): string {
+    const slash = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
+    return slash < 0 ? fileName : filePath.slice(0, slash + 1) + fileName;
+}

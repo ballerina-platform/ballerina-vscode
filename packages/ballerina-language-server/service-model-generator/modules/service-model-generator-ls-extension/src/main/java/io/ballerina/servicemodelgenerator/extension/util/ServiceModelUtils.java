@@ -40,6 +40,7 @@ import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.modelgenerator.commons.ServiceDeclaration;
 import io.ballerina.modelgenerator.commons.ServiceTypeFunction;
 import io.ballerina.projects.Project;
+import io.ballerina.servicemodelgenerator.extension.builder.service.agent.A2aSharedServices;
 import io.ballerina.servicemodelgenerator.extension.connector.TriggerPropertiesRegistry;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.Function;
@@ -760,6 +761,7 @@ public class ServiceModelUtils {
 
         extractServicePathInfo(serviceNode, serviceModel);
         updateAnnotationAttachmentProperty(serviceNode, serviceModel);
+        A2aSharedServices.addTo(serviceModel, serviceNode, context);
         return serviceModel;
     }
 
