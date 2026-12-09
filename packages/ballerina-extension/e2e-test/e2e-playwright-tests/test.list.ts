@@ -74,6 +74,7 @@ import connections from './connections/connections.spec';
 import inPlaceRename from './in-place-rename/in-place-rename.spec';
 
 import configuration from './configuration/configuration.spec';
+import configurableMultilineValue from './configuration/configurable-multiline-value.spec';
 import typeTest from './type-editor/type.spec';
 import typeExplorerNavigationTest from './type-editor/type-explorer-navigation.spec';
 import serviceClassEditingTest from './type-editor/service-class-editing.spec';
@@ -227,6 +228,7 @@ test.describe('Ballerina E2E Group 3', { tag: '@group3' }, async () => {
     // <----Other Artifacts Test---->
     test.describe.skip(naturalFunctionArtifact); // TODO: Enable this once the ballerina version is switchable
     test.describe(configuration);
+    test.describe(configurableMultilineValue);
 
     // <----Import Integration Test---->
     test.describe.skip(importIntegration);
