@@ -57,6 +57,8 @@ export function AddConnectionPopupContent(props: Props) {
     const [isSearching, setIsSearching] = useState(false);
     const [fetchingInfo, setFetchingInfo] = useState(false);
     const [filterType, setFilterType] = useState<"All" | "Standard" | "Organization">("All");
+    // Set when the last connector search failed, so the list says so instead of "No connectors found".
+    const [searchFailed, setSearchFailed] = useState(false);
 
     const fetchConnectors = useCallback((filter?: boolean) => {
         setFetchingInfo(true);
@@ -78,8 +80,14 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .then(async (model) => {
                 console.log(">>> bi connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
-                setConnectors(model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
+                setSearchFailed(!!model?.errorMsg || !Array.isArray(model?.categories));
+                setConnectors(Array.isArray(model?.categories) ? model.categories : []);
+            })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                setSearchFailed(true);
+                setConnectors([]);
             })
             .finally(() => {
                 setIsSearching(false);
@@ -112,13 +120,13 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .then(async (model) => {
                 console.log(">>> bi searched connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
 
                 // When searching, the API might return a flat array of connectors instead of categories
                 // Check if categories exist and have the proper structure (with items arrays)
                 let normalizedCategories: Category[] = [];
 
-                if (model.categories && Array.isArray(model.categories)) {
+                if (model?.categories && Array.isArray(model.categories)) {
                     // Check if the first item is a category (has items) or a connector (has codedata)
                     const firstItem = model.categories[0];
                     if (firstItem && "items" in firstItem && Array.isArray(firstItem.items)) {
@@ -137,7 +145,13 @@ export function AddConnectionPopupContent(props: Props) {
                 }
 
                 console.log(">>> normalized categories for search", normalizedCategories);
+                setSearchFailed(!!model?.errorMsg || !Array.isArray(model?.categories));
                 setConnectors(normalizedCategories);
+            })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                setSearchFailed(true);
+                setConnectors([]);
             })
             .finally(() => {
                 setIsSearching(false);
@@ -476,7 +490,17 @@ export function AddConnectionPopupContent(props: Props) {
                 )}
                 {!isLoading && (!filteredCategories || filteredCategories.length === 0) && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", padding: "24px" }}>
-                        {filterType === "Organization" ? (
+                        {searchFailed ? (
+                            <Typography
+                                variant="body2"
+                                sx={{
+                                    color: ThemeColors.ON_SURFACE_VARIANT,
+                                    fontSize: selectionOnly ? "13px" : undefined,
+                                }}
+                            >
+                                Couldn't load connectors. Close and reopen this panel to try again.
+                            </Typography>
+                        ) : filterType === "Organization" ? (
                             <>
                                 <BodyTinyInfo
                                     style={{
