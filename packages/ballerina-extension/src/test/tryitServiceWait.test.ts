@@ -22,11 +22,13 @@ jest.mock("os", () => ({ ...jest.requireActual("os"), platform: () => "darwin" }
 jest.mock("../utils", () => ({ debug: jest.fn() }));
 
 // The service counts as started once `ps` lists its process and `lsof` shows it listening.
-const shell = { listening: false };
+const shell = { listening: false, polls: 0 };
 
 jest.mock("child_process", () => ({
-    exec: (_cmd: string, cb: (error: Error | null, stdout: string) => void) =>
-        cb(null, shell.listening ? "java 4242 java -XX:HeapDumpPath=/project" : ""),
+    exec: (_cmd: string, cb: (error: Error | null, stdout: string) => void) => {
+        shell.polls++;
+        cb(null, shell.listening ? "java 4242 java -XX:HeapDumpPath=/project" : "");
+    },
     execSync: () => (shell.listening ? "p4242\nn*:9090" : ""),
 }));
 
@@ -52,6 +54,7 @@ function track(wait: Promise<void>) {
 beforeEach(() => {
     jest.useFakeTimers();
     shell.listening = false;
+    shell.polls = 0;
     terminateListeners = [];
     disposed = 0;
     jest.spyOn(vscode.debug, "onDidTerminateDebugSession").mockImplementation(((listener: TerminateListener) => {
@@ -73,7 +76,7 @@ describe("waitForBallerinaService", () => {
         expect(wait.done).toBe(false);
 
         shell.listening = true;
-        await jest.advanceTimersByTimeAsync(200);
+        await jest.advanceTimersByTimeAsync(600);
         expect(wait).toEqual({ done: true, error: undefined });
         expect(disposed).toBe(1);
     });
@@ -98,6 +101,20 @@ describe("waitForBallerinaService", () => {
         expect(wait.done).toBe(false);
         endSession(run.id);
         await jest.advanceTimersByTimeAsync(200);
+    });
+
+    // Each poll spawns `ps` (and `lsof` per match), so the wait must not keep the first ten
+    // seconds' rate for two minutes.
+    it("polls every 100 ms for ten seconds, then every 500 ms", async () => {
+        track(waitForBallerinaService("/project"));
+
+        await jest.advanceTimersByTimeAsync(10_000);
+        const firstTenSeconds = shell.polls;
+        await jest.advanceTimersByTimeAsync(10_000);
+
+        expect(firstTenSeconds).toBeGreaterThanOrEqual(95);
+        expect(shell.polls - firstTenSeconds).toBeLessThanOrEqual(21);
+        await jest.advanceTimersByTimeAsync(110_000);
     });
 
     it("gives up after two minutes", async () => {

@@ -27,7 +27,7 @@ import { clientManager, findRunningBallerinaProcesses, handleError, waitForBalle
 import { buildHurlCellsFromOASSpec } from "./hurl-builder";
 import { BIDesignModelResponse, EVENT_TYPE, isSamePath, MACHINE_VIEW, OpenAPISpec, ProjectInfo } from "@wso2/ballerina-core";
 import { getProjectWorkingDirectory } from "../../utils/file-utils";
-import { startDebugging } from "../editor-support/activator";
+import { startDebuggingSession } from "../editor-support/activator";
 import { v4 as uuidv4 } from "uuid";
 import { createGraphqlView } from "../../views/graphql";
 import { openView, StateMachine } from "../../stateMachine";
@@ -639,9 +639,12 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
         }
 
         clearTerminal();
-        const started = await startDebugging(Uri.file(projectDir), false, false, true);
+        const session = await startDebuggingSession(Uri.file(projectDir), false, false, true);
+        if (!session) {
+            return false;
+        }
 
-        const newProcesses = await waitForBallerinaService(projectDir, started ? vscode.debug.activeDebugSession : undefined).then(() => {
+        const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
             return findRunningBallerinaProcesses(projectDir);
         });
 
@@ -689,10 +692,13 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
                 // Execute the run command
                 clearTerminal();
-                const started = await startDebugging(Uri.file(projectDir), false, false, true);
+                const session = await startDebuggingSession(Uri.file(projectDir), false, false, true);
+                if (!session) {
+                    return false;
+                }
 
                 // Wait for the Ballerina service(s) to start
-                const newProcesses = await waitForBallerinaService(projectDir, started ? vscode.debug.activeDebugSession : undefined).then(() => {
+                const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
                     return findRunningBallerinaProcesses(projectDir);
                 });
 

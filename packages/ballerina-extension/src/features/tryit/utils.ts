@@ -271,7 +271,11 @@ export async function getPortConflictMessage(projectPath: string, port: number):
 }
 
 const SERVICE_START_TIMEOUT_MS = 120_000;
-const SERVICE_POLL_INTERVAL_MS = 100;
+// Each poll spawns `ps`, and a blocking `lsof` per matched process: poll often for the first ten
+// seconds, when most services come up, and less often after that.
+const SERVICE_FAST_POLL_MS = 100;
+const SERVICE_FAST_POLL_PERIOD_MS = 10_000;
+const SERVICE_SLOW_POLL_MS = 500;
 
 /**
  * Waits until a Ballerina process for `projectDir` listens on a port. Building and starting an
@@ -287,7 +291,8 @@ export async function waitForBallerinaService(projectDir: string, session?: vsco
     });
 
     try {
-        const deadline = Date.now() + SERVICE_START_TIMEOUT_MS;
+        const startedAt = Date.now();
+        const deadline = startedAt + SERVICE_START_TIMEOUT_MS;
         while (Date.now() < deadline) {
             const runningProcesses = await findRunningBallerinaProcesses(projectDir);
             if (runningProcesses.length > 0) {
@@ -296,7 +301,8 @@ export async function waitForBallerinaService(projectDir: string, session?: vsco
             if (sessionEnded) {
                 throw new Error('The run ended before the Ballerina service(s) started');
             }
-            await new Promise(resolve => setTimeout(resolve, SERVICE_POLL_INTERVAL_MS));
+            const interval = Date.now() - startedAt < SERVICE_FAST_POLL_PERIOD_MS ? SERVICE_FAST_POLL_MS : SERVICE_SLOW_POLL_MS;
+            await new Promise(resolve => setTimeout(resolve, interval));
         }
         throw new Error('Timed out waiting for Ballerina service(s) to start');
     } finally {
