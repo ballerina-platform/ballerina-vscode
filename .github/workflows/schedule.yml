@@ -747,7 +747,9 @@ jobs:
       - name: "Failure Notification"
         uses: ./.github/actions/failure-notification
         with:
-          title: "Nightly Build Failed"
+          # Tag succeeds only when every gating job passed, so a failure with Tag green means only
+          # the non-gating CodeQL scan failed and the nightly was still published.
+          title: ${{ needs.Tag.result == 'success' && 'Nightly CodeQL Scan Failed (nightly published)' || 'Nightly Build Failed' }}
           run_id: ${{ github.run_id }}
           chat_api: ${{ secrets.EDITOR_TEAM_CHAT_API }}
           repository: ${{ github.repository }}

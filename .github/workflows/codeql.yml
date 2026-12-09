@@ -9,6 +9,12 @@ on:
         type: string
         default: ''
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to scan, for example a staging/* branch. Defaults to the selected branch.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -121,16 +127,24 @@ jobs:
           ANALYZE_RESULT: ${{ needs.analyze.result }}
         run: |
           set -euo pipefail
-          count=$(gh api --method GET --paginate "repos/${GITHUB_REPOSITORY}/code-scanning/alerts" \
+          # The alerts API returns 404 for a ref with no analysis yet, for example when every
+          # language failed on a new staging/* branch. Report that instead of exiting.
+          if alerts=$(gh api --method GET --paginate "repos/${GITHUB_REPOSITORY}/code-scanning/alerts" \
             -f tool_name=CodeQL -f state=open -f per_page=100 -f "ref=${REF}" \
-            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number' | wc -l | tr -d ' ')
+            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number'); then
+            count=$(printf '%s' "${alerts}" | grep -c . || true)
+          else
+            count="unknown (the alerts query failed, for example because this ref has no analysis yet)"
+          fi
           echo "Open high or critical CodeQL alerts on ${REF}: ${count}"
+          # The Security tab opens on the default branch, so filter it to the scanned branch.
+          branch=$(jq -rn --arg b "${REF#refs/heads/}" '$b | @uri')
           {
             echo "### Open high or critical CodeQL alerts on \`${REF}\`: ${count}"
             if [ "${ANALYZE_RESULT}" != "success" ]; then
               echo "At least one language's analysis did not succeed (${ANALYZE_RESULT}), so this count is incomplete."
             fi
-            echo "Details: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/code-scanning"
+            echo "Details: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/security/code-scanning?query=is%3Aopen+branch%3A${branch}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${ANALYZE_RESULT}" != "success" ]; then
             echo "::warning::At least one language's analysis did not succeed (${ANALYZE_RESULT}); the count is incomplete."
