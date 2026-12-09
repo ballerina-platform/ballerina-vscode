@@ -19,7 +19,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { Form } from '@wso2/playwright-vscode-tester';
-import { addArtifact, BI_INTEGRATOR_LABEL, clickTreeItemAction, domClick, initTest, logStep, newProjectPath, page } from '../utils/helpers';
+import { addArtifact, BI_INTEGRATOR_LABEL, clickTreeItemAction, domClick, getWebview, initTest, logStep, newProjectPath, page } from '../utils/helpers';
 import { ConfigEditor, ProjectExplorer } from '../utils/pages';
 
 // wso2/product-integrator#1513: typing a multiline value into a string configurable used to pile up
@@ -84,6 +84,9 @@ export default function createTests() {
             logStep('Reopen the Configurable Variables view and verify the value read back');
             const projectExplorer = new ProjectExplorer(page.page);
             await projectExplorer.goToOverview();
+            // Navigating while the overview is still loading is dropped, so wait for it to be ready first.
+            const overview = await getWebview(BI_INTEGRATOR_LABEL, page);
+            await overview.getByRole('button', { name: /Add Artifact/i }).waitFor({ timeout: 30000 });
             await clickTreeItemAction(page.page, /^Configurations/, 'View Configuration');
             const reopenedEditor = new ConfigEditor(page.page, BI_INTEGRATOR_LABEL);
             await reopenedEditor.init();
