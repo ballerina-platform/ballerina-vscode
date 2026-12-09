@@ -24,7 +24,7 @@ import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { Actions, DeployIcon, Dot, MarkBox, PlayLabel, Row, Spinner, Stack } from "../shared";
 import { ErrorText, Muted } from "../AgentManagerConfigFields";
 import { timeAgo } from "../AgentManagerSection";
-import { BuiltNotDeployed, DeployWizard } from "./DeployWizard";
+import { BuiltNotDeployed, ConfigureInConsole, DeployBuildButton, DeployWizard, UnsetConfigsNotice } from "./DeployWizard";
 import {
     DeployBackend, DeployCandidate, DeployedApp, DeployRun, DeployStatus, DeployTarget, deployLabels, isAgentTarget, isRunning, openDeployLink, runStepLabel, undeployedCommit,
     useDeployBackend, useDeployStatus, useRefreshDeployStatus,
@@ -140,7 +140,15 @@ interface DeployTargetCardProps {
     deployDisabledReason?: string;
 }
 
-function RunProgress({ target, run, onShow }: { target: DeployTarget; run: DeployRun; onShow: () => void }) {
+interface RunProgressProps {
+    target: DeployTarget;
+    run: DeployRun;
+    unsetConfigs?: DeployStatus["unsetConfigs"];
+    onShow: () => void;
+    onConfigure: () => void;
+}
+
+function RunProgress({ target, run, unsetConfigs, onShow, onConfigure }: RunProgressProps) {
     const index = run.steps.findIndex((step) => step.state === "running");
     const current = run.steps[Math.max(index, 0)];
     const percent = Math.min(100, Math.max(index, 0) * STEP_WEIGHT + ((current.percent ?? 0) * STEP_WEIGHT) / 100);
@@ -152,6 +160,8 @@ function RunProgress({ target, run, onShow }: { target: DeployTarget; run: Deplo
                 <Muted style={{ marginLeft: "auto" }}>{index + 1} of {run.steps.length}</Muted>
             </Row>
             <ProgressTrack><ProgressFill percent={percent} /></ProgressTrack>
+            {unsetConfigs && <UnsetConfigsNotice configs={unsetConfigs} starting />}
+            {unsetConfigs && <Actions><ConfigureInConsole onClick={onConfigure} /></Actions>}
             <VSCodeLink onClick={onShow}>Show Progress</VSCodeLink>
         </Stack>
     );
@@ -164,40 +174,71 @@ interface PushToRedeployProps {
     onCommitAndPush: () => void;
     onSourceControl: () => void;
     onRebuild?: () => void;
+    /** Another action on the card comes first, such as setting required configurations. */
+    secondary?: boolean;
 }
 
-function PushToRedeploy({ pendingChanges, busy, onCommitAndPush, onSourceControl, onRebuild }: PushToRedeployProps) {
+function PushToRedeploy({ pendingChanges, busy, onCommitAndPush, onSourceControl, onRebuild, secondary }: PushToRedeployProps) {
+    const appearance = secondary ? "secondary" : "primary";
     return (
         <Stack style={{ gap: 8 }}>
             <Muted style={{ fontSize: 12 }}>{pendingChanges ? "Commit and push your changes to redeploy." : "Push a commit to build and deploy it."}</Muted>
             {pendingChanges && (
                 <Actions style={{ columnGap: 12 }}>
-                    <Button appearance="primary" disabled={busy} onClick={onCommitAndPush}>Commit and Push</Button>
+                    <Button key={appearance} appearance={appearance} disabled={busy} onClick={onCommitAndPush}>Commit and Push</Button>
                     <VSCodeLink onClick={onSourceControl}>Open Source Control</VSCodeLink>
                 </Actions>
             )}
-            {!pendingChanges && onRebuild && <BuildAndDeploy busy={busy} onClick={onRebuild} />}
+            {!pendingChanges && onRebuild && <BuildAndDeploy busy={busy} onClick={onRebuild} secondary={secondary} />}
         </Stack>
     );
 }
 
-const BuildAndDeploy = ({ busy, onClick }: { busy: boolean; onClick: () => void }) => (
-    <Actions><Button appearance="primary" disabled={busy} onClick={onClick}>{busy ? "Starting…" : "Build and Deploy"}</Button></Actions>
+// vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one.
+const BuildAndDeploy = ({ busy, onClick, secondary }: { busy: boolean; onClick: () => void; secondary?: boolean }) => (
+    <Actions>
+        <Button key={String(!!secondary)} appearance={secondary ? "secondary" : "primary"} disabled={busy} onClick={onClick}>{busy ? "Starting…" : "Build and Deploy"}</Button>
+    </Actions>
 );
+
+interface ReadyBuildProps {
+    commit: string;
+    unsetConfigs?: DeployStatus["unsetConfigs"];
+    busy: boolean;
+    onDeploy: () => void;
+    onConfigure: () => void;
+}
+
+function ReadyBuild({ commit, unsetConfigs, busy, onDeploy, onConfigure }: ReadyBuildProps) {
+    return (
+        <Stack style={{ gap: 8 }}>
+            <Muted style={{ fontSize: 12 }}>Build {commit} is ready to deploy.</Muted>
+            {unsetConfigs && <UnsetConfigsNotice configs={unsetConfigs} />}
+            <Actions>
+                {unsetConfigs && <ConfigureInConsole onClick={onConfigure} />}
+                <DeployBuildButton secondary={!!unsetConfigs} busy={busy} label={busy ? "Deploying…" : "Deploy Build"} onClick={onDeploy} />
+            </Actions>
+        </Stack>
+    );
+}
 
 interface DeployedStateProps {
     status: DeployStatus;
     deployed: DeployedApp;
     isAgent: boolean;
     busy: boolean;
-    on: Record<"deployBuild" | "commitAndPush" | "sourceControl" | "tryIt" | "copyEndpoint" | "console", () => void> & { rebuild?: () => void };
+    on: Record<"deployBuild" | "commitAndPush" | "sourceControl" | "tryIt" | "copyEndpoint" | "console" | "configure", () => void> & { rebuild?: () => void };
 }
+
+// An agent's missing values are its running deployment's, which Agent Manager reports active though the agent can't start: Try It can't work.
+const deploymentLacksValues = (status: DeployStatus, isAgent: boolean) => isAgent && !!status.unsetConfigs && (!!status.pendingChanges || !status.built);
 
 function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStateProps) {
     const newBuild = !status.pendingChanges && status.built;
     const newCommit = !status.pendingChanges && !newBuild && on.rebuild ? undeployedCommit(status) : undefined;
-    // The card keeps one primary action: pushing changes or deploying a newer build comes before the deployment's own.
-    const mainAction = status.pendingChanges || newBuild || newCommit ? "secondary" : "primary";
+    const unsetConfigs = !newBuild ? status.unsetConfigs : undefined;
+    // The card keeps one primary action: setting values, pushing changes or deploying a newer build comes before the deployment's own.
+    const mainAction = status.pendingChanges || newBuild || newCommit || unsetConfigs ? "secondary" : "primary";
     return (
         <>
             <Stack style={{ gap: 4 }}>
@@ -208,29 +249,37 @@ function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStatePro
                 </Row>
                 {!status.pendingChanges && !newBuild && !newCommit && <Muted style={{ fontSize: 12 }}>Up to date with {deployed.branch}</Muted>}
             </Stack>
-            {status.pendingChanges && <PushToRedeploy pendingChanges busy={busy} onCommitAndPush={on.commitAndPush} onSourceControl={on.sourceControl} />}
-            {newBuild && (
+            {unsetConfigs && (
                 <Stack style={{ gap: 8 }}>
-                    <Muted style={{ fontSize: 12 }}>Build {newBuild.commit} is ready to deploy.</Muted>
-                    <Actions><Button appearance="primary" disabled={busy} onClick={on.deployBuild}>{busy ? "Deploying…" : "Deploy Build"}</Button></Actions>
+                    <UnsetConfigsNotice configs={unsetConfigs} />
+                    <Actions><ConfigureInConsole onClick={on.configure} /></Actions>
                 </Stack>
+            )}
+            {status.pendingChanges && (
+                <PushToRedeploy pendingChanges secondary={!!unsetConfigs} busy={busy} onCommitAndPush={on.commitAndPush} onSourceControl={on.sourceControl} />
+            )}
+            {newBuild && (
+                <ReadyBuild commit={newBuild.commit} unsetConfigs={status.unsetConfigs} busy={busy} onDeploy={on.deployBuild} onConfigure={on.configure} />
             )}
             {newCommit && (
                 <Stack style={{ gap: 8 }}>
                     <Muted style={{ fontSize: 12 }}>Commit {newCommit} on {deployed.branch} is not deployed.</Muted>
-                    <BuildAndDeploy busy={busy} onClick={on.rebuild!} />
+                    <BuildAndDeploy busy={busy} onClick={on.rebuild!} secondary={!!unsetConfigs} />
                 </Stack>
             )}
-            <Actions>
-                {isAgent ? (
-                    <Button appearance={mainAction} onClick={on.tryIt}>
-                        <PlayLabel>Try It</PlayLabel>
-                    </Button>
-                ) : (
-                    <Button appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
-                )}
-                <Button appearance="secondary" onClick={on.console}>View in Console</Button>
-            </Actions>
+            {!deploymentLacksValues(status, isAgent) && (
+                <Actions>
+                    {/* vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one. */}
+                    {isAgent ? (
+                        <Button key={mainAction} appearance={mainAction} onClick={on.tryIt}>
+                            <PlayLabel>Try It</PlayLabel>
+                        </Button>
+                    ) : (
+                        <Button key={mainAction} appearance={mainAction} onClick={on.copyEndpoint}>Copy Endpoint URL</Button>
+                    )}
+                    <Button appearance="secondary" onClick={on.console}>View in Console</Button>
+                </Actions>
+            )}
         </>
     );
 }
@@ -253,7 +302,9 @@ const linkedRebuild = (status: DeployStatus, backend: DeployBackend, rebuild: ()
 
 // The menu holds only what the card's body doesn't already show as a button.
 function cardMenu(status: DeployStatus, isAgent: boolean, canDeployBuild: boolean, on: Record<"redeploy" | "copyEndpoint" | "console" | "signOut", () => void> & { rebuild?: () => void }) {
-    const consoleButtonShown = !isRunning(status) && ((!!status.built && canDeployBuild) || !!status.deployed);
+    const builtCard = !!status.built && canDeployBuild && !(status.deployed && status.built.state === "built");
+    // Where Configure in Console takes the body's console button, View in Console moves here.
+    const consoleButtonShown = !isRunning(status) && (builtCard ? !status.unsetConfigs : !!status.deployed && !deploymentLacksValues(status, isAgent));
     // A linked integration redeploys by building its branch again; the wizard would create another one.
     const redeploy = status.linked ? (!isRunning(status) && on.rebuild) : on.redeploy;
     return [
@@ -326,24 +377,28 @@ export function DeployTargetCard({ target, projectPath, projectTitle, noun, acti
         signOut: () => session(false),
     });
 
+    const configure = () => open("openDeploymentSettings");
     const body = () => {
         if (status.error) {
             return <ErrorText role="alert">{status.error}</ErrorText>;
         }
         if (status.registered && status.built && !isRunning(status)) {
-            return <BuiltNotDeployed built={status.built} busy={busy} rebuild onDeploy={rebuildAgent} onConsole={() => open("openInConsole")} />;
+            return <BuiltNotDeployed built={status.built} busy={busy} rebuild onDeploy={rebuildAgent} onConsole={() => open("openInConsole")} onConfigure={configure} />;
         }
         if (isRunning(status)) {
-            return <RunProgress target={target} run={status.run!} onShow={() => setWizardOpen(true)} />;
+            return <RunProgress target={target} run={status.run!} unsetConfigs={status.unsetConfigs} onShow={() => setWizardOpen(true)} onConfigure={configure} />;
         }
         if (status.built && !(deployed && status.built.state === "built") && deployBackend.deployBuild) {
             const retryBuild = status.built.state === "buildFailed" ? rebuildLinked : undefined;
-            return <BuiltNotDeployed built={status.built} busy={busy} rebuild={!!retryBuild} onDeploy={retryBuild ?? deployBuild} onConsole={() => open("openInConsole")} />;
+            return (
+                <BuiltNotDeployed built={status.built} unsetConfigs={status.unsetConfigs} busy={busy} rebuild={!!retryBuild} onDeploy={retryBuild ?? deployBuild}
+                    onConsole={() => open("openInConsole")} onConfigure={configure} />
+            );
         }
         if (deployed) {
             return (
                 <DeployedState status={status} deployed={deployed} isAgent={isAgent} busy={busy} on={{
-                    deployBuild, rebuild: rebuildLinked, commitAndPush, sourceControl: openSourceControl, tryIt: () => open("openTryIt"), copyEndpoint, console: () => open("openInConsole"),
+                    deployBuild, rebuild: rebuildLinked, commitAndPush, sourceControl: openSourceControl, tryIt: () => open("openTryIt"), copyEndpoint, console: () => open("openInConsole"), configure,
                 }} />
             );
         }

@@ -30,7 +30,7 @@ import { configs, reconcileAgentConfigs, usedConfigs } from "../agent-manager/bi
 import { agentManagerCloudConsoleUrl, onCloudAgentManager } from "../agent-manager/auth";
 import { api as agentManagerApi, consoleOrgUrl, envVariables } from "../agent-manager/client";
 import { changesOutside, comesAfter, isExposed, LOCAL_ONLY_FILES, localOnlyNotes, preparationState, pushBlocker, readFacts } from "../agent-manager/github";
-import { commitAndPush, hasAmpImport, readPreparation } from "../agent-manager/flows";
+import { commitAndPush, hasAmpImport, missingConfigNames, readPreparation } from "../agent-manager/flows";
 import { ensureMcpEndpoint } from "../agent-manager/mcp-publish";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import { StateMachine } from "../../stateMachine";
@@ -166,7 +166,7 @@ export async function getCloudDeployStatus(projectPath: string, preparation = fa
     try {
         const state = await platformState(api, integration.id, project);
         source.aheadOfDeployment = await aheadOfDeployment(projectPath, source, repository, state.deployment);
-        return { ...status, ...state, unsetConfigs: undeployedBuild(state) ? await unsetConfigs(integration.id, project) : undefined };
+        return { ...status, ...state, unsetConfigs: await unsetConfigsOf(projectPath, integration.id, project, state, status.integration.agent) };
     } catch (error) {
         return { ...status, error: errorText(error) };
     }
@@ -178,9 +178,28 @@ async function aheadOfDeployment(projectPath: string, source: CloudDeploySource,
     return !!source.commit && !!deployed && source.branch === repository?.branch && comesAfter(projectPath, source.commit, deployed);
 }
 
-// The builds the card and the Deploy step show as Built, Not Deployed, the only places the configurations are named.
-const undeployedBuild = ({ build, deployment }: Pick<CloudDeployStatus, "build" | "deployment">) =>
-    build?.status === "Succeeded" && (!deployment || deployment.status === "ERROR" || (!!build.commit && !!deployment.commit && build.commit !== deployment.commit));
+// A deployment still starting is included: without its required configurations it fails, after minutes of rollout.
+const awaitsDeployment = ({ build, deployment }: Pick<CloudDeployStatus, "build" | "deployment">) =>
+    build?.status === "Succeeded" && (deployment?.status !== "ACTIVE" || (!!build.commit && !!deployment.commit && build.commit !== deployment.commit));
+
+type PlatformState = Pick<CloudDeployStatus, "build" | "deployment">;
+
+async function unsetConfigsOf(projectPath: string, integrationId: string, project: string, state: PlatformState, agent?: boolean) {
+    if (agent) {
+        return state.build?.status === "Succeeded" ? agentUnsetConfigs(projectPath, integrationId, project, state.deployment?.environment) : undefined;
+    }
+    return awaitsDeployment(state) ? unsetConfigs(integrationId, project) : undefined;
+}
+
+// An agent's values are environment variables in Agent Manager, which reports the deployment active even when it can't start without them.
+async function agentUnsetConfigs(projectPath: string, agent: string, project: string, environmentName?: string): Promise<CloudDeployStatus["unsetConfigs"]> {
+    const unset = await onCloudAgentManager(async (session) => {
+        const environment = await agentManagerApi.firstEnvironment(project);
+        const names = await missingConfigNames(projectPath, { instanceUrl: session.instanceUrl, org: session.org, project, agent, mode: "internal", environment });
+        return { environment: environmentName ?? environment, names };
+    }).catch(() => undefined);
+    return unset?.names.length ? unset : undefined;
+}
 
 // The check is WSO2 Integrator's; a version without the command reports nothing, and its deploy still refuses.
 async function unsetConfigs(integrationId: string, projectId: string): Promise<CloudDeployStatus["unsetConfigs"]> {
@@ -413,16 +432,16 @@ function integrationBuildUrl(api: CloudApi, project: string, integration: string
     return buildId ? `${page}?${new URLSearchParams({ buildId })}` : page;
 }
 
-// WSO2 Cloud manages an AI agent in Agent Manager, so its console page is the agent's there.
-async function agentConsoleUrl(projectPath: string): Promise<string | undefined> {
+// WSO2 Cloud manages an AI agent in Agent Manager, so its console page, or its project's, is there.
+async function agentConsoleUrl(projectPath: string, page: "agent" | "project" = "agent"): Promise<string | undefined> {
     const api = await signedInApi();
     const linked = api && linkedIntegration(api, projectPath);
     const orgHandle = api?.getAuthState().session?.org.handle;
     if (!linked || !orgHandle || (linked.integration as Partial<Component>).componentType !== "aiAgent") {
         return undefined;
     }
-    const project = encodeURIComponent(linked.project);
-    return `${consoleOrgUrl(agentManagerCloudConsoleUrl(), orgHandle)}/project/${project}/agents/${encodeURIComponent(linked.integration.id)}`;
+    const projectUrl = `${consoleOrgUrl(agentManagerCloudConsoleUrl(), orgHandle)}/project/${encodeURIComponent(linked.project)}`;
+    return page === "project" ? projectUrl : `${projectUrl}/agents/${encodeURIComponent(linked.integration.id)}`;
 }
 
 // The Try It page of the environment the agent deploys to, the pipeline's first, as a self-hosted agent's Try It opens it.
@@ -435,6 +454,21 @@ async function openTryIt(projectPath: string): Promise<unknown> {
         return ACTIONS.openInConsole(projectPath);
     }
     return vscode.env.openExternal(vscode.Uri.parse(`${agentUrl}/environment/${encodeURIComponent(environment)}/tryOut`));
+}
+
+// Where the configurations are set: an integration's Deploy page, or the Configure panel of the agent's deployment in Agent Manager.
+async function openDeploymentSettings(projectPath: string): Promise<unknown> {
+    const { api, linked } = await requireLinked(projectPath);
+    const agentUrl = await agentConsoleUrl(projectPath);
+    if (agentUrl) {
+        const environment = await onCloudAgentManager(() => agentManagerApi.firstEnvironment(linked.project));
+        const query = environment ? `?${new URLSearchParams({ envId: environment, openConfigure: "open" })}` : "";
+        return vscode.env.openExternal(vscode.Uri.parse(`${agentUrl}/deployment${query}`));
+    }
+    const url = buildConsoleUrl(api.getPlatformConfig().consoleUrl, {
+        orgHandle: api.getAuthState().session?.org.handle, project: linked.project, integration: linked.integration.id, page: "deploy",
+    });
+    return vscode.env.openExternal(vscode.Uri.parse(url));
 }
 
 // The Deploy panel's one-click commit, which asks for the message, opening with the one the panel suggests.
@@ -475,7 +509,13 @@ const ACTIONS: Record<CloudDeployAction, Action> = {
     },
     // The panel opens links without waiting for a result, so a failure is shown here.
     openTryIt: (projectPath) => openTryIt(projectPath).catch((error) => vscode.window.showWarningMessage(`Couldn't open Try It: ${errorText(error)}`)),
+    openDeploymentSettings: (projectPath) =>
+        openDeploymentSettings(projectPath).catch((error) => vscode.window.showWarningMessage(`Couldn't open the configurations: ${errorText(error)}`)),
     openProjectInConsole: async (projectPath) => {
+        const agentProjectUrl = await agentConsoleUrl(projectPath, "project");
+        if (agentProjectUrl) {
+            return vscode.env.openExternal(vscode.Uri.parse(agentProjectUrl));
+        }
         const api = await signedInApi();
         await openOrgConsole({ project: api && (linkedIntegration(api, projectPath)?.project ?? api.getSelectedContext()?.projectName) });
     },

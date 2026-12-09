@@ -619,21 +619,28 @@ interface CloudSourceFieldsProps extends Omit<SectionProps, "error"> {
 // The deploy form's repository section from WSO2 Integrator: its remotes, branches and checks, refreshed as the picks change.
 export function CloudSourceFields({ target, projectPath, form, v, set, commit, changedFiles, onReadiness }: CloudSourceFieldsProps) {
     const backend = useDeployBackend(target);
+    const queryClient = useQueryClient();
     const check = useQuery({
         queryKey: ["deploySourceCheck", projectPath, v.remote, v.branch],
         queryFn: () => backend.inspectSource!(projectPath, v.remote, v.branch),
         placeholderData: (previous) => previous,
+        // Each opening checks again; within it, Check Again and the banner's actions do.
+        staleTime: Infinity,
+        refetchOnMount: "always",
         meta: { persist: false },
     });
     const data = check.data;
     // Only a pick replaces the form's; an empty one would change the query key and refetch, flipping on every differing answer.
     useEffect(() => {
-        if (data?.remote && data.remote !== v.remote) {
-            set("remote", data.remote);
+        const remote = data?.remote || v.remote;
+        const branch = data?.branch || v.branch;
+        if (!data || (remote === v.remote && branch === v.branch)) {
+            return;
         }
-        if (data?.branch && data.branch !== v.branch) {
-            set("branch", data.branch);
-        }
+        // The answer already covers the remote and branch it picked, so adopting them needn't check again.
+        queryClient.setQueryData(["deploySourceCheck", projectPath, remote, branch], data);
+        set("remote", remote);
+        set("branch", branch);
     }, [data]);
     useEffect(() => onReadiness(check.isFetching ? undefined : data?.readiness), [data, check.isFetching]);
     const remote = data?.remotes.find((item) => item.name === v.remote);
@@ -746,6 +753,8 @@ function ConfigureStep({ target, projectPath, noun, source, goTo, reload, form }
     const [checked, setChecked] = useState(false);
     const [readiness, setReadiness] = useState<SourceReadiness>();
     const cloudChecks = !!deployBackend.inspectSource;
+    // The repository check runs again after Authorize or Grant Access, and takes seconds.
+    const checking = cloudChecks && !readiness;
     const { busy, error, run } = useAsync();
     const set: SetValue = (key, value) => setValues((current) => ({ ...current, [key]: value }));
     const nameLabel = deployLabels(target, noun).name;
@@ -791,8 +800,8 @@ function ConfigureStep({ target, projectPath, noun, source, goTo, reload, form }
             {error && <ErrorText role="alert">{error}</ErrorText>}
             <Footer>
                 <Button appearance="secondary" disabled={busy} onClick={() => goTo("push")}>Back</Button>
-                <Button appearance="primary" disabled={busy || (cloudChecks && (!readiness || readiness.blocking))} onClick={submit}>
-                    {busy ? "Starting…" : "Deploy"}
+                <Button appearance="primary" disabled={busy || checking || !!readiness?.blocking} onClick={submit}>
+                    {checking ? <Row style={{ gap: 6 }}><Spinner size={12} />Checking…</Row> : busy ? "Starting…" : "Deploy"}
                 </Button>
             </Footer>
         </>
@@ -860,11 +869,38 @@ function LiveResult({ target, projectPath, status, onDone }: { target: DeployTar
     );
 }
 
+type UnsetConfigs = NonNullable<DeployStatus["unsetConfigs"]>;
+
+// Choreo Cloud deploys a build without its required configurations, and that deployment fails, so the notice comes with where to set them.
+export function UnsetConfigsNotice({ configs, starting }: { configs: UnsetConfigs; starting?: boolean }) {
+    return (
+        <Row role="status" style={{ alignItems: "flex-start", fontSize: 12 }}>
+            <DeployIcon name="bi-info" size={14} color="var(--vscode-editorInfo-foreground)" />
+            <span>
+                Required configurations are not set in {configs.environment}: {configs.names.join(", ")}.
+                {starting && " The deployment fails without them."}
+            </span>
+        </Row>
+    );
+}
+
+export const ConfigureInConsole = ({ onClick }: { onClick: () => void }) => (
+    <Button appearance="primary" onClick={onClick}>Configure in Console</Button>
+);
+
+// vscode-button keeps the appearance it mounted with, so a change of appearance mounts a new one.
+export const DeployBuildButton = ({ secondary, busy, label, onClick }: { secondary: boolean; busy: boolean; label: string; onClick: () => void }) => {
+    const appearance = secondary ? "secondary" : "primary";
+    return <Button key={appearance} appearance={appearance} disabled={busy} onClick={onClick}>{label}</Button>;
+};
+
 interface BuiltNotDeployedProps {
     built: NonNullable<DeployStatus["built"]>;
+    unsetConfigs?: UnsetConfigs;
     busy: boolean;
     onDeploy: () => void;
     onConsole: () => void;
+    onConfigure: () => void;
     /** Agent Manager only: the action builds the registered agent again instead of deploying this build. */
     rebuild?: boolean;
 }
@@ -875,7 +911,7 @@ export const BUILT_LABELS: Record<NonNullable<DeployStatus["built"]>["state"], s
     buildFailed: "Build Failed",
 };
 
-export function BuiltNotDeployed({ built, busy, onDeploy, onConsole, rebuild }: BuiltNotDeployedProps) {
+export function BuiltNotDeployed({ built, unsetConfigs, busy, onDeploy, onConsole, onConfigure, rebuild }: BuiltNotDeployedProps) {
     const buildFailed = built.state === "buildFailed";
     const canAct = rebuild || !buildFailed;
     const [label, busyLabel] = rebuild ? ["Rebuild", "Rebuilding…"] : ["Deploy Build", "Deploying…"];
@@ -888,15 +924,12 @@ export function BuiltNotDeployed({ built, busy, onDeploy, onConsole, rebuild }: 
                 </Row>
                 <Muted style={{ fontSize: 12 }}>{[built.branch, built.commit].filter(Boolean).join(" · ")}</Muted>
                 {!canAct && <Muted style={{ fontSize: 12 }}>Push a fix to build again.</Muted>}
-                {built.unsetConfigs && (
-                    <Muted style={{ fontSize: 12 }}>
-                        Required configurations are not set in {built.unsetConfigs.environment}: {built.unsetConfigs.names.join(", ")}.
-                    </Muted>
-                )}
+                {unsetConfigs && <UnsetConfigsNotice configs={unsetConfigs} />}
             </Stack>
             <Actions>
-                {canAct && <Button appearance="primary" disabled={busy} onClick={onDeploy}>{busy ? busyLabel : label}</Button>}
-                <Button appearance={canAct ? "secondary" : "primary"} onClick={onConsole}>View in Console</Button>
+                {unsetConfigs && <ConfigureInConsole onClick={onConfigure} />}
+                {canAct && <DeployBuildButton secondary={!!unsetConfigs} busy={busy} label={busy ? busyLabel : label} onClick={onDeploy} />}
+                {!unsetConfigs && <Button appearance={canAct ? "secondary" : "primary"} onClick={onConsole}>View in Console</Button>}
             </Actions>
         </>
     );
@@ -909,6 +942,7 @@ function DeployStep({ status, environment, onClose, ...context }: WizardContext 
     const refresh = useRefreshDeployStatus(target, projectPath);
     const { busy, error, run } = useAsync();
     const rebuild = !!status?.registered;
+    const configure = () => openDeployLink(rpcClient, target, projectPath, "openDeploymentSettings");
     if (!status?.run && status?.built && (deployBackend.deployBuild || rebuild)) {
         const deployBuild = () => run(async () => {
             await (rebuild ? deployBackend.rebuild!(projectPath) : deployBackend.deployBuild!(projectPath));
@@ -916,8 +950,8 @@ function DeployStep({ status, environment, onClose, ...context }: WizardContext 
         });
         return (
             <>
-                <BuiltNotDeployed built={status.built} busy={busy} rebuild={rebuild} onDeploy={deployBuild}
-                    onConsole={() => openDeployLink(rpcClient, target, projectPath, "openInConsole")} />
+                <BuiltNotDeployed built={status.built} unsetConfigs={status.unsetConfigs} busy={busy} rebuild={rebuild} onDeploy={deployBuild}
+                    onConsole={() => openDeployLink(rpcClient, target, projectPath, "openInConsole")} onConfigure={configure} />
                 {error && <ErrorText role="alert">{error}</ErrorText>}
             </>
         );
@@ -938,6 +972,12 @@ function DeployStep({ status, environment, onClose, ...context }: WizardContext 
                 <Muted>This window can be closed. The Deploy panel keeps showing the progress.</Muted>
             </Stack>
             <RunSteps target={target} run={status.run} environment={environment} />
+            {status.unsetConfigs && (
+                <Stack style={{ gap: 8 }}>
+                    <UnsetConfigsNotice configs={status.unsetConfigs} starting />
+                    <Actions><ConfigureInConsole onClick={configure} /></Actions>
+                </Stack>
+            )}
             <Detail><VSCodeLink onClick={() => openDeployLink(rpcClient, target, context.projectPath, "openBuildLogs")}>View Build Logs</VSCodeLink></Detail>
             <Footer><Button appearance="secondary" onClick={onClose}>Close</Button></Footer>
         </>
