@@ -1,0 +1,7 @@
+{
+    "description": "#2485: a reserved word in the base path keeps its quote in source text",
+    "cases": [
+        { "sourcePath": "/'order ", "httpPath": "/order" },
+        { "sourcePath": "/api/'type/v\\-1 ", "httpPath": "/api/type/v-1" }
+    ]
+}

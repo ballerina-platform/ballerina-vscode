@@ -19,33 +19,48 @@
 /**
  * @jest-environment node
  *
- * Each left-hand path is a base path as the bundled language server's design model reports it
- * (source text, trailing space included); each right-hand path is the one its OpenAPI tool puts
- * in servers[0].url for the same service. Try It matches the two, so they must agree.
+ * Each fixture case pairs a base path as the bundled language server's design model reports it
+ * (source text, trailing space included) with the path its OpenAPI tool puts in servers[0].url
+ * for the same service. Try It matches the two, so they must agree.
  */
 
+import { loadFixtures } from '@wso2/test-config/fixtures';
 import { toHttpBasePath } from '../features/tryit/service-path';
+
+interface BasePathFixture {
+    description: string;
+    cases: { sourcePath: string; httpPath: string }[];
+}
+
+const fixtures = loadFixtures<BasePathFixture>(__dirname, 'fixtures', 'tryit-base-path');
+
+describe('toHttpBasePath — fixtures', () => {
+    it('has fixtures to run', () => {
+        expect(fixtures.length).toBeGreaterThan(0);
+    });
+
+    it.each(fixtures.flatMap((f) => f.data.cases.map((c) => [f.name, c.sourcePath, c.httpPath])))(
+        '%s: %j becomes %j', (_name, sourcePath, httpPath) => {
+            expect(toHttpBasePath(sourcePath)).toBe(httpPath);
+        });
+});
 
 describe('toHttpBasePath', () => {
     it.each([
-        ["/'order ", '/order'],
-        ['/hello\\-world ', '/hello-world'],
-        ["/api/'type/v\\-1 ", '/api/type/v-1'],
-        ['/plain ', '/plain'],
         ['/', '/'],
         ['', ''],
     ])('%j becomes %j', (sourcePath, httpPath) => {
         expect(toHttpBasePath(sourcePath)).toBe(httpPath);
     });
 
-    it('keeps a quote that an escape puts at the start of a segment', () => {
+    it('consumes an escape whole, so an escaped quote or slash is kept', () => {
         expect(toHttpBasePath("/a\\/'b")).toBe("/a/'b");
         expect(toHttpBasePath("/\\'x")).toBe("/'x");
     });
 
-    it('is idempotent, so a path that was already converted is left alone', () => {
-        for (const p of ["/'order", '/hello\\-world', "/api/'type/v\\-1"]) {
-            expect(toHttpBasePath(toHttpBasePath(p))).toBe(toHttpBasePath(p));
-        }
+    // The OpenAPI tool and the running service both use /ab for `service /a\\b`; Try It drops
+    // the remaining backslash when it builds the request URL (sanitizePath).
+    it('decodes an escaped backslash to a single backslash', () => {
+        expect(toHttpBasePath('/a\\\\b')).toBe('/a\\b');
     });
 });

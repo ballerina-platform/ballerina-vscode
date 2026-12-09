@@ -20,9 +20,12 @@
 // reserved word keeps its quote (/'order) and other characters keep their escape (/hello\-world).
 // The running service and the OpenAPI tool use the path without either (/order, /hello-world).
 // One pass, left to right: an escape is consumed whole, so `\/'` is not read as a quoted segment.
+// Apply it exactly once, to source text: the result can still hold a quote or a backslash
+// (`/\'x` gives `/'x`), and a second pass would remove it.
 export function toHttpBasePath(path: string): string {
     if (!path) {
         return path;
     }
-    return path.trim().replace(/\\(.)|(^|\/)'/g, (_match, escaped, slash) => escaped ?? slash);
+    return path.trim().replace(/\\u\{([0-9a-fA-F]+)\}|\\(.)|(^|\/)'/g, (_match, codePoint, escaped, slash) =>
+        codePoint ? String.fromCodePoint(parseInt(codePoint, 16)) : escaped ?? slash);
 }
