@@ -810,6 +810,12 @@ export class NodeFactoryVisitor implements BaseVisitor {
         this.beginVisitWorkflowRun(node, parent);
     }
 
+    // Starting a durable agent under a chosen id is the same action as `run`, so it takes the same
+    // agent box.
+    beginVisitDurableAgentRunWithId(node: FlowNode, parent?: FlowNode): void {
+        this.beginVisitDurableAgentRun(node, parent);
+    }
+
     beginVisitSendData(node: FlowNode, parent?: FlowNode): void {
         if (!this.validateNode(node)) return;
         if (node.id) {
