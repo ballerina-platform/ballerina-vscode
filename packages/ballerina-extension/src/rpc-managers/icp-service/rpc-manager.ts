@@ -34,6 +34,7 @@ import { isICPSupported } from "../../utils/config";
 import { detectEol, EolSequence, restoreEol } from "../../features/ai/utils/eol-utils";
 import { addICPBuildOptions, removeICPBuildOptions } from "./build-options";
 import {
+    applyEdits,
     ballerinaTomlPathOf,
     configTomlPathOf,
     buildAddImportsTextEdits,
@@ -57,28 +58,11 @@ function getIntegrationName(projectPath: string): string {
     return projectInfo?.title || projectInfo?.name || path.basename(projectPath);
 }
 
-// Not updateSourceCode: it waits for an artifact change, and an import-only edit makes none, so it
-// timed out and aborted the toggle before the Ballerina.toml and Config.toml writes.
-async function applyImportEdits(textEdits: { [key: string]: TextEdit[] }): Promise<void> {
-    const workspaceEdit = new vscode.WorkspaceEdit();
+// Not a workspace edit: the visualizer saves edited documents too, and the racing save failed the toggle.
+function applyImportEdits(textEdits: { [key: string]: TextEdit[] }): void {
     for (const [filePath, edits] of Object.entries(textEdits)) {
-        const uri = vscode.Uri.file(filePath);
-        if (!fs.existsSync(filePath)) {
-            workspaceEdit.createFile(uri, { ignoreIfExists: true });
-        }
-        for (const edit of edits) {
-            const { start, end } = edit.range;
-            workspaceEdit.replace(uri, new vscode.Range(start.line, start.character, end.line, end.character), edit.newText);
-        }
-    }
-    if (!await vscode.workspace.applyEdit(workspaceEdit)) {
-        throw new Error('Failed to update the ICP imports');
-    }
-    for (const filePath of Object.keys(textEdits)) {
-        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-        if (document.isDirty && !await document.save()) {
-            throw new Error(`Failed to save the ICP imports in ${filePath}`);
-        }
+        const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+        fs.writeFileSync(filePath, applyEdits(content, edits), 'utf-8');
     }
 }
 
@@ -172,7 +156,7 @@ export class ICPServiceRpcManager implements ICPServiceAPI {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
         try {
             checkCanToggleICP(projectPath, isUnsaved, true);
-            await applyImportEdits(buildAddImportsTextEdits(projectPath));
+            applyImportEdits(buildAddImportsTextEdits(projectPath));
             updateBallerinaToml(projectPath, addICPBuildOptions);
             await addICPConfigToml(projectPath);
             return { enabled: isICPEnabledOnDisk(projectPath) };
@@ -191,7 +175,7 @@ export class ICPServiceRpcManager implements ICPServiceAPI {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
         try {
             checkCanToggleICP(projectPath, isUnsaved, false);
-            await applyImportEdits(buildRemoveImportsTextEdits(projectPath));
+            applyImportEdits(buildRemoveImportsTextEdits(projectPath));
             updateBallerinaToml(projectPath, removeICPBuildOptions);
             removeICPConfigToml(projectPath);
             return { enabled: isICPEnabledOnDisk(projectPath) };

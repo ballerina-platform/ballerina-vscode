@@ -271,3 +271,19 @@ export function buildRemoveImportsTextEdits(projectPath: string): { [key: string
     }));
     return { [mainBalPath]: edits };
 }
+
+// Every range refers to the original text, as in a WorkspaceEdit.
+export function applyEdits(content: string, edits: TextEdit[] = []): string {
+    const lineStarts = [0];
+    for (let i = 0; i < content.length; i++) {
+        if (content[i] === "\n") {
+            lineStarts.push(i + 1);
+        }
+    }
+    const offset = ({ line, character }: { line: number; character: number }) =>
+        line < lineStarts.length ? lineStarts[line] + character : content.length;
+    return [...edits]
+        .sort((a, b) => offset(b.range.start) - offset(a.range.start))
+        .reduce((text, edit) =>
+            text.slice(0, offset(edit.range.start)) + edit.newText + text.slice(offset(edit.range.end)), content);
+}
