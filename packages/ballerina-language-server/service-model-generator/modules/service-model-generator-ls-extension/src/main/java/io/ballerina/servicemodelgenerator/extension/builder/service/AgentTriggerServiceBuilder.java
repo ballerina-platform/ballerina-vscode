@@ -318,7 +318,7 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         Map<String, String> formValues = flattenFormValues(filledModel.getProperties());
         reclaimChannelKeys(formValues, filledModel, channel);
         List<TextEdit> edits = new ArrayList<>();
-        List<String> moduleRefs = new ArrayList<>(channel.imports());
+        List<String> moduleRefs = new ArrayList<>(channel.imports(formValues));
         moduleRefs.addAll(runShape.importRefs());
         if (isDurableChat(channel, formValues)) {
             moduleRefs.add(WORKFLOW_MODULE);

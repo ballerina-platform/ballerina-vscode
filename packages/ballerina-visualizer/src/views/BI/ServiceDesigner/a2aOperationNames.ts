@@ -35,6 +35,24 @@ const OPERATIONS: Record<string, Described> = {
     "get extendedAgentCard": { group: "Agent card", title: "Get extended agent card" },
 };
 
+// A JSON-RPC operation is a remote function named for the method, so it has no accessor or path. It is the same
+// operation as the HTTP+JSON one it is listed against, which gives it its group, title and order.
+const JSON_RPC_OPERATIONS: Record<string, string> = {
+    sendMessage: "post message:send",
+    getTask: "get tasks/{}",
+    cancelTask: "post tasks/{}/cancel",
+    listTasks: "get tasks",
+    sendStreamingMessage: "post message:stream",
+    subscribeToTask: "get tasks/{}/subscribe",
+    createTaskPushNotificationConfig: "post tasks/{}/pushNotificationConfigs",
+    listTaskPushNotificationConfigs: "get tasks/{}/pushNotificationConfigs",
+    getTaskPushNotificationConfig: "get tasks/{}/pushNotificationConfigs/{}",
+    deleteTaskPushNotificationConfig: "delete tasks/{}/pushNotificationConfigs/{}",
+    getExtendedAgentCard: "get extendedAgentCard",
+};
+
+export const JSON_RPC = "RPC";
+
 export const CORE = "Core";
 
 export const GROUP_ORDER = [CORE, "Streaming", "Push notifications", "Agent card"];
@@ -47,14 +65,39 @@ export function a2aPathOf(name: string): string {
 export function describeA2aOperation(
     accessor: string, name: string
 ): Described & { method: string; path: string; order: number; core: boolean } {
+    const rpcKey = accessor ? undefined : JSON_RPC_OPERATIONS[(name ?? "").trim()];
     const method = (accessor || "post").toLowerCase();
-    const path = a2aPathOf(name);
-    const key = `${method} ${path.replace(/\{[^}]*\}/g, "{}")}`;
+    const path = rpcKey ? name.trim().replace(/^./, (first) => first.toUpperCase()) : a2aPathOf(name);
+    const key = rpcKey ?? `${method} ${path.replace(/\{[^}]*\}/g, "{}")}`;
     const known = OPERATIONS[key];
     const position = Object.keys(OPERATIONS).indexOf(key);
     return {
-        group: known?.group ?? OTHER, title: known?.title ?? path, method: method.toUpperCase(), path,
+        group: known?.group ?? OTHER, title: known?.title ?? path, method: rpcKey ? JSON_RPC : method.toUpperCase(), path,
         order: position < 0 ? Number.MAX_SAFE_INTEGER : position,
         core: known?.group === CORE,
     };
+}
+
+// The service property the language server fills with the other A2A services on the same HTTP listener, each as
+// `fileName|startLine|startOffset|endLine|endOffset`.
+export const SHARED_SERVICES = "sharedServices";
+
+interface Operation {
+    enabled?: boolean;
+    kind?: string;
+    accessor?: { value?: string };
+    name?: { value?: string };
+}
+
+/** The operations of a service that belong to a group. */
+export function groupFunctions<T extends Operation>(functions: T[], group: string): T[] {
+    return functions.filter((model) =>
+        model.enabled && (model.kind === "REMOTE" || model.kind === "RESOURCE")
+        && describeA2aOperation(model.accessor?.value, model.name?.value).group === group);
+}
+
+/** The path of a file that sits next to the given one. */
+export function siblingFilePath(filePath: string, fileName: string): string {
+    const slash = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
+    return slash < 0 ? fileName : filePath.slice(0, slash + 1) + fileName;
 }

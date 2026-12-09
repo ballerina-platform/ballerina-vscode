@@ -19,6 +19,7 @@
 package io.ballerina.servicemodelgenerator.extension.builder.service.agent;
 
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.projects.directory.BuildProject;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.servicemodelgenerator.extension.builder.service.AgentTriggerServiceBuilder;
 import io.ballerina.servicemodelgenerator.extension.connector.TriggerPropertiesRegistry;
@@ -520,5 +521,163 @@ public class A2aChannelTest {
     public void testTheChannelIsRegisteredAndListedAsA2a() {
         Assert.assertTrue(AgentTriggerChannels.forModule("ballerina", "a2a").isPresent());
         Assert.assertEquals(AgentTriggerChannels.kindOf("ballerina", "a2a", "agent-a2a"), "A2A");
+    }
+
+    private ServiceInitModel localForm(String agent, boolean httpJson, boolean jsonRpc) {
+        GetServiceInitModelContext local = new GetServiceInitModelContext("ballerina", "a2a", "a2a", "0.1.0", null,
+                null, null, true, agent, "ballerina", null);
+        ServiceInitModel model = channel.buildInitModel(local, List.of(AGENTS));
+        model.addProperty("agentName", new Value.ValueBuilder().enabled(true).editable(false).setHidden(true)
+                .value(agent).build());
+        set(model, A2aChannel.HTTP_JSON, String.valueOf(httpJson));
+        set(model, A2aChannel.JSON_RPC, String.valueOf(jsonRpc));
+        return model;
+    }
+
+    @Test
+    public void testTheBindingsAreOfferedOnlyWhereTheLibraryHasJsonRpc() {
+        Map<String, Value> released = form("tripPlanner", List.of(AGENTS)).getProperties();
+        Assert.assertFalse(released.containsKey(A2aChannel.HTTP_JSON));
+        Assert.assertFalse(released.containsKey(A2aChannel.JSON_RPC));
+
+        GetServiceInitModelContext local = new GetServiceInitModelContext("ballerina", "a2a", "a2a", "0.1.0", null,
+                null, null, true, "tripPlanner", "ballerina", null);
+        Map<String, Value> properties = channel.buildInitModel(local, List.of(AGENTS)).getProperties();
+        Assert.assertEquals(properties.get(A2aChannel.HTTP_JSON).getTypes().getFirst().fieldType(),
+                Value.FieldType.FLAG);
+        Assert.assertEquals(properties.get(A2aChannel.HTTP_JSON).getValue(), "true");
+        Assert.assertEquals(properties.get(A2aChannel.JSON_RPC).getTypes().getFirst().fieldType(),
+                Value.FieldType.FLAG);
+        Assert.assertEquals(properties.get(A2aChannel.JSON_RPC).getValue(), "false");
+    }
+
+    @Test
+    public void testHttpJsonAloneIsWhatTheFormGeneratedBefore() {
+        String code = generate(localForm("tripPlanner", true, false), "import ballerina/ai;\n");
+        Assert.assertTrue(code.contains(
+                "listener a2a:RestListener tripPlannerA2aListener = new (tripPlannerA2aPort);"), code);
+        Assert.assertTrue(code.contains("isolated service on tripPlannerA2aListener {"), code);
+        Assert.assertTrue(code.contains("isolated resource function post message\\:send("), code);
+        Assert.assertTrue(code.contains("private final a2a:DefaultHandler handler"), code);
+        Assert.assertFalse(code.contains("JsonRpc"), code);
+        Assert.assertFalse(code.contains("ballerina/http"), code);
+    }
+
+    @Test
+    public void testJsonRpcAloneGetsAJsonRpcListenerAndRemoteFunctions() {
+        String code = generate(localForm("tripPlanner", false, true), "import ballerina/ai;\n");
+        Assert.assertTrue(code.contains(
+                "listener a2a:JsonRpcListener tripPlannerA2aListener = new (tripPlannerA2aPort);"), code);
+        Assert.assertTrue(code.contains("isolated service on tripPlannerA2aListener {"), code);
+        for (String operation : List.of("sendMessage", "sendStreamingMessage", "subscribeToTask", "getTask",
+                "listTasks", "cancelTask", "createTaskPushNotificationConfig", "getTaskPushNotificationConfig",
+                "listTaskPushNotificationConfigs", "deleteTaskPushNotificationConfig")) {
+            Assert.assertTrue(code.contains("isolated remote function " + operation + "("), operation + "\n" + code);
+        }
+        Assert.assertFalse(code.contains("resource function"), code);
+        Assert.assertTrue(code.contains("self.handler.handleSendMessage(context, request)"), code);
+        Assert.assertFalse(code.contains("ballerina/http"), code);
+    }
+
+    @Test
+    public void testJsonRpcFollowsTheStreamingAndPushChoices() {
+        ServiceInitModel model = localForm("tripPlanner", false, true);
+        set(model, A2aChannel.STREAMING, "false");
+        set(model, A2aChannel.PUSH_NOTIFICATIONS, "false");
+        String code = generate(model, "import ballerina/ai;\n");
+        Assert.assertTrue(code.contains("isolated remote function sendMessage("), code);
+        Assert.assertTrue(code.contains("isolated remote function cancelTask("), code);
+        Assert.assertFalse(code.contains("sendStreamingMessage"), code);
+        Assert.assertFalse(code.contains("subscribeToTask"), code);
+        Assert.assertFalse(code.contains("PushNotificationConfig"), code);
+    }
+
+    @Test
+    public void testBothBindingsShareOneHttpListenerOneCardAndOneHandler() {
+        ServiceInitModel model = localForm("tripPlanner", true, true);
+        set(model, A2aChannel.PUBLIC_URL, "\"https://agents.example.com\"");
+        String code = generate(model, "import ballerina/ai;\n");
+        Assert.assertTrue(code.contains("import ballerina/http;"), code);
+        Assert.assertTrue(code.contains(
+                "final http:Listener tripPlannerA2aHttpListener = check new (tripPlannerA2aPort);"), code);
+        Assert.assertTrue(code.contains("listener a2a:RestListener tripPlannerA2aListener = new "
+                + "(tripPlannerA2aHttpListener, publicUrl = \"https://agents.example.com\");"), code);
+        Assert.assertTrue(code.contains("listener a2a:JsonRpcListener tripPlannerA2aJsonRpcListener = new "
+                + "(tripPlannerA2aHttpListener, publicUrl = \"https://agents.example.com\");"), code);
+        Assert.assertTrue(code.contains("final readonly & a2a:AgentCard tripPlannerA2aCard = {"), code);
+        Assert.assertTrue(code.contains("final a2a:DefaultHandler tripPlannerA2aHandler = new (new "
+                + "TripPlannerA2aExecutor(), taskStore = tripPlannerA2aTaskStore);"), code);
+        Assert.assertTrue(code.contains("isolated service /rpc on tripPlannerA2aJsonRpcListener {"), code);
+        Assert.assertTrue(code.contains("isolated service /rest on tripPlannerA2aListener {"), code);
+        Assert.assertEquals(code.split("agentCard: tripPlannerA2aCard", -1).length - 1, 2, code);
+        Assert.assertFalse(code.contains("self.handler"), code);
+        Assert.assertEquals(code.split("tripPlannerA2aHandler\\.handleSendMessage", -1).length - 1, 2, code);
+        Assert.assertEquals(code.split("a2a:DefaultHandler ", -1).length - 1, 1, code);
+    }
+
+    @Test
+    public void testBothBindingsReuseWhatAnEarlierServiceLeftBehind() {
+        ServiceInitModel model = localForm("tripPlanner", true, true);
+        set(model, A2aChannel.EXISTING_CARD, "true");
+        set(model, A2aChannel.EXISTING_HANDLER, "true");
+        set(model, A2aChannel.EXISTING_HTTP_LISTENER, "true");
+        String code = generate(model, "import ballerina/ai;\n");
+        Assert.assertFalse(code.contains("final readonly & a2a:AgentCard"), code);
+        Assert.assertFalse(code.contains("final a2a:DefaultHandler"), code);
+        Assert.assertFalse(code.contains("final http:Listener"), code);
+        Assert.assertTrue(code.contains("isolated service /rpc on tripPlannerA2aJsonRpcListener {"), code);
+    }
+
+    @Test
+    public void testAtLeastOneBindingMustBeChosen() {
+        GenerationRefusedException refused = Assert.expectThrows(GenerationRefusedException.class,
+                () -> generate(localForm("tripPlanner", false, false), "import ballerina/ai;\n"));
+        Assert.assertTrue(refused.getMessage().contains("at least one binding"), refused.getMessage());
+    }
+
+    @Test
+    public void testAnAgentAlreadyOnTheJsonRpcListenerIsAlreadyAttached() {
+        String attached = AGENTS + """
+
+                listener a2a:JsonRpcListener tripPlannerA2aJsonRpcListener = new (9090);
+                service on tripPlannerA2aJsonRpcListener {
+                }
+                """;
+        ServiceInitModel model = channel.buildInitModel(context("tripPlanner", "ballerina", null),
+                List.of(attached));
+        Assert.assertTrue(model.getProperties().containsKey(A2aChannel.UNSUPPORTED));
+    }
+
+    @Test
+    public void testAProjectThatPinsALocalA2aIsOfferedTheBindings() throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("a2a-binding");
+        java.nio.file.Files.writeString(root.resolve("Ballerina.toml"), """
+                [package]
+                org = "example"
+                name = "pinned"
+                version = "0.1.0"
+
+                [[dependency]]
+                org = "ballerina"
+                name = "a2a"
+                version = "1.1.0"
+                repository = "local"
+                """);
+        java.nio.file.Files.writeString(root.resolve("main.bal"), AGENTS);
+        GetServiceInitModelContext pinned = new GetServiceInitModelContext("ballerina", "a2a", "a2a", "0.8.0",
+                BuildProject.load(root), null, null, false, "tripPlanner", "ballerina", null);
+        Map<String, Value> properties = channel.buildInitModel(pinned, List.of(AGENTS)).getProperties();
+        Assert.assertTrue(properties.containsKey(A2aChannel.JSON_RPC));
+
+        java.nio.file.Files.writeString(root.resolve("Ballerina.toml"), """
+                [package]
+                org = "example"
+                name = "pinned"
+                version = "0.1.0"
+                """);
+        GetServiceInitModelContext released = new GetServiceInitModelContext("ballerina", "a2a", "a2a", "0.8.0",
+                BuildProject.load(root), null, null, false, "tripPlanner", "ballerina", null);
+        Assert.assertFalse(channel.buildInitModel(released, List.of(AGENTS)).getProperties()
+                .containsKey(A2aChannel.JSON_RPC));
     }
 }

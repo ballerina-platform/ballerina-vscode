@@ -60,8 +60,8 @@ const Rows = styled.div`
 `;
 
 // The operations of a group belong together, so they are deleted together: there is no delete on a single row.
-function GroupDelete(props: { group: string; count: number; onConfirm: () => void }) {
-    const { group, count, onConfirm } = props;
+function GroupDelete(props: { group: string; count: number; shared: boolean; onConfirm: () => void }) {
+    const { group, count, shared, onConfirm } = props;
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
     return (
@@ -83,7 +83,8 @@ function GroupDelete(props: { group: string; count: number; onConfirm: () => voi
                     }
                 }}
                 confirmText="Delete"
-                message={`Are you sure you want to delete the "${group}" group (${count} ${count === 1 ? "operation" : "operations"})?`}
+                message={`Are you sure you want to delete the "${group}" group (${count} ${count === 1 ? "operation" : "operations"})?${
+                    shared ? " It is also deleted from the agent's other binding, since both publish one Agent Card." : ""}`}
                 anchorEl={anchor}
                 anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
                 transformOrigin={{ vertical: "top", horizontal: "right" }}
@@ -94,12 +95,14 @@ function GroupDelete(props: { group: string; count: number; onConfirm: () => voi
 
 interface A2aOperationsProps {
     handlers: FunctionModel[];
-    onDeleteGroup: (models: FunctionModel[]) => void;
+    /** `shared` is whether the agent has another service on the same listener, which the group is deleted from too. */
+    onDeleteGroup: (models: FunctionModel[], group: string) => void;
+    shared?: boolean;
     onImplement: (model: FunctionModel) => void;
 }
 
 export function A2aOperations(props: A2aOperationsProps) {
-    const { handlers, onDeleteGroup, onImplement } = props;
+    const { handlers, onDeleteGroup, onImplement, shared = false } = props;
     const rows = handlers.map((model) => ({ model, ...describeA2aOperation(model.accessor?.value, model.name?.value) }));
     const groups = [...GROUP_ORDER, OTHER]
         .map((group) => ({ group, rows: rows.filter((row) => row.group === group).sort((a, b) => a.order - b.order) }))
@@ -115,7 +118,8 @@ export function A2aOperations(props: A2aOperationsProps) {
                             <GroupDelete
                                 group={group}
                                 count={inGroup.length}
-                                onConfirm={() => onDeleteGroup(inGroup.map((row) => row.model))}
+                                shared={shared}
+                                onConfirm={() => onDeleteGroup(inGroup.map((row) => row.model), group)}
                             />
                         )}
                     </GroupTitle>
