@@ -30,6 +30,11 @@ const getValidationTypeNames = (type: string) => getValidationTypeName(type)
 
 export const isTomlStringType = (type: string) => getValidationTypeNames(type).includes('string');
 
+// A string type with no other member. Only these are edited as plain text: in a union such as string|int the
+// typed text alone can't say which member is meant ("12" may be the int or the string), so unions keep
+// showing and storing the raw TOML value, quotes included.
+const isPlainTomlStringType = (type: string) => getValidationTypeNames(type).every(typeName => typeName === 'string');
+
 export const getTomlPlaceholder = (type: string, defaultValue?: unknown): string => {
     if (defaultValue !== undefined && defaultValue !== null && defaultValue !== '') {
         return `Default: ${String(defaultValue)}`;
@@ -261,26 +266,20 @@ export const fromTomlStringLiteral = (literal: string): string | undefined => {
     return text;
 };
 
-// The text the value box shows for a stored value: string literals are shown as the text they hold.
+// The text the value box shows for a stored value: for a string type, the text the string literal holds.
 export const toConfigValueText = (storedValue: string, type: string): string => {
-    if (!isTomlStringType(type)) {
+    if (!isPlainTomlStringType(type)) {
         return storedValue;
     }
     return fromTomlStringLiteral(storedValue) ?? storedValue;
 };
 
 // The value to store for what the user typed. For a string type it is the typed text, quoted and escaped;
-// for a union with string, text that is already a valid value of another member is stored as typed.
+// any other type, unions with string included, stores the text as typed.
 // Invariant: toConfigValueText(toConfigValue(text, type), type) === text, so the box never rewrites the
 // user's input under the cursor.
 export const toConfigValue = (text: string, type: string): string => {
-    if (!isTomlStringType(type)) {
-        return text;
-    }
-    const trimmedText = text.trim();
-    const isOtherMemberValue = getValidationTypeNames(type)
-        .some(typeName => typeName && typeName !== 'string' && validateTomlValue(trimmedText, typeName) === '');
-    if (isOtherMemberValue && fromTomlStringLiteral(text) === undefined) {
+    if (!isPlainTomlStringType(type)) {
         return text;
     }
     return toTomlStringLiteral(text);

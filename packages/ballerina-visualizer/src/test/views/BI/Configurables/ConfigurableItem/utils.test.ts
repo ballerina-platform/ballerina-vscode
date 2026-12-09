@@ -30,7 +30,9 @@ import {
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
-const STRING_TYPES = ["string", "string?", "string|int", "int|string", "string|boolean?"];
+const STRING_TYPES = ["string", "string?"];
+// Unions edit the raw TOML value: the typed text alone can't say whether "12" is the int or the string.
+const UNION_TYPES = ["string|int", "int|string", "string|boolean?"];
 const NON_STRING_TYPES = ["int", "float", "boolean", "int[]", "map<string>"];
 
 const TEXTS = [
@@ -59,7 +61,7 @@ const TEXTS = [
 
 describe("configurable value text <-> stored value", () => {
     it("INVARIANT: showing what was stored for typed text gives back exactly the typed text", () => {
-        for (const type of [...STRING_TYPES, ...NON_STRING_TYPES]) {
+        for (const type of [...STRING_TYPES, ...UNION_TYPES, ...NON_STRING_TYPES]) {
             for (const text of TEXTS) {
                 expect({ type, text: toConfigValueText(toConfigValue(text, type), type) }).toEqual({ type, text });
             }
@@ -91,13 +93,15 @@ describe("configurable value text <-> stored value", () => {
         expect(toConfigValueText('"first line\nsecond line"', "string")).toBe("first line\nsecond line");
     });
 
-    it("keeps a value of another union member as typed", () => {
+    it("keeps the member type of a union value: a string and an int stay apart", () => {
         expect(toConfigValue("12", "string|int")).toBe("12");
-        expect(toConfigValue("12a", "string|int")).toBe('"12a"');
+        expect(toConfigValue('"12"', "string|int")).toBe('"12"');
+        expect(toConfigValueText('"12"', "string|int")).toBe('"12"');
+        expect(toConfigValue('"123"', "string|int")).toBe('"123"');
     });
 
-    it("leaves non-string values untouched", () => {
-        for (const type of NON_STRING_TYPES) {
+    it("leaves non-string and union values untouched", () => {
+        for (const type of [...UNION_TYPES, ...NON_STRING_TYPES]) {
             expect(toConfigValue('"x"\n', type)).toBe('"x"\n');
             expect(toConfigValueText('"x"', type)).toBe('"x"');
         }
