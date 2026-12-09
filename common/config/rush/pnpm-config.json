@@ -113,6 +113,11 @@
       // first fix version listed for each CVE. If a bump breaks workspace
       // consumers, narrow the selector (e.g. "pkg@<x.y.z": "x.y.z").
       "@babel/core@>=7 <8": "7.29.6",
+      // Security fix: CVE-2026-59972 (zip slip via sibling-prefix path check).
+      // Trivy lists 0.12.4 as fixed, but 0.12.4 ships the same lib/extract.js
+      // as 0.12.3; the fix only landed in 0.12.5. Lifts the 0.10.x copies
+      // pulled in by vscode-test and vscode-extension-tester.
+      "unzipper@<0.12.5": "0.12.5",
       // Security fix: @azure/identity (via @vscode/vsce, packaging only) asks
       // for ^6, and the only fix is 7.1.0.
       "@azure/msal-node@>=5 <7.1.0": "7.1.0",
