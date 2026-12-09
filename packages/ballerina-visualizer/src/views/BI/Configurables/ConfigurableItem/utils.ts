@@ -205,8 +205,9 @@ export const isSingleLineTomlType = (type: string) => {
 
 const toUnicodeEscape = (char: string) => `\\u${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 
-// Quotes plain text as a string literal valid in both TOML (basic string) and Ballerina, which is how the
-// value travels to the language server and on into Config.toml.
+// Quotes plain text as a TOML basic string, which is how the value travels to the language server and on
+// into Config.toml. Control characters use TOML's \uXXXX form, which Ballerina does not accept (it needs
+// \u{X}); that is fine because the language server copies the literal into Config.toml unchanged.
 export const toTomlStringLiteral = (text: string): string => {
     let escaped = '';
     for (const char of text) {
