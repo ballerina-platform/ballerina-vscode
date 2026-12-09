@@ -651,10 +651,12 @@ const stateMachine = createMachine<MachineContext>(
         checkDependencyCompatibility: async (context) => checkDependencyCompatibility(getVisualizerCheckRoot(context)),
         resolveMissingDependencies: (context, event) => {
             return new Promise(async (resolve, reject) => {
-                if (context?.projectPath) {
+                // On the workspace overview there is no package yet, so check the whole workspace: one build resolves every member
+                const rootPath = context?.projectPath || context?.workspacePath;
+                if (rootPath) {
                     const diagnostics: ProjectDiagnosticsResponse = await StateMachine.langClient().getProjectDiagnostics({
                         projectRootIdentifier: {
-                            uri: Uri.file(context.projectPath).toString(),
+                            uri: Uri.file(rootPath).toString(),
                         }
                     });
 
@@ -666,8 +668,11 @@ const stateMachine = createMachine<MachineContext>(
                             )
                         );
 
+                    // A missing dependency of a cached module fails the whole compilation, so it comes back as errorMsg
+                    const hasMissingModuleError = diagnostics.errorMsg?.includes('cannot resolve module');
+
                     // Only proceed with build if there are missing module diagnostics
-                    if (!hasMissingModuleDiagnostics) {
+                    if (!hasMissingModuleDiagnostics && !hasMissingModuleError) {
                         resolve(true);
                         return;
                     }
@@ -679,7 +684,7 @@ const stateMachine = createMachine<MachineContext>(
                         // Execute the build command with output streaming
                         const result = await runCommandWithOutput(
                             buildCommand,
-                            context.projectPath,
+                            rootPath,
                             buildOutputChannel,
                             (message: string) => {
                                 // Send progress notification to the visualizer
@@ -693,7 +698,7 @@ const stateMachine = createMachine<MachineContext>(
 
                         if (result.success) {
                             // Retry resolving missing dependencies after build is successful. This is a temporary solution to ensure the project is reloaded with new dependencies.
-                            const projectUri = Uri.file(context.projectPath).toString();
+                            const projectUri = Uri.file(rootPath).toString();
                             await StateMachine.langClient().resolveMissingDependencies({
                                 documentIdentifier: {
                                     uri: projectUri
