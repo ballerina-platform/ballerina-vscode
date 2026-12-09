@@ -113,6 +113,11 @@
       // first fix version listed for each CVE. If a bump breaks workspace
       // consumers, narrow the selector (e.g. "pkg@<x.y.z": "x.y.z").
       "@babel/core@>=7 <8": "7.29.6",
+      // Security fix: CVE-2026-59972 (zip slip via sibling-prefix path check).
+      // Trivy lists 0.12.4 as fixed, but 0.12.4 ships the same lib/extract.js
+      // as 0.12.3; the fix only landed in 0.12.5. Lifts the 0.10.x copies
+      // pulled in by vscode-test and vscode-extension-tester.
+      "unzipper@<0.12.5": "0.12.5",
       // Security fix: @azure/identity (via @vscode/vsce, packaging only) asks
       // for ^6, and the only fix is 7.1.0.
       "@azure/msal-node@>=5 <7.1.0": "7.1.0",
@@ -132,9 +137,9 @@
       // flagged, so leave it untouched.
       "browserslist@4.28.4": "4.28.7",
       "compression@1": "1.8.2",
-      // Security fix: CVE-2026-137199. Each line is pinned to its own fix.
-      "cross-spawn@>=6 <7": "6.0.7",
-      "cross-spawn@>=7 <8": "7.1.0",
+      // Security fix: CVE-2026-137199, CVE-2026-137197. Each line is pinned to its own fix.
+      "cross-spawn@>=6 <7": "6.0.8",
+      "cross-spawn@>=7 <8": "7.1.1",
       // Security fix: bump past the previous override version, which is now
       // itself flagged.
       "dompurify": "3.5.0",
@@ -148,15 +153,13 @@
       // Security fix: AbortSignal cancellation bypass. No 11.x backport; 14.x
       // keeps the 11.x API. Scoped to the transitive consumers so ui-toolkit's
       // direct (dev-only) glob@11.1.0 pin in the submodule still matches.
-      // Bumped to 14.0.6 for CVE-2026-137196, with the other transitive glob
-      // 14.x consumers. Not a plain "glob@14" selector: that would also rewrite
-      // the direct pins (this repo's are raised in package.json; ui-toolkit's
-      // 14.0.4 in the submodule, see .trivyignore), and Rush rejects a
-      // lockfile whose direct dependencies do not match package.json.
+      // Bumped to 14.0.6 for CVE-2026-137196, with the other glob 14.x
+      // consumers. The range stops below 14.0.6 so it does not rewrite the
+      // direct pins, which are at 14.0.6: Rush rejects a lockfile whose direct
+      // dependencies do not match package.json.
       "@vscode/vsce>glob@11": "14.0.6",
       "rimraf@6>glob@11": "14.0.6",
-      "@types/glob>glob": "14.0.6",
-      "glob-promise>glob": "14.0.6",
+      "glob@>=14 <14.0.6": "14.0.6",
       "handlebars": "4.7.10",
       // Security fix: ReDoS in the CORS middleware, fixed in 4.12.34.
       // Bumped again to 4.13.5 for a follow-up set of advisories (query-parser
@@ -196,9 +199,9 @@
       "linkify-it@5": "5.0.2",
       "markdown-it@>=14 <15": "14.3.3",
       "micromatch": "4.0.8",
-      // Security fix: CVE-2026-140006/140007/140008, fixed in 11.0.8. The 10.x
+      // Security fix: CVE-2026-140006/140007/140008 (11.0.8), CVE-2026-141514 (11.0.10). The 10.x
       // line has no fix; see .trivyignore.
-      "minimatch@>=11 <12": "11.0.8",
+      "minimatch@>=11 <12": "11.0.10",
       // Security fix: DoS via infinite loop in random ID generation
       "nanoid@3.3.17": "3.3.18",
       "pbkdf2": "3.1.7",
@@ -237,18 +240,13 @@
       // flagged, so leave it untouched.
       "webpack-dev-server@>=5 <6": "5.2.6",
       "webpack-dev-middleware@>=7 <8": "7.4.6",
-      // Security fix: CVE-2026-140001 to 140005. Pulled in by faye-websocket 0.11
+      // Security fix: CVE-2026-140001 to 140005, 140000, 144302, 144303. Pulled in by faye-websocket 0.11
       // (sockjs, webpack-dev-server), which accepts >=0.5.1. Dev server only.
-      "websocket-driver": "0.8.2",
+      "websocket-driver": "0.8.3",
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
-      // Scoped to the transitive consumers: the submodule's
-      // vscode-webview-bridge pins ws 8.21.0 directly (see .trivyignore).
-      "@storybook/core-server>ws": "8.23.0",
-      "@storybook/core>ws": "8.23.0",
-      "isomorphic-ws>ws": "8.23.0",
-      "jsdom>ws": "8.23.0",
-      "selenium-webdriver>ws": "8.23.0",
-      "webpack-dev-server>ws": "8.23.0",
+      // The range stops below 8.23.0 so it does not rewrite the submodule's
+      // direct pin in vscode-webview-bridge, which is at 8.23.0.
+      "ws@>=8 <8.23.0": "8.23.0",
       "yaml@2": "2.8.3"
     },
   

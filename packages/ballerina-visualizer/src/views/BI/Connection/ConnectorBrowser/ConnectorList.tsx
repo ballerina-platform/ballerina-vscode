@@ -32,6 +32,7 @@ import {
     resolveDrillPath,
     subgroupChain,
 } from "@wso2/ballerina-side-panel";
+import { scoreNode } from "./connectorSearch";
 import { Codicon, ProgressRing, SearchBox, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import {
     Container,
@@ -362,17 +363,14 @@ const connectorKey = (node: PanelNode): string => {
 
 const rowKey = (row: ListRow): string => (row.kind === "node" ? `${connectorKey(row.node)}:${row.node.label}` : row.id);
 
-const scoreNode = (node: PanelNode, category: string, query: string, caption = ""): number => {
-    const label = (node.label ?? "").toLowerCase();
-    if (label === query) return 0;
-    if (label.startsWith(query)) return 1;
-    if (label.includes(` ${query}`)) return 2;
-    if (label.includes(query)) return 3;
-    const module = (node.metadata?.codedata?.module ?? "").toLowerCase();
-    if (module.includes(query)) return 4;
-    if (category.toLowerCase().includes(query) || caption.toLowerCase().includes(query)) return 5;
-    if ((node.description ?? "").toLowerCase().includes(query)) return 6;
-    return -1;
+// A grouped leaf is found by the groups it sits in as well, which rank as its category does.
+const scoreRow = (row: NodeRow, category: string, query: string): number => {
+    const scores = [scoreNode(row.node, category, query)];
+    if (row.caption) {
+        scores.push(scoreNode(row.node, row.caption, query));
+    }
+    const found = scores.filter((score) => score >= 0);
+    return found.length > 0 ? Math.min(...found) : -1;
 };
 
 interface LevelHeaderProps {
@@ -538,7 +536,7 @@ export function ConnectorList(props: ConnectorListProps) {
             const ranked = [...connectionSections, ...pool]
                 .flatMap((s) => s.leaves.map((row) => ({
                     row,
-                    score: scoreNode(row.node, s.category, query, row.caption),
+                    score: scoreRow(row, s.category, query),
                 })))
                 .filter((x) => x.score >= 0)
                 .sort((a, b) => a.score - b.score);

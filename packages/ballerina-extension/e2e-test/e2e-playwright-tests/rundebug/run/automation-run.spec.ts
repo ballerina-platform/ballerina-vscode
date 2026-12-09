@@ -15,11 +15,12 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { Form } from '@wso2/playwright-vscode-tester';
 import * as path from 'path';
-import { initTest, page } from '../../utils/helpers';
-import { ProjectExplorer } from '../../utils/pages';
-import { DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
+import { clickTreeItemAction, domClick, initTest, page } from '../../utils/helpers';
+import { ConfigEditor, ProjectExplorer } from '../../utils/pages';
+import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
 import { FileUtils } from '../../utils/helpers/fileSystem';
 import { waitForBISidebarTreeView } from '../../utils/helpers/sidebar';
 
@@ -75,10 +76,29 @@ export default function createTests() {
         });
 
         test('Run with missing config', async () => {
-            // Add config to the project
-            const configContent = 'configurable string url = ?;';
-            FileUtils.updateProjectFile('config.bal', configContent);
-            await page.page.waitForTimeout(1000);
+            // Add a required configurable through the Configurable Variables page, as a user would. Run's check
+            // for unset configurables asks the language server, and on the Windows runner it did not pick up a
+            // config.bal written straight to disk (the page still listed no configurable 90 s later).
+            // Clicking the Configurations tree row only selects it; its View Configuration action opens the page.
+            // The WSO2 Integrator extension titles it "View Configuration", this extension "View Configurations".
+            await clickTreeItemAction(page.page, /^Configurations/, 'View Configuration');
+            const configEditor = new ConfigEditor(page.page, BI_INTEGRATOR_LABEL);
+            await configEditor.init();
+            await configEditor.verifyPageLoaded();
+            await configEditor.addNewConfigurableVariable();
+            const configWebView = configEditor.getWebView();
+            const addForm = new Form(page.page, BI_INTEGRATOR_LABEL, configWebView);
+            await addForm.switchToFormView(false, configWebView);
+            await addForm.fill({
+                values: {
+                    'Variable Name*Name of the variable': { type: 'input', value: 'url' },
+                    'Variable Type': { type: 'textarea', value: 'string', additionalProps: { clickLabel: true } }
+                }
+            });
+            const saveButton = configWebView.getByRole('button', { name: 'Save' });
+            await expect(saveButton).toBeEnabled({ timeout: 10000 });
+            await domClick(saveButton);
+            await configEditor.verifyConfigurableVariable('url', '', '');
 
             // 1. Ensure the project has missing required configurations
             // 2. Click on the "Run Integration" button

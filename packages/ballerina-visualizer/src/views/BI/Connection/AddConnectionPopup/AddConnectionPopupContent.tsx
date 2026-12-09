@@ -18,6 +18,7 @@
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { AvailableNode, Category, Item, LinePosition } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Icon, ThemeColors, Typography, ProgressRing } from "@wso2/ui-toolkit";
 import { cloneDeep, debounce } from "lodash";
@@ -26,9 +27,11 @@ import { ConnectorIcon } from "@wso2/bi-diagram";
 import { BodyTinyInfo } from "../../../styles";
 import { ArrowIcon, ConnectorOptionButtons, ConnectorOptionCard, ConnectorOptionContent, ConnectorOptionDescription, ConnectorOptionIcon, ConnectorOptionTitle, ConnectorOptionTitleContainer, ConnectorsGrid, ConnectorTypeLabel, CreateConnectorOptions, FilterButton, FilterButtons, IntroText, SearchContainer, Section, SectionHeader, SectionTitle, StyledSearchBox } from "./styles";
 import { AddConnectionPopupProps } from "./index";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
 import { CloudAccessNotice, isCloudAccessMissing, useCloudAccessRefresh } from "../DevantConnections/CloudAccessNotice";
+import { DevantSignInIntro } from "../DevantLegacyConnections/DevantSignInIntro";
+import { hasDevantProject } from "../DevantLegacyConnections/utils";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { useProjectContentRefresh } from "../../PackageOverview/utils";
 
@@ -45,6 +48,7 @@ export function AddConnectionPopupContent(props: Props) {
     const { fileName, target, handleDatabaseConnection, handleApiSpecConnection, handleSelectConnector, DevantServicesSection, selectionOnly = false, } = props;
     const { rpcClient } = useRpcContext();
     const { platformExtState, loginToDevant, handleLinkWorkspace, platformRpcClient } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     // Access allowed from the Accounts menu is not announced by VS Code: read the sign-in again on open.
     useCloudAccessRefresh();
@@ -265,11 +269,12 @@ export function AddConnectionPopupContent(props: Props) {
 
     return (
         <>
-            {!selectionOnly && (hasCloudProject(platformExtState) ? (
+            {!selectionOnly && platformExtState?.platform === DEVANT_PLATFORM && <DevantSignInIntro />}
+            {!selectionOnly && ((platformExtState?.platform === DEVANT_PLATFORM ? hasDevantProject(platformExtState) : hasCloudProject(platformExtState)) ? (
                 <IntroText>
                     To establish your connection, first define a connector. You may create a custom connector using an
                     API specification. Alternatively, you can select one of the pre-built
-                    connectors below or connect to services running in Choreo Cloud or services configured in Choreo Cloud. You will
+                    connectors below or connect to services running in {cloud} or services configured in {cloud}. You will
                     then be guided to provide the required details to complete the connection setup.
                 </IntroText>
             ) : (
@@ -356,7 +361,7 @@ export function AddConnectionPopupContent(props: Props) {
                 (DevantServicesSection ? (
                     <DevantServicesSection searchText={searchText} />
                 ) : (
-                    platformExtState?.isExtInstalled && (
+                    platformExtState?.isExtInstalled && platformExtState?.platform !== DEVANT_PLATFORM && (
                         // Where the cloud resources will be listed, what it takes to list them.
                         <Section>
                             <SectionTitle variant="h4">Choreo Cloud Resources</SectionTitle>

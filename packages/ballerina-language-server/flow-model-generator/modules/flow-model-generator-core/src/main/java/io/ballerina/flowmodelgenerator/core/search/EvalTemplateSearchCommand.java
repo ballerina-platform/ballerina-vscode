@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -93,9 +92,8 @@ public class EvalTemplateSearchCommand extends SearchCommand {
     }
 
     private boolean matches(EvalTemplate template, String filter) {
-        String searchTerm = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
-        return searchTerm.isBlank() || (template.label() + " " + template.description() + " " + template.kind()
-                + " " + template.symbol()).toLowerCase(Locale.ROOT).contains(searchTerm);
+        return WorkspaceModuleSearchUtils.matchesEveryWord(filter, template.label(), template.description(),
+                template.kind(), template.symbol());
     }
 
     private AvailableNode toNode(EvalTemplate template, String version) {

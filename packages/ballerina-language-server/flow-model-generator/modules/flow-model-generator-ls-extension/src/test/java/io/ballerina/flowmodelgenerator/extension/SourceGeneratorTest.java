@@ -62,6 +62,9 @@ import java.util.concurrent.CompletableFuture;
 public class SourceGeneratorTest extends AbstractLSTest {
 
     private static final String UNDEFINED_VARIABLE = "undefinedVariable";
+    private static final String INSTANCE_ID_KEY = "instanceId";
+    private static final String INPUT_KEY = "input";
+    private static final String BLANK_INSTANCE_ID = "it is blank";
 
     private static final Type textEditListType = new TypeToken<Map<String, List<TextEdit>>>() { }.getType();
 
@@ -273,6 +276,21 @@ public class SourceGeneratorTest extends AbstractLSTest {
     }
 
     @Test
+    public void testBlankInstanceIdStillGetsDiagnostics() throws IOException {
+        // Save refuses a blank id, but the diagnostics pass still writes the call so each field gets its diagnostics.
+        JsonObject response = requestWithBlankWorkflow("workflow_run_with_id_to_source.json", INSTANCE_ID_KEY,
+                INPUT_KEY, "diagnostics");
+        Assert.assertFalse(response.has("errorMsg"), "Diagnostics failed: " + response);
+        JsonObject properties = response.getAsJsonObject("flowNode").getAsJsonObject("properties");
+        Assert.assertTrue(properties.getAsJsonObject(INPUT_KEY).getAsJsonObject("diagnostics").toString()
+                .contains(UNDEFINED_VARIABLE), "No diagnostic on the input: " + response);
+        // Text mode does not re-check as the id is typed, so a blank-id error raised here would outlive the fix.
+        JsonObject idDiagnostics = properties.getAsJsonObject(INSTANCE_ID_KEY).getAsJsonObject("diagnostics");
+        Assert.assertFalse(idDiagnostics != null && idDiagnostics.toString().contains(BLANK_INSTANCE_ID),
+                "The unfilled id is reported as blank: " + response);
+    }
+
+    @Test
     public void testBlankWorkflowInBlockStillGetsDiagnostics() throws IOException {
         // A block's children are written by child source builders, which must take the diagnostics path too.
         TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configDir.resolve("workflow_run_to_source.json")),
@@ -341,6 +359,33 @@ public class SourceGeneratorTest extends AbstractLSTest {
                 testConfig.output().get(sourceDir.relativize(Paths.get(path)).toString().replace("\\", "/")))));
     }
 
+    @Test(dataProvider = "edited-connection")
+    public void testEditedConnectionMakesOnlyChosenLiteralsConfigurable(String config) throws IOException {
+        // An edited connection's file is open in the editor, so its project is loaded before the save reads the
+        // module's symbols; the form's template request loads it here.
+        TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configDir.resolve(config)), TestConfig.class);
+        String filePath = sourceDir.resolve(testConfig.source()).toAbsolutePath().toString();
+        JsonObject diagram = testConfig.diagram().getAsJsonObject();
+        getResponse(new FlowModelNodeTemplateRequest(filePath, LinePosition.from(0, 0),
+                diagram.getAsJsonObject("codedata")), getServiceName() + "/getNodeTemplate");
+        JsonObject textEdits = getResponseAndCloseFile(new FlowModelSourceGeneratorRequest(filePath,
+                diagram.deepCopy()), testConfig.source()).getAsJsonObject("textEdits");
+
+        Map<String, List<TextEdit>> actualTextEdits = gson.fromJson(textEdits, textEditListType);
+        Assert.assertEquals(actualTextEdits.keySet().size(), testConfig.output().size(), textEdits.toString());
+        actualTextEdits.forEach((path, edits) -> Assert.assertTrue(assertArray("text edits", edits,
+                testConfig.output().get(sourceDir.relativize(Paths.get(path)).toString().replace("\\", "/"))),
+                textEdits.toString()));
+    }
+
+    @DataProvider(name = "edited-connection")
+    private Object[][] editedConnections() {
+        return new Object[][]{
+                {"new_connection-salesforce-edit.json"},
+                {"new_connection-salesforce-edit-choices.json"}
+        };
+    }
+
     private JsonObject requestWithBlankWorkflow(String config, String workflowKey, String api) throws IOException {
         return requestWithBlankWorkflow(config, workflowKey, null, api);
     }
@@ -348,13 +393,9 @@ public class SourceGeneratorTest extends AbstractLSTest {
     private JsonObject requestWithBlankWorkflow(String config, String workflowKey, String otherKey, String api)
             throws IOException {
         TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configDir.resolve(config)), TestConfig.class);
-        // The form opened from the function search has no workflow until one is picked from the dropdown.
+        // A form opened before a workflow is picked has no symbol and an empty dropdown.
         JsonObject diagram = testConfig.diagram().getAsJsonObject().deepCopy();
-        JsonObject codedata = diagram.getAsJsonObject("codedata");
-        // The workflow nodes fall back to the codedata symbol; for runWithId the symbol names the function called.
-        if (!"FUNCTION_CALL".equals(codedata.get("node").getAsString())) {
-            codedata.remove("symbol");
-        }
+        diagram.getAsJsonObject("codedata").remove("symbol");
         JsonObject workflow = diagram.getAsJsonObject("properties").getAsJsonObject(workflowKey);
         if (workflow != null) {
             workflow.addProperty("value", "");
@@ -433,7 +474,8 @@ public class SourceGeneratorTest extends AbstractLSTest {
         return new Object[][]{
                 {"workflow_run_to_source.json", "workflow", "Select a workflow in the Workflow field"},
                 {"send_data_to_source.json", "workflow", "Select a workflow in the Workflow Name field"},
-                {"workflow_run_with_id_to_source.json", "processFunction", "Select a workflow in the Workflow field"},
+                {"workflow_run_with_id_to_source.json", "workflow", "Select a workflow in the Workflow field"},
+                {"workflow_run_with_id_to_source.json", "instanceId", "Enter an id in the Instance ID field"},
                 {"child_workflow_run_to_source.json", "workflow", "Select a workflow in the Child Workflow field"},
                 {"child_workflow_call_to_source.json", "workflow", "Select a workflow in the Child Workflow field"}
         };
@@ -444,7 +486,7 @@ public class SourceGeneratorTest extends AbstractLSTest {
         return new Object[][]{
                 {"workflow_run_to_source.json", "workflow", "input"},
                 {"send_data_to_source.json", "workflow", "workflowId"},
-                {"workflow_run_with_id_to_source.json", "processFunction", "instanceId"},
+                {"workflow_run_with_id_to_source.json", "workflow", "instanceId"},
                 {"child_workflow_run_to_source.json", "workflow", "input"},
                 {"child_workflow_call_to_source.json", "workflow", "input"}
         };
@@ -500,7 +542,7 @@ public class SourceGeneratorTest extends AbstractLSTest {
                 sfSalesBaseUrl = "https://acme.my.salesforce.com"
                 sfSalesAuthClientId = "old-client"
 
-                [sfdemo]
+                [wso2.sfdemo]
                 sfSalesAuthTokenUrl = "https://acme.my.salesforce.com/services/oauth2/token"
                 """);
     }
@@ -544,6 +586,10 @@ public class SourceGeneratorTest extends AbstractLSTest {
         return new String[]{
                 "resource_action_call-http-get6.json",
                 "resource_action_call-http-post5.json",
+                // Edited connections: covered by testEditedConnectionMakesOnlyChosenLiteralsConfigurable, which loads
+                // the project first, as the open editor does
+                "new_connection-salesforce-edit.json",
+                "new_connection-salesforce-edit-choices.json",
                 // Refusals: covered by testRefusedCapabilityIsExplained, no text edits to compare
                 "durable_agent_register_event_keyed_duplicate_to_source.json",
                 "durable_agent_register_event_interpolated_name_to_source.json",

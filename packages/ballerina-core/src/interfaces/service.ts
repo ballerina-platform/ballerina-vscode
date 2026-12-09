@@ -70,6 +70,8 @@ export interface ServiceModel {
     schemaFunctions?: FunctionModel[];
     agentTriggerKind?: AgentTriggerKind;
     deletionScope?: AgentTriggerDeletionScope;
+    /** TCP only: the service class `onConnect` returns, which holds the connection handlers (onBytes, ...). */
+    connectionServiceClass?: ServiceClassModel;
     codedata?: CodeData;
 }
 

@@ -27,6 +27,7 @@ import { buildProjectsStructure } from '../../utils/project-artifacts';
 import { removeProjectFromWorkspaceToml } from '../../utils/bi';
 import { createVersionNumber, findBallerinaPackageRoot, isSupportedSLVersion } from '../../utils';
 import { VisualizerWebview } from './webview';
+import { resolveSourcePath } from './sourcePath';
 import { findWorkspaceTypeFromWorkspaceFolders } from '../../rpc-managers/common/utils';
 import { getCurrentProjectRoot, tryGetCurrentBallerinaFile } from '../../utils/project-utils';
 import { requiresPackageSelection, needsProjectDiscovery, selectPackageOrPrompt } from '../../utils/command-utils';
@@ -36,7 +37,7 @@ export function activateSubscriptions() {
     context.subscriptions.push(
         vscode.commands.registerCommand(PALETTE_COMMANDS.SHOW_SOURCE, () => {
             const context = StateMachine.context();
-            const path = context.documentUri;
+            const path = resolveSourcePath(context.documentUri, context.projectPath);
             if (!path) {
                 return;
             }
@@ -50,7 +51,10 @@ export function activateSubscriptions() {
                 showOptions.selection = new vscode.Range(startPosition, endPosition);
             }
 
-            vscode.window.showTextDocument(vscode.Uri.file(path), showOptions);
+            vscode.window.showTextDocument(vscode.Uri.file(path), showOptions).then(undefined, (error) => {
+                // Not awaited by the command, so a failed open would otherwise go unnoticed.
+                vscode.window.showErrorMessage(`Unable to show the source: ${error instanceof Error ? error.message : String(error)}`);
+            });
         })
     );
 
