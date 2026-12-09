@@ -65,7 +65,7 @@ overrides:
   tmp: 0.2.7
   undici@>=5 <7: 6.29.1
   undici@>=7 <8: 7.30.1
-  unzipper@<0.12.4: 0.12.4
+  unzipper@<0.12.5: 0.12.5
   uuid@8: 11.1.1
   uuid@>=11 <11.1.1: 11.1.1
   webpack-dev-server@>=5 <6: 5.2.6
@@ -279,8 +279,8 @@ importers:
         specifier: 0.5.21
         version: 0.5.21
       unzipper:
-        specifier: 0.12.4
-        version: 0.12.4
+        specifier: 0.12.5
+        version: 0.12.5
       uuid:
         specifier: 14.0.0
         version: 14.0.0
@@ -2793,8 +2793,8 @@ importers:
         specifier: 1.0.1
         version: 1.0.1
       unzipper:
-        specifier: 0.12.4
-        version: 0.12.4
+        specifier: 0.12.5
+        version: 0.12.5
     devDependencies:
       '@types/fs-extra':
         specifier: 11.0.1
@@ -16502,8 +16502,8 @@ packages:
     resolution: {integrity: sha512-KK8xQ1mkzZeg9inewmFVDNkg3l5LUhoq9kN6iWYB/CC9YMG8HA+c1Q8HwDe6dEX7kErrEVNVBO3fWsVq5iDgtw==}
     engines: {node: '>=8'}
 
-  unzipper@0.12.4:
-    resolution: {integrity: sha512-JK9AqSNfRHg++uGJNEsFoovW0yhVFZ0gBIuVFILeM25/s7GR6Tq+IuLMm8QVNHjeZ8pMo9ZlAiJMsBKHPb427g==}
+  unzipper@0.12.5:
+    resolution: {integrity: sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==}
 
   upath@1.2.0:
     resolution: {integrity: sha512-aZwGpamFO61g3OlfT7OQCHqhGnW43ieH9WZeP7QxN/G/jS4jfqUkZxoryvJgVPEcrl5NL/ggHsSmLMHuH64Lhg==}
@@ -38606,7 +38606,7 @@ snapshots:
 
   untildify@4.0.0: {}
 
-  unzipper@0.12.4:
+  unzipper@0.12.5:
     dependencies:
       bluebird: 3.7.2
       duplexer2: 0.1.4
@@ -38856,7 +38856,7 @@ snapshots:
       selenium-webdriver: 4.45.0
       targz: 1.0.1
       typescript: 5.8.3
-      unzipper: 0.12.4
+      unzipper: 0.12.5
       vscode-extension-tester-locators: 3.12.2(monaco-page-objects@3.14.1(selenium-webdriver@4.45.0)(typescript@5.8.3))(selenium-webdriver@4.45.0)
     transitivePeerDependencies:
       - bufferutil
@@ -38925,7 +38925,7 @@ snapshots:
       http-proxy-agent: 4.0.1
       https-proxy-agent: 5.0.1
       rimraf: 3.0.2
-      unzipper: 0.12.4
+      unzipper: 0.12.5
     transitivePeerDependencies:
       - supports-color
 
