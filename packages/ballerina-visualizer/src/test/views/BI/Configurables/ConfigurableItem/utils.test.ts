@@ -30,7 +30,7 @@ import {
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
-const STRING_TYPES = ["string", "string?", "string|int", "int|string", "string|boolean?", "string|json"];
+const STRING_TYPES = ["string", "string?", "string|int", "int|string", "string|boolean?"];
 const NON_STRING_TYPES = ["int", "float", "boolean", "int[]", "map<string>"];
 
 const TEXTS = [
