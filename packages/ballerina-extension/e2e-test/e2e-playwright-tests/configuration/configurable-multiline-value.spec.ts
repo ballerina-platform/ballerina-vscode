@@ -19,8 +19,8 @@ import { expect, test } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { Form } from '@wso2/playwright-vscode-tester';
-import { addArtifact, BI_INTEGRATOR_LABEL, domClick, initTest, logStep, newProjectPath, page } from '../utils/helpers';
-import { ConfigEditor } from '../utils/pages';
+import { addArtifact, BI_INTEGRATOR_LABEL, clickTreeItemAction, domClick, initTest, logStep, newProjectPath, page } from '../utils/helpers';
+import { ConfigEditor, ProjectExplorer } from '../utils/pages';
 
 // wso2/product-integrator#1513: typing a multiline value into a string configurable used to pile up
 // quotes and scatter the next characters, because the box rewrote the text under the cursor.
@@ -80,9 +80,16 @@ export default function createTests() {
                 { timeout: 30000, message: 'multiline value was not written to Config.toml' }
             ).toContain(`greeting = """${MULTILINE_VALUE}"""`);
 
-            logStep('Verify the value box keeps the text after the view refetches');
-            await page.page.waitForTimeout(3000);
-            await expect(valueBox).toHaveValue(MULTILINE_VALUE);
+            // Leave the page and reopen it, so the box remounts with only what the language server returns.
+            logStep('Reopen the Configurable Variables view and verify the value read back');
+            const projectExplorer = new ProjectExplorer(page.page);
+            await projectExplorer.goToOverview();
+            await clickTreeItemAction(page.page, /^Configurations/, 'View Configuration');
+            const reopenedEditor = new ConfigEditor(page.page, BI_INTEGRATOR_LABEL);
+            await reopenedEditor.init();
+            await reopenedEditor.verifyPageLoaded();
+            const reopenedValueBox = reopenedEditor.getWebView().getByTestId('config-value-greeting').locator('textarea');
+            await expect(reopenedValueBox).toHaveValue(MULTILINE_VALUE, { timeout: 30000 });
         });
     });
 }
