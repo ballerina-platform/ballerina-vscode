@@ -368,7 +368,27 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
     const { data: isPlatformAvailable, refetch: refetchPlatformAvailability } = useQuery({
         queryKey: ["platform-availability"],
         queryFn: () => rpcClient.getAiPanelRpcClient().isPlatformExtensionAvailable(),
+        // As below: a restored answer would decide this view before the host has been asked.
+        meta: { persist: false },
     });
+
+    // Whether a Choreo Cloud session can be exchanged for a Copilot token here at all: not in the
+    // cloud editor unless `WSO2_COPILOT_CLOUD_SIGNIN` turns it on, and not on a deployment with no
+    // Copilot backend. Asked apart from whether the extension is installed, because the two decide
+    // different things: without the exchange there is nothing to offer and nothing to install
+    // towards, and this view offers the person's own AI providers alone.
+    const { data: canExchange, refetch: refetchCanExchange } = useQuery({
+        queryKey: ["copilot-token-exchange-availability"],
+        queryFn: () => rpcClient.getAiPanelRpcClient().isCopilotTokenExchangeAvailable(),
+        // The client persists its cache for a week. A restored `true` would show the sign-in on a
+        // host that has since switched it off, so this one is always asked afresh.
+        meta: { persist: false },
+    });
+
+    // Each is drawn only once both queries have answered, so neither the sign-in button nor an
+    // install prompt that leads nowhere appears for a moment on a host that offers neither.
+    const offerCloudSignIn = canExchange === true && isPlatformAvailable === true;
+    const offerInstall = canExchange === true && isPlatformAvailable === false;
 
     const {
         mutate: installExtension,
@@ -380,7 +400,10 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                 commands: ["workbench.extensions.installExtension", "wso2.wso2-integrator"],
             });
         },
-        onSettled: () => refetchPlatformAvailability(),
+        onSettled: () => {
+            refetchPlatformAvailability();
+            refetchCanExchange();
+        },
     });
 
     const handleCopilotLogin = () => {
@@ -436,7 +459,7 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
             )}
 
             <BodyContent>
-                {isPlatformAvailable ? (
+                {offerCloudSignIn && (
                     <>
                         <WSO2LoginButton onClick={handleCopilotLogin}>
                             <ChoreoIcon size={22} color={ThemeColors.ON_PRIMARY} />
@@ -446,7 +469,8 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                             Recommended • Managed authentication • No API keys required
                         </RecommendedBadge>
                     </>
-                ) : (
+                )}
+                {offerInstall && (
                     <InstallingContainer>
                         <Typography variant="body2" sx={{ textAlign: "center", color: "var(--vscode-descriptionForeground)" }}>
                             Install the Choreo Integrator extension to sign in with your Choreo account.
@@ -466,7 +490,9 @@ const LoginPanel: React.FC<{ embedded?: boolean; subtitle?: React.ReactNode }> =
                     </InstallingContainer>
                 )}
 
-                <SectionDivider>Or use your own AI provider</SectionDivider>
+                <SectionDivider>
+                    {offerCloudSignIn || offerInstall ? "Or use your own AI provider" : "Use your own AI provider"}
+                </SectionDivider>
 
                 <ProviderGrid>
                     <ProviderCard onClick={handleAnthropicKeyClick}>

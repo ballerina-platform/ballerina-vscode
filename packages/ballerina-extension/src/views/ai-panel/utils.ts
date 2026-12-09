@@ -47,7 +47,7 @@ import {
     vertexSignInFailureMessage,
 } from './modelAccess';
 import { WICommandIds } from '@wso2/wso2-platform-core';
-import { copilotName } from '../../utils/config';
+import { copilotName, isCopilotCloudSignInEnabled } from '../../utils/config';
 
 const LEGACY_ACCESS_TOKEN_SECRET_KEY = 'BallerinaAIUser';
 const LEGACY_REFRESH_TOKEN_SECRET_KEY = 'BallerinaAIRefreshToken';
@@ -57,6 +57,30 @@ export const checkToken = async (): Promise<AuthCredentials | undefined> => {
         try {
             // Clean up any legacy tokens on initialization
             await cleanupLegacyTokens();
+
+            // A Choreo Cloud sign-in this host no longer offers (the cloud editor, unless the
+            // variable turns it back on) is dropped before anything tries to use it: nothing could
+            // refresh its token, and keeping it would hold the person on Copilot while the sign-in
+            // view that would let them pick a provider is never shown.
+            //
+            // Read from storage rather than from `getAccessToken()`, which answers an
+            // `ANTHROPIC_API_KEY` in the environment ahead of it, and which refreshes an expired
+            // token before returning it -- a refresh that now throws, so the credential would have
+            // outlived the switch exactly where it had already stopped working. Only a stored
+            // BI_INTEL credential is touched; another provider's is left alone.
+            //
+            // Deliberately a deletion and not just an unused credential. Resolving `undefined`
+            // would reach the provider list too, and would survive a host misread as the cloud
+            // editor -- `hasInjectedToken()` is true for any of its variables being set, including
+            // one naming a token file nothing can be read from. But it would leave
+            // `getAuthCredentials()` answering BI_INTEL for `getTokenForDefaultModel` and the SSO
+            // listener, which is the state this is meant to end.
+            if (!isCopilotCloudSignInEnabled()) {
+                const stored = await getAuthCredentials();
+                if (stored?.loginMethod === LoginMethod.BI_INTEL) {
+                    await clearAuthCredentials();
+                }
+            }
 
             // First check if we have stored credentials
             const credentials = await getAccessToken();

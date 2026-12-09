@@ -42,7 +42,10 @@ jest.mock("@wso2/ballerina-rpc-client", () => ({
     __esModule: true,
     useRpcContext: () => ({
         rpcClient: {
-            getAiPanelRpcClient: () => ({ isPlatformExtensionAvailable: () => Promise.resolve(true) }),
+            getAiPanelRpcClient: () => ({
+                isPlatformExtensionAvailable: () => Promise.resolve(true),
+                isCopilotTokenExchangeAvailable: () => Promise.resolve(true),
+            }),
             getCommonRpcClient: () => ({}),
             sendAIStateEvent: jest.fn(),
         },
