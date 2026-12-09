@@ -227,12 +227,12 @@
       "undici@>=5 <7": "6.29.1",
       // 7.30.1 is the 7.x fix line covering all flagged undici advisories.
       "undici@>=7 <8": "7.30.1",
-      // uuid 8.x has no in-line fix; bump to 11.1.1 (fix line for v11). Revert
-      // if this breaks consumers that strictly need uuid v8 API.
       // Security fix: CVE-2026-59972 (Zip Slip). Trivy lists 0.12.4 as the fix, but 0.12.4
       // ships the same lib/extract.js as 0.12.3; the path check is first in 0.12.5. The
       // 0.10.x copy comes from the test tools vscode-extension-tester and vscode-test.
       "unzipper@<0.12.5": "0.12.5",
+      // uuid 8.x has no in-line fix; bump to 11.1.1 (fix line for v11). Revert
+      // if this breaks consumers that strictly need uuid v8 API.
       "uuid@8": "11.1.1",
       "uuid@>=11 <11.1.1": "11.1.1",
       // CVE-2026-9595: 5.2.6 is the 5.x fix. The 2.11.3 transitive is not
