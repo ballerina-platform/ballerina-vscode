@@ -1612,7 +1612,7 @@
         "portfinder": "1.0.32",
         "protobufjs": "7.6.5",
         "source-map-support": "0.5.21",
-        "unzipper": "0.12.3",
+        "unzipper": "0.12.4",
         "uuid": "14.0.0",
         "vscode-debugadapter": "1.51.0",
         "vscode-debugprotocol": "1.51.0",
