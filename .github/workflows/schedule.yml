@@ -443,7 +443,7 @@ jobs:
     needs: ls-prepare-matrix
     if: ${{ !inputs.skipLSTests }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     concurrency:
       group: ls-windows-build-${{ matrix.branch }}-${{ github.ref_name }}
       cancel-in-progress: true
