@@ -69,8 +69,9 @@ export function TypeDiagram(props: TypeDiagramProps) {
         editingType: undefined,
     });
 
-    const createNewType = (): Type => ({
-        name: "",
+    // A type created from a field that names it starts with that name.
+    const createNewType = (name?: string): Type => ({
+        name: name || "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -316,7 +317,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
             replaceTop(currentTop);
         }
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });

@@ -406,8 +406,9 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
         });
     };
 
-    const createNewType = (): Type => ({
-        name: "",
+    // A type created from a field that names it starts with that name.
+    const createNewType = (name?: string): Type => ({
+        name: name || "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -450,7 +451,7 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
 
     const getNewTypeCreateForm = (fieldIndex?: number, typeName?: string) => {
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });
