@@ -172,8 +172,12 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
-    // Shows a fresh New Type form: replaces a type being edited and drops nested inline type forms.
+    // Bumped for each fresh New Type form, so that a form already open as New Type remounts and drops its draft
+    const [newTypeFormId, setNewTypeFormId] = useState(0);
+
+    // Shows a fresh New Type form: replaces a type being edited or a New Type draft, and drops nested inline type forms.
     const openNewTypeForm = () => {
+        setNewTypeFormId((prev) => prev + 1);
         setTypeEditorState((prevState) => ({
             ...prevState,
             editingTypeId: undefined,
@@ -683,7 +687,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                     onClose={onTypeEditorClosed}
                 >
                     <FormTypeEditor
-                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? 'new-type'}
+                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? `new-type-${newTypeFormId}`}
                         type={findSelectedType(typeEditorState.editingTypeId)}
                         newType={typeEditorState.editingTypeId ? false : true}
                         onTypeChange={onTypeChange}

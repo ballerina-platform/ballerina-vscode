@@ -86,17 +86,24 @@ jest.mock("../../../components/Modal", () => ({
     __esModule: true,
     default: ({ children }: any) => <div data-testid="nested-type-modal">{children}</div>,
 }));
-// The stub hands the main form's callback for creating an inline type to the test, which nests a form with it.
+// The stub hands the main form's callback for creating an inline type to the test, which nests a form with it. The
+// main form also shows a number per mount, so the test can tell a fresh form from one that kept its draft.
 let capturedGetNewTypeCreateForm: ((fieldIndex?: number) => void) | undefined;
-jest.mock("../../../views/BI/TypeEditor", () => ({
-    __esModule: true,
-    FormTypeEditor: ({ isPopupTypeForm, getNewTypeCreateForm }: any): null => {
-        if (!isPopupTypeForm) {
+let formMounts = 0;
+jest.mock("../../../views/BI/TypeEditor", () => {
+    const react = require("react");
+    return {
+        __esModule: true,
+        FormTypeEditor: ({ isPopupTypeForm, getNewTypeCreateForm }: any) => {
+            const [mount] = react.useState(() => ++formMounts);
+            if (isPopupTypeForm) {
+                return null;
+            }
             capturedGetNewTypeCreateForm = getNewTypeCreateForm;
-        }
-        return null;
-    },
-}));
+            return <div data-testid="main-type-form" data-mount={mount} />;
+        },
+    };
+});
 jest.mock("../../../views/TypeDiagram/NodeSelectorView/NodeSelector", () => ({ __esModule: true, NodeSelector: (): null => null }));
 jest.mock("../../../views/BI/Forms/FlowNodeForm", () => ({
     __esModule: true,
@@ -379,7 +386,7 @@ describe("TypeDiagram class method open", () => {
 // not clear `addType` in the extension, and a re-render can carry a request that was already handled, so the view must
 // act on each request once. The rule, checked after every step of every sequence in the fixtures:
 //   - a render that carries a request (`addType`) whose id the view has not seen opens a fresh New Type form, in place
-//     of a type being edited or a nested inline type form. An id the view has seen, as on Back to an earlier entry,
+//     of a type being edited, a New Type draft or a nested inline type form. An id the view has seen, as on Back to an earlier entry,
 //     is not a new request.
 //   - any other render leaves the panel as it was
 //   - closing the panel closes it, editing a type opens that type's edit form, and nesting adds an inline type form
@@ -410,13 +417,15 @@ describe("TypeDiagram add type request (issue-1496)", () => {
     });
 
     const panel = () => container.querySelector('[data-testid="type-creator-panel"]');
-    // A closed panel keeps its last title, so the title only counts while the panel is shown.
+    // A closed panel keeps its last title and form here, so they only count while the panel is shown. In the app a
+    // closed panel unmounts its form.
     const panelState = () => {
         const shown = panel()?.getAttribute("data-show") === "true";
         return {
             shown,
             title: shown ? panel()?.getAttribute("data-title") : undefined,
             nested: container.querySelectorAll('[data-testid="nested-type-modal"]').length,
+            formMount: shown ? container.querySelector('[data-testid="main-type-form"]')?.getAttribute("data-mount") : undefined,
         };
     };
 
@@ -462,7 +471,9 @@ describe("TypeDiagram add type request (issue-1496)", () => {
                     seenRequestIds.add(addTypeRequestId);
                 }
                 if (isNewRequest) {
-                    expect({ at, ...panelState() }).toEqual({ at, shown: true, title: "New Type", nested: 0 });
+                    const { formMount, ...state } = panelState();
+                    expect({ at, ...state }).toEqual({ at, shown: true, title: "New Type", nested: 0 });
+                    expect({ at, freshForm: formMount !== before.formMount }).toEqual({ at, freshForm: true });
                 } else {
                     expect({ at, ...panelState() }).toEqual({ at, ...before });
                 }

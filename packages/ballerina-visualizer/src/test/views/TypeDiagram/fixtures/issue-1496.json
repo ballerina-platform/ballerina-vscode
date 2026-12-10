@@ -1,5 +1,5 @@
 {
-  "description": "wso2/product-integrator#1496: add type requests on a Types view that stays mounted, as sequences of renders, panel closes, type edits and nested inline type forms",
+  "description": "wso2/product-integrator#1496: add type requests on a Types view that stays mounted, as sequences of renders, panel closes, type edits, nested inline type forms and New Type drafts",
   "sequences": [
     {
       "name": "a view opened without a request",
@@ -78,6 +78,13 @@
       "steps": [
         { "render": { "addType": true, "addTypeRequestId": 1 } },
         { "nestType": true },
+        { "render": { "addType": true, "addTypeRequestId": 2 } }
+      ]
+    },
+    {
+      "name": "a request while the New Type form is open",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
         { "render": { "addType": true, "addTypeRequestId": 2 } }
       ]
     }
