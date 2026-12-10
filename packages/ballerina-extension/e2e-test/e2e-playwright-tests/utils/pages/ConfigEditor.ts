@@ -18,7 +18,7 @@
 
 import { Frame, Locator, Page, expect } from "@playwright/test";
 import { switchToIFrame } from "@wso2/playwright-vscode-tester";
-import { BI_INTEGRATOR_LABEL } from "../helpers";
+import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from "../helpers";
 
 export class ConfigEditor {
     private webView!: Frame;
@@ -47,9 +47,9 @@ export class ConfigEditor {
             .getByRole('button', { name: 'Add Config' })
             .or(this.webView.locator('button:has-text("Add Config"), vscode-button:has-text("Add Config")'));
 
-        // The Add Config button is only shown for the Integration package.
+        // The Add Config button is only shown for the project's own package, listed under its title.
         if (!(await addConfigButton.first().isVisible().catch(() => false))) {
-            await this.selectPackage('Integration');
+            await this.selectPackage(DEFAULT_PROJECT_NAME);
         }
 
         await addConfigButton.first().waitFor({ state: 'visible', timeout: 30000 });

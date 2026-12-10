@@ -210,3 +210,63 @@ describe("ViewConfigurableVariables imported libraries", () => {
         expect(outline()).toMatchSnapshot();
     });
 });
+
+// L2: the project's own package is named the way the overview names it — its title, else its package
+// name — never a generic "Integration", which is wrong for a library (issue product-integrator#1522).
+describe("ViewConfigurableVariables project package name", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    const mount = async (project: { projectName: string; projectTitle?: string; isLibrary?: boolean }) => {
+        const client = {
+            ...rpcClient,
+            getBIDiagramRpcClient: () => ({
+                ...rpcClient.getBIDiagramRpcClient(),
+                getProjectStructure: () => Promise.resolve({ projects: [{ projectPath: PROJECT_PATH, ...project }] }),
+            }),
+        };
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient: client }}>
+                    <ViewConfigurableVariables projectPath={PROJECT_PATH} fileName="config.bal" org="wso2"
+                        testsConfigTomlPath={`${PROJECT_PATH}/tests/Config.toml`} />
+                </TestRpcContext.Provider>
+            );
+        });
+    };
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const projectRow = () => container.querySelector("#package-treeview p") as HTMLElement; // listed first
+    const heading = () => container.querySelector("#TitleDiv p")?.textContent;
+
+    it.each([
+        ["an integration's title", { projectName: "sample", projectTitle: "Order Sync" }, "Order Sync"],
+        ["a library's title", { projectName: "sample", projectTitle: "LibTest", isLibrary: true }, "LibTest"],
+        ["the package name when there is no title", { projectName: "sample" }, "sample"],
+    ])("names the project's package by %s", async (_, project, name) => {
+        await mount(project);
+        expect(projectRow().textContent).toBe(name);
+        expect(projectRow().parentElement.title).toBe(name); // full name on hover when the row truncates
+        expect(heading()).toBe(name);
+        expect(container.textContent).not.toContain("Integration");
+    });
+
+    it("names the project's package in the Test environment too", async () => {
+        await mount({ projectName: "sample", projectTitle: "LibTest", isLibrary: true });
+        await act(async () => {
+            container.querySelector("[data-testid='to-tests']").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        });
+        expect(heading()).toBe("Tests : LibTest");
+        expect(container.textContent).not.toContain("Integration");
+    });
+});

@@ -76,7 +76,7 @@ The following test IDs should be added for better testability:
 7. Verify the description "View and manage configurable variables" is shown
 8. Verify the "Edit in Config.toml" button is visible
 9. Verify the search field is visible with placeholder "Search Configurables"
-10. Verify the package selection shows "Integration" and "Imported libraries"
+10. Verify the package selection shows the project's title (e.g. "test-project") and "Imported libraries"
 11. **Verify the source generated:**
     - Verify the Configuration view correctly loads configurable variables from source
     - Verify the source code structure is correctly represented
@@ -86,18 +86,18 @@ The following test IDs should be added for better testability:
 
 ---
 
-### 2. Verify selected package (Description: Check Integration package selected)
+### 2. Verify selected package (Description: Check the project's own package selected)
 
 **Steps:**
 1. Navigate to Configuration view
 2. Verify the package selection section is visible
-3. Verify "Integration" package is displayed
-4. Verify "Integration" package is selected/active (if applicable)
+3. Verify the project's package is displayed under its title (as on the overview), not a generic "Integration" label
+4. Verify the project's package is selected/active (if applicable)
 5. Verify "Imported libraries" section is visible
 6. Verify imported libraries are listed (e.g., ballerinax/asb, ballerina/http, ballerina/log)
-7. Click on "Integration" package (if clickable)
-8. Verify the Integration package is selected
-9. Verify configurable variables for Integration package are displayed
+7. Click on the project's package (if clickable)
+8. Verify the project's package is selected
+9. Verify configurable variables for the project's package are displayed
 10. **Verify the source generated:**
     - Verify the selected package matches the current project package
     - Verify the package selection correctly filters variables
