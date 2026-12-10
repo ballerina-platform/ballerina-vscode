@@ -210,11 +210,19 @@
       // Security fix: also lifts the 1.41.9 transitive, not only the direct pin.
       // Bump prosemirror-model and -state with it when its ranges for them move.
       "prosemirror-view@>=1 <1.42.3": "1.42.3",
-      "protobufjs@>=7 <8": "7.6.5",
+      // Bumped to 7.6.6 for CVE-2026-137193 and CVE-2026-137194.
+      "protobufjs@>=7 <8": "7.6.6",
       "proxy-addr": "2.0.8",
       // Security fix: bump past the previous override version, which is now
       // itself flagged.
       "qs@6": "6.16.1",
+      // Security fix: CVE-2026-59972 (zip slip via sibling-prefix path check).
+      // Trivy lists 0.12.4 as fixed, but 0.12.4 ships the same lib/extract.js
+      // as 0.12.3; the fix only landed in 0.12.5. Scoped to the 0.10.x copies
+      // pulled in by vscode-test and vscode-extension-tester: the submodule's
+      // playwright-vscode-tester pins 0.12.3 directly (see .trivyignore).
+      "vscode-test>unzipper": "0.12.5",
+      "vscode-extension-tester>unzipper": "0.12.5",
       "serialize-javascript": "7.1.3",
       "shell-quote": "1.11.0",
       "source-map-js": "1.2.2",
@@ -241,9 +249,12 @@
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
       // Scoped to the transitive consumers: the submodule's
       // vscode-webview-bridge pins ws 8.21.0 directly (see .trivyignore).
+      // Only dev tooling is listed. ballerina-core depends on the bridge's ws
+      // 8.21.0 directly for isomorphic-ws: both are bundled into the extension,
+      // and a second ws copy in the bundle breaks the bridge's websocket server
+      // (see the single-copy check in packages/ballerina-extension/webpack.config.js).
       "@storybook/core-server>ws": "8.23.0",
       "@storybook/core>ws": "8.23.0",
-      "isomorphic-ws>ws": "8.23.0",
       "jsdom>ws": "8.23.0",
       "selenium-webdriver>ws": "8.23.0",
       "webpack-dev-server>ws": "8.23.0",

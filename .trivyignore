@@ -53,8 +53,30 @@ CVE-2026-144291
 
 # ws unbounded automatic pong responses. Fixed in 8.23.0. The remaining 8.21.0
 # copy is the submodule's own direct pin in vscode-webview-bridge, which an
-# override cannot rewrite without Rush rejecting the lockfile; the transitive
-# copies are overridden in pnpm-config.json. 6.0.x fixes it by moving the
+# override cannot rewrite without Rush rejecting the lockfile; the dev-tooling
+# copies are overridden in pnpm-config.json. ballerina-core depends on the same
+# 8.21.0 for isomorphic-ws on purpose: both are bundled into the extension,
+# which must carry a single ws. 6.0.x fixes it by moving the
 # submodule to wso2/vscode-extensions#2518, which this hotfix line does not take
 # (it would bring in unrelated submodule work). Remove with the hotfix line.
 CVE-2026-140009
+
+# css-what@6.2.2 — stack exhaustion on deeply nested selectors, and raw CSS
+# delimiters re-emitted in serialized selectors. Fixed only in 8.1.0, which is
+# ESM-only and needs Node >= 20.19; no 6.x backport. Every consumer here is
+# css-select 4.x/5.x, which require() css-what ^6 (via cheerio in @vscode/vsce,
+# renderkid in pretty-error, and svgo in postcss-svgo): build tooling, not
+# shipped in the VSIX. Remove once those consumers move to css-select 7
+# (css-what ^8) or a 6.x fix is published.
+CVE-2026-141399
+CVE-2026-141400
+CVE-2026-141401
+
+# unzipper zip slip via sibling-prefix path check. Fixed in 0.12.5. The
+# extension's own unzipper and the vscode-test / vscode-extension-tester copies
+# are on 0.12.5; the remaining 0.12.3 is the submodule's direct pin in
+# playwright-vscode-tester (e2e test tooling, not shipped in the VSIX), which an
+# override cannot rewrite without Rush rejecting the lockfile. 6.0.x fixes it by
+# moving the submodule, which this hotfix line does not take. Remove with the
+# hotfix line.
+CVE-2026-59972
