@@ -1,0 +1,224 @@
+{
+  "source": "durable_agent_module.bal",
+  "position": {
+    "line": 16,
+    "offset": 0
+  },
+  "description": "Run Durable Agent with ID node template",
+  "codedata": {
+    "node": "DURABLE_AGENT_RUN_WITH_ID",
+    "org": "ballerina",
+    "module": "workflow"
+  },
+  "output": {
+    "id": "31",
+    "metadata": {
+      "label": "Run Durable Agent with ID",
+      "description": "Start a durable agent instance under an id you choose"
+    },
+    "codedata": {
+      "node": "DURABLE_AGENT_RUN_WITH_ID",
+      "org": "ballerina",
+      "module": "workflow",
+      "symbol": "runWithId",
+      "isNew": true
+    },
+    "returning": false,
+    "properties": {
+      "agent": {
+        "metadata": {
+          "label": "Durable Agentic Workflow",
+          "description": "The durable agent to start"
+        },
+        "types": [
+          {
+            "fieldType": "SINGLE_SELECT",
+            "options": [
+              {
+                "label": "supportAgent",
+                "value": "supportAgent"
+              }
+            ],
+            "selected": true
+          }
+        ],
+        "value": "",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED"
+        }
+      },
+      "instanceId": {
+        "metadata": {
+          "label": "Instance ID",
+          "description": "The instance id to start the agent under, such as a ticket number"
+        },
+        "types": [
+          {
+            "fieldType": "TEXT",
+            "ballerinaType": "string",
+            "selected": true
+          },
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "string",
+            "selected": false
+          }
+        ],
+        "value": "",
+        "placeholder": "\"\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "query": {
+        "metadata": {
+          "label": "Query",
+          "description": "The user turn appended to the agent's system prompt"
+        },
+        "types": [
+          {
+            "fieldType": "TEXT",
+            "ballerinaType": "string",
+            "selected": false
+          },
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "string",
+            "selected": false
+          }
+        ],
+        "value": "",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED"
+        }
+      },
+      "input": {
+        "metadata": {
+          "label": "Input",
+          "description": "Optional structured input for the run"
+        },
+        "types": [
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "json",
+            "selected": false
+          }
+        ],
+        "value": "",
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "DEFAULTABLE"
+        }
+      },
+      "ifRunning": {
+        "metadata": {
+          "label": "If Running",
+          "description": "What to do when an instance with this id is running"
+        },
+        "types": [
+          {
+            "fieldType": "SINGLE_SELECT",
+            "ballerinaType": "workflow:RunningInstancePolicy",
+            "options": [
+              {
+                "label": "FAIL",
+                "value": "\"FAIL\""
+              },
+              {
+                "label": "USE_EXISTING",
+                "value": "\"USE_EXISTING\""
+              }
+            ],
+            "selected": true
+          }
+        ],
+        "value": "",
+        "placeholder": "\"FAIL\"",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false
+      },
+      "ifClosed": {
+        "metadata": {
+          "label": "If Closed",
+          "description": "What to do when an instance with this id has closed"
+        },
+        "types": [
+          {
+            "fieldType": "SINGLE_SELECT",
+            "ballerinaType": "workflow:ClosedInstancePolicy",
+            "options": [
+              {
+                "label": "ALLOW_DUPLICATE",
+                "value": "\"ALLOW_DUPLICATE\""
+              },
+              {
+                "label": "ALLOW_DUPLICATE_FAILED_ONLY",
+                "value": "\"ALLOW_DUPLICATE_FAILED_ONLY\""
+              },
+              {
+                "label": "REJECT_DUPLICATE",
+                "value": "\"REJECT_DUPLICATE\""
+              }
+            ],
+            "selected": true
+          }
+        ],
+        "value": "",
+        "placeholder": "\"ALLOW_DUPLICATE\"",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false
+      },
+      "variable": {
+        "metadata": {
+          "label": "Instance ID Variable Name",
+          "description": "Variable name to receive the new agent instance ID"
+        },
+        "types": [
+          {
+            "fieldType": "IDENTIFIER",
+            "selected": true
+          }
+        ],
+        "value": "instanceId",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": "Check Error",
+          "description": "Trigger error flow"
+        },
+        "types": [
+          {
+            "fieldType": "FLAG",
+            "selected": true
+          }
+        ],
+        "value": true,
+        "optional": false,
+        "editable": true,
+        "advanced": true,
+        "hidden": true
+      }
+    },
+    "flags": 0
+  }
+}

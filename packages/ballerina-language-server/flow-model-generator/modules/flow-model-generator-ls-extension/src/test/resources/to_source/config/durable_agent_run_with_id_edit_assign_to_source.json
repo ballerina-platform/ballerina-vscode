@@ -1,0 +1,118 @@
+{
+  "source": "durable_agent_run_with_id_edit.bal",
+  "description": "Editing a Run Durable Agent with ID box drawn for an assignment statement keeps the statement and rewrites the call arguments",
+  "diagram": {
+    "id": "1",
+    "metadata": {
+      "label": "Editing a Run Durable Agent with ID box drawn for an assignment statement keeps the statement and rewrites the call arguments"
+    },
+    "codedata": {
+      "node": "DURABLE_AGENT_RUN_WITH_ID",
+      "org": "ballerina",
+      "module": "workflow",
+      "object": "DurableAgent",
+      "parentSymbol": "supportAgent",
+      "symbol": "runWithId",
+      "lineRange": {
+        "fileName": "durable_agent_run_with_id_edit.bal",
+        "startLine": {
+          "line": 12,
+          "offset": 4
+        },
+        "endLine": {
+          "line": 12,
+          "offset": 79
+        }
+      },
+      "isNew": false
+    },
+    "returning": false,
+    "properties": {
+      "agent": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "supportAgent",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "instanceId": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "TEXT",
+        "value": "\"case-9\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "query": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "\"Review it\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "input": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "{caseNo: 9}",
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "variable": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "IDENTIFIER",
+        "value": "savedId",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "FLAG",
+        "value": true,
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      }
+    },
+    "branches": [],
+    "flags": 0
+  },
+  "output": {
+    "durable_agent_run_with_id_edit.bal": [
+      {
+        "range": {
+          "start": {
+            "line": 12,
+            "character": 43
+          },
+          "end": {
+            "line": 12,
+            "character": 77
+          }
+        },
+        "newText": "\"case-9\", \"Review it\", {caseNo: 9}"
+      }
+    ]
+  }
+}
