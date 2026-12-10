@@ -30,7 +30,7 @@ import {
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
-const STRING_TYPES = ["string", "string?"];
+const STRING_TYPES = ["string", "string?", "string|()", "() | string"];
 // Unions edit the raw TOML value: the typed text alone can't say whether "12" is the int or the string.
 const UNION_TYPES = ["string|int", "int|string", "string|boolean?"];
 const NON_STRING_TYPES = ["int", "float", "boolean", "int[]", "map<string>"];
@@ -91,6 +91,12 @@ describe("configurable value text <-> stored value", () => {
 
     it("shows a multiline value the language server returns with a raw newline as that text", () => {
         expect(toConfigValueText('"first line\nsecond line"', "string")).toBe("first line\nsecond line");
+    });
+
+    it("quotes typed text for a string with only nil beside it", () => {
+        for (const type of STRING_TYPES) {
+            expect({ type, stored: toConfigValue("hello", type) }).toEqual({ type, stored: '"hello"' });
+        }
     });
 
     it("keeps the member type of a union value: a string and an int stay apart", () => {

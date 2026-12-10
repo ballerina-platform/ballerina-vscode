@@ -30,10 +30,14 @@ const getValidationTypeNames = (type: string) => getValidationTypeName(type)
 
 export const isTomlStringType = (type: string) => getValidationTypeNames(type).includes('string');
 
-// A string type with no other member. Only these are edited as plain text: in a union such as string|int the
-// typed text alone can't say which member is meant ("12" may be the int or the string), so unions keep
-// showing and storing the raw TOML value, quotes included.
-const isPlainTomlStringType = (type: string) => getValidationTypeNames(type).every(typeName => typeName === 'string');
+// A string type with no other member but nil (string? or string|()), which Config.toml can't hold anyway.
+// Only these are edited as plain text: in a union such as string|int the typed text alone can't say which
+// member is meant ("12" may be the int or the string), so unions keep showing and storing the raw TOML
+// value, quotes included.
+const isPlainTomlStringType = (type: string) => {
+    const typeNames = getValidationTypeNames(type);
+    return typeNames.includes('string') && typeNames.every(typeName => typeName === 'string' || typeName === '()');
+};
 
 export const getTomlPlaceholder = (type: string, defaultValue?: unknown): string => {
     if (defaultValue !== undefined && defaultValue !== null && defaultValue !== '') {
