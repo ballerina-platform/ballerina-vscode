@@ -143,6 +143,8 @@ export type ParentMetadata = {
     sourceCode?: string;
     return?: string;
     isServiceFunction?: boolean;
+    // Set only on a class method, which also carries isServiceFunction. Absent from older Language Servers.
+    isClassFunction?: boolean;
 };
 
 export type ToolData = {
@@ -732,6 +734,7 @@ export type NodeKind =
     | "DURABLE_AGENT_RUN"
     | "DURABLE_AGENT_UPDATE"
     | "DURABLE_AGENT_START"
+    | "DURABLE_AGENT_RUN_WITH_ID"
     | "DURABLE_AGENT_RESULT"
     | "DURABLE_AGENT_DATA_RESULT"
     | "WORKER"

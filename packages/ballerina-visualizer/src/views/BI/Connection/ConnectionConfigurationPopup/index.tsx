@@ -52,7 +52,6 @@ const ConnectorInfoCard = styled.div`
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
     border-radius: 8px;
     background-color: ${ThemeColors.SURFACE_DIM};
-    position: relative;
 `;
 
 const ConnectorInfoIcon = styled.div`
@@ -104,12 +103,25 @@ const StyledConnectorIcon = styled.div`
 
 const ConnectorInfoContent = styled.div`
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
 `;
 
+// The tag shares the name's row so the description below gets the full width instead of wrapping under it.
+const ConnectorInfoHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+`;
+
 const ConnectorInfoName = styled(Typography)`
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 16px;
     font-weight: 600;
     color: ${ThemeColors.ON_SURFACE};
@@ -138,11 +150,9 @@ const ConnectorInfoDescription = styled(MarkdownDescription)`
 `;
 
 const ConnectorTag = styled.div`
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    padding: 4px 12px;
-    border-radius: 6px;
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 4px;
     background-color: ${ThemeColors.SURFACE_CONTAINER};
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
 `;
@@ -470,12 +480,14 @@ export function ConnectionConfigurationForm(props: ConnectionConfigurationFormPr
                     )}
                 </ConnectorInfoIcon>
                 <ConnectorInfoContent>
-                    <ConnectorInfoName>{selectedConnector.metadata.label}</ConnectorInfoName>
+                    <ConnectorInfoHeader>
+                        <ConnectorInfoName>{selectedConnector.metadata.label}</ConnectorInfoName>
+                        <ConnectorTag>
+                            <TagText variant="caption">{getConnectorTag()}</TagText>
+                        </ConnectorTag>
+                    </ConnectorInfoHeader>
                     <ConnectorInfoDescription description={selectedConnector.metadata.description || ""} />
                 </ConnectorInfoContent>
-                <ConnectorTag>
-                    <TagText variant="caption">{getConnectorTag()}</TagText>
-                </ConnectorTag>
             </ConnectorInfoCard>
 
             <ConfigContent hasFooterButton={!pullingStatus && !!selectedNodeRef.current && (footerActionButton ?? true)}>
