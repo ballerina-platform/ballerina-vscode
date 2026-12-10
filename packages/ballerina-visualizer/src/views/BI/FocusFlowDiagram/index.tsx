@@ -857,7 +857,10 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             filteredCompletions,
             projectPath,
             rpcClient,
-            debouncedRetrieveCompletions
+            // The token is taken when the pane queues the request, as for a typed edit: one taken when the
+            // debounce fires would still be current after a cancel and refill the cleared lists.
+            debouncedRetrieveCompletions: (value, property, offset, triggerCharacter) =>
+                debouncedRetrieveCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin())
         });
     }, [model, projectPath, completions, filteredCompletions, debouncedRetrieveCompletions, rpcClient, selectedNode]);
 
