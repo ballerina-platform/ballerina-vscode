@@ -39,6 +39,48 @@ function concatenateAndMinify(options) {
   };
 }
 
+/**
+ * Fail the build when the bundle carries more than one copy of a package.
+ *
+ * `ws` tries `require("bufferutil")`, an external that is not shipped, and falls back to its
+ * own code when that throws. Webpack keeps a module in its cache even when its factory throws,
+ * so a second copy of `ws` gets the cached empty exports instead of the error, wires
+ * `unmask` to `undefined`, and every larger websocket frame then crashes the bridge server
+ * (`t.unmask is not a function`). One copy of `ws` in the bundle avoids that.
+ * @param {Record<string, string>} packages each package name, with how to bring its copies back to one
+ * @returns {{ apply(compiler: import('webpack').Compiler): void }}
+ */
+function singleBundledCopyOf(packages) {
+  return {
+    apply(compiler) {
+      compiler.hooks.thisCompilation.tap('SingleBundledCopyPlugin', (compilation) => {
+        // Checked once every module is built and before optimization: module concatenation later
+        // folds ES modules into their root and drops them from the module list, which would hide
+        // a copy. Resources are already real paths (`resolve.symlinks` is on by default).
+        compilation.hooks.finishModules.tap('SingleBundledCopyPlugin', (modules) => {
+          for (const [name, fix] of Object.entries(packages)) {
+            const marker = `${path.sep}node_modules${path.sep}${name}${path.sep}`;
+            const roots = new Set();
+            for (const module of modules) {
+              const resource = module.nameForCondition();
+              const index = resource ? resource.lastIndexOf(marker) : -1;
+              if (resource && index !== -1) {
+                roots.add(resource.slice(0, index + marker.length));
+              }
+            }
+            if (roots.size > 1) {
+              compilation.errors.push(new webpack.WebpackError(
+                `The extension bundle contains ${roots.size} copies of "${name}"; it must contain one:\n  `
+                + [...roots].join('\n  ') + `\n${fix}`
+              ));
+            }
+          }
+        });
+      });
+    }
+  };
+}
+
 const envPath = path.resolve(__dirname, '.env');
 const env = dotenv.config({ path: envPath }).parsed || {}; // ensure object for //@ts-check
 console.log("Fetching values for environment variables...");
@@ -109,6 +151,10 @@ module.exports = {
   stats: 'normal',
   plugins: [
     new webpack.DefinePlugin(envKeys),
+    singleBundledCopyOf({
+      ws: 'Bring every bundled "ws" to one version through the "ws@" entry in globalOverrides in '
+        + 'common/config/rush/pnpm-config.json, then run rush update.',
+    }),
     // Custom concatenation + minification plugin (replacement for deprecated dependency)
     concatenateAndMinify({
       sources: [
