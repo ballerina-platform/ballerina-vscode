@@ -24,8 +24,17 @@ import type { PropertyModel } from "@wso2/ballerina-core";
 const getExpressionDiagnostics = jest.fn();
 const getExpressionCompletions = jest.fn();
 // The form context the field last provided, so a test can drive its expression editor.
+type RetrieveCompletions = (...args: unknown[]) => Promise<unknown>;
 const provided: {
-    context?: { expressionEditor: { completions: { label: string }[]; retrieveCompletions: (...args: unknown[]) => Promise<void> } };
+    context?: {
+        expressionEditor: {
+            completions: { label: string }[];
+            retrieveCompletions: RetrieveCompletions;
+            getHelperPane: (...args: unknown[]) => unknown;
+        };
+    };
+    // What the field handed the helper pane when it last opened it.
+    helperPane?: { handleRetrieveCompletions: RetrieveCompletions };
 } = {};
 
 jest.mock("@wso2/ballerina-core", () => ({ TRIGGER_CHARACTERS: [] as string[] }));
@@ -55,7 +64,12 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         useDiagnosticsStoreState: () => store,
     };
 });
-jest.mock("../../../../../../views/BI/HelperPaneNew", () => ({ getHelperPaneNew: (): null => null }));
+jest.mock("../../../../../../views/BI/HelperPaneNew", () => ({
+    getHelperPaneNew: (props: typeof provided.helperPane): null => {
+        provided.helperPane = props;
+        return null;
+    },
+}));
 jest.mock("../../../../../../views/BI/HelperPaneNew/Views/RecordConfigModal", () => ({ ConfigureRecordPage: (): null => null }));
 jest.mock("../../../../../../components/Modal", () => (): null => null);
 jest.mock("../../../../../../utils/bi", () => ({
@@ -129,8 +143,8 @@ describe("AnnotationExpressionField", () => {
         const shown = () => provided.context!.expressionEditor.completions.map((c) => c.label);
         const retrieve = (...args: unknown[]) => provided.context!.expressionEditor.retrieveCompletions(...args);
 
-        let forKaf: Promise<void>;
-        let forKafkaColon: Promise<void>;
+        let forKaf: Promise<unknown>;
+        let forKafkaColon: Promise<unknown>;
         await act(async () => {
             forKaf = retrieve("kaf.", {}, 4, ".");
         });
@@ -150,5 +164,57 @@ describe("AnnotationExpressionField", () => {
         });
         expect(getExpressionCompletions.mock.calls.map((call) => call[0].context.expression)).toEqual(["kaf.", "kafka:"]);
         expect(shown()).toEqual(["DEFAULT_URL"]);
+    });
+
+    it("INVARIANT: a superseded request's failure never clears a later request's completions", async () => {
+        // A typed `kaf.` is in flight when the helper pane asks for `kafka:` directly and gets its answer.
+        // `kaf.`'s request then fails: the lists must keep `kafka:`'s completions.
+        let failKaf: (error: Error) => void = () => undefined;
+        getExpressionCompletions
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => { failKaf = reject; }))
+            .mockResolvedValueOnce([{ label: "DEFAULT_URL", detail: "kafka", sortText: "A", kind: "variable" }]);
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        act(() => {
+            root.render(<AnnotationExpressionField value="" property={property}
+                filePath="/project/functions.bal" onChange={jest.fn()} />);
+        });
+        const shown = () => provided.context!.expressionEditor.completions.map((c) => c.label);
+
+        let forKaf: Promise<unknown>;
+        await act(async () => {
+            forKaf = provided.context!.expressionEditor.retrieveCompletions("kaf.", {}, 4, ".");
+        });
+        act(() => {
+            provided.context!.expressionEditor.getHelperPane("expression", undefined, undefined, "", "", jest.fn(), jest.fn(), 300);
+        });
+        await act(async () => {
+            await provided.helperPane!.handleRetrieveCompletions("kafka:", {}, 6, ":");
+        });
+        expect(shown()).toEqual(["DEFAULT_URL"]);
+
+        await act(async () => {
+            failKaf(new Error("completion request failed"));
+            await forKaf;
+        });
+        expect(shown()).toEqual(["DEFAULT_URL"]);
+        consoleError.mockRestore();
+    });
+
+    it("clears the lists when the latest request fails", async () => {
+        getExpressionCompletions.mockRejectedValueOnce(new Error("completion request failed"));
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        act(() => {
+            root.render(<AnnotationExpressionField value="" property={property}
+                filePath="/project/functions.bal" onChange={jest.fn()} />);
+        });
+        act(() => {
+            provided.context!.expressionEditor.getHelperPane("expression", undefined, undefined, "", "", jest.fn(), jest.fn(), 300);
+        });
+        await act(async () => {
+            await expect(provided.helperPane!.handleRetrieveCompletions("kafka:", {}, 6, ":"))
+                .rejects.toThrow("completion request failed");
+        });
+        expect(provided.context!.expressionEditor.completions).toEqual([]);
+        consoleError.mockRestore();
     });
 });

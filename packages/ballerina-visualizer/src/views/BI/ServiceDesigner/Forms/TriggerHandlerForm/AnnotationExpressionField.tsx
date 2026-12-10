@@ -368,8 +368,12 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             [rpcClient, completions, filePath, effectiveTargetLineRange]
         );
 
-        const clearCompletionsOnError = useCallback((error: unknown) => {
+        const clearCompletionsOnError = useCallback((error: unknown, requestToken: number) => {
             console.error(">>> Error getting annotation expression completions", error);
+            // A superseded request's failure must not clear what a later request published.
+            if (!completionsRequestGate.isCurrent(requestToken)) {
+                return;
+            }
             setCompletions([]);
             setFilteredCompletions([]);
         }, []);
@@ -379,10 +383,11 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             () => debounce(async (
                 expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string, requestToken?: number
             ) => {
+                const token = requestToken ?? completionsRequestGate.begin();
                 try {
-                    return await fetchCompletions(expression, property, offset, triggerCharacter, requestToken);
+                    return await fetchCompletions(expression, property, offset, triggerCharacter, token);
                 } catch (error) {
-                    clearCompletionsOnError(error);
+                    clearCompletionsOnError(error, token);
                 }
             }, 250),
             [fetchCompletions, clearCompletionsOnError]
@@ -412,10 +417,11 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
+            const requestToken = completionsRequestGate.begin();
             try {
-                return await fetchCompletions(expression, property, offset, triggerCharacter);
+                return await fetchCompletions(expression, property, offset, triggerCharacter, requestToken);
             } catch (error) {
-                clearCompletionsOnError(error);
+                clearCompletionsOnError(error, requestToken);
                 throw error;
             }
         }, [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions, clearCompletionsOnError]);
