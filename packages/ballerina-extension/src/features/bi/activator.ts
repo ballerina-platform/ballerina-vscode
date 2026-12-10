@@ -305,9 +305,6 @@ export function activate(context: BallerinaExtension) {
         }
     });
 
-    // Open the ballerina toml file as the first file for LS to trigger the project loading
-    openBallerinaTomlFile(context);
-
     // After the language server and project are fully ready, check whether a
     // Create Integration wizard artifact and/or a migration AI enhancement was
     // scheduled before the last folder reload. The wizard artifact must run
@@ -443,32 +440,6 @@ async function handleDebugCommandWithProjectDiscovery() {
         startDebugging(Uri.file(packageRoot), false, true);
     } else {
         window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
-    }
-}
-
-function openBallerinaTomlFile(context: BallerinaExtension) {
-    const projectPath = StateMachine.context().projectPath || StateMachine.context().workspacePath;
-    if (!projectPath) {
-        return;
-    }
-    const ballerinaTomlFile = path.join(projectPath, "Ballerina.toml");
-    try {
-        const content = readFileSync(ballerinaTomlFile, "utf8");
-        if (content) {
-            context.langClient.didOpen({
-                textDocument: {
-                    uri: Uri.file(ballerinaTomlFile).toString(),
-                    languageId: "toml",
-                    version: 1,
-                    text: content,
-                },
-            });
-            console.log(`>>> Opened file: ${ballerinaTomlFile}`);
-        } else {
-            console.error(`>>> No content found for file ${ballerinaTomlFile}`);
-        }
-    } catch (error) {
-        console.error(`Error opening file ${ballerinaTomlFile}:`, error);
     }
 }
 
