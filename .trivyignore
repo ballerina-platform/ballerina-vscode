@@ -53,8 +53,10 @@ CVE-2026-144291
 
 # ws unbounded automatic pong responses. Fixed in 8.23.0. The remaining 8.21.0
 # copy is the submodule's own direct pin in vscode-webview-bridge, which an
-# override cannot rewrite without Rush rejecting the lockfile; the transitive
-# copies are overridden in pnpm-config.json. 6.0.x fixes it by moving the
+# override cannot rewrite without Rush rejecting the lockfile; the dev-tooling
+# copies are overridden in pnpm-config.json. ballerina-core depends on the same
+# 8.21.0 for isomorphic-ws on purpose: both are bundled into the extension,
+# which must carry a single ws. 6.0.x fixes it by moving the
 # submodule to wso2/vscode-extensions#2518, which this hotfix line does not take
 # (it would bring in unrelated submodule work). Remove with the hotfix line.
 CVE-2026-140009

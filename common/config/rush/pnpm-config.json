@@ -241,9 +241,12 @@
       // Security fix: CVE-2026-140009 (unbounded automatic pong responses).
       // Scoped to the transitive consumers: the submodule's
       // vscode-webview-bridge pins ws 8.21.0 directly (see .trivyignore).
+      // Only dev tooling is listed. ballerina-core depends on the bridge's ws
+      // 8.21.0 directly for isomorphic-ws: both are bundled into the extension,
+      // and a second ws copy in the bundle breaks the bridge's websocket server
+      // (see the single-copy check in packages/ballerina-extension/webpack.config.js).
       "@storybook/core-server>ws": "8.23.0",
       "@storybook/core>ws": "8.23.0",
-      "isomorphic-ws>ws": "8.23.0",
       "jsdom>ws": "8.23.0",
       "selenium-webdriver>ws": "8.23.0",
       "webpack-dev-server>ws": "8.23.0",

@@ -39,6 +39,47 @@ function concatenateAndMinify(options) {
   };
 }
 
+/**
+ * Fail the build when the bundle carries more than one copy of a package.
+ *
+ * `ws` tries `require("bufferutil")`, an external that is not shipped, and falls back to its
+ * own code when that throws. Webpack keeps a module in its cache even when its factory throws,
+ * so a second copy of `ws` gets the cached empty exports instead of the error, wires
+ * `unmask` to `undefined`, and every larger websocket frame then crashes the bridge server
+ * (`t.unmask is not a function`). One copy of `ws` in the bundle avoids that.
+ * @param {string[]} packageNames
+ * @returns {{ apply(compiler: import('webpack').Compiler): void }}
+ */
+function singleBundledCopyOf(packageNames) {
+  return {
+    apply(compiler) {
+      compiler.hooks.afterCompile.tap('SingleBundledCopyPlugin', (compilation) => {
+        for (const name of packageNames) {
+          const marker = `${path.sep}node_modules${path.sep}${name}${path.sep}`;
+          const roots = new Set();
+          for (const module of compilation.modules) {
+            const resource = /** @type {any} */ (module).resource;
+            if (typeof resource !== 'string') {
+              continue;
+            }
+            const real = fs.existsSync(resource) ? fs.realpathSync(resource) : resource;
+            const index = real.lastIndexOf(marker);
+            if (index !== -1) {
+              roots.add(real.slice(0, index + marker.length));
+            }
+          }
+          if (roots.size > 1) {
+            compilation.errors.push(new webpack.WebpackError(
+              `The extension bundle contains ${roots.size} copies of "${name}"; it must contain one:\n  `
+              + [...roots].join('\n  ')
+            ));
+          }
+        }
+      });
+    }
+  };
+}
+
 const envPath = path.resolve(__dirname, '.env');
 const env = dotenv.config({ path: envPath }).parsed || {}; // ensure object for //@ts-check
 console.log("Fetching values for environment variables...");
@@ -109,6 +150,7 @@ module.exports = {
   stats: 'normal',
   plugins: [
     new webpack.DefinePlugin(envKeys),
+    singleBundledCopyOf(['ws']),
     // Custom concatenation + minification plugin (replacement for deprecated dependency)
     concatenateAndMinify({
       sources: [
