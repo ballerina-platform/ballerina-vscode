@@ -20,19 +20,29 @@ import { debug, DebugConfiguration, DebugSession, Uri, workspace } from "vscode"
 import { randomUUID } from "crypto";
 import { constructDebugConfig } from "../debugger";
 
+export interface StartDebuggingOptions {
+    // Debug the package's tests instead of running the package.
+    testDebug?: boolean;
+    // Offer Try It once the run's services are up.
+    suggestTryit?: boolean;
+    // Run without the debugger.
+    noDebug?: boolean;
+    // The caller has already checked the configurables, so starting the session does not
+    // check (and ask about missing values) a second time.
+    configurablesChecked?: boolean;
+}
+
 // The launch configuration both functions start: a flag set here reaches every run.
-// `configurablesChecked`: the caller has already checked the configurables, so starting the
-// session does not check (and ask about missing values) a second time.
-async function buildLaunchConfig(uri: Uri, testDebug: boolean, suggestTryit: boolean, noDebugMode: boolean, configurablesChecked: boolean): Promise<DebugConfiguration> {
-    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
-    debugConfig.suggestTryit = suggestTryit;
-    debugConfig.noDebug = noDebugMode;
-    debugConfig.configurablesChecked = configurablesChecked;
+async function buildLaunchConfig(uri: Uri, options: StartDebuggingOptions): Promise<DebugConfiguration> {
+    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, options.testDebug ?? false);
+    debugConfig.suggestTryit = options.suggestTryit ?? false;
+    debugConfig.noDebug = options.noDebug ?? false;
+    debugConfig.configurablesChecked = options.configurablesChecked ?? false;
     return debugConfig;
 }
 
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, configurablesChecked: boolean = false): Promise<boolean> {
-    const debugConfig = await buildLaunchConfig(uri, testDebug, suggestTryit, noDebugMode, configurablesChecked);
+export async function startDebugging(uri: Uri, options: StartDebuggingOptions = {}): Promise<boolean> {
+    const debugConfig = await buildLaunchConfig(uri, options);
     return debug.startDebugging(workspace.getWorkspaceFolder(uri), debugConfig);
 }
 
@@ -41,8 +51,8 @@ export async function startDebugging(uri: Uri, testDebug: boolean = false, sugge
  * started. `debug.activeDebugSession` is not enough: a new session only takes focus when no
  * other session has it. A marker in the launch configuration identifies the session instead.
  */
-export async function startDebuggingSession(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, configurablesChecked: boolean = false): Promise<DebugSession | undefined> {
-    const debugConfig = await buildLaunchConfig(uri, testDebug, suggestTryit, noDebugMode, configurablesChecked);
+export async function startDebuggingSession(uri: Uri, options: StartDebuggingOptions = {}): Promise<DebugSession | undefined> {
+    const debugConfig = await buildLaunchConfig(uri, options);
     const launchId = randomUUID();
     debugConfig.launchId = launchId;
 

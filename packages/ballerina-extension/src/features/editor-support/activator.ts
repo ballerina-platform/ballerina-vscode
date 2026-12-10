@@ -57,7 +57,7 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
             sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_SOURCE_DEBUG_CODELENS, CMP_EXECUTOR_CODELENS);
             clearTerminal();
             commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
-            startDebugging(window.activeTextEditor!.document.uri, false);
+            startDebugging(window.activeTextEditor!.document.uri);
         });
 
         commands.registerCommand(SOURCE_DEBUG_COMMAND, async () => {
@@ -69,7 +69,7 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
             sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_TEST_DEBUG_CODELENS, CMP_EXECUTOR_CODELENS);
             clearTerminal();
             commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
-            startDebugging(window.activeTextEditor!.document.uri, true);
+            startDebugging(window.activeTextEditor!.document.uri, { testDebug: true });
         });
     }
 }

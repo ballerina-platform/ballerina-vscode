@@ -268,7 +268,7 @@ async function executeRunCommand(ballerinaExtInstance: BallerinaExtension, fileP
         } else {
             clearTerminal();
             // prepareAndGenerateConfig has already checked the configurables for this run.
-            await startDebugging(Uri.file(filePath), false, true, true, true);
+            await startDebugging(Uri.file(filePath), { suggestTryit: true, noDebug: true, configurablesChecked: true });
         }
     } else {
         commands.executeCommand(PALETTE_COMMANDS.RUN_CMD, filePath);
