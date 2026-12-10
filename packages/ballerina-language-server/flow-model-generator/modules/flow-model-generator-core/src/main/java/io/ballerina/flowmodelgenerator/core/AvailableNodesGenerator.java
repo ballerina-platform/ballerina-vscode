@@ -667,6 +667,9 @@ public class AvailableNodesGenerator {
             if (hasDurableAgents) {
                 workflowNodes.add(workflowNode(Workflow.AGENT_START_LABEL, Workflow.AGENT_START_DESCRIPTION,
                         NodeKind.DURABLE_AGENT_START));
+                workflowNodes.add(workflowNode(Workflow.AGENT_RUN_WITH_ID_LABEL,
+                        Workflow.AGENT_RUN_WITH_ID_DESCRIPTION, NodeKind.DURABLE_AGENT_RUN_WITH_ID,
+                        Workflow.AGENT_RUN_WITH_ID_METHOD_NAME, Workflow.AGENT_RUN_WITH_ID_KEYWORDS));
                 workflowNodes.add(workflowNode(Workflow.AGENT_SEND_DATA_LABEL, Workflow.AGENT_SEND_DATA_DESCRIPTION,
                         NodeKind.DURABLE_AGENT_UPDATE));
                 workflowNodes.add(workflowNode(Workflow.AGENT_RESULT_LABEL, Workflow.AGENT_RESULT_DESCRIPTION,

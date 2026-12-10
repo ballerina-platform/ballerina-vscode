@@ -20,7 +20,9 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { DiagramEngine, PortModel } from '@projectstorm/react-diagrams';
 import {
     Member,
+    GRAPHQL_ERROR_SUFFIX,
     TypeFunctionModel,
+    describeGraphqlResolverError,
     formatGraphqlFieldDefinition,
     formatInlineGraphqlArgs,
     toGraphqlArgs,
@@ -36,6 +38,8 @@ import {
     AttributeType,
     GraphqlArgs,
     GraphqlDefinition,
+    GraphqlErrorNote,
+    GraphqlErrorSuffix,
     GRAPHQL_ROW_TOOLTIP_CONTAINER_SX,
     TypeSignature,
     TYPE_SIGNATURE_TOOLTIP_PROPS,
@@ -78,9 +82,15 @@ export function AttributeWidget(props: AttributeProps) {
 
     const portName = getAttributePortName(node.entityObject, attribute);
 
-    // The GraphQL type model carries each field's GraphQL type; show the schema the client sees.
+    // The GraphQL type model carries each field's GraphQL type; show the schema the client sees. A field whose resolver
+    // can return an error, which the schema cannot show, gets a muted `|error` and a note on what an error does; the
+    // SDL definition stays plain SDL.
     const graphqlType = attribute.graphqlType;
+    const graphqlReturnsError = !!graphqlType && 'graphqlReturnsError' in attribute && !!attribute.graphqlReturnsError;
     const attributeType: string = graphqlType ?? getAttributeType(attribute);
+    const graphqlErrorNote = graphqlReturnsError
+        ? describeGraphqlResolverError(graphqlType, node.isGraphqlRoot ? undefined : node.entityObject?.name)
+        : undefined;
     // An inline record would print every field it holds on the one line; it is shortened to `record {…}` here, and
     // the full type, laid out field by field, is shown on hover.
     const hasInlineRecordType = !graphqlType && hasInlineRecord(attributeType);
@@ -176,6 +186,7 @@ export function AttributeWidget(props: AttributeProps) {
             onClick={hasLinkedNode ? onClickOnType : undefined}
         >
             {attributeTypeLabel}
+            {graphqlReturnsError && <GraphqlErrorSuffix>{GRAPHQL_ERROR_SUFFIX}</GraphqlErrorSuffix>}
         </AttributeType>
     );
     const typeCell = hasInlineRecordType ? (
@@ -258,7 +269,14 @@ export function AttributeWidget(props: AttributeProps) {
                 re-renders on hover, so they only appeared intermittently. */}
             {graphqlDefinition ? (
                 <Tooltip
-                    content={<GraphqlDefinition data-testid="graphql-definition">{graphqlDefinition}</GraphqlDefinition>}
+                    content={
+                        <>
+                            <GraphqlDefinition data-testid="graphql-definition">{graphqlDefinition}</GraphqlDefinition>
+                            {graphqlErrorNote && (
+                                <GraphqlErrorNote data-testid="graphql-error-note">{graphqlErrorNote}</GraphqlErrorNote>
+                            )}
+                        </>
+                    }
                     containerSx={GRAPHQL_ROW_TOOLTIP_CONTAINER_SX}
                 >
                     {row}

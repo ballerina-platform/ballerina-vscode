@@ -141,6 +141,20 @@ export const GraphqlDefinition: React.FC<any> = styled.div`
     white-space: pre;
 `;
 
+// A field's `|error`: muted, so the SDL type stays what the row shows.
+export const GraphqlErrorSuffix: React.FC<any> = styled.span`
+    opacity: 0.6;
+`;
+
+// Under the SDL definition, which keeps its own lines; this note wraps.
+export const GraphqlErrorNote: React.FC<any> = styled.div`
+    font-size: 12px;
+    margin-top: 8px;
+    max-width: 320px;
+    opacity: 0.8;
+    white-space: normal;
+`;
+
 // The full type behind a shortened label, in its tooltip, laid out as source the way a GraphQL definition is.
 export const TypeSignature: React.FC<any> = GraphqlDefinition;
 
