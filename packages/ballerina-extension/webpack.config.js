@@ -47,10 +47,10 @@ function concatenateAndMinify(options) {
  * so a second copy of `ws` gets the cached empty exports instead of the error, wires
  * `unmask` to `undefined`, and every larger websocket frame then crashes the bridge server
  * (`t.unmask is not a function`). One copy of `ws` in the bundle avoids that.
- * @param {string[]} packageNames
+ * @param {Record<string, string>} packages each package name, with how to bring its copies back to one
  * @returns {{ apply(compiler: import('webpack').Compiler): void }}
  */
-function singleBundledCopyOf(packageNames) {
+function singleBundledCopyOf(packages) {
   return {
     apply(compiler) {
       compiler.hooks.thisCompilation.tap('SingleBundledCopyPlugin', (compilation) => {
@@ -58,7 +58,7 @@ function singleBundledCopyOf(packageNames) {
         // folds ES modules into their root and drops them from the module list, which would hide
         // a copy. Resources are already real paths (`resolve.symlinks` is on by default).
         compilation.hooks.finishModules.tap('SingleBundledCopyPlugin', (modules) => {
-          for (const name of packageNames) {
+          for (const [name, fix] of Object.entries(packages)) {
             const marker = `${path.sep}node_modules${path.sep}${name}${path.sep}`;
             const roots = new Set();
             for (const module of modules) {
@@ -71,7 +71,7 @@ function singleBundledCopyOf(packageNames) {
             if (roots.size > 1) {
               compilation.errors.push(new webpack.WebpackError(
                 `The extension bundle contains ${roots.size} copies of "${name}"; it must contain one:\n  `
-                + [...roots].join('\n  ')
+                + [...roots].join('\n  ') + `\n${fix}`
               ));
             }
           }
@@ -151,7 +151,10 @@ module.exports = {
   stats: 'normal',
   plugins: [
     new webpack.DefinePlugin(envKeys),
-    singleBundledCopyOf(['ws']),
+    singleBundledCopyOf({
+      ws: 'Keep the "ws" pin in packages/ballerina-core/package.json equal to the one in the submodule\'s '
+        + 'workspaces/common-libs/vscode-webview-bridge/package.json, then run rush update.',
+    }),
     // Custom concatenation + minification plugin (replacement for deprecated dependency)
     concatenateAndMinify({
       sources: [
