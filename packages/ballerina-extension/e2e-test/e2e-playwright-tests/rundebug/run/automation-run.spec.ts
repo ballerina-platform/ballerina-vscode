@@ -18,7 +18,7 @@
 import { expect, test } from '@playwright/test';
 import { Form } from '@wso2/playwright-vscode-tester';
 import * as path from 'path';
-import { clickTreeItemAction, domClick, initTest, page } from '../../utils/helpers';
+import { clickTreeItemAction, domClick, initTest, logStep, page } from '../../utils/helpers';
 import { ConfigEditor, ProjectExplorer } from '../../utils/pages';
 import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
 import { FileUtils } from '../../utils/helpers/fileSystem';
@@ -121,12 +121,18 @@ export default function createTests() {
             // 4. Click "Run Anyway": the run starts without asking again. The run's launch used to
             // check the configurables a second time and show the same dialog within a second or two
             // (product-integrator#399), so the run waited on a second Run Anyway and a Cancel there
-            // dropped it silently. The terminal can't show this: an earlier run's terminal already
-            // reads "Running executable".
+            // dropped it silently.
+            logStep('Clicking Run Anyway on the "Missing Config.toml file" dialog');
             await page.page.getByText('Run Anyway', { exact: true }).click();
             await expect(dialogTitle).toBeHidden();
+            logStep('Missing config dialog closed; checking it does not appear again');
             const askedAgain = await dialogTitle.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
             expect(askedAgain, 'Run Anyway showed the "Missing Config.toml file" dialog again').toBe(false);
+            // "Running executable" can't show the run started: an earlier test's terminal already reads
+            // it. The `url` configurable is added in this test, so only this run prints its error.
+            logStep('Dialog did not reappear; waiting for this run to report the unset url configurable');
+            await page.page.locator('.xterm-screen', { hasText: "value not provided for required configurable variable 'url'" }).first().waitFor({ timeout: 30000 });
+            logStep('The run started and reported the unset url configurable');
         });
 
         test('Run after config added', async () => {

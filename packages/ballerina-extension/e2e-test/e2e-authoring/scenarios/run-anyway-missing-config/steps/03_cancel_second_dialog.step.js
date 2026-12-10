@@ -9,11 +9,8 @@
   await dialog.getByRole('button', { name: 'Run Anyway', exact: true }).click();
   console.log('dialog #1: Run Anyway');
 
-  let second = false;
-  const until = Date.now() + 30000;
-  while (Date.now() < until) {
-    if (await dialog.isVisible({ timeout: 500 }).catch(() => false)) { second = true; break; }
-  }
+  // isVisible() does not wait, so waitFor is what holds here for up to 30 s.
+  const second = await dialog.waitFor({ state: 'visible', timeout: 30000 }).then(() => true, () => false);
   if (second) {
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     console.log('dialog #2: Cancel');

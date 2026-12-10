@@ -9,7 +9,7 @@
   let started = false;
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
-    if (await dialog.isVisible({ timeout: 500 }).catch(() => false)) {
+    if (await dialog.isVisible().catch(() => false)) {
       dialogs++;
       console.log(`dialog #${dialogs}: ${(await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
       await window.screenshot({ path: path.join(sessionDir, `dialog-${dialogs}.png`) });
@@ -18,7 +18,9 @@
       if (dialogs >= 5) { console.log('stopping after 5 dialogs (loop)'); break; }
       continue;
     }
-    if (await running.isVisible({ timeout: 500 }).catch(() => false)) { started = true; break; }
+    if (await running.isVisible().catch(() => false)) { started = true; break; }
+    // isVisible() does not wait, so pause between checks instead of spinning.
+    await window.waitForTimeout(500);
   }
   await window.screenshot({ path: path.join(sessionDir, 'after-run.png') });
   console.log(`RESULT dialogs=${dialogs} runStarted=${started}`);
