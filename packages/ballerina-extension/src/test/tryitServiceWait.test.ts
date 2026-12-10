@@ -34,14 +34,26 @@ jest.mock("child_process", () => ({
 
 import { waitForBallerinaService } from "../features/tryit/utils";
 
-type TerminateListener = (session: { id: string }) => void;
+type TerminateListener = (session: vscode.DebugSession) => void;
 
-const run = { id: "run-1" } as vscode.DebugSession;
+function sessionFor(id: string): vscode.DebugSession {
+    return {
+        id,
+        type: "ballerina",
+        name: id,
+        workspaceFolder: undefined,
+        configuration: { type: "ballerina", name: id, request: "launch" },
+        customRequest: async () => undefined,
+        getDebugProtocolBreakpoint: async () => undefined,
+    };
+}
+
+const run = sessionFor("run-1");
 let terminateListeners: TerminateListener[];
 let disposed: number;
 
 function endSession(id: string) {
-    terminateListeners.forEach(listener => listener({ id }));
+    terminateListeners.forEach(listener => listener(sessionFor(id)));
 }
 
 // Settle the wait's promise so a test can check whether it has finished.
@@ -57,10 +69,10 @@ beforeEach(() => {
     shell.polls = 0;
     terminateListeners = [];
     disposed = 0;
-    jest.spyOn(vscode.debug, "onDidTerminateDebugSession").mockImplementation(((listener: TerminateListener) => {
+    jest.spyOn(vscode.debug, "onDidTerminateDebugSession").mockImplementation((listener: TerminateListener) => {
         terminateListeners.push(listener);
         return { dispose: () => { disposed++; } };
-    }) as any);
+    });
 });
 
 afterEach(() => {

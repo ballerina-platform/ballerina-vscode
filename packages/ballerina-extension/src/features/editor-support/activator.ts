@@ -17,15 +17,17 @@
  */
 
 import { isSupportedVersion, VERSION } from "../../utils";
-import { commands, debug, DebugConfiguration, DebugSession, Uri, window, workspace, WorkspaceFolder } from "vscode";
-import { randomUUID } from "crypto";
+import { commands, window, workspace } from "vscode";
 import { BallerinaExtension } from "../../core";
 import { ReadOnlyContentProvider } from "./readonly-content-provider";
 import * as gitStatus from "./git-status";
 import { INTERNAL_DEBUG_COMMAND, clearTerminal, FOCUS_DEBUG_CONSOLE_COMMAND, SOURCE_DEBUG_COMMAND, TEST_DEBUG_COMMAND } from "../project";
 import { sendTelemetryEvent, TM_EVENT_SOURCE_DEBUG_CODELENS, CMP_EXECUTOR_CODELENS, TM_EVENT_TEST_DEBUG_CODELENS } from "../telemetry";
-import { constructDebugConfig } from "../debugger";
 import { StringSplitFeature, StringSplitter } from "./split-provider";
+import { startDebugging, startDebuggingSession } from "./start-debugging";
+
+// Re-exported so modules that import them from here keep working.
+export { startDebugging, startDebuggingSession };
 
 export function activate(ballerinaExtInstance: BallerinaExtension) {
     if (!ballerinaExtInstance.context || !ballerinaExtInstance.langClient) {
@@ -69,41 +71,5 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
             commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
             startDebugging(window.activeTextEditor!.document.uri, true);
         });
-    }
-}
-
-
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false): Promise<boolean> {
-    const workspaceFolder: WorkspaceFolder | undefined = workspace.getWorkspaceFolder(uri);
-    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
-    debugConfig.suggestTryit = suggestTryit;
-    debugConfig.noDebug = noDebugMode;
-
-    return debug.startDebugging(workspaceFolder, debugConfig);
-}
-
-/**
- * Starts a run like `startDebugging` and returns the session it started, or undefined if none
- * started. `debug.activeDebugSession` is not enough: a new session only takes focus when no
- * other session has it. A marker in the launch configuration identifies the session instead.
- */
-export async function startDebuggingSession(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false): Promise<DebugSession | undefined> {
-    const workspaceFolder: WorkspaceFolder | undefined = workspace.getWorkspaceFolder(uri);
-    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
-    debugConfig.suggestTryit = suggestTryit;
-    debugConfig.noDebug = noDebugMode;
-    const launchId = randomUUID();
-    debugConfig.launchId = launchId;
-
-    let session: DebugSession | undefined;
-    const listener = debug.onDidStartDebugSession(started => {
-        if (started.configuration.launchId === launchId) {
-            session = started;
-        }
-    });
-    try {
-        return await debug.startDebugging(workspaceFolder, debugConfig) ? session : undefined;
-    } finally {
-        listener.dispose();
     }
 }
