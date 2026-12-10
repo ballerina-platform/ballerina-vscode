@@ -65,6 +65,45 @@ export default function createTests() {
             await artifactWebView.getByRole('button', { name: 'Add Type' }).waitFor({ state: 'visible', timeout: 30000 });
         });
 
+        // wso2/product-integrator#1496: closing the New Type panel left the add type request set, so the explorer's
+        // "Add Type" action on a Types view that was already showing did not open the panel again.
+        test('Reopen New Type Panel via Project Explorer After Closing It', async ({ }, testInfo) => {
+            const testAttempt = testInfo.retry + 1;
+            logStep(`Reopen New Type panel via explorer — attempt ${testAttempt}`);
+
+            const projectExplorer = new ProjectExplorer(page.page);
+            await projectExplorer.init();
+            await projectExplorer.findItem([DEFAULT_PROJECT_NAME, 'Types'], 60000);
+
+            let artifactWebView = await getWebview(BI_INTEGRATOR_LABEL, page);
+            const typeEditor = () => artifactWebView.locator('[data-testid="type-editor-container"]');
+            const closePanel = async () => {
+                await artifactWebView.locator('[data-testid="close-panel-btn"]').first().click();
+                await typeEditor().first().waitFor({ state: 'hidden', timeout: 15000 });
+            };
+
+            // A retry can start with the panel still open from a failed attempt
+            if (await typeEditor().first().isVisible()) {
+                await closePanel();
+            }
+
+            for (const request of ['first', 'second', 'third']) {
+                logStep(`Clicking "Add Type" (+) inline action on Types node (${request} request)`);
+                await clickTypesInlineAction('Add Type');
+
+                logStep('Verifying New Type panel opened on the type diagram');
+                artifactWebView = await getWebview(BI_INTEGRATOR_LABEL, page);
+                await artifactWebView.locator('[data-testid="type-diagram"]').waitFor({ state: 'visible', timeout: 30000 });
+                await typeEditor().first().waitFor({ state: 'visible', timeout: 30000 });
+
+                logStep('Closing New Type panel');
+                await closePanel();
+            }
+
+            logStep('Verifying the type diagram is back in its base state');
+            await artifactWebView.getByRole('button', { name: 'Add Type' }).waitFor({ state: 'visible', timeout: 15000 });
+        });
+
         test('Create Type from Type Diagram', async ({ }, testInfo) => {
             const testAttempt = testInfo.retry + 1;
             const customerName = `Customer${testAttempt}`;
