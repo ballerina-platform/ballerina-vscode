@@ -1131,6 +1131,9 @@ export type BISearchResponse = {
     categories: Category[];
     /** Absent with older language servers; consumers retain legacy pagination in that case. */
     functionPagination?: FunctionSearchPagination;
+    /** Set, with no categories, when the search failed in the language server. */
+    errorMsg?: string;
+    stacktrace?: string;
 }
 
 export interface WorkflowDataRequest {

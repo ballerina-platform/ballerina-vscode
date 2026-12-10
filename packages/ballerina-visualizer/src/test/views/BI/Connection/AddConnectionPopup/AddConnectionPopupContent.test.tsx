@@ -1,0 +1,169 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+// L2: a connector search that fails in the language server (it answers with an errorMsg and no
+// categories) or never answers must leave the Add Connection list up and say it could not load, not
+// crash the popup into the error screen.
+
+import React from "react";
+import { createRoot, Root } from "react-dom/client";
+import { act } from "react-dom/test-utils";
+
+let mockSearch: jest.Mock;
+
+jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
+jest.mock("@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces", () => ({ __esModule: true, DEVANT_PLATFORM: "devant" }));
+// One client for every render, as the real context provides: the component's effects depend on it.
+const mockRpcClient = {
+    getBIDiagramRpcClient: () => ({ search: (...args: unknown[]) => mockSearch(...args) }),
+    onProjectContentUpdated: (): void => undefined,
+};
+jest.mock("@wso2/ballerina-rpc-client", () => ({
+    __esModule: true,
+    useRpcContext: () => ({ rpcClient: mockRpcClient }),
+}));
+jest.mock("@wso2/ui-toolkit", () => {
+    const Nothing = (): null => null;
+    return {
+        __esModule: true,
+        ThemeColors: new Proxy({}, { get: () => "#000" }),
+        Codicon: Nothing,
+        Icon: Nothing,
+        ProgressRing: () => <span>loading</span>,
+        Typography: ({ children }: any) => <p>{children}</p>,
+    };
+});
+jest.mock("@wso2/bi-diagram", () => ({ __esModule: true, ConnectorIcon: (): null => null }));
+jest.mock("@vscode/webview-ui-toolkit/react", () => ({ __esModule: true, VSCodeLink: (): null => null }));
+jest.mock("../../../../../components/ButtonCard", () => ({
+    __esModule: true,
+    default: ({ title }: { title: string }) => <button>{title}</button>,
+}));
+jest.mock("../../../../../views/BI/Connection/AddConnectionPopup/styles", () => {
+    const Box = ({ children }: any) => <div>{children}</div>;
+    return new Proxy({ __esModule: true }, { get: (target: any, key) => (key in target ? target[key] : Box) });
+});
+jest.mock("../../../../../views/styles", () => ({ __esModule: true, BodyTinyInfo: ({ children }: any) => <p>{children}</p> }));
+jest.mock("../../../../../views/BI/Connection/AddConnectionPopup/index", () => ({ __esModule: true }));
+jest.mock("../../../../../providers/platform-ext-ctx-provider", () => ({
+    __esModule: true,
+    usePlatformExtContext: (): Record<string, unknown> => ({ platformExtState: undefined }),
+    useCloudName: () => "WSO2 Cloud",
+}));
+jest.mock("../../../../../providers/cloud-project", () => ({ __esModule: true, hasCloudProject: () => false }));
+jest.mock("../../../../../views/BI/Connection/DevantConnections/CloudAccessNotice", () => ({
+    __esModule: true,
+    CloudAccessNotice: (): null => null,
+    isCloudAccessMissing: () => false,
+    useCloudAccessRefresh: (): void => undefined,
+}));
+jest.mock("../../../../../views/BI/Connection/DevantLegacyConnections/DevantSignInIntro", () => ({
+    __esModule: true,
+    DevantSignInIntro: (): null => null,
+}));
+jest.mock("../../../../../views/BI/Connection/DevantLegacyConnections/utils", () => ({
+    __esModule: true,
+    hasDevantProject: () => false,
+}));
+
+import { AddConnectionPopupContent } from "../../../../../views/BI/Connection/AddConnectionPopup/AddConnectionPopupContent";
+
+declare global {
+    // eslint-disable-next-line no-var
+    var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const SEARCH_FAILED = "Couldn't load connectors.";
+
+const httpCategory = {
+    metadata: { label: "Network", description: "" },
+    items: [{ metadata: { label: "HTTP", description: "" }, codedata: { org: "ballerina", module: "http" } }],
+};
+
+describe("AddConnectionPopupContent", () => {
+    let container: HTMLDivElement | undefined;
+    let root: Root | undefined;
+
+    const unmount = () => {
+        if (root) {
+            act(() => root.unmount());
+            container.remove();
+            root = undefined;
+        }
+    };
+
+    // Opens a fresh popup. Both its initial fetch and its (debounced) empty search ask the language server.
+    const shownFor = async (answer: () => Promise<unknown>) => {
+        unmount();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+        mockSearch = jest.fn(answer);
+        await act(async () => {
+            root.render(
+                <AddConnectionPopupContent
+                    fileName="/ws/shop/connections.bal"
+                    projectPath="/ws/shop"
+                    onNavigateToOverview={() => undefined}
+                    handleSelectConnector={() => undefined}
+                />
+            );
+        });
+        await act(async () => {
+            jest.advanceTimersByTime(1500);
+        });
+        // Let the debounced search's answer settle.
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(mockSearch).toHaveBeenCalled();
+        return container.textContent;
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.spyOn(console, "log").mockImplementation(() => undefined);
+        jest.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+        unmount();
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    it("INVARIANT: a search the language server failed shows a load error instead of crashing", async () => {
+        const failures: Array<[string, () => Promise<unknown>]> = [
+            ["an errorMsg and no categories", () => Promise.resolve({ errorMsg: "'void org.sqlite.core.NativeDB._open_utf8(byte[], int)'" })],
+            ["no response", () => Promise.resolve(undefined)],
+            ["a rejected request", () => Promise.reject(new Error("connection closed"))],
+        ];
+        for (const [name, answer] of failures) {
+            const text = await shownFor(answer);
+            expect({ name, failed: text.includes(SEARCH_FAILED), empty: text.includes("No connectors found.") })
+                .toEqual({ name, failed: true, empty: false });
+        }
+    });
+
+    it("lists the connectors of a successful search", async () => {
+        const text = await shownFor(() => Promise.resolve({ categories: [httpCategory] }));
+        expect(text).toContain("HTTP");
+        expect(text).not.toContain(SEARCH_FAILED);
+    });
+});
