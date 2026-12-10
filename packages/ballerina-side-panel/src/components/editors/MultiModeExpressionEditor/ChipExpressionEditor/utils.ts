@@ -205,21 +205,101 @@ export const getWordBeforeCursorPosition = (textBeforeCursor: string): string =>
     return textBeforeCursor.endsWith(lastMatch) ? lastMatch : '';
 };
 
-export const filterCompletionsByPrefixAndType = (completions: CompletionItem[], prefix: string): CompletionItem[] => {
-    if (!prefix) {
-        return completions.filter(completion =>
-            completion.kind === 'field' || completion.kind === 'function'
-        ).sort((a, b) => {
-            if (a.kind === 'field' && b.kind === 'function') return -1;
-            if (a.kind === 'function' && b.kind === 'field') return 1;
-            return 0;
-        });
-    }
+const accessRank = (kind: string): number => {
+    if (kind === 'field') return 0;
+    if (kind === 'function' || kind === 'method') return 1;
+    return 2;
+};
 
-    return completions.filter(completion =>
-        (completion.kind === 'function' || completion.kind === 'variable' || completion.kind === 'field' || completion.kind === 'enum-member') &&
+// Kinds offered while typing a plain word, where the LS also returns keywords, types and snippets.
+const isPlainTypingKind = (kind: string): boolean =>
+    kind === 'function' || kind === 'variable' || kind === 'field' || kind === 'enum-member';
+
+/**
+ * Narrows the LS completions to the typed prefix.
+ *
+ * In a member context (after `.` or `module:`) the LS has already scoped the list to the
+ * accessible members, so every kind is kept (records, classes, unions, errors...), fields and
+ * methods first. While typing a plain word only values and functions are offered.
+ */
+export const filterCompletions = (
+    completions: CompletionItem[],
+    prefix: string,
+    isMemberContext: boolean
+): CompletionItem[] => {
+    const candidates = isMemberContext
+        ? completions
+        : completions.filter(completion => isPlainTypingKind(completion.kind));
+    if (!prefix) {
+        return [...candidates].sort((a, b) => accessRank(a.kind) - accessRank(b.kind));
+    }
+    return candidates.filter(completion =>
         completion.label.toLowerCase().startsWith(prefix.toLowerCase())
     );
+};
+
+const CLOSING_TO_OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+/**
+ * Scans Ballerina source from the start, skipping string literals and string templates, and
+ * reports whether the end of `text` sits inside a string and which bracket encloses it
+ * (`${` for a template interpolation).
+ */
+const scanCodeContext = (text: string): { inString: boolean; enclosingBracket?: string } => {
+    const stack: string[] = [];
+    let inDoubleQuote = false;
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const top = stack[stack.length - 1];
+        if (inDoubleQuote) {
+            if (char === '\\') i++;
+            else if (char === '"') inDoubleQuote = false;
+            continue;
+        }
+        if (top === '`') {
+            if (char === '\\') i++;
+            else if (char === '`') stack.pop();
+            else if (char === '$' && text[i + 1] === '{') {
+                stack.push('${');
+                i++;
+            }
+            continue;
+        }
+        if (char === '"') {
+            inDoubleQuote = true;
+        } else if (char === '`' || char === '(' || char === '[' || char === '{') {
+            stack.push(char);
+        } else if (char in CLOSING_TO_OPENING) {
+            const opening = CLOSING_TO_OPENING[char];
+            if (top === opening || (char === '}' && top === '${')) {
+                stack.pop();
+            }
+        }
+    }
+    const top = stack[stack.length - 1];
+    return { inString: inDoubleQuote || top === '`', enclosingBracket: top };
+};
+
+/**
+ * True when the text before the cursor ends in a module prefix such as `kafka:`, i.e. an
+ * identifier directly followed by `:` in code. A mapping-constructor key (`{name:` or
+ * `{a: 1, name:`) has the same shape, so an identifier that opens a mapping field is not a
+ * prefix, and neither is `word:` inside a string literal.
+ */
+export const endsWithModulePrefix = (textBeforeCursor: string): boolean => {
+    const match = textBeforeCursor.match(/(?:^|[^\w'.:])([A-Za-z_]\w*):$/);
+    if (!match) {
+        return false;
+    }
+
+    const beforeIdentifier = textBeforeCursor.slice(0, textBeforeCursor.length - match[1].length - 1);
+    const { inString, enclosingBracket } = scanCodeContext(beforeIdentifier);
+    if (inString) {
+        return false;
+    }
+    const precedingChar = beforeIdentifier.trimEnd().slice(-1);
+    const opensMappingField = precedingChar === '{' || precedingChar === ',';
+    return !(opensMappingField && enclosingBracket === '{');
 };
 
 const splitTopLevelFields = (body: string): Record<string, string> => {

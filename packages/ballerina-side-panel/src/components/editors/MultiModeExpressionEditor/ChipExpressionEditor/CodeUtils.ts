@@ -19,7 +19,8 @@
 import { StateEffect, StateField, RangeSet, Transaction, SelectionRange, Annotation } from "@codemirror/state";
 import { WidgetType, Decoration, ViewPlugin, EditorView, ViewUpdate } from "@codemirror/view";
 import {
-    filterCompletionsByPrefixAndType,
+    filterCompletions,
+    endsWithModulePrefix,
     getParsedExpressionTokens,
     detectTokenPatterns,
     getTokenIndicesInClosedExpressionRanges,
@@ -898,16 +899,72 @@ export const buildOnChangeListner = (
     return onChangeListner;
 }
 
+/**
+ * Holds the completions for the latest edit. Each edit asks the host for completions through
+ * `onChange`, and the host answers by passing new `completions` (`publish`). `wait` resolves once
+ * the latest edit's answer is in. When the host's request for that edit rejects, no answer will
+ * come, so `wait` resolves with an empty list instead of polling until the next edit.
+ */
+export const createCompletionsGate = (initial: CompletionItem[]) => {
+    let completions = initial;
+    let isAwaitingAnswer = false;
+    let latestEdit = 0;
+
+    return {
+        // Called for every edit, with what the host's `onChange` returned. Returns that result,
+        // still rejecting on failure, so the error is reported as before.
+        track(onChangeResult: unknown): Promise<unknown> {
+            const edit = ++latestEdit;
+            isAwaitingAnswer = true;
+            return Promise.resolve(onChangeResult).catch((error) => {
+                if (edit === latestEdit && isAwaitingAnswer) {
+                    completions = [];
+                    isAwaitingAnswer = false;
+                }
+                throw error;
+            });
+        },
+        publish(next: CompletionItem[]) {
+            completions = next;
+            isAwaitingAnswer = false;
+        },
+        wait(): Promise<CompletionItem[]> {
+            return new Promise((resolve) => {
+                const check = () => {
+                    if (isAwaitingAnswer) {
+                        requestAnimationFrame(check);
+                    } else {
+                        resolve(completions);
+                    }
+                };
+                check();
+            });
+        },
+    };
+};
+
+export type CompletionSourceOptions = {
+    // Whether the text before the cursor ends in a module prefix such as `kafka:`.
+    isModulePrefix?: (textBeforeCursor: string) => boolean;
+    // Called when `module:` was typed but there is no member to offer, e.g. an unimported module.
+    onNoModuleMembers?: () => void;
+};
+
 export const buildCompletionSource = (
     getCompletions: () => Promise<CompletionItem[]>,
-    onAccept?: (docValue: string, item: CompletionItem) => void
+    onAccept?: (docValue: string, item: CompletionItem) => void,
+    { isModulePrefix = endsWithModulePrefix, onNoModuleMembers }: CompletionSourceOptions = {}
 ) => {
     return async (context: CompletionContext): Promise<CompletionResult | null> => {
         const textBeforeCursor = context.state.doc.toString().slice(0, context.pos);
         const lastNonSpaceChar = textBeforeCursor.trimEnd().slice(-1);
 
         const word = context.matchBefore(/\w*/);
-        if (lastNonSpaceChar !== '.' && (
+        const textBeforeWord = word ? textBeforeCursor.slice(0, word.from) : textBeforeCursor;
+        const isAfterModulePrefix = isModulePrefix(textBeforeWord);
+        // After `.` or `module:` the list is the accessible members, so show it without a typed prefix.
+        const isMemberContext = textBeforeWord.trimEnd().slice(-1) === '.' || isAfterModulePrefix;
+        if (!isMemberContext && (
             !word || (word.from === word.to && !context.explicit)
         )) {
             return null;
@@ -919,10 +976,16 @@ export const buildCompletionSource = (
         }
 
         const completions = await getCompletions();
+        if (context.aborted) {
+            return null;
+        }
         const prefix = word.text;
-        const filteredCompletions = filterCompletionsByPrefixAndType(completions, prefix);
+        const filteredCompletions = filterCompletions(completions, prefix, isMemberContext);
 
         if (filteredCompletions.length === 0) {
+            if (isAfterModulePrefix && !prefix) {
+                onNoModuleMembers?.();
+            }
             return null;
         }
 

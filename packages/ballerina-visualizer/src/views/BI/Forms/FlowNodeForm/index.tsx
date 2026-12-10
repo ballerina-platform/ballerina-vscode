@@ -474,6 +474,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const typesCacheKeyRef = useRef<string | undefined>(undefined);
     // Only the latest type request publishes, so a slow one for an earlier field cannot replace a later one's types.
     const typesRequestGate = useRef(createRequestGate()).current;
+    const completionsRequestGate = useRef(createRequestGate()).current;
     const [filteredTypes, setFilteredTypes] = useState<CompletionItem[]>([]);
     const expressionOffsetRef = useRef<number>(0); // To track the expression offset on adding import statements
 
@@ -1433,6 +1434,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         // fires and publish types for a field that has closed.
         debouncedGetVisibleTypesRef.current?.cancel();
         typesRequestGate.invalidate();
+        completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
         setFilteredTypes([]);
@@ -1444,7 +1446,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string
+            triggerCharacter?: string,
+            // Only the latest edit's request publishes; a direct call counts as the latest.
+            requestToken = completionsRequestGate.begin()
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -1492,7 +1496,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
-                setCompletions(convertedCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    setCompletions(convertedCompletions);
+                }
 
                 if (triggerCharacter) {
                     expressionCompletions = convertedCompletions;
@@ -1508,8 +1514,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 }
             }
 
-            prevCompletionFetchText.current = parentContent ?? "";
-            setFilteredCompletions(expressionCompletions);
+            if (completionsRequestGate.isCurrent(requestToken)) {
+                prevCompletionFetchText.current = parentContent ?? "";
+                setFilteredCompletions(expressionCompletions);
+            }
             return expressionCompletions;
         },
         [rpcClient, fileName, targetLineRange, node]
@@ -1524,7 +1532,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             offset: number,
             triggerCharacter?: string
         ) => {
-            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter);
+            // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+            // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+            const requestToken = completionsRequestGate.begin();
+            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter, requestToken);
 
             if (triggerCharacter) {
                 await debouncedRetrieveCompletions.flush();

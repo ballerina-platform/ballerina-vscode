@@ -17,6 +17,7 @@
  */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createRequestGate } from "../../../../../utils/request-gate";
 import { useForm } from "react-hook-form";
 import { debounce } from "lodash";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -120,6 +121,7 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         const [completions, setCompletions] = useState<CompletionItem[]>([]);
         const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
         const prevCompletionFetchText = useRef<string>("");
+        const completionsRequestGate = useRef(createRequestGate()).current;
 
         // Latest diagnostics for the field, kept so revalidate() can resolve synchronously and so the
         // typing-time debounce and the save-time gate agree on a single source.
@@ -304,7 +306,11 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         // ----- completions -----
         // Fetches completions for an expression, publishes them to the editor, and returns them. Rejects on RPC failure.
         const fetchCompletions = useCallback(
-            async (expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => {
+            async (
+                expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string,
+                // Only the latest edit's request publishes; a direct call counts as the latest.
+                requestToken = completionsRequestGate.begin()
+            ) => {
                 if (!rpcClient || !filePath) {
                     setCompletions([]);
                     setFilteredCompletions([]);
@@ -344,33 +350,44 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                             converted.push(convertBalCompletion(completion));
                         }
                     });
-                    setCompletions(converted);
+                    if (completionsRequestGate.isCurrent(requestToken)) {
+                        setCompletions(converted);
+                    }
                     expressionCompletions = triggerCharacter
                         ? converted
                         : converted
                             .filter((c) => c.label.toLowerCase().includes(currentContentLower))
                             .sort((a, b) => a.sortText.localeCompare(b.sortText));
                 }
-                prevCompletionFetchText.current = parentContent ?? "";
-                setFilteredCompletions(expressionCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    prevCompletionFetchText.current = parentContent ?? "";
+                    setFilteredCompletions(expressionCompletions);
+                }
                 return expressionCompletions;
             },
             [rpcClient, completions, filePath, effectiveTargetLineRange]
         );
 
-        const clearCompletionsOnError = useCallback((error: unknown) => {
+        const clearCompletionsOnError = useCallback((error: unknown, requestToken: number) => {
             console.error(">>> Error getting annotation expression completions", error);
+            // A superseded request's failure must not clear what a later request published.
+            if (!completionsRequestGate.isCurrent(requestToken)) {
+                return;
+            }
             setCompletions([]);
             setFilteredCompletions([]);
         }, []);
 
         // Typing stays silent on failure: the lists are cleared and the editor carries on.
         const debouncedRetrieveCompletions = useMemo(
-            () => debounce(async (expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => {
+            () => debounce(async (
+                expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string, requestToken?: number
+            ) => {
+                const token = requestToken ?? completionsRequestGate.begin();
                 try {
-                    return await fetchCompletions(expression, property, offset, triggerCharacter);
+                    return await fetchCompletions(expression, property, offset, triggerCharacter, token);
                 } catch (error) {
-                    clearCompletionsOnError(error);
+                    clearCompletionsOnError(error, token);
                 }
             }, 250),
             [fetchCompletions, clearCompletionsOnError]
@@ -380,7 +397,10 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         const handleRetrieveCompletions = useCallback(async (
             expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string
         ) => {
-            await debouncedRetrieveCompletions(expression, property, offset, triggerCharacter);
+            // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+            // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+            const requestToken = completionsRequestGate.begin();
+            await debouncedRetrieveCompletions(expression, property, offset, triggerCharacter, requestToken);
             if (triggerCharacter) {
                 await debouncedRetrieveCompletions.flush();
             }
@@ -397,10 +417,11 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
+            const requestToken = completionsRequestGate.begin();
             try {
-                return await fetchCompletions(expression, property, offset, triggerCharacter);
+                return await fetchCompletions(expression, property, offset, triggerCharacter, requestToken);
             } catch (error) {
-                clearCompletionsOnError(error);
+                clearCompletionsOnError(error, requestToken);
                 throw error;
             }
         }, [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions, clearCompletionsOnError]);
@@ -472,6 +493,7 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             onFocus: () => { },
             onBlur: () => { },
             onCancel: () => {
+                completionsRequestGate.invalidate();
                 setCompletions([]);
                 setFilteredCompletions([]);
             },
