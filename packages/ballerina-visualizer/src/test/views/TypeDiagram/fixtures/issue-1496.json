@@ -1,5 +1,5 @@
 {
-  "description": "wso2/product-integrator#1496: add type requests on a Types view that stays mounted, as sequences of renders, panel closes and type edits",
+  "description": "wso2/product-integrator#1496: add type requests on a Types view that stays mounted, as sequences of renders, panel closes, type edits and nested inline type forms",
   "sequences": [
     {
       "name": "a view opened without a request",
@@ -50,6 +50,34 @@
         { "render": { "addType": true, "addTypeRequestId": 1 } },
         { "close": true },
         { "editType": "Customer" },
+        { "render": { "addType": true, "addTypeRequestId": 2 } }
+      ]
+    },
+    {
+      "name": "back to an earlier request on the same view, then a new request",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 2 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "render": { "addType": true, "addTypeRequestId": 3 } }
+      ]
+    },
+    {
+      "name": "back to an earlier request after a reset",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": false, "addTypeRequestId": 1 } },
+        { "render": { "addType": true, "addTypeRequestId": 1 } }
+      ]
+    },
+    {
+      "name": "a request while a nested inline type form is open",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "nestType": true },
         { "render": { "addType": true, "addTypeRequestId": 2 } }
       ]
     }

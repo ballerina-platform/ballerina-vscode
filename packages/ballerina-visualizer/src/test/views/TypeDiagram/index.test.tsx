@@ -81,8 +81,22 @@ jest.mock("@wso2/type-editor", () => {
 });
 jest.mock("../../../components/TopNavigationBar", () => ({ __esModule: true, TopNavigationBar: (): null => null }));
 jest.mock("../../../components/TitleBar", () => ({ __esModule: true, TitleBar: (): null => null }));
-jest.mock("../../../components/Modal", () => ({ __esModule: true, default: ({ children }: any) => <div>{children}</div> }));
-jest.mock("../../../views/BI/TypeEditor", () => ({ __esModule: true, FormTypeEditor: (): null => null }));
+// A nested inline type form renders in a modal; the stub marks each one so the test can count them.
+jest.mock("../../../components/Modal", () => ({
+    __esModule: true,
+    default: ({ children }: any) => <div data-testid="nested-type-modal">{children}</div>,
+}));
+// The stub hands the main form's callback for creating an inline type to the test, which nests a form with it.
+let capturedGetNewTypeCreateForm: ((fieldIndex?: number) => void) | undefined;
+jest.mock("../../../views/BI/TypeEditor", () => ({
+    __esModule: true,
+    FormTypeEditor: ({ isPopupTypeForm, getNewTypeCreateForm }: any): null => {
+        if (!isPopupTypeForm) {
+            capturedGetNewTypeCreateForm = getNewTypeCreateForm;
+        }
+        return null;
+    },
+}));
 jest.mock("../../../views/TypeDiagram/NodeSelectorView/NodeSelector", () => ({ __esModule: true, NodeSelector: (): null => null }));
 jest.mock("../../../views/BI/Forms/FlowNodeForm", () => ({
     __esModule: true,
@@ -364,13 +378,16 @@ describe("TypeDiagram class method open", () => {
 // L2: opening the type creator on request. A request arrives as `addType` with a request id. Closing the creator does
 // not clear `addType` in the extension, and a re-render can carry a request that was already handled, so the view must
 // act on each request once. The rule, checked after every step of every sequence in the fixtures:
-//   - a render that carries a request (`addType`) it has not seen opens the New Type form, even over a type being edited
+//   - a render that carries a request (`addType`) whose id the view has not seen opens a fresh New Type form, in place
+//     of a type being edited or a nested inline type form. An id the view has seen, as on Back to an earlier entry,
+//     is not a new request.
 //   - any other render leaves the panel as it was
-//   - closing the panel closes it, and editing a type opens that type's edit form
+//   - closing the panel closes it, editing a type opens that type's edit form, and nesting adds an inline type form
 type RequestStep =
     | { render: { addType?: boolean; addTypeRequestId?: number } }
     | { close: boolean }
-    | { editType: string };
+    | { editType: string }
+    | { nestType: boolean };
 
 const requestSequences: Array<{ name: string; steps: RequestStep[] }> = issue1496.sequences;
 
@@ -381,6 +398,7 @@ describe("TypeDiagram add type request (issue-1496)", () => {
     beforeEach(() => {
         capturedOnPanelClose = undefined;
         capturedOnTypeEdit = undefined;
+        capturedGetNewTypeCreateForm = undefined;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -395,7 +413,11 @@ describe("TypeDiagram add type request (issue-1496)", () => {
     // A closed panel keeps its last title, so the title only counts while the panel is shown.
     const panelState = () => {
         const shown = panel()?.getAttribute("data-show") === "true";
-        return { shown, title: shown ? panel()?.getAttribute("data-title") : undefined };
+        return {
+            shown,
+            title: shown ? panel()?.getAttribute("data-title") : undefined,
+            nested: container.querySelectorAll('[data-testid="nested-type-modal"]').length,
+        };
     };
 
     const settle = async () => {
@@ -408,6 +430,7 @@ describe("TypeDiagram add type request (issue-1496)", () => {
         const { rpcClient, pending } = makeRpc();
         let resolved = 0;
         let lastRequest: string | undefined;
+        const seenRequestIds = new Set<number>();
 
         for (const [index, step] of steps.entries()) {
             const before = panelState();
@@ -429,11 +452,17 @@ describe("TypeDiagram add type request (issue-1496)", () => {
                 }
                 await settle();
 
+                // A request without an id is new when it differs from the last render, as on the view's first render
                 const request = JSON.stringify([addType, addTypeRequestId]);
-                const isNewRequest = request !== lastRequest;
+                const isNewRequest = addType && (addTypeRequestId === undefined
+                    ? request !== lastRequest
+                    : !seenRequestIds.has(addTypeRequestId));
                 lastRequest = request;
-                if (addType && isNewRequest) {
-                    expect({ at, ...panelState() }).toEqual({ at, shown: true, title: "New Type" });
+                if (addType && addTypeRequestId !== undefined) {
+                    seenRequestIds.add(addTypeRequestId);
+                }
+                if (isNewRequest) {
+                    expect({ at, ...panelState() }).toEqual({ at, shown: true, title: "New Type", nested: 0 });
                 } else {
                     expect({ at, ...panelState() }).toEqual({ at, ...before });
                 }
@@ -441,6 +470,11 @@ describe("TypeDiagram add type request (issue-1496)", () => {
                 expect(capturedOnPanelClose).toBeDefined();
                 await act(async () => capturedOnPanelClose());
                 expect({ at, shown: panelState().shown }).toEqual({ at, shown: false });
+            } else if ("nestType" in step) {
+                expect(capturedGetNewTypeCreateForm).toBeDefined();
+                await act(async () => capturedGetNewTypeCreateForm(0));
+                expect({ at, shown: panelState().shown, nested: panelState().nested })
+                    .toEqual({ at, shown: true, nested: before.nested + 1 });
             } else {
                 expect(capturedOnTypeEdit).toBeDefined();
                 await act(async () => capturedOnTypeEdit(step.editType));

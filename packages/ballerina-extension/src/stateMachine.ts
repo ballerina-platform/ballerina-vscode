@@ -206,6 +206,8 @@ const stateMachine = createMachine<MachineContext>(
                         position: (context, event) => event.viewLocation.position ? event.viewLocation.position : context.position,
                         identifier: (context, event) => event.viewLocation.identifier ? event.viewLocation.identifier : context.identifier,
                         artifactType: (context, event) => event.viewLocation.artifactType ? event.viewLocation.artifactType : context.artifactType,
+                        // `addTypeRequestId` is left out on purpose. The type editors send only `addType: false` here,
+                        // to reset after a save, and `TypeDiagram` checks `addType` before it looks at the request id.
                         addType: (context, event) => event.viewLocation?.addType !== undefined ? event.viewLocation.addType : context?.addType,
                     }),
                     (context, event) => notifyTreeView(

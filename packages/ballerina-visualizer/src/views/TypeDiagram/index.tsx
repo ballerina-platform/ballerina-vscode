@@ -172,17 +172,38 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
-    // A request opens the New Type form, in place of a type being edited, as the Add Type button does. Closing the
-    // creator leaves `addType` set, so a repeated request on this view only differs by its request id.
+    // Shows a fresh New Type form: replaces a type being edited and drops nested inline type forms.
+    const openNewTypeForm = () => {
+        setTypeEditorState((prevState) => ({
+            ...prevState,
+            editingTypeId: undefined,
+            editingType: undefined,
+            isTypeCreatorOpen: true,
+        }));
+        setStack([{
+            isDirty: false,
+            type: undefined
+        }]);
+        setRefetchStates([false]);
+    };
+
+    // Request ids this view has acted on. Back can return to an earlier entry of this view with an older request id,
+    // and a re-render can carry the request already handled; neither should open the creator again.
+    const handledAddTypeRequestIds = useRef(new Set<number>());
+
+    // A request opens the New Type form, as the Add Type button does. Closing the creator leaves `addType` set, so a
+    // repeated request on this view only differs by its request id.
     useEffect(() => {
-        if (addType) {
-            setTypeEditorState((prevState) => ({
-                ...prevState,
-                editingTypeId: undefined,
-                editingType: undefined,
-                isTypeCreatorOpen: true,
-            }));
+        if (!addType) {
+            return;
         }
+        if (addTypeRequestId !== undefined) {
+            if (handledAddTypeRequestIds.current.has(addTypeRequestId)) {
+                return;
+            }
+            handledAddTypeRequestIds.current.add(addTypeRequestId);
+        }
+        openNewTypeForm();
     }, [addType, addTypeRequestId]);
 
     useEffect(() => {
@@ -360,12 +381,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
     };
 
     const addNewType = async () => {
-        setTypeEditorState((prevState) => ({
-            ...prevState,
-            editingTypeId: undefined,
-            editingType: undefined,
-            isTypeCreatorOpen: true,
-        }));
+        openNewTypeForm();
     };
 
     const handleOnGoToSource = (node: Type) => {
