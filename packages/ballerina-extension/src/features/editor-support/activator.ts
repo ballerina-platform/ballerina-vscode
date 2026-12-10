@@ -72,11 +72,14 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
 }
 
 
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false): Promise<boolean> {
+// `configurablesChecked`: the caller has already checked the configurables, so starting the
+// session does not check (and ask about missing values) a second time.
+export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, configurablesChecked: boolean = false): Promise<boolean> {
     const workspaceFolder: WorkspaceFolder | undefined = workspace.getWorkspaceFolder(uri);
     const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
     debugConfig.suggestTryit = suggestTryit;
     debugConfig.noDebug = noDebugMode;
+    debugConfig.configurablesChecked = configurablesChecked;
 
     return debug.startDebugging(workspaceFolder, debugConfig);
 }

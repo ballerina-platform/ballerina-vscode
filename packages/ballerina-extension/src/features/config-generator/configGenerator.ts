@@ -267,7 +267,8 @@ async function executeRunCommand(ballerinaExtInstance: BallerinaExtension, fileP
             window.showErrorMessage("Project contains errors. Please fix them and try again.");
         } else {
             clearTerminal();
-            await startDebugging(Uri.file(filePath), false, true, true);
+            // prepareAndGenerateConfig has already checked the configurables for this run.
+            await startDebugging(Uri.file(filePath), false, true, true, true);
         }
     } else {
         commands.executeCommand(PALETTE_COMMANDS.RUN_CMD, filePath);

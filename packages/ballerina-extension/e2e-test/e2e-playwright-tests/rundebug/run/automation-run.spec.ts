@@ -118,14 +118,15 @@ export default function createTests() {
             // Verify the dialog buttons are present
             // Check if the "Create Config.toml" button is visible
             await page.page.getByText('Create Config.toml', { exact: true }).isVisible();
-            // Check if the "Run Anyway" button is visible
-            await page.page.getByText('Run Anyway', { exact: true }).isVisible();
-            // Check if the "Cancel" button is visible and click it
-            const cancelButton = page.page.getByText('Cancel', { exact: true });
-            if (await cancelButton.isVisible()) {
-                await cancelButton.click();
-                console.log('Clicked "Cancel" button.');
-            }
+            // 4. Click "Run Anyway": the run starts without asking again. The run's launch used to
+            // check the configurables a second time and show the same dialog within a second or two
+            // (product-integrator#399), so the run waited on a second Run Anyway and a Cancel there
+            // dropped it silently. The terminal can't show this: an earlier run's terminal already
+            // reads "Running executable".
+            await page.page.getByText('Run Anyway', { exact: true }).click();
+            await expect(dialogTitle).toBeHidden();
+            const askedAgain = await dialogTitle.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+            expect(askedAgain, 'Run Anyway showed the "Missing Config.toml file" dialog again').toBe(false);
         });
 
         test('Run after config added', async () => {
