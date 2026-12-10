@@ -135,11 +135,14 @@ export const GRAPHQL_ROW_TOOLTIP_CONTAINER_SX = {
     cursor: "inherit",
 };
 
-export const GraphqlDefinition: React.FC<any> = styled.div`
+// Source text in a tooltip, keeping its own lines and indentation.
+export const SourceDefinition: React.FC<any> = styled.div`
     font-family: var(--vscode-editor-font-family, monospace);
     font-size: 12px;
     white-space: pre;
 `;
+
+export const GraphqlDefinition: React.FC<any> = SourceDefinition;
 
 // A field's `|error`: muted, so the SDL type stays what the row shows.
 export const GraphqlErrorSuffix: React.FC<any> = styled.span`
@@ -154,6 +157,26 @@ export const GraphqlErrorNote: React.FC<any> = styled.div`
     opacity: 0.8;
     white-space: normal;
 `;
+
+// The full type behind a shortened label, in its tooltip, laid out as source.
+export const TypeSignature: React.FC<any> = SourceDefinition;
+
+// The tooltip around a shortened label: no wrapper line box around it, and no pointer of its own.
+export const TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX = {
+    display: "flex",
+    cursor: "inherit",
+};
+
+// A full type can be taller than the view, or wider. Setting a maximum width makes the toolkit's tooltip bounded to the
+// view's height, scrollable, and kept open while hovered so it can be scrolled. Its lines are preformatted, so a line
+// longer than this scrolls sideways rather than wrapping. A `maxLines` of 0 turns off the toolkit's "Show more"
+// clamp, which would hide all but the first few fields. The toolkit doesn't document 0, so InlineRecordTypes.test.tsx
+// fails if these tooltips are ever clamped.
+export const TYPE_SIGNATURE_TOOLTIP_PROPS = {
+    containerSx: TYPE_SIGNATURE_TOOLTIP_CONTAINER_SX,
+    maxWidth: "min(720px, 90vw)",
+    maxLines: 0,
+};
 
 export const AttributeType: React.FC<any> = styled.span`
     background-color: ${ThemeColors.SURFACE_CONTAINER};

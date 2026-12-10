@@ -1,0 +1,92 @@
+{
+  "description": "wso2/product-integrator#1496: add type requests on a Types view that stays mounted, as sequences of renders, panel closes, type edits, nested inline type forms and New Type drafts",
+  "sequences": [
+    {
+      "name": "a view opened without a request",
+      "steps": [{ "render": {} }]
+    },
+    {
+      "name": "a view opened with a request",
+      "steps": [{ "render": { "addType": true, "addTypeRequestId": 1 } }]
+    },
+    {
+      "name": "repeated requests, each after the panel was closed",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 2 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 3 } }
+      ]
+    },
+    {
+      "name": "a re-render that carries the request already handled",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 1 } }
+      ]
+    },
+    {
+      "name": "a reset after a save, with the same or a new request id",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": false, "addTypeRequestId": 1 } },
+        { "render": { "addType": false, "addTypeRequestId": 2 } }
+      ]
+    },
+    {
+      "name": "a request while an existing type is being edited",
+      "steps": [
+        { "render": {} },
+        { "editType": "Customer" },
+        { "render": { "addType": true, "addTypeRequestId": 1 } }
+      ]
+    },
+    {
+      "name": "a later request while an existing type is being edited",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "editType": "Customer" },
+        { "render": { "addType": true, "addTypeRequestId": 2 } }
+      ]
+    },
+    {
+      "name": "back to an earlier request on the same view, then a new request",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 2 } },
+        { "close": true },
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "render": { "addType": true, "addTypeRequestId": 3 } }
+      ]
+    },
+    {
+      "name": "back to an earlier request after a reset",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "close": true },
+        { "render": { "addType": false, "addTypeRequestId": 1 } },
+        { "render": { "addType": true, "addTypeRequestId": 1 } }
+      ]
+    },
+    {
+      "name": "a request while a nested inline type form is open",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "nestType": true },
+        { "render": { "addType": true, "addTypeRequestId": 2 } }
+      ]
+    },
+    {
+      "name": "a request while the New Type form is open",
+      "steps": [
+        { "render": { "addType": true, "addTypeRequestId": 1 } },
+        { "render": { "addType": true, "addTypeRequestId": 2 } }
+      ]
+    }
+  ]
+}

@@ -17,14 +17,17 @@
  */
 
 import { isSupportedVersion, VERSION } from "../../utils";
-import { commands, debug, DebugConfiguration, Uri, window, workspace, WorkspaceFolder } from "vscode";
+import { commands, window, workspace } from "vscode";
 import { BallerinaExtension } from "../../core";
 import { ReadOnlyContentProvider } from "./readonly-content-provider";
 import * as gitStatus from "./git-status";
 import { INTERNAL_DEBUG_COMMAND, clearTerminal, FOCUS_DEBUG_CONSOLE_COMMAND, SOURCE_DEBUG_COMMAND, TEST_DEBUG_COMMAND } from "../project";
 import { sendTelemetryEvent, TM_EVENT_SOURCE_DEBUG_CODELENS, CMP_EXECUTOR_CODELENS, TM_EVENT_TEST_DEBUG_CODELENS } from "../telemetry";
-import { constructDebugConfig } from "../debugger";
 import { StringSplitFeature, StringSplitter } from "./split-provider";
+import { startDebugging, startDebuggingSession } from "./start-debugging";
+
+// Re-exported so modules that import them from here keep working.
+export { startDebugging, startDebuggingSession };
 
 export function activate(ballerinaExtInstance: BallerinaExtension) {
     if (!ballerinaExtInstance.context || !ballerinaExtInstance.langClient) {
@@ -69,17 +72,4 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
             startDebugging(window.activeTextEditor!.document.uri, true);
         });
     }
-}
-
-
-// `configurablesChecked`: the caller has already checked the configurables, so starting the
-// session does not check (and ask about missing values) a second time.
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, configurablesChecked: boolean = false): Promise<boolean> {
-    const workspaceFolder: WorkspaceFolder | undefined = workspace.getWorkspaceFolder(uri);
-    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
-    debugConfig.suggestTryit = suggestTryit;
-    debugConfig.noDebug = noDebugMode;
-    debugConfig.configurablesChecked = configurablesChecked;
-
-    return debug.startDebugging(workspaceFolder, debugConfig);
 }

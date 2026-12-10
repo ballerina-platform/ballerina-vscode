@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 import { DiagramEngine, PortModel } from '@projectstorm/react-diagrams';
 import {
     Member,
@@ -41,9 +41,16 @@ import {
     GraphqlErrorNote,
     GraphqlErrorSuffix,
     GRAPHQL_ROW_TOOLTIP_CONTAINER_SX,
+    TypeSignature,
+    TYPE_SIGNATURE_TOOLTIP_PROPS,
 } from '../styles';
 import { CtrlClickGo2Source, DiagramContext } from '../../../common';
-import { getAttributeType } from '../../../../utils/utils';
+import {
+    abbreviateInlineRecords,
+    formatInlineRecords,
+    getAttributeType,
+    hasInlineRecord,
+} from '../../../../utils/utils';
 import { getAttributePortName } from '../../../../utils/model-mapper/entityModelMapper';
 
 // Pointer travel (px) beyond which a press on an operation is a node drag, not a click.
@@ -54,6 +61,13 @@ interface AttributeProps {
     engine: DiagramEngine;
     attribute: Member | TypeFunctionModel;
     isSelected: boolean;
+}
+
+// The whole type behind a label shortened by `abbreviateInlineRecords`, laid out a field per line.
+// The tooltip is the shortened label's description too, so a screen reader announces the full type when the label is
+// focused; it is in the document while hidden.
+function TypeSignatureTooltip({ id, typeLabel }: { id: string; typeLabel: string }) {
+    return <TypeSignature id={id} data-testid="inline-record-signature">{formatInlineRecords(typeLabel)}</TypeSignature>;
 }
 
 function isFunction(attribute: Member | TypeFunctionModel): attribute is TypeFunctionModel {
@@ -75,10 +89,20 @@ export function AttributeWidget(props: AttributeProps) {
     // SDL definition stays plain SDL.
     const graphqlType = attribute.graphqlType;
     const graphqlReturnsError = !!graphqlType && 'graphqlReturnsError' in attribute && !!attribute.graphqlReturnsError;
-    const attributeType: string = graphqlType ?? getAttributeType(attribute);// TODO: FIX for anynnymous records
+    const attributeType: string = graphqlType ?? getAttributeType(attribute);
     const graphqlErrorNote = graphqlReturnsError
         ? describeGraphqlResolverError(graphqlType, node.isGraphqlRoot ? undefined : node.entityObject?.name)
         : undefined;
+    // An inline record would print every field it holds on the one line; it is shortened to `record {…}` here, and
+    // the full type, laid out field by field, is shown on hover.
+    const hasInlineRecordType = !graphqlType && hasInlineRecord(attributeType);
+    const attributeTypeLabel = hasInlineRecordType ? abbreviateInlineRecords(attributeType) : attributeType;
+    // A member of a union or an array type is named by its type, which is shortened the same way.
+    const nodeKind = node.entityObject?.codedata?.node;
+    const isNamedByType = nodeKind === 'UNION' || nodeKind === 'ARRAY';
+    const hasInlineRecordName = !graphqlType && isNamedByType && hasInlineRecord(attribute.name);
+    const typeSignatureId = useId();
+    const nameSignatureId = useId();
     const graphqlName = graphqlType ? toGraphqlName(attribute.name) : undefined;
     const graphqlArgs = graphqlType && 'parameters' in attribute ? toGraphqlArgs(attribute.parameters) : [];
     const graphqlDefinition = graphqlType
@@ -157,9 +181,31 @@ export function AttributeWidget(props: AttributeProps) {
         }
     }
 
+    const typeChip = (
+        <AttributeType
+            data-testid={hasInlineRecordType ? "inline-record-type" : "type-field-type"}
+            {...(hasInlineRecordType && { tabIndex: 0, 'aria-describedby': typeSignatureId })}
+            isAnonymous={false}
+            isSelected={isSelected || isHovered}
+            isClickable={hasLinkedNode}
+            onClick={hasLinkedNode ? onClickOnType : undefined}
+        >
+            {attributeTypeLabel}
+            {graphqlReturnsError && <GraphqlErrorSuffix>{GRAPHQL_ERROR_SUFFIX}</GraphqlErrorSuffix>}
+        </AttributeType>
+    );
+    const typeCell = hasInlineRecordType ? (
+        <Tooltip
+            content={<TypeSignatureTooltip id={typeSignatureId} typeLabel={attributeType} />}
+            {...TYPE_SIGNATURE_TOOLTIP_PROPS}
+        >
+            {typeChip}
+        </Tooltip>
+    ) : typeChip;
+
     const row = (
         <AttributeContainer
-            data-testid={graphqlType ? "graphql-field-row" : undefined}
+            data-testid={graphqlType ? "graphql-field-row" : "type-field-row"}
             isSelected={isSelected || isHovered}
             onMouseOver={() => handleOnHover('SELECT')}
             onMouseLeave={() => handleOnHover('UNSELECT')}
@@ -169,6 +215,7 @@ export function AttributeWidget(props: AttributeProps) {
                 engine={engine}
             />
             <AttributeName
+                data-testid="type-field-name"
                 {...(isOperation ? {
                     onMouseDown: onMouseDownOnOperation,
                     onClick: onClickOnOperation,
@@ -186,21 +233,22 @@ export function AttributeWidget(props: AttributeProps) {
                     onKeyDown: onKeyDownOnName,
                 } : {})}
             >
-                {graphqlName ?? `${attribute.name}${'optional' in attribute && attribute.optional ? '?' : ''}`}
+                {hasInlineRecordName ? (
+                    <Tooltip
+                        content={<TypeSignatureTooltip id={nameSignatureId} typeLabel={attribute.name} />}
+                        {...TYPE_SIGNATURE_TOOLTIP_PROPS}
+                    >
+                        <span data-testid="inline-record-name" tabIndex={0} aria-describedby={nameSignatureId}>
+                            {abbreviateInlineRecords(attribute.name)}
+                        </span>
+                    </Tooltip>
+                ) : graphqlName ?? `${attribute.name}${'optional' in attribute && attribute.optional ? '?' : ''}`}
                 {graphqlArgs.length > 0 && <GraphqlArgs>{formatInlineGraphqlArgs(graphqlArgs)}</GraphqlArgs>}
             </AttributeName>
             {node.entityObject?.codedata?.node !== 'UNION' &&
                 node.entityObject?.codedata?.node !== 'ENUM' &&
                 node.entityObject?.codedata?.node !== 'ARRAY' &&
-                <AttributeType
-                    isAnonymous={false}
-                    isSelected={isSelected || isHovered}
-                    isClickable={hasLinkedNode}
-                    onClick={hasLinkedNode ? onClickOnType : undefined}
-                >
-                    {attributeType}
-                    {graphqlReturnsError && <GraphqlErrorSuffix>{GRAPHQL_ERROR_SUFFIX}</GraphqlErrorSuffix>}
-                </AttributeType>
+                typeCell
             }
             {node.entityObject?.codedata?.node === 'ENUM' && ('defaultValue' in attribute && attribute.defaultValue) &&
                 <AttributeType

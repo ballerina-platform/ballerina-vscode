@@ -439,7 +439,7 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
                             const runProjectDir = sessionScript && fs.existsSync(sessionScript) ? sessionScript : undefined;
                             const serviceWaitDir = runProjectDir ? getProjectWorkingDirectory(runProjectDir) : workspace.workspaceFolders![0].uri.fsPath;
                             // Trigger Try-It view when starting/restarting debug sessions in low-code mode
-                            waitForBallerinaService(serviceWaitDir).then(() => {
+                            waitForBallerinaService(serviceWaitDir, session).then(() => {
                                 commands.executeCommand(PALETTE_COMMANDS.TRY_IT, true, undefined, undefined, undefined, undefined, runProjectDir);
                             }).catch((error) => {
                                 debugLog(`Skipping Try-It suggestion: ${error}`);
