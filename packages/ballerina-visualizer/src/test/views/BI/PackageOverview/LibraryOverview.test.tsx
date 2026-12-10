@@ -112,7 +112,8 @@ describe("LibraryOverview section icons", () => {
     it("draws every section icon with its glyph correction, and no other icon scaled", () => {
         expect(icons().length).toBeGreaterThan(0);
         for (const { name, sx } of icons()) {
-            expect({ name, transform: sx.transform }).toEqual({ name, transform: glyphScaleSx(name)?.transform });
+            const scale = GLYPH_SCALE[name];
+            expect({ name, transform: sx.transform }).toEqual({ name, transform: scale ? `scale(${scale})` : undefined });
         }
     });
 
