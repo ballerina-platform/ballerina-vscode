@@ -15,91 +15,133 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { expect, test } from '@playwright/test';
-import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_NAME, getWebview, initTest, newProjectPath, page } from '../utils/helpers';
-import { Form, switchToIFrame } from '@wso2/playwright-vscode-tester';
-import { waitForBISidebarTreeView } from '../utils/helpers/sidebar';
-import { ProjectExplorer } from '../utils/pages';
+
+// Creating a project from the WSO2 Integrator welcome, through the Create flow the Ballerina
+// extension serves to it. This flow broke in Ballerina extension 6.0.2
+// (wso2/product-integrator#3135): the Create screen showed "Update required" because the
+// extension's websocket bridge crashed on the form's first request. Every other spec opens a
+// template project copied from disk, so this is the only one that creates a project through the UI.
+// Scenario: e2e-test/e2e-authoring/scenarios/project-creation.
+
+import { expect, Frame, test } from '@playwright/test';
+import * as fs from 'fs';
+import * as path from 'path';
+import { BI_INTEGRATOR_LABEL, domClick, getWebview, initTest, logStep, page, runPaletteCommand } from '../utils/helpers';
 import { dataFolder } from '../utils/helpers/setup';
 
+/**
+ * Opens the Create screen and waits for its handshake to settle. From an empty window the
+ * WSO2 Integrator side bar offers Get Started; once a project is open it shows the project
+ * instead, so the welcome page is opened from the command palette.
+ */
+async function openCreateScreen(from: 'sidebar' | 'palette'): Promise<Frame> {
+    const workbench = page.page;
+    if (from === 'sidebar') {
+        logStep('Open the WSO2 Integrator side bar and click Get Started');
+        const activity = workbench.locator(`#workbench\\.parts\\.activitybar a.action-label[aria-label="${BI_INTEGRATOR_LABEL}"]`).first();
+        await activity.waitFor({ state: 'visible', timeout: 120000 });
+        await activity.click();
+        await workbench.locator('#workbench\\.parts\\.sidebar').getByRole('button', { name: 'Get Started' }).first().click({ timeout: 60000 });
+    } else {
+        // The reopened window restores the earlier Welcome tab without its content; close it so
+        // the command opens a live one.
+        logStep('Close all editors');
+        await runPaletteCommand(workbench, 'View: Close All Editors');
+        logStep('Run "WSO2 Integrator: Open Welcome Page" from the command palette');
+        await runPaletteCommand(workbench, 'WSO2 Integrator: Open Welcome Page');
+        // The project's overview can open after it and take the front, hiding the welcome.
+        logStep('Bring the Welcome tab to the front');
+        const tab = workbench.locator('.tabs-container .tab', { hasText: 'Welcome' }).last();
+        await tab.waitFor({ state: 'visible', timeout: 30000 });
+        await page.page.waitForTimeout(3000);
+        await tab.click();
+    }
+
+    let welcome = await getWebview('Welcome', page);
+    const projectName = welcome.getByRole('textbox', { name: /^Project name/ });
+    if (!await projectName.isVisible({ timeout: 5000 }).catch(() => false)) {
+        logStep('Click Create on the "Create a Project" card');
+        await welcome.getByRole('heading', { name: 'Create a Project' }).first().waitFor({ timeout: 60000 });
+        await welcome.getByRole('button', { name: 'Create', exact: true }).first().click();
+        welcome = await getWebview('Welcome', page);
+    }
+
+    // The form asks the extension for its capabilities over the bridge (up to 5 s) before it
+    // shows the fields, or "Update required" when it gets no answer.
+    logStep('Wait for the Create screen to connect to the extension');
+    await welcome.getByRole('textbox', { name: /^Project name/ }).or(welcome.getByText('Update required')).first()
+        .waitFor({ timeout: 30000 });
+    await expect(welcome.getByText('Update required')).toHaveCount(0);
+    return welcome;
+}
+
+/** Fills the project part of the Create screen and picks the starting point. */
+async function fillProject(welcome: Frame, name: string, projectDir: string, startingPoint: 'Integration' | 'Library') {
+    logStep(`Enter project "${name}" at ${projectDir}, starting with ${startingPoint}`);
+    await welcome.getByRole('textbox', { name: /^Project name/ }).fill(name);
+    await welcome.getByRole('textbox', { name: 'Location', exact: true }).fill(projectDir);
+    // The radio input sits under its card, which takes the pointer events.
+    await domClick(welcome.getByRole('radio', { name: new RegExp(startingPoint) }));
+}
+
+const readToml = (dir: string) => fs.readFileSync(path.join(dir, 'Ballerina.toml'), 'utf8');
+
+async function waitForFile(file: string, timeout: number) {
+    await expect.poll(() => fs.existsSync(file), { timeout, message: `waiting for ${file}` }).toBe(true);
+}
+
 export default function createTests() {
-    test.describe.serial('Project Creation Tests', {
-    }, async () => {
-        // initTest(false);
-        // The project creation flow has been updated and the latest changes are available on both product-integrator
-        // and ballerina extensions. However, the CI/CD pipeline is fetching the old version of the product-integrator.
-        // So skipping this test for now.
-        // TODO: Update the following test when the product-integrator latest version is available in the marketplace 
-        // to adapt to the new project creation flow.
-        test.skip('Create Project', async () => {
-            const workbenchPage = page.page;
-            // Activity bar entry is an <a class="action-label" aria-label="...">, not a tab role.
-            console.log('Clicking on the WSO2 Integrator activity tab');
-            const wso2IntegratorActivity = workbenchPage.locator(
-                `#workbench\\.parts\\.activitybar a.action-label[aria-label="${BI_INTEGRATOR_LABEL}"]`
-            ).first();
-            await wso2IntegratorActivity.waitFor({ state: 'visible', timeout: 120000 });
-            await wso2IntegratorActivity.click();
+    // One window for both tests: each create reopens the window on its new project, and a second
+    // initTest would reload that window onto a folder its wipe had just deleted.
+    test.describe('Project Creation', () => {
+        initTest(false);
 
+        test('Create a project with an integration from the WSO2 Integrator welcome', async () => {
+            const welcome = await openCreateScreen('sidebar');
+            const projectDir = path.join(dataFolder, 'shop');
+            await fillProject(welcome, 'Shop', projectDir, 'Integration');
+            await welcome.getByRole('textbox', { name: /^Integration name/ }).fill('Orders');
+            // Path validation runs as the fields change and holds the button meanwhile.
+            await page.page.waitForTimeout(1500);
 
-            // Click on Getting Started
-            // Click on the "Get Started" button in the Integrator side bar
-            console.log('Clicking on the "Get Started" button in the Integrator side bar');
-            const getStartedButton = workbenchPage.getByRole('button', { name: 'Get Started' }).first();
-            await getStartedButton.waitFor({ timeout: 10000 });
-            await getStartedButton.click();
+            logStep('Click Create');
+            await domClick(welcome.getByRole('button', { name: 'Create', exact: true }));
 
-            // Wait for Welcome webview to load (identified by iframe with BI_INTEGRATOR_LABEL)
-            console.log('Waiting for Welcome webview to load');
-            const welcomeWebView = await switchToIFrame('Welcome', workbenchPage);
-            if (!welcomeWebView) {
-                throw new Error(BI_WEBVIEW_NOT_FOUND_ERROR);
-            }
-            await welcomeWebView.waitForLoadState();
+            logStep('Wait for the window to land on the new integration');
+            const integrationDir = path.join(projectDir, 'orders');
+            await waitForFile(path.join(integrationDir, 'main.bal'), 120000);
+            const overview = await getWebview(BI_INTEGRATOR_LABEL, page);
+            await overview.getByText('Add Integration').or(overview.getByText('Add Artifact')).first().waitFor({ timeout: 180000 });
 
-            console.log('Clicking Create on Create New Integration card');
-            await welcomeWebView.getByRole('heading', { name: 'Create New Integration' }).waitFor({ timeout: 60000 });
-            await welcomeWebView.locator('h3').filter({ hasText: 'Create New Integration' }).locator('..').getByRole('button', { name: 'Create' }).click();
+            logStep('Check the project and integration on disk');
+            await expect.poll(() => readToml(projectDir), { timeout: 30000 }).toMatch(/packages = \["orders"\]/);
+            const workspaceToml = readToml(projectDir);
+            expect(workspaceToml).toContain('[workspace]');
+            expect(workspaceToml).toMatch(/title = "Shop"/);
+            const packageToml = readToml(integrationDir);
+            expect(packageToml).toMatch(/name = "orders"/);
+            expect(packageToml).toMatch(/title = "Orders"/);
+            expect(fs.existsSync(path.join(integrationDir, 'automation.bal'))).toBe(true);
+        });
 
-            const biWebview = await getWebview("Welcome", page);
-            const form = new Form(workbenchPage, "Welcome", biWebview);
-            await form.switchToFormView(false, biWebview);
+        test('Create a project with a library from the WSO2 Integrator welcome', async () => {
+            const welcome = await openCreateScreen('palette');
+            const projectDir = path.join(dataFolder, 'toolkit');
+            await fillProject(welcome, 'Toolkit', projectDir, 'Library');
+            await welcome.getByRole('textbox', { name: /^Library Name/ }).fill('Strings');
+            await page.page.waitForTimeout(1500);
 
-            console.log('Filling integration create form');
+            logStep('Click Create');
+            await domClick(welcome.getByRole('button', { name: 'Create', exact: true }));
 
-            const integrationName = "testIntegration";
-            // Name step: integration name + path, then advance to the Type step.
-            const nameInput = biWebview.getByRole('textbox', { name: /Integration Name/i });
-            await nameInput.waitFor();
-            await nameInput.fill(integrationName);
-
-            await form.fill({
-                values: {
-                    'Select Path': {
-                        type: 'directory',
-                        value: dataFolder,
-                    }
-                },
-            });
-
-            // `force` — the Copilot chat input in this panel has been observed to
-            // overlap the footer and intercept pointer events on the button beneath it.
-            await biWebview.getByRole('button', { name: 'Next' }).click({ force: true, timeout: 60000 });
-
-            // Type step: skip straight to an empty integration — this test only
-            // covers project creation, not artifact creation.
-            await biWebview.getByRole('button', { name: 'Create Empty Integration' }).click({ force: true, timeout: 60000 });
-
-            console.log('Waiting for project and BI webview');
-            const artifactWebView = await getWebview(BI_INTEGRATOR_LABEL, page);
-            console.log('Waiting for integration name to be visible');
-            await artifactWebView.locator(`text=${integrationName}`).waitFor({ timeout: 40000 });
-
-            console.log('Clicking on the integration name');
-            // Click on the integration name ("testIntegration") directly from the BI webview project tree, not the project explorer
-            const integrationNodeInWebview = artifactWebView.locator(`text=${integrationName}`);
-            // await expect(integrationNodeInWebview).toBeVisible();
-            await integrationNodeInWebview.click({ force: true });
+            logStep('Check the project and library on disk');
+            const libraryDir = path.join(projectDir, 'strings');
+            await waitForFile(path.join(libraryDir, 'lib.bal'), 180000);
+            // The workspace Ballerina.toml is written first and lists the library a moment later.
+            await expect.poll(() => readToml(projectDir), { timeout: 30000 }).toMatch(/packages = \["strings"\]/);
+            expect(readToml(projectDir)).toMatch(/title = "Toolkit"/);
+            expect(readToml(libraryDir)).toMatch(/title = "Strings"/);
+            expect(fs.existsSync(path.join(libraryDir, 'main.bal'))).toBe(false);
         });
     });
 }
