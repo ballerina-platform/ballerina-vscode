@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 import { DiagramEngine, PortModel } from '@projectstorm/react-diagrams';
 import {
     Member,
@@ -64,8 +64,10 @@ interface AttributeProps {
 }
 
 // The whole type behind a label shortened by `abbreviateInlineRecords`, laid out a field per line.
-function TypeSignatureTooltip({ typeLabel }: { typeLabel: string }) {
-    return <TypeSignature data-testid="inline-record-signature">{formatInlineRecords(typeLabel)}</TypeSignature>;
+// The tooltip is the shortened label's description too, so a screen reader announces the full type when the label is
+// focused; it is in the document while hidden.
+function TypeSignatureTooltip({ id, typeLabel }: { id: string; typeLabel: string }) {
+    return <TypeSignature id={id} data-testid="inline-record-signature">{formatInlineRecords(typeLabel)}</TypeSignature>;
 }
 
 function isFunction(attribute: Member | TypeFunctionModel): attribute is TypeFunctionModel {
@@ -99,6 +101,8 @@ export function AttributeWidget(props: AttributeProps) {
     const nodeKind = node.entityObject?.codedata?.node;
     const isNamedByType = nodeKind === 'UNION' || nodeKind === 'ARRAY';
     const hasInlineRecordName = !graphqlType && isNamedByType && hasInlineRecord(attribute.name);
+    const typeSignatureId = useId();
+    const nameSignatureId = useId();
     const graphqlName = graphqlType ? toGraphqlName(attribute.name) : undefined;
     const graphqlArgs = graphqlType && 'parameters' in attribute ? toGraphqlArgs(attribute.parameters) : [];
     const graphqlDefinition = graphqlType
@@ -179,7 +183,8 @@ export function AttributeWidget(props: AttributeProps) {
 
     const typeChip = (
         <AttributeType
-            data-testid={hasInlineRecordType ? "inline-record-type" : undefined}
+            data-testid={hasInlineRecordType ? "inline-record-type" : "type-field-type"}
+            {...(hasInlineRecordType && { tabIndex: 0, 'aria-describedby': typeSignatureId })}
             isAnonymous={false}
             isSelected={isSelected || isHovered}
             isClickable={hasLinkedNode}
@@ -191,7 +196,7 @@ export function AttributeWidget(props: AttributeProps) {
     );
     const typeCell = hasInlineRecordType ? (
         <Tooltip
-            content={<TypeSignatureTooltip typeLabel={attributeType} />}
+            content={<TypeSignatureTooltip id={typeSignatureId} typeLabel={attributeType} />}
             {...TYPE_SIGNATURE_TOOLTIP_PROPS}
         >
             {typeChip}
@@ -200,7 +205,7 @@ export function AttributeWidget(props: AttributeProps) {
 
     const row = (
         <AttributeContainer
-            data-testid={graphqlType ? "graphql-field-row" : undefined}
+            data-testid={graphqlType ? "graphql-field-row" : "type-field-row"}
             isSelected={isSelected || isHovered}
             onMouseOver={() => handleOnHover('SELECT')}
             onMouseLeave={() => handleOnHover('UNSELECT')}
@@ -210,6 +215,7 @@ export function AttributeWidget(props: AttributeProps) {
                 engine={engine}
             />
             <AttributeName
+                data-testid="type-field-name"
                 {...(isOperation ? {
                     onMouseDown: onMouseDownOnOperation,
                     onClick: onClickOnOperation,
@@ -229,10 +235,12 @@ export function AttributeWidget(props: AttributeProps) {
             >
                 {hasInlineRecordName ? (
                     <Tooltip
-                        content={<TypeSignatureTooltip typeLabel={attribute.name} />}
+                        content={<TypeSignatureTooltip id={nameSignatureId} typeLabel={attribute.name} />}
                         {...TYPE_SIGNATURE_TOOLTIP_PROPS}
                     >
-                        <span data-testid="inline-record-name">{abbreviateInlineRecords(attribute.name)}</span>
+                        <span data-testid="inline-record-name" tabIndex={0} aria-describedby={nameSignatureId}>
+                            {abbreviateInlineRecords(attribute.name)}
+                        </span>
                     </Tooltip>
                 ) : graphqlName ?? `${attribute.name}${'optional' in attribute && attribute.optional ? '?' : ''}`}
                 {graphqlArgs.length > 0 && <GraphqlArgs>{formatInlineGraphqlArgs(graphqlArgs)}</GraphqlArgs>}

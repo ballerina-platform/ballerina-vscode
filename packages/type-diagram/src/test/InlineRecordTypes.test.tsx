@@ -17,18 +17,22 @@
  */
 
 // L2: how the type diagram shows each field, from the type model the language server sends. Two rules hold for every
-// type in the corpus (fixtures/issue-374.json, the get_types/config/get_all_types7.json LS output, copied verbatim):
+// type in the corpus (fixtures/issue-374.json, a copy of the get_types/config/get_all_types7.json LS output; a test
+// below fails if the two drift apart):
 //
 // 1. A label holding inline records reads `record {…}` in place of each of them, with the full type laid out on hover.
 //    No node row writes an inline record's fields (product-integrator#374). A field's label is its type; a member of a
 //    union or an array type is named by its type. The tooltip shows the whole type, so it never clamps it behind
-//    "Show more", and it scrolls within the view's height, since a large record is taller than the view.
-// 2. A field's row reads its name, with `?` when the field is optional, then its declared type as the LS sends it. Being
-//    optional never adds a nil to the type (product-integrator#725).
+//    "Show more", and it scrolls within the view's height, since a large record is taller than the view. The label can
+//    be focused, and its description is the full type, so a keyboard or screen reader user reaches it too.
+// 2. A field's row reads exactly its name, with `?` when the field is optional, and its declared type as the LS sends
+//    it. Being optional never adds a nil to the type (product-integrator#725).
 
 import React from "react";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { waitFor } from "@testing-library/dom";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Member, Type } from "@wso2/ballerina-core";
 import { TypeDiagram } from "../Diagram";
@@ -78,6 +82,13 @@ describe("Type diagram field labels (issue-374)", () => {
         Range.prototype.getBoundingClientRect = rangeRect;
     });
 
+    test("the corpus is the language server output it was copied from", () => {
+        const lsOutput = JSON.parse(readFileSync(join(__dirname, "../../../ballerina-language-server/flow-model-generator/"
+            + "modules/flow-model-generator-ls-extension/src/test/resources/types_manager/get_types/config/"
+            + "get_all_types7.json"), "utf-8"));
+        expect(issue374.types).toEqual(lsOutput.types);
+    });
+
     test("the corpus holds inline record fields, inline record union and array members, and optional fields", () => {
         expect(inlineRecordLabels.map(({ type }) => type.codedata.node).sort()).toEqual(["ARRAY", "RECORD", "UNION", "UNION"]);
         expect(plainFields.some(({ member }) => member.optional && member.typeName.endsWith("?"))).toBe(true);
@@ -93,6 +104,20 @@ describe("Type diagram field labels (issue-374)", () => {
         for (const { label } of inlineRecordLabels) {
             expect(signatures).toContain(formatInlineRecords(label));
         }
+        // Each shortened label is focusable and described by its own full type.
+        const shortened = [...screen.queryAllByTestId("inline-record-type"), ...screen.queryAllByTestId("inline-record-name")];
+        for (const element of shortened) {
+            expect(element).toHaveAttribute("tabindex", "0");
+            expect(element).toHaveAccessibleDescription();
+        }
+        const describedLabels = shortened.map((element) => [
+            element.textContent,
+            document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent,
+        ]).sort();
+        expect(describedLabels).toEqual(inlineRecordLabels.map(({ label }) => [
+            abbreviateInlineRecords(label),
+            formatInlineRecords(label),
+        ]).sort());
         for (const signature of screen.queryAllByTestId("inline-record-signature")) {
             // The tooltip box is the nearest ancestor the toolkit sizes; it is bounded to the view and scrolls.
             let box = signature.parentElement;
@@ -108,20 +133,20 @@ describe("Type diagram field labels (issue-374)", () => {
             expect(box?.textContent).not.toMatch(/Show (more|less)/);
         }
 
-        // Outside the tooltips, the canvas never writes an inline record's fields.
-        let canvasText = dom.container.textContent;
-        for (const signature of signatures) {
-            canvasText = canvasText.replace(signature, "");
-        }
-        expect(canvasText).not.toMatch(/record \{(?!…)/);
+        // The canvas never writes an inline record's fields. The tooltips are portaled to the document body, so they are
+        // not in the container.
+        expect(dom.container.textContent).not.toMatch(/record \{(?!…)/);
     }, 15000);
 
-    test("every other field reads its name, marked when optional, then its declared type", async () => {
-        const dom = await renderDiagram();
+    test("every other field reads exactly its name, marked when optional, and its declared type", async () => {
+        await renderDiagram();
 
+        const rows = screen.queryAllByTestId("type-field-row").map((row) => ({
+            name: within(row).queryByTestId("type-field-name")?.textContent,
+            type: within(row).queryByTestId("type-field-type")?.textContent,
+        }));
         for (const { member } of plainFields) {
-            expect(dom.container.textContent).toContain(`${member.name}${member.optional ? "?" : ""}${member.typeName}`);
+            expect(rows).toContainEqual({ name: `${member.name}${member.optional ? "?" : ""}`, type: member.typeName });
         }
-        expect(dom.container.textContent).not.toContain("|()");
     }, 15000);
 });
