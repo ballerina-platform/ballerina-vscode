@@ -152,14 +152,29 @@ export default function createTests() {
             const dialogTitle = page.page.getByText('Missing Config.toml file', { exact: true });
             await dialogTitle.waitFor({ timeout: 5000 });
 
-            // Verify the dialog buttons are present
-            const createButton = page.page.getByText('Create Config.toml', { exact: true });
-            if (await createButton.isVisible()) {
-                await createButton.click();
-            }
+            // 4. Create Config.toml only writes the file and opens the Configurables view; it does
+            // not start a run. Give `url` a value there.
+            logStep('Clicking Create Config.toml on the "Missing Config.toml file" dialog');
+            await page.page.getByText('Create Config.toml', { exact: true }).click();
+            await expect(dialogTitle).toBeHidden();
+            const configEditor = new ConfigEditor(page.page, BI_INTEGRATOR_LABEL);
+            await configEditor.init();
+            logStep('Setting the url value in Config.toml');
+            await configEditor.addConfigTomlValue('url', 'http://localhost:9090');
+            await page.page.waitForTimeout(1000); // Wait for the config toml value to be set.
+            await configEditor.verifyNoWarning('url');
 
+            // 5. Run again: with every configurable set, the run starts without the dialog. Earlier
+            // runs' terminals also read "Running executable", so close them first.
+            logStep('Closing earlier terminals and running again');
+            await page.executePaletteCommand('Terminal: Kill All Terminals');
+            await runButton.click();
+            const askedAgain = await dialogTitle.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+            expect(askedAgain, 'Run showed the "Missing Config.toml file" dialog after url was set').toBe(false);
+            logStep('No dialog; waiting for the run to start');
             const runningExecutableLocator = page.page.locator('.xterm-screen', { hasText: 'Running executable' }).first();
             await runningExecutableLocator.waitFor({ timeout: 30000 });
+            logStep('The run started with url set in Config.toml');
         });
 
         test('Verify process starts', async () => {
