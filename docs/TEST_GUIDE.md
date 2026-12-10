@@ -19,7 +19,7 @@ node common/scripts/install-run-rush.js update    # install/refresh all deps
 - **L3 (integration)** and the **perf suite** run the **LS jar built from this repo** (`./gradlew build pack -x test` in `packages/ballerina-language-server`) and additionally need a **Ballerina distribution** (`~/.ballerina/ballerina-home/bin/bal`) whose bundled JDK is **Java 25** or later. They do not run the distribution's own LS. These tests **fail** when the jar, distribution or JDK is missing, or when the jar in `packages/ballerina-language-server/build` is older than the LS sources (`src/main`), so a run never passes without testing this checkout's LS. Set `BAL_LS_JAR` to run a specific jar without the age check. They never run in the fast suite: their config files are not named `jest.config.js`.
 - **L4 (E2E)** needs the built `.vsix` + a downloaded VSCode (via `extest`).
 
-**The rule that keeps the PR suite fast:** the fast CI job auto-discovers a package's tests **only if its config file is named exactly `jest.config.js`**. LS/perf/E2E use other config names (`jest.integration.config.js`, `jest.perf.config.js`, `jest.reliability.config.js`, `jest.realdata.config.js`, `jest.headless-view.config.js`) so they never run on every PR.
+**The rule that keeps the PR suite fast:** the fast CI job auto-discovers a package's tests **only if its config file is named exactly `jest.config.js`**. LS/perf/E2E use other config names (`jest.integration.config.js`, `jest.perf.config.js`, `jest.reliability.config.js`, `jest.realdata.config.js`, `jest.headless-view.config.js`, `jest.bundle.config.js`) so they never run on every PR.
 
 ---
 
@@ -213,6 +213,24 @@ cd packages/ballerina-extension && pnpm run test:reliability
 
 **Example files.**
 - [`lsProcessExit.reliability.ts`](../packages/ballerina-extension/src/test/reliability/lsProcessExit.reliability.ts) — the LS JVM exits after `shutdown`/`exit` and after the client closes stdin without `exit` (wso2/product-integrator#2854).
+
+---
+
+## Extension bundle smoke
+
+**What.** Loads the built `dist/extension.js` instead of TypeScript source and checks what only the bundle can get wrong. The first suite starts the websocket bridge the WSO2 Integrator project form uses and sends it the form's capability probe and a large frame. It fails on the 6.0.2 bundle, whose bridge crashed on the first frame because two bundled copies of `ws` shared webpack's cache entry for `bufferutil` (wso2/product-integrator#3135). Runs in the PR fast-tests job after the jest suites, on the build that job restores.
+
+**How to run.**
+```bash
+cd packages/ballerina-extension
+pnpm run compile && pnpm run test:bundle
+EXTENSION_BUNDLE=/path/to/extension/dist/extension.js pnpm run test:bundle   # another build, e.g. an unpacked VSIX
+```
+
+**How to add.** Put the test under `src/test/bundle`. Load the bundle in a child process, as `bundleHost.js` does, so Jest's module registry and ts-jest stay out of it, and kill that process in `afterAll`. The suite skips when the bundle is missing, except in CI, where `REQUIRE_EXTENSION_BUNDLE` turns that into a failure.
+
+**Example files.**
+- [`bridgeBundle.test.ts`](../packages/ballerina-extension/src/test/bundle/bridgeBundle.test.ts) with [`bundleHost.js`](../packages/ballerina-extension/src/test/bundle/bundleHost.js).
 
 ---
 
