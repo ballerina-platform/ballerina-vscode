@@ -53,28 +53,29 @@ function concatenateAndMinify(options) {
 function singleBundledCopyOf(packageNames) {
   return {
     apply(compiler) {
-      compiler.hooks.afterCompile.tap('SingleBundledCopyPlugin', (compilation) => {
-        for (const name of packageNames) {
-          const marker = `${path.sep}node_modules${path.sep}${name}${path.sep}`;
-          const roots = new Set();
-          for (const module of compilation.modules) {
-            const resource = /** @type {any} */ (module).resource;
-            if (typeof resource !== 'string') {
-              continue;
+      compiler.hooks.thisCompilation.tap('SingleBundledCopyPlugin', (compilation) => {
+        // Checked once every module is built and before optimization: module concatenation later
+        // folds ES modules into their root and drops them from the module list, which would hide
+        // a copy. Resources are already real paths (`resolve.symlinks` is on by default).
+        compilation.hooks.finishModules.tap('SingleBundledCopyPlugin', (modules) => {
+          for (const name of packageNames) {
+            const marker = `${path.sep}node_modules${path.sep}${name}${path.sep}`;
+            const roots = new Set();
+            for (const module of modules) {
+              const resource = module.nameForCondition();
+              const index = resource ? resource.lastIndexOf(marker) : -1;
+              if (resource && index !== -1) {
+                roots.add(resource.slice(0, index + marker.length));
+              }
             }
-            const real = fs.existsSync(resource) ? fs.realpathSync(resource) : resource;
-            const index = real.lastIndexOf(marker);
-            if (index !== -1) {
-              roots.add(real.slice(0, index + marker.length));
+            if (roots.size > 1) {
+              compilation.errors.push(new webpack.WebpackError(
+                `The extension bundle contains ${roots.size} copies of "${name}"; it must contain one:\n  `
+                + [...roots].join('\n  ')
+              ));
             }
           }
-          if (roots.size > 1) {
-            compilation.errors.push(new webpack.WebpackError(
-              `The extension bundle contains ${roots.size} copies of "${name}"; it must contain one:\n  `
-              + [...roots].join('\n  ')
-            ));
-          }
-        }
+        });
       });
     }
   };
