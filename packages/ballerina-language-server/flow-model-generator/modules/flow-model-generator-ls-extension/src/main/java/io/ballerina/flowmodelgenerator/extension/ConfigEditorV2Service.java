@@ -151,6 +151,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     private static final String CLOSE_BRACKET = "]";
     private static final String COLON_SPACE = ": ";
     private static final String DOUBLE_QUOTE = "\"";
+    private static final String TOML_MULTILINE_STRING_DELIMITER = "\"\"\"";
     private static final String EQUALS_SIGN_SPACED = " = ";
     private static final String LS = System.lineSeparator();
     private static final String IMPORT_STMT_TEMPLATE = "%nimport %s/%s;%n";
@@ -570,7 +571,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 return tomlValueNode.toString();
             }
             case STRING -> {
-                return DOUBLE_QUOTE + CommonUtils.escapeContent(tomlValueNode.toString()) + DOUBLE_QUOTE;
+                return DOUBLE_QUOTE + escapeStringLiteralContent(tomlValueNode.toString()) + DOUBLE_QUOTE;
             }
             case ARRAY -> {
                 List<TomlValueNode> elements = ((TomlArrayValueNode) tomlValueNode).elements();
@@ -599,6 +600,16 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             }
         }
         return null;
+    }
+
+    /**
+     * Escapes a decoded TOML string so that it reads back as a single-line string literal. Line breaks and tabs
+     * are escaped as well as backslashes and quotes, since a raw newline is valid in neither a Ballerina string
+     * literal nor a TOML basic string, and the value is written back to Config.toml as given.
+     */
+    private static String escapeStringLiteralContent(String content) {
+        return CommonUtils.escapeContent(content)
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
     /**
@@ -1195,11 +1206,57 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 }
                 return numericValue;
             }
+            case STRING_LITERAL -> {
+                return toTomlStringLiteral(configValueExpr.toSourceCode().trim());
+            }
             default -> {
                 // TODO: Add support for other types if needed
                 return configValueExpr.toSourceCode();
             }
         }
+    }
+
+    /**
+     * Converts a Ballerina string literal into a TOML string. A single-line literal is already a valid TOML basic
+     * string and is kept as is. A literal holding a line break becomes a TOML multi-line basic string with real
+     * line breaks, because the Ballerina TOML parser (and so the runtime reading Config.toml) fails on a
+     * {@code \n} or {@code \r} escape inside a single-line basic string. Escaped line breaks are kept where a real
+     * one would change the value: right after the opening delimiter, where TOML drops a newline, and right after
+     * an escaped backslash, which the parser misreads as a line-ending backslash. Leading whitespace, which the
+     * parser strips from multi-line content, is kept by escaping its first character.
+     */
+    private static String toTomlStringLiteral(String literal) {
+        if (literal.length() < 2 || !literal.startsWith(DOUBLE_QUOTE) || !literal.endsWith(DOUBLE_QUOTE)) {
+            return literal;
+        }
+        String content = literal.substring(1, literal.length() - 1);
+        StringBuilder multiline = new StringBuilder();
+        boolean hasLineBreak = false;
+        boolean endsWithEscapedBackslash = false;
+        for (int i = 0; i < content.length(); i++) {
+            char current = content.charAt(i);
+            if (current != '\\' || i + 1 >= content.length()) {
+                multiline.append(current);
+                endsWithEscapedBackslash = false;
+                continue;
+            }
+            char escaped = content.charAt(++i);
+            hasLineBreak |= escaped == 'n' || escaped == 'r';
+            if (escaped == 'n' && multiline.length() > 0 && !endsWithEscapedBackslash) {
+                multiline.append('\n');
+            } else {
+                multiline.append(current).append(escaped);
+            }
+            endsWithEscapedBackslash = escaped == '\\';
+        }
+        if (!hasLineBreak) {
+            return literal;
+        }
+        // The parser strips leading whitespace from multi-line string content; escape it so it is kept.
+        if (!multiline.isEmpty() && Character.isWhitespace(multiline.charAt(0))) {
+            multiline.replace(0, 1, String.format("\\u%04X", (int) multiline.charAt(0)));
+        }
+        return TOML_MULTILINE_STRING_DELIMITER + multiline + TOML_MULTILINE_STRING_DELIMITER;
     }
 
     /**

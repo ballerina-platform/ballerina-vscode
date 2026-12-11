@@ -20,13 +20,20 @@ import React, { ReactNode, useState, useEffect, useRef, useCallback } from "reac
 import styled from "@emotion/styled";
 import { ConfigVariable, getPrimaryInputType } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { Button, Codicon } from "@wso2/ui-toolkit";
+import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
-import { VSCodeTextArea } from "@vscode/webview-ui-toolkit/react";
 import EditForm from "../EditConfigurableVariables";
 import ConfigObjectEditor from "./ConfigObjectEditor";
-import { getConfigurableErrorMessages, getTomlPlaceholder, isTomlStringType, shouldQuoteTomlStringValue, validateTomlValue } from "./utils";
+import {
+    getConfigurableErrorMessages,
+    getTomlPlaceholder,
+    isSingleLineTomlType,
+    toConfigValue,
+    toConfigValueText,
+    validateStoredTomlValue,
+    validateTomlValue
+} from "./utils";
 
 const Container = styled.div`
     padding: 12px 14px 18px;
@@ -63,6 +70,24 @@ const ButtonWrapper = styled.div`
 const ConfigValueField = styled.div`
     display: flex;
 `;
+
+const ValueInputWrapper = styled.div`
+    position: relative;
+    width: 100%;
+    max-width: 600px;
+`;
+
+const SavingIndicator = styled.span`
+    position: absolute;
+    right: 8px;
+    top: 7px;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+`;
+
+// Grows from one line with the text (newlines and wrapping), then scrolls.
+const VALUE_GROW_RANGE = { start: 1, offset: 7 };
 
 const Overlay = styled.div`
     position: fixed;
@@ -151,10 +176,11 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
             return;
         }
         setConfigVariable(variable);
-        setValidationError(validateTomlValue(
-            variable?.properties?.[activeValueKey]?.value ? String(variable.properties[activeValueKey].value) : '',
-            String(variable?.properties?.type?.value || '')
-        ));
+        const type = String(variable?.properties?.type?.value || '');
+        const storedValue = variable?.properties?.[activeValueKey]?.value
+            ? String(variable.properties[activeValueKey].value)
+            : '';
+        setValidationError(validateStoredTomlValue(storedValue, type));
     }, [variable, activeValueKey]);
 
     useEffect(() => {
@@ -173,9 +199,12 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         return validateTomlValue(value, String(configVariable.properties?.type?.value || ''));
     }
 
-    const handleTextAreaChange = (value: any) => {
-        if (shouldQuoteTomlStringValue(String(value), String(configVariable.properties?.type?.value || ''))) {
-            value = `"${value}"`;
+    const handleTextAreaChange = (text: string) => {
+        const value = toConfigValue(text, String(configVariable.properties?.type?.value || ''));
+        // The text area reports both input and change events, and the change on blur repeats a value already
+        // handled; going on would save it a second time.
+        if (value === configVariable.properties?.[activeValueKey]?.value) {
+            return;
         }
 
         const currentValidationError = getValidationError(value);
@@ -228,11 +257,11 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         }
     }
 
-    const getPlainValue = (value: string) => {
-        if (isTomlStringType(String(configVariable.properties?.type?.value || '')) && /^".*"$/.test(value)) {
-            return value.replace(/^"|"$/g, '');
+    const handleTextAreaKeyDown = (e: React.KeyboardEvent) => {
+        // A newline is never part of a valid scalar value; keep Enter from inserting one.
+        if (e.key === 'Enter' && isSingleLineTomlType(String(configVariable.properties?.type?.value || ''))) {
+            e.preventDefault();
         }
-        return value;
     }
 
     const sendConfigUpdate = useCallback(async (newValue: string) => {
@@ -455,37 +484,38 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     typeValue={configVariable?.properties?.type}
                     onChange={(newValue: string) => handleUpdateConfigValue(newValue)}
                 />}
-                {!isRecordType() && <div style={{ position: 'relative', width: '100%', maxWidth: '350px' }}>
-                    <VSCodeTextArea
+                {!isRecordType() && <ValueInputWrapper>
+                    <style>{`
+                        vscode-text-area::part(control) {
+                            padding: 5px !important;
+                            min-height: 20px !important;
+                        }
+                    `}</style>
+                    <AutoResizeTextArea
                         name={`${String(variable?.properties?.variable?.value)}-config-value`}
-                        rows={(() => {
-                            const value = configVariable?.properties?.[activeValueKey]?.value
-                                ? String(configVariable?.properties?.[activeValueKey]?.value)
-                                : '';
-                            if (!value) return 1;
-                            return Math.min(5, Math.ceil(value.length / 100));
-                        })()}
-                        resize="vertical"
-                        value={configVariable?.properties?.[activeValueKey]?.value ? getPlainValue(String(configVariable?.properties?.[activeValueKey]?.value)) : ''}
+                        aria-label={`${String(variable?.properties?.variable?.value)} value`}
+                        data-testid={`config-value-${String(variable?.properties?.variable?.value)}`}
+                        growRange={VALUE_GROW_RANGE}
+                        resize="none"
+                        value={configVariable?.properties?.[activeValueKey]?.value
+                            ? toConfigValueText(
+                                String(configVariable?.properties?.[activeValueKey]?.value),
+                                String(configVariable?.properties?.type?.value || '')
+                            )
+                            : ''}
                         placeholder={getTomlPlaceholder(
                             String(configVariable?.properties?.type?.value || ''),
                             configVariable?.properties?.defaultValue?.value
                         )}
+                        sx={{ width: '100%' }}
                         style={{
                             width: '100%',
-                            minHeight: '20px',
                             opacity: isUpdating ? 0.6 : 1
                         }}
-                        onInput={(e: Event) => handleTextAreaChange((e.currentTarget as HTMLTextAreaElement).value)}
+                        onTextChange={handleTextAreaChange}
+                        onKeyDown={handleTextAreaKeyDown}
                         onBlur={handleTextAreaBlur}
-                    >
-                        <style>{`
-                            vscode-text-area::part(control) {
-                                padding: 5px !important;
-                                min-height: 20px !important;
-                        }
-                        `}</style>
-                    </VSCodeTextArea>
+                    />
                     {validationError && (
                         <div style={{
                             color: 'var(--vscode-editorError-foreground)',
@@ -497,21 +527,14 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                         </div>
                     )}
                     {isUpdating && (
-                        <span style={{
-                            position: 'absolute',
-                            right: '8px',
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            display: 'flex',
-                            alignItems: 'center'
-                        }}>
+                        <SavingIndicator aria-label="Saving">
                             <span
                                 className="codicon codicon-loading codicon-modifier-spin"
                                 style={{ fontSize: '14px', color: 'var(--vscode-descriptionForeground)' }}
                             />
-                        </span>
+                        </SavingIndicator>
                     )}
-                </div>}
+                </ValueInputWrapper>}
             </ConfigValueField>
             {isEditConfigVariableFormOpen &&
                 <EditForm

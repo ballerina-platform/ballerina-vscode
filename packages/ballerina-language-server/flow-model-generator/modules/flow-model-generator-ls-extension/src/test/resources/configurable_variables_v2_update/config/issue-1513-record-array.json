@@ -1,0 +1,121 @@
+{
+  "description": "Set a record config value with a multiline string in a field and in an array element: each is written as a TOML multi-line string inside the inline table and the array",
+  "project": "config_update_test_project",
+  "request": {
+    "packageName": "config_tests/config_update_test_project",
+    "moduleName": "",
+    "configFilePath": "config_with_import.bal",
+    "configVariable": {
+      "id": "0",
+      "metadata": {
+        "label": "Config",
+        "description": "Create a configurable variable"
+      },
+      "codedata": {
+        "node": "CONFIG_VARIABLE",
+        "lineRange": {
+          "fileName": "config_with_import.bal",
+          "startLine": {
+            "line": 4,
+            "offset": 0
+          },
+          "endLine": {
+            "line": 4,
+            "offset": 55
+          }
+        }
+      },
+      "returning": false,
+      "properties": {
+        "variable": {
+          "metadata": {
+            "label": "Variable Name",
+            "description": "Name of the variable"
+          },
+          "valueType": "IDENTIFIER",
+          "valueTypeConstraint": "Global",
+          "value": "oauthConfig",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false,
+          "modified": false
+        },
+        "type": {
+          "metadata": {
+            "label": "Variable Type",
+            "description": "Type of the variable"
+          },
+          "valueType": "TYPE",
+          "value": "oauth2:RefreshTokenGrantConfig",
+          "placeholder": "var",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false,
+          "modified": false,
+          "codedata": {}
+        },
+        "defaultValue": {
+          "metadata": {
+            "label": "Default Value",
+            "description": "Default value of the variable"
+          },
+          "valueType": "EXPRESSION",
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false,
+          "modified": false
+        },
+        "configValue": {
+          "metadata": {
+            "label": "Config Value",
+            "description": "Config value of the variable, to be used in Config.toml"
+          },
+          "valueType": "EXPRESSION",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false,
+          "modified": true,
+          "value": "{refreshUrl: \"refresh\", refreshToken: \"first\\nsecond\", clientId: \"cid\", scopes: [\"read\\nwrite\", \"admin\"]}"
+        },
+        "documentation": {
+          "metadata": {
+            "label": "Description",
+            "description": "Description of the variable"
+          },
+          "valueType": "STRING",
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false,
+          "modified": false
+        }
+      },
+      "flags": 0
+    }
+  },
+  "response": {
+    "textEdits": {
+      "Config.toml": [
+        {
+          "range": {
+            "start": {
+              "line": 3,
+              "character": 0
+            },
+            "end": {
+              "line": 3,
+              "character": 0
+            }
+          },
+          "newText": "oauthConfig = {refreshUrl = \"refresh\", refreshToken = \"\"\"first\nsecond\"\"\", clientId = \"cid\", scopes = [\"\"\"read\nwrite\"\"\", \"admin\"]}\n"
+        }
+      ]
+    }
+  }
+}

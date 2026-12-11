@@ -30,6 +30,15 @@ const getValidationTypeNames = (type: string) => getValidationTypeName(type)
 
 export const isTomlStringType = (type: string) => getValidationTypeNames(type).includes('string');
 
+// A string type with no other member but nil (string? or string|()), which Config.toml can't hold anyway.
+// Only these are edited as plain text: in a union such as string|int the typed text alone can't say which
+// member is meant ("12" may be the int or the string), so unions keep showing and storing the raw TOML
+// value, quotes included.
+const isPlainTomlStringType = (type: string) => {
+    const typeNames = getValidationTypeNames(type);
+    return typeNames.includes('string') && typeNames.every(typeName => typeName === 'string' || typeName === '()');
+};
+
 export const getTomlPlaceholder = (type: string, defaultValue?: unknown): string => {
     if (defaultValue !== undefined && defaultValue !== null && defaultValue !== '') {
         return `Default: ${String(defaultValue)}`;
@@ -190,15 +199,103 @@ export const validateTomlValue = (value: string, type: string): string => {
     }
 };
 
-export const shouldQuoteTomlStringValue = (value: string, type: string) => {
-    const trimmedValue = value.trim();
-    if (!isTomlStringType(type) || TOML_STRING_PATTERN.test(trimmedValue)) {
-        return false;
-    }
+const SINGLE_LINE_TYPE_NAMES = new Set(['int', 'byte', 'float', 'decimal', 'boolean']);
 
-    const nonStringTypes = getValidationTypeNames(type).filter(typeName => typeName && typeName !== 'string');
-    return nonStringTypes.length === 0
-        || nonStringTypes.every(typeName => validateTomlValue(trimmedValue, typeName) !== '');
+// Scalar types whose value can never span lines, so Enter must not insert a newline.
+export const isSingleLineTomlType = (type: string) => {
+    const typeNames = getValidationTypeNames(type);
+    return typeNames.length > 0 && typeNames.every(typeName => SINGLE_LINE_TYPE_NAMES.has(typeName));
+};
+
+const toUnicodeEscape = (char: string) => `\\u${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+
+// Quotes plain text as a TOML basic string, which is how the value travels to the language server and on
+// into Config.toml. Control characters use TOML's \uXXXX form, which Ballerina does not accept (it needs
+// \u{X}); that is fine because the language server copies the literal into Config.toml unchanged.
+export const toTomlStringLiteral = (text: string): string => {
+    let escaped = '';
+    for (const char of text) {
+        switch (char) {
+            case '\\': escaped += '\\\\'; break;
+            case '"': escaped += '\\"'; break;
+            case '\n': escaped += '\\n'; break;
+            case '\r': escaped += '\\r'; break;
+            case '\t': escaped += '\\t'; break;
+            default: {
+                const code = char.codePointAt(0);
+                escaped += code < 0x20 || code === 0x7f ? toUnicodeEscape(char) : char;
+            }
+        }
+    }
+    return `"${escaped}"`;
+};
+
+const SIMPLE_ESCAPES: Record<string, string> = { '"': '"', '\\': '\\', n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' };
+
+// Reads a double-quoted string literal back to plain text, or returns undefined when the value is not one.
+// Lenient on purpose: a raw newline inside the quotes (as older language servers return a multiline value)
+// is kept as a newline, and an unknown escape is kept verbatim.
+export const fromTomlStringLiteral = (literal: string): string | undefined => {
+    if (literal.length < 2 || !literal.startsWith('"') || !literal.endsWith('"')) {
+        return undefined;
+    }
+    const body = literal.slice(1, -1);
+    let text = '';
+    for (let i = 0; i < body.length; i++) {
+        const char = body[i];
+        if (char === '"') {
+            return undefined;
+        }
+        if (char !== '\\') {
+            text += char;
+            continue;
+        }
+        const next = body[i + 1];
+        if (next === undefined) {
+            return undefined;
+        }
+        if (next in SIMPLE_ESCAPES) {
+            text += SIMPLE_ESCAPES[next];
+            i++;
+            continue;
+        }
+        const unicode = /^u\{([0-9a-fA-F]{1,6})\}|^u([0-9a-fA-F]{4})|^U([0-9a-fA-F]{8})/.exec(body.slice(i + 1));
+        const codePoint = unicode ? parseInt(unicode[1] ?? unicode[2] ?? unicode[3], 16) : NaN;
+        if (codePoint <= 0x10ffff) {
+            text += String.fromCodePoint(codePoint);
+            i += unicode[0].length;
+            continue;
+        }
+        text += char;
+    }
+    return text;
+};
+
+// The text the value box shows for a stored value: for a string type, the text the string literal holds.
+export const toConfigValueText = (storedValue: string, type: string): string => {
+    if (!isPlainTomlStringType(type)) {
+        return storedValue;
+    }
+    return fromTomlStringLiteral(storedValue) ?? storedValue;
+};
+
+// The value to store for what the user typed. For a string type it is the typed text, quoted and escaped;
+// any other type, unions with string included, stores the text as typed.
+// Invariant: toConfigValueText(toConfigValue(text, type), type) === text, so the box never rewrites the
+// user's input under the cursor.
+export const toConfigValue = (text: string, type: string): string => {
+    if (!isPlainTomlStringType(type)) {
+        return text;
+    }
+    return toTomlStringLiteral(text);
+};
+
+// Validates a value as the language server returned it. A string literal is re-quoted first, so one handed
+// back in a non-canonical form (e.g. with a raw newline) is not flagged; any other value is validated as
+// stored, so a type error in Config.toml (e.g. 42 for a string) still shows.
+export const validateStoredTomlValue = (storedValue: string, type: string): string => {
+    const text = fromTomlStringLiteral(storedValue);
+    return validateTomlValue(text !== undefined ? toTomlStringLiteral(text) : storedValue, type);
 };
 
 type ConfigurableDiagnostics = { diagnostics?: { message?: string; severity?: string }[] };

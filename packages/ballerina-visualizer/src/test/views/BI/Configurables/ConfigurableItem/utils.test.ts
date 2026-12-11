@@ -1,0 +1,155 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+// L1 (product-integrator#1513): the configurable value box shows a stored value as text and stores typed
+// text back as a value. The two must be exact inverses, or every keystroke rewrites the box under the
+// cursor (the reported quote pile-up after typing a newline).
+
+import {
+    fromTomlStringLiteral,
+    isSingleLineTomlType,
+    toConfigValue,
+    toConfigValueText,
+    toTomlStringLiteral,
+    validateStoredTomlValue,
+    validateTomlValue,
+} from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
+
+const STRING_TYPES = ["string", "string?", "string|()", "() | string"];
+// Unions edit the raw TOML value: the typed text alone can't say whether "12" is the int or the string.
+const UNION_TYPES = ["string|int", "int|string", "string|boolean?"];
+const NON_STRING_TYPES = ["int", "float", "boolean", "int[]", "map<string>"];
+
+const TEXTS = [
+    "",
+    "plain",
+    "first line\nsecond line",
+    "first line\n",
+    "\nleading newline",
+    "windows\r\nline endings",
+    "tab\tseparated",
+    'has "quotes" inside',
+    '"fully quoted"',
+    '""',
+    "back\\slash",
+    "looks like an escape: \\n \\t \\u0041",
+    "trailing backslash \\",
+    "control \u0001 and \u007f chars",
+    "unicode ✓ 🙂",
+    "  padded  ",
+    "12",
+    "true",
+    "1.5",
+    "[1, 2]",
+    '"""triple"""',
+];
+
+describe("configurable value text <-> stored value", () => {
+    it("INVARIANT: showing what was stored for typed text gives back exactly the typed text", () => {
+        for (const type of [...STRING_TYPES, ...UNION_TYPES, ...NON_STRING_TYPES]) {
+            for (const text of TEXTS) {
+                expect({ type, text: toConfigValueText(toConfigValue(text, type), type) }).toEqual({ type, text });
+            }
+        }
+    });
+
+    it("INVARIANT: text stored as a string for a string type is a valid TOML string literal", () => {
+        for (const text of TEXTS) {
+            const stored = toConfigValue(text, "string");
+            expect({ text, error: validateTomlValue(stored, "string") }).toEqual({ text, error: "" });
+            expect(stored).not.toMatch(/[\n\r]/);
+        }
+    });
+
+    it("INVARIANT: retyping the shown text stores the same value (no growth per keystroke)", () => {
+        for (const type of STRING_TYPES) {
+            for (const text of TEXTS) {
+                const stored = toConfigValue(text, type);
+                expect(toConfigValue(toConfigValueText(stored, type), type)).toBe(stored);
+            }
+        }
+    });
+
+    it("stores a multiline value with escaped newlines (#1513)", () => {
+        expect(toConfigValue("first line\nsecond line", "string")).toBe('"first line\\nsecond line"');
+    });
+
+    it("shows a multiline value the language server returns with a raw newline as that text", () => {
+        expect(toConfigValueText('"first line\nsecond line"', "string")).toBe("first line\nsecond line");
+    });
+
+    it("quotes typed text for a string with only nil beside it", () => {
+        for (const type of STRING_TYPES) {
+            expect({ type, stored: toConfigValue("hello", type) }).toEqual({ type, stored: '"hello"' });
+        }
+    });
+
+    it("keeps the member type of a union value: a string and an int stay apart", () => {
+        expect(toConfigValue("12", "string|int")).toBe("12");
+        expect(toConfigValue('"12"', "string|int")).toBe('"12"');
+        expect(toConfigValueText('"12"', "string|int")).toBe('"12"');
+        expect(toConfigValue('"123"', "string|int")).toBe('"123"');
+    });
+
+    it("leaves non-string and union values untouched", () => {
+        for (const type of [...UNION_TYPES, ...NON_STRING_TYPES]) {
+            expect(toConfigValue('"x"\n', type)).toBe('"x"\n');
+            expect(toConfigValueText('"x"', type)).toBe('"x"');
+        }
+    });
+});
+
+describe("validateStoredTomlValue", () => {
+    it("accepts a string the language server returns with a raw newline", () => {
+        expect(validateStoredTomlValue('"first line\nsecond line"', "string")).toBe("");
+    });
+
+    it("flags a stored value that does not match the type", () => {
+        expect(validateStoredTomlValue("42", "string")).not.toBe("");
+        expect(validateStoredTomlValue("true", "string")).not.toBe("");
+        expect(validateStoredTomlValue("true", "string|int")).not.toBe("");
+    });
+});
+
+describe("string literal codec", () => {
+    it("decodes TOML and Ballerina escapes", () => {
+        expect(fromTomlStringLiteral('"a\\nb\\t\\"c\\"\\\\"')).toBe('a\nb\t"c"\\');
+        expect(fromTomlStringLiteral('"\\u0041\\U0001F642\\u{1F642}"')).toBe("A🙂🙂");
+    });
+
+    it("rejects values that are not a single string literal", () => {
+        for (const value of ["", '"', "abc", '"a" "b"', '"abc\\"', "'abc'"]) {
+            expect(fromTomlStringLiteral(value)).toBeUndefined();
+        }
+    });
+
+    it("escapes control characters as unicode escapes", () => {
+        expect(toTomlStringLiteral("\u0001")).toBe('"\\u0001"');
+    });
+});
+
+describe("isSingleLineTomlType", () => {
+    it("is true only for scalar non-string types", () => {
+        for (const type of ["int", "byte", "float", "decimal", "boolean", "int?", "int|float"]) {
+            expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: true });
+        }
+        for (const type of ["string", "string?", "string|int", "int[]", "map<string>", "json", ""]) {
+            expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: false });
+        }
+    });
+});
