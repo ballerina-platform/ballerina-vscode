@@ -17,11 +17,19 @@ What it checks (product-integrator#1519):
 - The notebook is for beta_service (`/beta` on 9096), not alpha_service.
 - alpha_service keeps running.
 
-Run with a copy of the fixture, so `target/` is not written into the repo:
+Run with a copy of the fixture, so `target/` is not written into the repo. The
+daemon stays in the foreground, so start it in one terminal, from
+`packages/ballerina-extension`:
 
 ```bash
 cp -R e2e-test/e2e-playwright-tests/data/tryit_concurrent_workspace /tmp/tryit-concurrent
 BI_E2E_VSCODE_VERSION=1.125.1 node e2e-test/e2e-authoring/scripts/daemon.mjs tryit-concurrent /tmp/tryit-concurrent
+```
+
+When its log (`/tmp/ballerina-e2e-tryit-concurrent/daemon.log`) shows `ready on`, run the
+steps from a second terminal, also from `packages/ballerina-extension`:
+
+```bash
 bash e2e-test/e2e-authoring/scripts/run-steps.sh tryit-concurrent e2e-test/e2e-authoring/scenarios/tryit-concurrent-runs/steps
 ```
 

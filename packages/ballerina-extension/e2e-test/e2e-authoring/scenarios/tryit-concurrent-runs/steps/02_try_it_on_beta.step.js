@@ -73,4 +73,6 @@
   if (betaListeningAfter === null || notebookAfter < betaListeningAfter - 1) {
     throw new Error(`notebook opened before beta_service was listening (${notebookAfter}s vs ${betaListeningAfter}s)`);
   }
+  if (fs.existsSync(alphaHurl)) throw new Error('a notebook was generated for alpha_service');
+  if (alpha !== 200) throw new Error(`alpha_service stopped answering (status: ${alpha})`);
 }

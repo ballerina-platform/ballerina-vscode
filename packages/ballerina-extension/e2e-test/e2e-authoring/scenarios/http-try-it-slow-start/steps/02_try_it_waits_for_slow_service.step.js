@@ -16,8 +16,11 @@
   };
 
   const frame = await getBIWebview();
-  await frame.getByText('Try It', { exact: true }).first().waitFor({ timeout: 30000 });
-  await frame.getByRole('button', { name: /Try It/ }).first().click({ force: true });
+  // Attached, not visible: a narrow webview hides the button's "Try It" label and shows only
+  // its icon. A DOM click on the label still reaches the button.
+  const tryItLabel = frame.getByText('Try It', { exact: true }).first();
+  await tryItLabel.waitFor({ state: 'attached', timeout: 30000 });
+  await tryItLabel.evaluate((el) => el.click());
   await window.waitForTimeout(1500);
 
   const hurlOption = window.getByRole('option', { name: /Try It.*Hurl Client/ }).first();

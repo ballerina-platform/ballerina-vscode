@@ -17,11 +17,19 @@ What it checks:
   It used to not find a service whose base path has a quoted segment
   (product-integrator#2485).
 
-Run with a copy of the fixture, so `target/` is not written into the repo:
+Run with a copy of the fixture, so `target/` is not written into the repo. The
+daemon stays in the foreground, so start it in one terminal, from
+`packages/ballerina-extension`:
 
 ```bash
 cp -R e2e-test/e2e-playwright-tests/data/http_try_it_slow_start_project /tmp/tryit-slow
 BI_E2E_VSCODE_VERSION=1.125.1 node e2e-test/e2e-authoring/scripts/daemon.mjs tryit-slow /tmp/tryit-slow
+```
+
+When its log (`/tmp/ballerina-e2e-tryit-slow/daemon.log`) shows `ready on`, run the
+steps from a second terminal, also from `packages/ballerina-extension`:
+
+```bash
 bash e2e-test/e2e-authoring/scripts/run-steps.sh tryit-slow e2e-test/e2e-authoring/scenarios/http-try-it-slow-start/steps
 ```
 
