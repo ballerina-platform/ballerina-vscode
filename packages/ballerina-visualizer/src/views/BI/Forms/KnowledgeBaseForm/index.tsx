@@ -45,7 +45,7 @@ import { SidePanelView } from "../../FlowDiagram/PanelManager";
 import { ConnectionKind } from "../../../../components/ConnectionSelector";
 import { useModalStack } from "../../../../Context";
 import DynamicModal from "../../../../components/Modal";
-import { ConfigureRecordPage } from "../../HelperPaneNew/Views/RecordConfigModal";
+import { ConfigureRecordPage, RECORD_CONFIG_MODAL_SIZE, recordConfigTitle, recordModelLoader } from "../../HelperPaneNew/Views/RecordConfigModal";
 
 const DEFAULT_CHUNKER_VALUE = "ai:AUTO";
 
@@ -289,8 +289,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     };
 
     const formExpressionEditor = useMemo(
-        () => ({ ...expressionEditor, onOpenRecordConfigPage: openRecordConfigPage }),
-        [expressionEditor, openRecordConfigPage]
+        () => ({ ...expressionEditor, onOpenRecordConfigPage: openRecordConfigPage, loadRecordModel: recordModelLoader(rpcClient, fileName) }),
+        [expressionEditor, openRecordConfigPage, rpcClient, fileName]
     );
 
     return (
@@ -338,10 +338,9 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
             recordConfigPageState.recordTypeField &&
             recordConfigPageState.onChangeCallback && (
                 <DynamicModal
-                    width={800}
-                    height={600}
+                    {...RECORD_CONFIG_MODAL_SIZE}
                     anchorRef={undefined}
-                    title="Record Configuration"
+                    title={recordConfigTitle(knowledgeBaseFields.find((f) => f.key === recordConfigPageState.fieldKey))}
                     openState={recordConfigPageState.isOpen}
                     setOpenState={(isOpen: boolean) => {
                         if (!isOpen) {

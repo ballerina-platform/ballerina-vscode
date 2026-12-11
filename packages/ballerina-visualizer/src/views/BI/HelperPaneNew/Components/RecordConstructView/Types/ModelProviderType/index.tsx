@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ * Copyright (c) 2025, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
  *
  * WSO2 LLC. licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
@@ -15,20 +15,17 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { toDisplayName } from "@wso2/ballerina-core";
+
 import React, { useState } from "react";
 
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { Codicon, Tooltip, Typography } from "@wso2/ui-toolkit";
 import { FormField, NodeReferenceSelectEditor } from "@wso2/ballerina-side-panel";
 
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
+import { TreeChildren, TreeRow } from "../../TreeRow";
 import { isRequiredParam, resetFieldValues } from "../../utils";
 
 export default function ModelProviderType(props: TypeProps) {
     const { param, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
     const requiredParam = isRequiredParam(param);
     if (requiredParam) {
         param.selected = true;
@@ -40,11 +37,9 @@ export default function ModelProviderType(props: TypeProps) {
         if (!requiredParam) {
             const newSelectedState = !paramSelected;
             param.selected = newSelectedState;
-
             if (!newSelectedState) {
                 resetFieldValues(param);
             }
-
             setParamSelected(newSelectedState);
             onChange();
         }
@@ -70,45 +65,17 @@ export default function ModelProviderType(props: TypeProps) {
     };
 
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine}>
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
+        <>
+            <TreeRow param={param} checked={paramSelected} required={requiredParam} onToggle={toggleParamCheck} type="ai:ModelProvider" />
+            {paramSelected && (
+                <TreeChildren style={{ padding: "4px 0 4px 8px" }}>
+                    <NodeReferenceSelectEditor
+                        value={modelField.value}
+                        field={modelField}
+                        onChange={(value) => handleValueChange(value)}
                     />
-                    <Typography variant="body3" sx={{ margin: '0px 5px' }}>
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    <Typography className={helperStyleClass.suggestionDataType} variant="body3">
-                        {param.optional || param.defaultable ? "ai:ModelProvider (Optional)" : "ai:ModelProvider"}
-                    </Typography>
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                <Typography className={helperStyleClass.paramTreeDescriptionText} variant="body3">
-                                    {param.documentation}
-                                </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon name="info" sx={{ marginLeft: '4px' }} />
-                        </Tooltip>
-                    )}
-                </div>
-                {paramSelected && (
-                    <div style={{ marginTop: '4px', marginLeft: '24px' }}>
-                        <NodeReferenceSelectEditor
-                            value={modelField.value}
-                            field={modelField}
-                            onChange={(value) => handleValueChange(value)}
-                        />
-                    </div>
-                )}
-            </div>
-        </div>
+                </TreeChildren>
+            )}
+        </>
     );
 }

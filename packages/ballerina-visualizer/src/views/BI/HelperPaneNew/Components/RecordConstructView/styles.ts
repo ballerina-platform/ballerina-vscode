@@ -16,7 +16,6 @@
  * under the License.
  */
 import { css } from "@emotion/css";
-import { ThemeColors } from "@wso2/ui-toolkit";
 
 
 const removePadding = {
@@ -48,8 +47,14 @@ export const useHelperPaneStyles = () => ({
     suggestionListItem: css({
         display: 'flex'
     }),
+    // Muted, in the row's type column, so the field names read first.
     suggestionDataType: css({
-        color: 'var(--vscode-terminal-ansiGreen)',
+        order: 2,
+        maxWidth: '45%',
+        flexShrink: 0,
+        color: 'var(--vscode-list-deemphasizedForeground)',
+        fontFamily: 'var(--vscode-editor-font-family)',
+        fontSize: '11px',
         ...truncateText,
     }),
     suggestionValue: css({
@@ -245,7 +250,7 @@ export const useHelperPaneStyles = () => ({
             margin: '0 6px 0 0'
         },
         alignItems: 'flex-start',
-        width: 'fit-content',
+        width: '100%',
         ...removePadding
     }),
     docListCustom: css({
@@ -278,27 +283,63 @@ export const useHelperPaneStyles = () => ({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'flex-start',
-        minHeight: '32px'
     }),
+    // A field's row: name and info on the left, its type at the right. The info icon shows while the row is hovered or focused.
     listItemHeader: css({
         display: 'flex',
         alignItems: 'center',
-        height: '28px'
+        gap: '6px',
+        minHeight: '28px',
+        padding: '0 4px 0 6px',
+        borderRadius: '4px',
+        '&:hover': {
+            backgroundColor: 'var(--vscode-list-hoverBackground)',
+        },
+        // The field's name; the type after it is the row's other text.
+        '& > p:first-of-type': {
+            margin: 0,
+            flexShrink: 0,
+            maxWidth: '60%',
+            ...truncateText,
+        },
+        '&::after': {
+            content: '""',
+            order: 1,
+            flex: '1 1 0',
+        },
+        '& .codicon-info': {
+            opacity: 0,
+            color: 'var(--vscode-list-deemphasizedForeground)',
+        },
+        '&:hover .codicon-info, &:focus-within .codicon-info': {
+            opacity: 1,
+        },
+        '@media (prefers-reduced-motion: no-preference)': {
+            transition: 'background-color 100ms ease',
+            '& .codicon-info': { transition: 'opacity 100ms ease' },
+        },
     }),
+    // Children hang off an indent guide drawn through their parent's checkbox.
     listItemBody: css({
-        marginLeft: '12px',
-        marginBottom: '8px',
-        paddingLeft: '16px',
-        borderLeft: "1px solid #d8d8d8",
+        marginLeft: '14px',
+        paddingLeft: '8px',
+        borderLeft: '1px solid var(--vscode-tree-indentGuidesStroke, var(--vscode-dropdown-border))',
     }),
+    // A union's member choice, in the type column; it gives way before the field's name does.
     listDropdownWrapper: css({
-        width: '200px',
+        order: 2,
+        minWidth: '80px',
+        maxWidth: '200px',
+        '& vscode-dropdown': {
+            minWidth: 0,
+            maxWidth: '100%',
+        },
     }),
     listOptionalWrapper: css({
         display: 'flex',
         alignItems: 'center',
-        marginTop: '8px',
-        marginBottom: '8px'
+        marginTop: '4px',
+        marginBottom: '2px'
     }),
     listOptionalHeader: css({
         display: 'flex',
@@ -315,20 +356,13 @@ export const useHelperPaneStyles = () => ({
             backgroundColor: 'var(--vscode-list-hoverBackground)',
         },
         '&:hover > div:last-of-type': {
-            opacity: 1,
-            color: ThemeColors.PRIMARY,
+            color: 'var(--vscode-editor-foreground)',
         }
     }),
     listOptionalTitle: css({
         fontSize: '13px',
-        opacity: 0.7,
-        color: ThemeColors.ON_SURFACE_VARIANT,
-        transition: 'all 0.2s ease',
-        padding: '2px 4px',
-        borderRadius: '3px',
-        '&:hover': {
-            backgroundColor: 'var(--vscode-list-hoverBackground)',
-        }
+        color: 'var(--vscode-list-deemphasizedForeground)',
+        padding: '2px 4px 2px 0',
     }),
     listOptionalBtn: css({
         textTransform: 'none',
@@ -355,9 +389,9 @@ export const useHelperPaneStyles = () => ({
         padding: '2px 4px',
         borderRadius: '3px',
         gap: '4px',
+        color: 'var(--vscode-textLink-foreground)',
         '&:hover': {
-            color: ThemeColors.PRIMARY,
-            backgroundColor: 'var(--vscode-list-hoverBackground)',
+            backgroundColor: 'var(--vscode-toolbar-hoverBackground)',
         },
     }),
 });

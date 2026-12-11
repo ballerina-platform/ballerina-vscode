@@ -15,26 +15,25 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { toDisplayName } from "@wso2/ballerina-core";
+
 import React, { useState } from "react";
 
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { Codicon, Tooltip, Typography } from "@wso2/ui-toolkit";
-
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
-import { getOptionalityLabel, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
+import { TreeChildren, TreeRow, useTreeOpen } from "../../TreeRow";
+import { isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
+import { typeLabel } from "../../../RecordFormView/model";
 
 export default function RecordType(props: TypeProps) {
     const { param, depth, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
     const requiredParam = isRequiredParam(param) && depth > 1; // Only apply required param logic after depth 1
     if (requiredParam) {
         param.selected = true;
     }
 
     const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
+    const [open, setOpen] = useTreeOpen(param);
+    const hasFields = param.fields?.length > 0;
 
     const toggleParamCheck = () => {
         if (!requiredParam) {
@@ -47,7 +46,7 @@ export default function RecordType(props: TypeProps) {
             }
 
             // If the record has fields, update their selection state
-            if (param.fields && param.fields.length > 0) {
+            if (hasFields) {
                 updateFieldsSelection(param.fields, newSelectedState);
             }
 
@@ -57,55 +56,21 @@ export default function RecordType(props: TypeProps) {
     };
 
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine}>
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
-                    />
-                    <Typography
-                        variant="body3"
-                        sx={{ margin: '0px 5px' }}
-                    >
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    {param.typeInfo && (
-                        <Typography
-                            className={helperStyleClass.suggestionDataType}
-                            variant="body3"
-                        >
-                            {getOptionalityLabel(param)} {param.typeInfo.name}
-                        </Typography>
-                    )}
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                    <Typography
-                                        className={helperStyleClass.paramTreeDescriptionText}
-                                        variant="body3"
-                                    >
-                                        {param.documentation}
-                                    </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon
-                                name="info"
-                                sx={{ marginLeft: '4px' }}
-                            />
-                        </Tooltip>
-                    )}
-                </div>
-                {paramSelected && param.fields?.length > 0 && (
-                    <div className={helperStyleClass.listItemBody}>
-                        <MemoizedParameterBranch parameters={param.fields} depth={depth + 1} onChange={onChange} />
-                    </div>
-                )}
-            </div>
-        </div>
+        <>
+            <TreeRow
+                param={param}
+                checked={paramSelected}
+                required={requiredParam}
+                onToggle={toggleParamCheck}
+                type={typeLabel(param)}
+                open={hasFields ? paramSelected && open : undefined}
+                onOpen={(next) => paramSelected ? setOpen(next) : toggleParamCheck()}
+            />
+            {paramSelected && open && hasFields && (
+                <TreeChildren>
+                    <MemoizedParameterBranch parameters={param.fields} depth={depth + 1} onChange={onChange} />
+                </TreeChildren>
+            )}
+        </>
     );
 }

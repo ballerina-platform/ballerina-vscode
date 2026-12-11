@@ -15,87 +15,72 @@
  * specific language governing permissions and limitations
  * under the License.
  */
+
 import React, { useRef, useState, useEffect } from "react";
 
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { TypeField, toDisplayName } from "@wso2/ballerina-core";
-import { Codicon, Dropdown, Tooltip, Typography } from "@wso2/ui-toolkit";
+import { TypeField } from "@wso2/ballerina-core";
 
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
 import { ParameterBranch } from "../../ParameterBranch";
-import { getOptionalityLabel, getSelectedUnionMember, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
+import { MemberSelect, TreeChildren, TreeRow, useTreeOpen } from "../../TreeRow";
+import {
+    getSelectedUnionMember,
+    isRequiredParam,
+    resetFieldValues,
+    selectUnionMember,
+    unionMemberName,
+    updateFieldsSelection,
+} from "../../utils";
 import { holdsOwnExpression } from "../../utils/unionValue";
+import { fieldKind, typeLabel } from "../../../RecordFormView/model";
 
 export default function UnionType(props: TypeProps) {
     const { param, depth, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
 
     const requiredParam = isRequiredParam(param) && depth > 1; // Only apply required param logic after depth 1
     if (requiredParam) {
         param.selected = true;
     }
-    const memberTypes = param.members?.map((field, index) => ({ id: index.toString(), value: getUnionParamName(field) }));
     const initSelectedMember = getSelectedUnionMember(param);
 
     const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
-    const [selectedMemberType, setSelectedMemberType] = useState(getUnionParamName(initSelectedMember));
+    const [selectedMemberType, setSelectedMemberType] = useState(unionMemberName(initSelectedMember));
     const [parameter, setParameter] = useState<TypeField>(initSelectedMember);
+    const [open, setOpen] = useTreeOpen(param);
     const isInitialized = useRef(false);
     // A member the user picks clears the union's own expression (handleMemberType).
     const ownExpression = holdsOwnExpression(param);
+
+    const pick = (name: string) => {
+        const member = selectUnionMember(param, name);
+        if (member) {
+            setSelectedMemberType(name);
+            setParameter(member);
+        }
+        return member;
+    };
 
     // Initialize union member selection when param becomes selected
     const initializeUnionMember = () => {
         if (!param.members || param.members.length === 0) {
             return false;
         }
-
-        // Check if a member is already selected
-        const hasSelectedMember = param.members.some(member => member.selected === true);
-        if (hasSelectedMember) {
+        if (param.members.some(member => member.selected === true) || ownExpression) {
             return true; // Already initialized
         }
-
-        if (ownExpression) {
-            return true;
-        }
-
-        // Get the member to select (use initSelectedMember if available, otherwise first member)
-        const memberToSelect = initSelectedMember || param.members[0];
-
-        if (memberToSelect) {
-            const memberTypeName = getUnionParamName(memberToSelect);
-            if (memberTypeName) {
-                const selectedMember = param.members.find((field) => getUnionParamName(field) === memberTypeName);
-
-                if (selectedMember) {
-                    updateFormFieldMemberSelection(selectedMember);
-
-                    if (selectedMember.fields && selectedMember.fields.length > 0) {
-                        updateFieldsSelection(selectedMember.fields, true);
-                    }
-
-                    setSelectedMemberType(memberTypeName);
-                    setParameter(selectedMember);
-
-                    return true;
-                }
-            }
-        }
-
-        return false; // Failed to initialize
+        const value = param.value;
+        const picked = pick(unionMemberName(initSelectedMember || param.members[0]));
+        // Initializing keeps the value a member pick would clear.
+        param.value = value;
+        return !!picked;
     };
 
     // Initialize: Always ensure a member is selected if union param is selected
     useEffect(() => {
-        // Only run initialization once
         if (isInitialized.current) {
             return;
         }
         isInitialized.current = true;
-
-        // If union param is selected (or required), ensure a member is selected
         if (paramSelected && param.members && param.members.length > 0) {
             initializeUnionMember();
         }
@@ -104,10 +89,7 @@ export default function UnionType(props: TypeProps) {
     useEffect(() => {
         // If param becomes selected but we haven't initialized the member yet
         if (param.selected && !isInitialized.current && param.members && param.members.length > 0) {
-            const initialized = initializeUnionMember();
-            if (initialized) {
-                isInitialized.current = true;
-            }
+            isInitialized.current = initializeUnionMember();
         }
     }, [param.selected]);
 
@@ -115,57 +97,14 @@ export default function UnionType(props: TypeProps) {
         return <></>;
     }
 
-    const updateFormFieldMemberSelection = (unionField: TypeField) => {
-        const unionFieldName = getUnionParamName(unionField);
-        param.members.forEach((field) => {
-            field.selected = getUnionParamName(field) === unionFieldName;
-
-            // If this is the selected field and it has nested fields, update them
-            if (field.selected && field.fields && field.fields.length > 0) {
-                // Set required fields to selected
-                updateFieldsSelection(field.fields, true);
-            } else if (!field.selected && field.fields && field.fields.length > 0) {
-                // Deselect all fields of non-selected members
-                updateFieldsSelection(field.fields, false);
-            }
-        });
-    };
-
-    const handleMemberType = (type: string, inCheckboxTrigger: boolean = true) => {
+    const handleMemberType = (type: string) => {
         if (!type) {
             return;
         }
-
-        const selectedMember = param.members?.find((field) => getUnionParamName(field) === type);
-
-        if (!selectedMember) {
+        if (!pick(type)) {
             return;
         }
-
-        // Ensure the union param itself is selected when selecting a member
-        if (!param.selected) {
-            param.selected = true;
-            setParamSelected(true);
-        }
-
-        updateFormFieldMemberSelection(selectedMember);
-
-        if (selectedMember.fields && selectedMember.fields.length > 0) {
-            updateFieldsSelection(selectedMember.fields, true);
-        }
-
-        setSelectedMemberType(type);
-        setParameter(selectedMember);
-
-        // Till the LS issue is fixed to generate proper source based on the selected member,
-        // we need to clear the value of the param.
-        if (inCheckboxTrigger) {
-            if (param?.value !== undefined) {
-                param.value = "";
-            }
-        }
-
-        // Call onChange only after all selections are complete
+        setParamSelected(true);
         onChange();
     };
 
@@ -173,30 +112,19 @@ export default function UnionType(props: TypeProps) {
         const newSelectedState = !paramSelected;
         param.selected = newSelectedState;
 
-        // When checkbox is checked, ensure the currently selected member is also marked as selected
         if (newSelectedState) {
-            // Ensure member is initialized before proceeding
             if (!isInitialized.current) {
                 initializeUnionMember();
                 isInitialized.current = true;
             }
-
-            const selectedMember = param.members.find((field) => getUnionParamName(field) === selectedMemberType);
-            if (selectedMember) {
-                updateFormFieldMemberSelection(selectedMember);
-
-                // If the selected member has fields, recursively set required fields to selected
-                if (selectedMember.fields && selectedMember.fields.length > 0) {
-                    updateFieldsSelection(selectedMember.fields, true);
-                }
-            }
+            const value = param.value;
+            pick(selectedMemberType);
+            param.value = value;
         } else {
             // When unchecking, reset values and clear all member selections
             resetFieldValues(param);
             param.members.forEach((field) => {
                 field.selected = false;
-
-                // If the member has fields, recursively deselect all fields
                 if (field.fields && field.fields.length > 0) {
                     updateFieldsSelection(field.fields, false);
                 }
@@ -207,72 +135,44 @@ export default function UnionType(props: TypeProps) {
         onChange();
     };
 
+    // A set of constants is one value, picked in the form; other unions pick a member here.
+    const isChoice = fieldKind(param) === "choice";
+    const type = isChoice || param.members.length < 2 ? typeLabel(param) : (
+        <MemberSelect
+            aria-label={`${param.name} Type`}
+            value={selectedMemberType}
+            onChange={(event) => handleMemberType(event.target.value)}
+            data-testid="arg-dropdown"
+        >
+            {param.members.map((member, index) => (
+                <option key={index} value={unionMemberName(member)}>{typeLabel(member)}</option>
+            ))}
+        </MemberSelect>
+    );
+    // A record member's fields hang off the union itself.
+    const children = isChoice || !parameter || ownExpression ? [] :
+        parameter.typeName === "record" ? parameter.fields ?? [] : [parameter];
+    const hasChildren = children.length > 0;
+
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine} data-testid="union-arg">
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
-                        data-testid="arg-check"
-                    />
-                    <Typography
-                        variant="body3"
-                        sx={{ margin: '0px 5px' }}
-                    >
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    {param.optional && (
-                        <Typography
-                            className={helperStyleClass.suggestionDataType}
-                            variant="body3"
-                            data-testid="arg-type"
-                        >
-                            {getOptionalityLabel(param).trim()}
-                        </Typography>
-                    )}
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                <Typography
-                                    className={helperStyleClass.paramTreeDescriptionText}
-                                    variant="body3"
-                                >
-                                    {param.documentation}
-                                </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon
-                                name="info"
-                                sx={{ marginLeft: '4px' }}
-                            />
-                        </Tooltip>
-                    )}
-                    <div className={helperStyleClass.listDropdownWrapper} data-testid="arg-dropdown">
-                        <Dropdown
-                            onValueChange={handleMemberType}
-                            id="arg-dropdown"
-                            value={selectedMemberType}
-                            items={memberTypes}
-                            data-testid="arg-dropdown-component"
-                            sx={{ marginLeft: '5px', width: 'fit-content' }}
-                        />
-                    </div>
-                </div>
-                {paramSelected && parameter && !ownExpression && (
-                    <div className={helperStyleClass.listItemBody}>
-                        <ParameterBranch parameters={[parameter]} depth={depth + 1} onChange={onChange} />
-                    </div>
-                )}
-            </div>
+        <div data-testid="union-arg">
+            <TreeRow
+                param={param}
+                checked={paramSelected}
+                required={requiredParam}
+                onToggle={toggleParamCheck}
+                type={type}
+                open={hasChildren ? paramSelected && open : undefined}
+                onOpen={(next) => paramSelected ? setOpen(next) : toggleParamCheck()}
+                checkTestId="arg-check"
+            />
+            {paramSelected && open && hasChildren && (
+                <TreeChildren>
+                    <ParameterBranch parameters={children} depth={depth + 1} onChange={onChange} />
+                </TreeChildren>
+            )}
         </div>
     );
 }
 
-export function getUnionParamName(param: TypeField) {
-    return param ? param.name || param.typeName : "";
-}
+export const getUnionParamName = unionMemberName;

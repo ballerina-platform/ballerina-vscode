@@ -15,14 +15,12 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import React, { useState } from "react";
+import React, { useContext } from "react";
 
 import { TypeField } from "@wso2/ballerina-core";
-import { Button, Codicon } from "@wso2/ui-toolkit";
 
-
-import { useHelperPaneStyles } from "./styles";
-import { isAnyFieldSelected, isModelProviderField, isOptionalParam, isPromptField } from "./utils";
+import { isModelProviderField, isOptionalParam, isPromptField, isRequiredParam } from "./utils";
+import { matchesQuery, TreeQuery } from "./TreeRow";
 
 import * as Types from "./Types";
 import PromptType from "./Types/PromptType";
@@ -40,80 +38,30 @@ export interface TypeProps {
     onChange: () => void;
 }
 
+function typeComponent(param: TypeField): React.ComponentType<TypeProps> {
+    if (isPromptField(param)) {
+        return PromptType;
+    }
+    if (isModelProviderField(param)) {
+        return ModelProviderType;
+    }
+    return (Types as any)[param.typeName] ?? Types.custom;
+}
+
 export function ParameterBranch(props: ParameterBranchProps) {
     const { parameters, depth, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
-
-    const [showOptionalParams, setShowOptionalParams] = useState(isAnyFieldSelected(parameters));
-
-    const inlineParams: JSX.Element[] = []; // required and defaultable fields
-    const optionalParams: JSX.Element[] = [];
-
-    parameters?.forEach((param: TypeField, index: number) => {
-        let TypeComponent = isPromptField(param)
-            ? PromptType
-            : isModelProviderField(param)
-                ? ModelProviderType
-                : (Types as any)[param.typeName];
-        const typeProps: TypeProps = {
-            param,
-            depth,
-            onChange,
-        };
-        if (!TypeComponent) {
-            TypeComponent = (Types as any).custom;
-        }
-        if (isOptionalParam(param)) {
-            optionalParams.push(<TypeComponent key={index} {...typeProps} />);
-        } else {
-            inlineParams.push(<TypeComponent key={index} {...typeProps} />);
-        }
-    });
-
-    function toggleOptionalParams(e?: React.MouseEvent<HTMLDivElement>) {
-        if (e) {
-            e.stopPropagation();
-        }
-        setShowOptionalParams(!showOptionalParams);
-    }
-
-    const shouldShowOptionalParamsDirectly = (optionalParams.length > 0 && depth === 1) ||
-        (inlineParams.length === 0 && optionalParams.length > 0 && depth < 3);
+    const query = useContext(TreeQuery);
+    const shown = (parameters ?? []).filter((param) => matchesQuery(param, query));
+    // Required fields first, then defaultable, then optional ones.
+    const rank = (param: TypeField) => isRequiredParam(param) ? 0 : isOptionalParam(param) ? 2 : 1;
+    const ordered = [0, 1, 2].flatMap((tier) => shown.filter((param) => rank(param) === tier));
 
     return (
-        <div data-testid="parameter-branch">
-            {inlineParams}
-            {shouldShowOptionalParamsDirectly ? (
-                optionalParams
-            ) : (
-                <>
-                    {optionalParams.length > 0 && (
-                        <div className={helperStyleClass.listOptionalWrapper}>
-                            <div className={helperStyleClass.listOptionalHeader} onClick={toggleOptionalParams}>
-                                <Button
-                                    data-testid="optional-toggle-button"
-                                    appearance="icon"
-                                    sx={{
-                                        transition: "all 0.2s ease",
-                                        "&:hover": {
-                                            backgroundColor: "transparent !important",
-                                        },
-                                    }}
-                                >
-                                    <Codicon
-                                        name={showOptionalParams ? "chevron-down" : "chevron-right"}
-                                        iconSx={{ fontSize: '13px' }}
-                                    />
-                                </Button>
-                                <div className={helperStyleClass.listOptionalTitle}>Optional fields</div>
-                            </div>
-                        </div>
-                    )}
-                    <div style={{ marginLeft: '15px' }}>
-                        {showOptionalParams && optionalParams.length > 0 && optionalParams}
-                    </div>
-                </>
-            )}
+        <div data-testid="parameter-branch" style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
+            {ordered.map((param) => {
+                const TypeComponent = typeComponent(param);
+                return <TypeComponent key={parameters.indexOf(param)} param={param} depth={depth} onChange={onChange} />;
+            })}
         </div>
     );
 }

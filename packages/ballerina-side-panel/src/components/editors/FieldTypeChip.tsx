@@ -21,7 +21,7 @@ import styled from "@emotion/styled";
 import { getFieldTypeLabel, InputType } from "@wso2/ballerina-core";
 import { sanitizeType } from "./utils";
 
-const Chip = styled.span({
+export const Chip = styled.span({
     color: "var(--vscode-descriptionForeground)",
     fontFamily: "var(--vscode-editor-font-family, monospace)",
     fontSize: "11px",

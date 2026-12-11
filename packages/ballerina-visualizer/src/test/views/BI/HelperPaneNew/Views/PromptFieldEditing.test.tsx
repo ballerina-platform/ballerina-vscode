@@ -41,6 +41,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
     Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     LinkButton: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     Codicon: (): null => null,
+    Icon: (): null => null,
     Dropdown: (): null => null,
     Tooltip: ({ children }: any) => <>{children}</>,
     Typography: ({ children, className }: any) => <span className={className}>{children}</span>,
@@ -156,7 +157,7 @@ describe("an ai:Prompt field wired through PromptFieldEditorContext", () => {
         renderWithPromptEditor(recordModel, openPromptEditor, onModelChange);
         expect(findButtonByText(container, "Open in Prompt Editor")).toBeUndefined();
 
-        const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        const checkbox = container.querySelector('[role="checkbox"]') as HTMLButtonElement;
         act(() => checkbox.click());
 
         expect(findButtonByText(container, "Open in Prompt Editor")).toBeDefined();

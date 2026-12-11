@@ -23,8 +23,8 @@
 import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { TypeField } from "@wso2/ballerina-core";
 import { Codicon, Dropdown, TextField } from "@wso2/ui-toolkit";
-import { formatMethodName, ModeToggle, TypeChip } from "@wso2/ballerina-side-panel";
-import { cloneElement } from "../RecordConstructView/utils";
+import { formatMethodName, ModeToggle, StringTemplateEditorConfig, TypeChip } from "@wso2/ballerina-side-panel";
+import { cloneElement, resetFieldValues, selectUnionMember, unionMemberName, updateFieldsSelection } from "../RecordConstructView/utils";
 import {
     PrimitiveTypeName,
     childPath,
@@ -39,6 +39,7 @@ import {
     literalText,
     resolveUnion,
     sectionRecord,
+    selectedUnionMember,
     setChoiceValue,
     shownFields,
     toStringLiteral,
@@ -48,18 +49,26 @@ import {
     CardBody,
     CardHeader,
     EmptyState,
+    EnteringField,
     FieldBlock,
     FieldDescription,
+    FieldHeading,
     FieldLabel,
     FieldList,
     FieldRow,
     ItemCard,
     ItemRow,
     LinkButton,
+    PathCrumb,
+    PathSep,
+    RecordBlock,
+    RecordFields,
     RemoveButton,
     RequiredMark,
     SectionBody,
     SectionHeader,
+    SectionPath,
+    SectionRule,
     SectionTitle,
     ToggleButton,
 } from "./styles";
@@ -71,6 +80,8 @@ export interface ExpressionEditorArgs {
     value: string;
     onChange: (value: string) => void;
     field: TypeField;
+    /** Typed as text, as a string template; a value from the Data Browser goes in as an interpolation. */
+    text?: boolean;
 }
 
 /** What a field shows under its input, such as the configurable line of a connection's field. */
@@ -96,9 +107,21 @@ export interface RecordFormViewProps {
     modes?: { current: Map<string, boolean> };
     /** A field was switched between its typed and expression modes. */
     onModeChange?: () => void;
+    /** The review card of a change Copilot made to the field at a path, shown under it while it is reviewed. */
+    renderChangeMark?: (path: string) => React.ReactNode;
+    /** Where to keep which fields are shown, for a caller that draws the form anew; the form's own if absent. */
+    shown?: ShownFields;
 }
 
-interface FormViewContextValue extends Omit<RecordFormViewProps, "record" | "modes" | "onModeChange"> {
+/** The fields shown, by path, kept across redraws, so only a field that was not shown before eases in. */
+export interface ShownFields {
+    // False until the form first draws, so the fields it opens with show at once.
+    ready: boolean;
+    paths: Set<string>;
+}
+
+interface FormViewContextValue extends Omit<RecordFormViewProps, "record" | "modes" | "onModeChange" | "shown"> {
+    shown: ShownFields;
     isExpression: (path: string, initial: () => boolean) => boolean;
     setExpression: (path: string, expression: boolean) => void;
     /** An array's item is removed: the modes of the items after it move up with them. */
@@ -128,15 +151,24 @@ function useFormView(): FormViewContextValue {
 }
 
 export function RecordFormView(props: RecordFormViewProps) {
-    const { record, modes: givenModes, onModeChange, ...handlers } = props;
+    const { record, modes: givenModes, onModeChange, shown: givenShown, ...handlers } = props;
     // Whether each field, by path, is in expression mode. It outlives a redraw, so switching a field to
     // Expression sticks while the user edits the others; a field not yet switched follows its value.
     const ownModes = useRef(new Map<string, boolean>());
     const modes = givenModes ?? ownModes;
     const [, redraw] = useReducer((count: number) => count + 1, 0);
+    const ownShown = useRef<ShownFields>({ ready: false, paths: new Set() });
+    const shown = givenShown ?? ownShown.current;
+    useEffect(() => {
+        shown.ready = true;
+        return () => {
+            shown.ready = false;
+        };
+    }, [shown]);
 
     const context: FormViewContextValue = {
         ...handlers,
+        shown,
         isExpression: (path, initial) => {
             if (!modes.current.has(path)) {
                 modes.current.set(path, initial());
@@ -181,14 +213,39 @@ export function RecordFormView(props: RecordFormViewProps) {
                     ))}
                 </FieldList>
             )}
+            {/* A change to the record as a whole, such as fields it left out, shows under the form without marking a field. */}
+            {props.renderChangeMark && <div data-testid="record-form-changes">{props.renderChangeMark("")}</div>}
         </FormViewContext.Provider>
     );
 }
 
-function FieldView({ field, path }: { field: TypeField; path: string }) {
+// The path of the field a field is shown in, "" at the top.
+const EnclosingField = createContext("");
+
+// A field eases in when it was not shown before; one shown together with the field around it comes in with that one.
+function useEntering(path: string): boolean {
+    const { shown } = useFormView();
+    const enclosing = useContext(EnclosingField);
+    const [entering] = useState(() => shown.ready && !shown.paths.has(path) && (!enclosing || shown.paths.has(enclosing)));
+    useEffect(() => {
+        shown.paths.add(path);
+        return () => {
+            shown.paths.delete(path);
+        };
+    }, [shown, path]);
+    return entering;
+}
+
+function FieldView(props: { field: TypeField; path: string; trail?: string[] }) {
+    const entering = useEntering(props.path);
+    const view = <EnclosingField.Provider value={props.path}><FieldOfKind {...props} /></EnclosingField.Provider>;
+    return entering ? <EnteringField data-testid="record-form-entering">{view}</EnteringField> : view;
+}
+
+function FieldOfKind({ field, path, trail }: { field: TypeField; path: string; trail?: string[] }) {
     switch (fieldKind(field)) {
         case "record":
-            return <RecordSection field={field} path={path} />;
+            return <RecordSection field={field} path={path} trail={trail} />;
         case "array":
             return <ArrayField field={field} path={path} />;
         case "choice":
@@ -229,17 +286,25 @@ function FieldHeader({ field, children }: { field: TypeField; children?: React.R
         );
     }
     return (
-        <>
+        <FieldHeading>
             <Label field={field} />
             <FieldRow>
                 <FieldDescription>{field.documentation}</FieldDescription>
                 {children}
             </FieldRow>
-        </>
+        </FieldHeading>
     );
 }
 
 // ---- Simple values --------------------------------------------------------------------------------------------
+
+const textConfig = new StringTemplateEditorConfig();
+
+/** Whether a value shows in its typed input: a literal, or for text a string template as well. */
+function isTypedValue(source: string, typeName: PrimitiveTypeName): boolean {
+    return literalText(source, typeName) !== undefined
+        || (literalModeOf(typeName) === "Text" && textConfig.getIsValueCompatible(source));
+}
 
 /**
  * A string, number or boolean. A union that stands for one (`string?`) keeps its value on the union itself,
@@ -247,10 +312,10 @@ function FieldHeader({ field, children }: { field: TypeField; children?: React.R
  * type comes from the member it resolves to.
  */
 function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
-    const { isExpression, setExpression, renderExpressionEditor, renderFieldFooter, onValueChange } = useFormView();
+    const { isExpression, setExpression, renderExpressionEditor, renderFieldFooter, renderChangeMark, onValueChange } = useFormView();
     const typeName = (field.typeName === "union" ? resolveUnion(field).typeName : field.typeName) as PrimitiveTypeName;
     const source = typeof field.value === "string" ? field.value : "";
-    const expression = isExpression(path, () => literalText(source, typeName) === undefined);
+    const expression = isExpression(path, () => !isTypedValue(source, typeName));
     const literalMode = literalModeOf(typeName);
 
     const write = (value: string) => {
@@ -263,7 +328,7 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
             return;
         }
         // A literal reads the same as an expression; an expression that is no literal can't be shown as one.
-        if (!toExpression && literalText(source, typeName) === undefined) {
+        if (!toExpression && !isTypedValue(source, typeName)) {
             write("");
         }
         setExpression(path, toExpression);
@@ -292,15 +357,18 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
                     sx={{ width: "100%" }}
                     containerSx={{ width: "100%" }}
                 />
+            ) : literalMode === "Text" ? (
+                renderExpressionEditor({ id: path, value: source, onChange: write, field, text: true })
             ) : (
                 <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={field.name} />
             )}
             {renderFieldFooter?.({ field, path, isExpression: expression, value: expression ? "" : source })}
+            {renderChangeMark?.(path)}
         </FieldBlock>
     );
 }
 
-/** A text or number input. A number that does not parse is shown but not written, so the source stays valid. */
+/** A number input. A number that does not parse is shown but not written, so the source stays valid. */
 function LiteralInput(props: {
     path: string;
     typeName: PrimitiveTypeName;
@@ -350,7 +418,7 @@ function LiteralInput(props: {
  * enum cannot, as RecordValueGenerator builds an enum only from its selected member.
  */
 function ChoiceField({ field, path }: { field: TypeField; path: string }) {
-    const { isExpression, setExpression, renderExpressionEditor, onValueChange, onStructureChange } = useFormView();
+    const { isExpression, setExpression, renderExpressionEditor, renderChangeMark, onValueChange, onStructureChange } = useFormView();
     const canBeExpression = field.typeName === "union";
     const options = choiceOptions(field);
     const current = choiceValue(field);
@@ -409,6 +477,7 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
                     containerSx={{ width: "100%" }}
                 />
             )}
+            {renderChangeMark?.(path)}
         </FieldBlock>
     );
 }
@@ -417,7 +486,7 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
 
 /** A type the form has no input for, such as a map or an object: written as an expression. */
 function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }) {
-    const { renderExpressionEditor, onValueChange } = useFormView();
+    const { renderExpressionEditor, renderChangeMark, onValueChange } = useFormView();
     const source = typeof field.value === "string" ? field.value : "";
     return (
         <FieldBlock data-testid={`record-form-field-${path}`}>
@@ -428,6 +497,7 @@ function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }
                 onChange: (value) => { field.value = value; onValueChange(); },
                 field,
             })}
+            {renderChangeMark?.(path)}
         </FieldBlock>
     );
 }
@@ -438,8 +508,44 @@ function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }
  * A record's fields under a header, indented beside a guide line so it is clear which header they belong to. The
  * header names the field but not its record type: nothing is typed into it, and the tree shows the type.
  */
-function RecordSection({ field, path }: { field: TypeField; path: string }) {
-    const [open, setOpen] = useState(true);
+// Long paths keep their first record and last two; the full path is in the title.
+const crumbs = (names: string[]) => names.length > 3 ? [names[0], "…", ...names.slice(-2)] : names;
+
+/** Leaves the record out of the value, with everything under it. */
+function deselect(field: TypeField) {
+    field.selected = false;
+    resetFieldValues(field);
+    updateFieldsSelection(field.fields ?? [], false);
+    (field.members ?? []).forEach((member) => {
+        member.selected = false;
+        updateFieldsSelection(member.fields ?? [], false);
+    });
+}
+
+/** A union's member, picked where its fields are filled in. */
+function UnionMemberSelect({ field, label }: { field: TypeField; label: string }) {
+    const { onStructureChange } = useFormView();
+    const pick = (name: string) => {
+        if (selectUnionMember(field, name)) {
+            onStructureChange();
+        }
+    };
+    return (
+        <Dropdown
+            id={`record-form-member-${field.name}`}
+            aria-label={`${label} Type`}
+            value={unionMemberName(selectedUnionMember(field))}
+            items={(field.members ?? []).map((member) => ({ content: formatMethodName(typeLabel(member)), value: unionMemberName(member) }))}
+            sx={{ width: "100%" }}
+            containerSx={{ width: "100%" }}
+            onValueChange={pick}
+        />
+    );
+}
+
+/** A record's fields under its path; nested records follow as their own sections, so the form stays one column. */
+function RecordSection({ field, path, trail = [] }: { field: TypeField; path: string; trail?: string[] }) {
+    const { onStructureChange, renderChangeMark } = useFormView();
     // Shown until then as the member the union falls back to (resolveUnion).
     const record = sectionRecord(field);
     useEffect(() => {
@@ -449,34 +555,47 @@ function RecordSection({ field, path }: { field: TypeField; path: string }) {
         }
     }, [field]);
     const fields = shownFields(record);
+    const names = [...trail, fieldLabel(field)];
+    const shown = crumbs(names);
+    const remove = () => {
+        deselect(field);
+        onStructureChange();
+    };
     return (
-        <FieldBlock data-testid={`record-form-section-${path}`}>
+        <RecordBlock data-testid={`record-form-section-${path}`}>
             <SectionHeader>
-                <ToggleButton
-                    type="button"
-                    aria-expanded={open}
-                    aria-label={`${open ? "Collapse" : "Expand"} ${field.name}`}
-                    onClick={() => setOpen(!open)}
-                >
-                    <Codicon name={open ? "chevron-down" : "chevron-right"} />
-                </ToggleButton>
-                <SectionTitle title={field.name}>
-                    {fieldLabel(field)}
+                <SectionPath title={names.length > 1 ? names.join(" › ") : undefined}>
+                    {shown.map((name, index) => (
+                        <React.Fragment key={index}>
+                            {index > 0 && <PathSep aria-hidden="true">›</PathSep>}
+                            {index === shown.length - 1
+                                ? <PathCrumb last title={field.name}>{name}</PathCrumb>
+                                : <PathCrumb>{name}</PathCrumb>}
+                        </React.Fragment>
+                    ))}
                     {isRequiredField(field) && <RequiredMark>*</RequiredMark>}
-                </SectionTitle>
+                </SectionPath>
+                <SectionRule />
+                {!isRequiredField(field) && (
+                    <RemoveButton type="button" aria-label={`Remove ${names.join(" ")}`} title="Remove" onClick={remove}>
+                        <Codicon name="close" />
+                    </RemoveButton>
+                )}
             </SectionHeader>
-            {open && (
-                <SectionBody>
-                    {fields.length === 0 ? (
-                        <FieldDescription>Select its fields on the left.</FieldDescription>
-                    ) : (
-                        fields.map((child) => (
-                            <FieldView key={child.name} field={child} path={childPath(path, child.name)} />
-                        ))
-                    )}
-                </SectionBody>
+            {field.typeName === "union" && (field.members ?? []).length > 1 && (
+                <UnionMemberSelect field={field} label={names[names.length - 1]} />
             )}
-        </FieldBlock>
+            {renderChangeMark?.(path)}
+            {fields.length === 0 ? (
+                <FieldDescription>Select its fields on the left.</FieldDescription>
+            ) : (
+                <RecordFields>
+                    {fields.map((child) => (
+                        <FieldView key={child.name} field={child} path={childPath(path, child.name)} trail={names} />
+                    ))}
+                </RecordFields>
+            )}
+        </RecordBlock>
     );
 }
 
@@ -484,7 +603,7 @@ function RecordSection({ field, path }: { field: TypeField; path: string }) {
 
 /** An array: records as cards, simple values as rows, anything else as one expression per item. */
 function ArrayField({ field, path }: { field: TypeField; path: string }) {
-    const { isExpression, setExpression, forgetItem, forgetItems, renderExpressionEditor, onValueChange,
+    const { isExpression, setExpression, forgetItem, forgetItems, renderExpressionEditor, renderChangeMark, onValueChange,
         onStructureChange } = useFormView();
     const [open, setOpen] = useState(true);
     const memberType = field.memberType;
@@ -539,6 +658,7 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
                     testId={`record-form-mode-${path}`}
                 />
             </SectionHeader>
+            {renderChangeMark?.(path)}
             {open && (
                 <SectionBody>
                     {expression ? (
@@ -627,8 +747,11 @@ function PrimitiveItem({ element, path, label }: { element: TypeField; path: str
         onValueChange();
     };
     // A value no literal input can show (a reference, a call) is edited as the expression it is.
-    if (isExpression(path, () => literalText(source, typeName) === undefined)) {
+    if (isExpression(path, () => !isTypedValue(source, typeName))) {
         return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element })}</>;
+    }
+    if (literalModeOf(typeName) === "Text") {
+        return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element, text: true })}</>;
     }
     if (literalModeOf(typeName) === "Boolean") {
         return (

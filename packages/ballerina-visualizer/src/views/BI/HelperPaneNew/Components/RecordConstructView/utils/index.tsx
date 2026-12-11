@@ -153,6 +153,31 @@ export function updateFieldsSelection(fields: FormField[], selected: boolean): v
     });
 }
 
+/** The name a union's member is picked by: its own name, else its type's. */
+export function unionMemberName(member: TypeField | undefined): string {
+    return member ? member.name || member.typeName : "";
+}
+
+/** Picks a union's member: the union is included with the member's required fields, and the other members cleared. */
+export function selectUnionMember(union: TypeField, name: string): TypeField | undefined {
+    const member = union.members?.find((candidate) => unionMemberName(candidate) === name);
+    if (!member) {
+        return undefined;
+    }
+    union.selected = true;
+    union.members.forEach((candidate) => {
+        candidate.selected = candidate === member;
+        if (candidate.fields?.length > 0) {
+            updateFieldsSelection(candidate.fields, candidate.selected);
+        }
+    });
+    // The language server writes the union's own value before its member's, so a picked member clears it.
+    if (union.value !== undefined) {
+        union.value = "";
+    }
+    return member;
+}
+
 /** A deep copy of a type, so an array item does not share its fields with the item type. */
 export function cloneTypeField(source: TypeField): TypeField {
     const clone: TypeField = { ...source };

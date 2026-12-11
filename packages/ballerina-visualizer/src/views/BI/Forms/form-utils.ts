@@ -259,6 +259,14 @@ export function continueInChat(rpcClient: BallerinaRpcClient, request: string, h
     close?.();
 }
 
+// Each create or delete edits config.bal, so they run one after another, whoever asks.
+let configEdits: Promise<unknown> = Promise.resolve();
+function inTurn<T>(edit: () => Promise<T>): Promise<T> {
+    const run = configEdits.then(edit);
+    configEdits = run.catch((): undefined => undefined);
+    return run;
+}
+
 // Declares the configurables an accepted AI suggestion needs, here so a moved secret never leaves the editor; resolves to their undo.
 export async function runAssistActions(
     rpcClient: BallerinaRpcClient,
@@ -269,16 +277,18 @@ export async function runAssistActions(
     const { projectPath } = await rpcClient.getVisualizerLocation();
     const toml = await rpcClient.getCommonRpcClient().getCurrentProjectTomlValues();
     const packageName = `${toml?.package?.org}/${toml?.package?.name}`;
-    for (const { name, type, documentation, useFieldValue } of actions) {
-        const node = await configurableTemplate(rpcClient, fileName);
-        setProperty(node, "variable", name);
-        setProperty(node, "type", type);
-        setProperty(node, "documentation", documentation);
-        // A `configValue` also goes to Config.toml, which holds only plain values; an expression would make it invalid.
-        setProperty(node, "configValue", useFieldValue && configLiteral(fieldValue) ? fieldValue.trim() : undefined);
-        await saveConfigurable(rpcClient, projectPath, node);
-    }
-    return () => removeConfigurables(rpcClient, projectPath, packageName, actions.map(({ name }) => name));
+    await inTurn(async () => {
+        for (const { name, type, documentation, useFieldValue } of actions) {
+            const node = await configurableTemplate(rpcClient, fileName);
+            setProperty(node, "variable", name);
+            setProperty(node, "type", type);
+            setProperty(node, "documentation", documentation);
+            // A `configValue` also goes to Config.toml, which holds only plain values; an expression would make it invalid.
+            setProperty(node, "configValue", useFieldValue && configLiteral(fieldValue) ? fieldValue.trim() : undefined);
+            await saveConfigurable(rpcClient, projectPath, node);
+        }
+    });
+    return () => inTurn(() => removeConfigurables(rpcClient, projectPath, packageName, actions.map(({ name }) => name)));
 }
 
 // Deletes configurables the root module declares, with their Config.toml values; each delete moves the rest, so the list is read again.

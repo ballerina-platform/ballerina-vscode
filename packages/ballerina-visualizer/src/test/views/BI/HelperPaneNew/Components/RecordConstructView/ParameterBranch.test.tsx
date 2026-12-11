@@ -46,6 +46,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
     __esModule: true,
     Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     Codicon: (): null => null,
+    Icon: (): null => null,
     Dropdown: (): null => null,
     Tooltip: ({ children }: any) => <>{children}</>,
     Typography: ({ children, className }: any) => <span className={className}>{children}</span>,
@@ -104,9 +105,9 @@ describe("ParameterBranch on a readonly & record field", () => {
     it("opens the fields of the intersected record once normalized", () => {
         const text = renderFields(normalizeIntersections(graphqlResourceConfig()));
 
-        expect(text).toContain("cacheConfig");
+        expect(text).toContain("Cache Config");
         expect(text).toContain("ServerCacheConfig");
-        ["enabled", "maxAge", "maxSize"].forEach((field) => expect(text).toContain(field));
+        ["Enabled", "Max Age", "Max Size"].forEach((field) => expect(text).toContain(field));
     });
 
     it("never labels a field with the `intersection` type name", () => {
@@ -118,7 +119,7 @@ describe("ParameterBranch on a readonly & record field", () => {
         const text = renderFields(graphqlResourceConfig());
 
         expect(text).toContain("intersection");
-        expect(text).not.toContain("enabled");
+        expect(text).not.toContain("Enabled");
     });
 });
 

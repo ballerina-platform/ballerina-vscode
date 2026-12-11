@@ -168,6 +168,30 @@ export function typeLabel(field: TypeField | undefined): string {
     }
 }
 
+const DECLARABLE_TYPE_NAMES = new Set<string>([...PRIMITIVE_TYPE_NAMES, "json", "anydata", "xml", "()"]);
+
+/**
+ * The type a field's value is checked against, as the expression check declares it: built-ins, named types
+ * (recording in `imports` the module each prefix needs), and arrays and unions of them. Undefined for anything else.
+ */
+export function declaredType(field: TypeField | undefined, imports: Record<string, string>): string | undefined {
+    const info = field?.typeInfo;
+    if (DECLARABLE_TYPE_NAMES.has(field?.typeName)) {
+        return field.typeName;
+    }
+    if (info?.name && info.orgName && info.moduleName) {
+        const prefix = info.moduleName.split(".").pop();
+        imports[prefix] = `${info.orgName}/${info.moduleName}${info.version ? `:${info.version}` : ""}`;
+        return `${prefix}:${info.name}`;
+    }
+    if (field?.typeName === "array") {
+        const member = declaredType(field.memberType, imports);
+        return member && (member.includes("|") ? `(${member})[]` : `${member}[]`);
+    }
+    const members = field?.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports)) : [];
+    return members.length && members.every(Boolean) ? members.join("|") : undefined;
+}
+
 /** Whether a field must be given: neither optional (`field?`) nor defaultable (`field = default`). */
 export function isRequiredField(field: TypeField): boolean {
     return !(field.optional || field.defaultable);

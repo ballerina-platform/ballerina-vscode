@@ -55,6 +55,12 @@ jest.mock("@wso2/ui-toolkit", () => ({
 jest.mock("@wso2/ballerina-side-panel", () => ({
     __esModule: true,
     ...jest.requireActual("../../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
+    // The real config pulls in CodeMirror's ES modules; text mode needs only whether a value is a literal or a template.
+    StringTemplateEditorConfig: class {
+        getIsValueCompatible(value: string) {
+            return !value || /^("(?:[^"\\]|\\.)*"|string `[^`]*`)$/.test(value.trim());
+        }
+    },
     TypeChip: ({ label }: any) => <span data-testid="type-chip">{label}</span>,
     ModeToggle: ({ primaryLabel, secondaryLabel, secondary, onChange, testId }: any) => (
         <span data-testid={testId} data-secondary={String(secondary)}>
@@ -64,7 +70,7 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
     ),
 }));
 
-import { RecordFormView, ExpressionEditorArgs } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
+import { RecordFormView, ExpressionEditorArgs, ShownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
 
 declare global {
@@ -156,6 +162,10 @@ describe("RecordFormView", () => {
 
     const click = (element: HTMLElement) => act(() => { element.click(); });
 
+    /** The editor last drawn for a field, and a value typed into it. */
+    const editorFor = (id: string) => expressionEditors.filter((args) => args.id === id).pop();
+    const typeInEditor = (id: string, value: string) => act(() => { editorFor(id)!.onChange(value); });
+
     describe("over the captured record configs", () => {
         it.each(fixtures.map(({ name, data }) => [name, data] as [string, RecordConfigFixture]))(
             "%s shows every checked field once, and no unchecked one",
@@ -169,6 +179,79 @@ describe("RecordFormView", () => {
                     expect({ field: field.name, count: shown.length }).toEqual({ field: field.name, count: field.selected ? 1 : 0 });
                 });
             });
+    });
+
+    it("gives every field and section a place for its review card, inside it and named by its path, and the record one under the form", () => {
+        act(() => {
+            root.render(
+                <RecordFormView
+                    record={connectionConfig()}
+                    onValueChange={onValueChange}
+                    onStructureChange={onStructureChange}
+                    renderExpressionEditor={() => null}
+                    renderChangeMark={(path) => <i data-mark={path} />}
+                />
+            );
+        });
+        const markIn = (testId: string) => byTestId(testId)?.querySelector(":scope > [data-mark]")?.getAttribute("data-mark");
+        expect(markIn("record-form-section-auth")).toBe("auth");
+        expect(markIn("record-form-field-auth.token")).toBe("auth.token");
+        expect(markIn("record-form-field-timeout")).toBe("timeout");
+        expect(markIn("record-form-field-httpVersion")).toBe("httpVersion");
+        expect(markIn("record-form-section-tags")).toBe("tags");
+        expect(markIn("record-form-changes")).toBe("");
+    });
+
+    describe("a field shown for the first time", () => {
+        // Drawn as the dialog draws it: a new form for each new model, keeping which fields were shown.
+        const shown: ShownFields = { ready: false, paths: new Set() };
+        let revision = 0;
+        const draw = (record: TypeField) => act(() => {
+            root.render(
+                <RecordFormView
+                    key={++revision}
+                    record={record}
+                    shown={shown}
+                    onValueChange={onValueChange}
+                    onStructureChange={onStructureChange}
+                    renderExpressionEditor={() => null}
+                />
+            );
+        });
+        const entering = () => [...container.querySelectorAll("[data-testid=record-form-entering] > *")]
+            .map((element) => (element.matches("[data-testid]") ? element : element.querySelector("[data-testid^=record-form-]"))?.getAttribute("data-testid"));
+        const withForwarded = () => {
+            const record = connectionConfig();
+            record.fields!.find((field) => field.name === "forwarded")!.selected = true;
+            return record;
+        };
+
+        beforeEach(() => {
+            shown.ready = false;
+            shown.paths.clear();
+        });
+
+        it("eases in when a new form adds it, while the fields already shown stay put", () => {
+            draw(connectionConfig());
+            expect(entering()).toEqual([]);
+            draw(withForwarded());
+            expect(entering()).toEqual(["record-form-field-forwarded"]);
+        });
+
+        it("eases in as one section with its fields, not each of them", () => {
+            const record = connectionConfig();
+            record.fields!.find((field) => field.name === "auth")!.selected = false;
+            draw(record);
+            draw(connectionConfig());
+            expect(entering()).toEqual(["record-form-section-auth"]);
+        });
+
+        it("shows at once when the form opens again, e.g. back from the code view", () => {
+            draw(connectionConfig());
+            act(() => root.render(<></>));
+            draw(withForwarded());
+            expect(entering()).toEqual([]);
+        });
     });
 
     it("labels a field as the side panel does, with its name as the tooltip", () => {
@@ -198,17 +281,21 @@ describe("RecordFormView", () => {
         expect(chips).toContain("string[]");
     });
 
-    it("writes typed text as a string literal", () => {
+    it("types text in the text editor, which writes what it holds", () => {
         const record = connectionConfig();
         render(record);
-        typeInto(byTestId("record-form-baseUrl")!, "https://api.example.com/v1");
-        expect(record.fields![1].value).toBe("\"https://api.example.com/v1\"");
+        expect(editorFor("baseUrl")?.text).toBe(true);
+        typeInEditor("baseUrl", "string `https://api.example.com/v1`");
+        expect(record.fields![1].value).toBe("string `https://api.example.com/v1`");
         expect(onValueChange).toHaveBeenCalled();
     });
 
-    it("shows a literal as its text, not its source", () => {
-        render(connectionConfig());
-        expect((byTestId("record-form-auth.token") as HTMLInputElement).value).toBe("abc");
+    it("opens a string literal or a string template as text", () => {
+        const record = connectionConfig();
+        record.fields![1].value = "string `${host}/v1`";
+        render(record);
+        expect(editorFor("auth.token")).toMatchObject({ text: true, value: "\"abc\"" });
+        expect(editorFor("baseUrl")).toMatchObject({ text: true, value: "string `${host}/v1`" });
     });
 
     it("does not write a number that does not parse, and says why", () => {
@@ -248,7 +335,7 @@ describe("RecordFormView", () => {
         render(record);
         click(byTestId("record-form-mode-baseUrl-primary")!);
         expect(record.fields![1].value).toBe("");
-        expect(byTestId("record-form-baseUrl")).not.toBeNull();
+        expect(editorFor("baseUrl")).toMatchObject({ text: true, value: "" });
     });
 
     it("selects one name of a choice", () => {
@@ -304,8 +391,8 @@ describe("RecordFormView", () => {
         expect(tags.elements).toHaveLength(1);
         expect(onStructureChange).toHaveBeenCalledTimes(1);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "gift");
-        expect(tags.elements![0].value).toBe("\"gift\"");
+        typeInEditor("tags[0]", "string `gift`");
+        expect(tags.elements![0].value).toBe("string `gift`");
         click(container.querySelector("[aria-label='Remove value 1']") as HTMLElement);
         expect(tags.elements).toHaveLength(0);
     });
@@ -347,12 +434,12 @@ describe("RecordFormView", () => {
         const tags = record.fields![6];
         click(byTestId("record-form-add-tags")!);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "gift");
+        typeInEditor("tags[0]", "string `gift`");
         click(byTestId("record-form-mode-tags-secondary")!);
         expect(byTestId("expression-tags")).not.toBeNull();
         click(byTestId("record-form-mode-tags-primary")!);
-        expect(tags.elements!.map((element) => element.value)).toEqual(["\"gift\""]);
-        expect((byTestId("record-form-tags[0]") as HTMLInputElement).value).toBe("gift");
+        expect(tags.elements!.map((element) => element.value)).toEqual(["string `gift`"]);
+        expect(editorFor("tags[0]")).toMatchObject({ text: true, value: "string `gift`" });
     });
 
     it("writes a list item of a nilable number as a number", () => {
@@ -376,11 +463,11 @@ describe("RecordFormView", () => {
         render(record);
         click(byTestId("record-form-add-tags")!);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "a");
-        typeInto(byTestId("record-form-tags[1]")!, "b");
+        typeInEditor("tags[0]", "\"a\"");
+        typeInEditor("tags[1]", "\"b\"");
         click(container.querySelector("[aria-label='Remove value 1']") as HTMLElement);
         render(record);
         expect(tags.elements!.map((element) => element.value)).toEqual(["\"b\""]);
-        expect((byTestId("record-form-tags[0]") as HTMLInputElement).value).toBe("b");
+        expect(editorFor("tags[0]")?.value).toBe("\"b\"");
     });
 });

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ * Copyright (c) 2025, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
  *
  * WSO2 LLC. licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
@@ -15,16 +15,15 @@
  * specific language governing permissions and limitations
  * under the License.
  */
+
 import React, { useCallback, useRef, useState } from "react";
 
-import { TypeField, toDisplayName } from "@wso2/ballerina-core";
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { Button, Codicon, Dropdown, Tooltip, Typography } from "@wso2/ui-toolkit";
+import { TypeField } from "@wso2/ballerina-core";
 
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
-import { getOptionalityLabel, isRequiredParam, resetFieldValues, getUnionFormFieldName, cloneElement } from "../../utils";
+import { MemberSelect, TreeAdd, TreeChildren, TreeItem, TreeRow, useTreeOpen } from "../../TreeRow";
+import { isRequiredParam, resetFieldValues, getUnionFormFieldName, cloneElement } from "../../utils";
 
 interface ElementEntry {
     id: number;
@@ -45,14 +44,14 @@ function getElementDisplayName(type: TypeField | undefined): string {
 
 export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
     const { param, depth, onChange, bodyOnly } = props;
-    const helperStyleClass = useHelperPaneStyles();
+
     const requiredParam = isRequiredParam(param) && depth > 1;
     if (requiredParam) {
         param.selected = true;
     }
 
     const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
-
+    const [open, setOpen] = useTreeOpen(param);
     const memberType = param.memberType;
     const elementTypeName = getElementDisplayName(memberType);
     const isUnionElement = memberType?.typeName === "union" || memberType?.typeName === "enum";
@@ -135,97 +134,54 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
         return <></>;
     }
 
-    const renderBody = () => (
-        <div className={helperStyleClass.listItemBody}>
-            {elements.map(({ id, field: element }, index) => {
-                const isRecordElement = element.typeName === "record"
-                    && (element.fields?.length ?? 0) > 0;
-                const isNestedArray = element.typeName === "array" && element.memberType;
-                const isExpandable = isRecordElement || isNestedArray
-                    || element.typeName === "inclusion";
-                const elDisplayName = getElementDisplayName(element);
-                return (
-                    <div key={id} className={helperStyleClass.listItemMultiLine}>
-                        <div className={`${helperStyleClass.listItemHeader} ${isExpandable ? helperStyleClass.arrayElementHeader : ''}`}
-                            onClick={isExpandable ? () => toggleExpand(id) : undefined}>
-                            {isExpandable && (
-                                <Button appearance="icon">
-                                    <Codicon
-                                        name={expandedIds.has(id) ? "chevron-down" : "chevron-right"}
-                                        iconSx={{ fontSize: '13px' }}
-                                    />
-                                </Button>
-                            )}
-                            <Typography variant="body3" className={helperStyleClass.arrayElementIndex}>
-                                [{index}]
-                            </Typography>
-                            <Typography className={helperStyleClass.suggestionDataType} variant="body3">
-                                {elDisplayName}
-                            </Typography>
-                            <Button
-                                appearance="icon"
-                                onClick={(e: React.MouseEvent) => {
-                                    e.stopPropagation();
-                                    handleRemoveElement(id);
-                                }}
-                                tooltip="Remove element"
-                                sx={{ marginLeft: '4px' }}
-                            >
-                                <Codicon name="trash" iconSx={{ fontSize: '12px' }} />
-                            </Button>
-                        </div>
-                        {expandedIds.has(id) && isRecordElement && (
-                            <div className={helperStyleClass.listItemBody}>
-                                <MemoizedParameterBranch
-                                    parameters={element.fields}
-                                    depth={depth + 1}
-                                    onChange={onChange}
-                                />
-                            </div>
-                        )}
-                        {expandedIds.has(id) && isNestedArray && (
-                                <ArrayType
-                                    param={element}
-                                    depth={depth + 1}
-                                    onChange={onChange}
-                                    bodyOnly
-                                />
-                        )}
-                        {expandedIds.has(id) && isExpandable && !isRecordElement && !isNestedArray && (
-                            <div className={helperStyleClass.listItemBody}>
-                                <MemoizedParameterBranch
-                                    parameters={[element]}
-                                    depth={depth + 1}
-                                    onChange={onChange}
-                                />
-                            </div>
-                        )}
-                    </div>
-                );
-            })}
-            <div className={helperStyleClass.listItemHeader}>
-                <div onClick={handleAddElement} className={helperStyleClass.arrayAddWrapper}>
-                    <Codicon name="add" iconSx={{ fontSize: '13px' }} />
-                    <Typography variant="body3" sx={{ opacity: 0.7 }}>
-                        Add{!isUnionElement && ` ${elementTypeName}`}
-                    </Typography>
-                </div>
-                {isUnionElement && unionMembers && (
-                    <div className={helperStyleClass.listDropdownWrapper}>
-                        <Dropdown
-                            id={`${param.name}-union-selector`}
-                            value={selectedUnionMember}
-                            items={unionMembers.map((m, i) => ({
-                                id: i.toString(),
-                                value: getUnionFormFieldName(m),
-                            }))}
-                            onValueChange={setSelectedUnionMember}
-                            sx={{ width: 'fit-content' }}
-                        />
-                    </div>
+    const renderElement = ({ id, field: element }: ElementEntry, index: number) => {
+        const isRecordElement = element.typeName === "record" && (element.fields?.length ?? 0) > 0;
+        const isNestedArray = element.typeName === "array" && element.memberType;
+        const isExpandable = isRecordElement || isNestedArray || element.typeName === "inclusion";
+        const expanded = expandedIds.has(id);
+        return (
+            <React.Fragment key={id}>
+                <TreeItem
+                    label={`Item ${index + 1}`}
+                    type={getElementDisplayName(element)}
+                    onRemove={() => handleRemoveElement(id)}
+                    open={isExpandable ? expanded : undefined}
+                    onOpen={() => toggleExpand(id)}
+                />
+                {expanded && isRecordElement && (
+                    <TreeChildren>
+                        <MemoizedParameterBranch parameters={element.fields} depth={depth + 1} onChange={onChange} />
+                    </TreeChildren>
                 )}
-            </div>
-        </div>
+                {expanded && isNestedArray && (
+                    <ArrayType param={element} depth={depth + 1} onChange={onChange} bodyOnly />
+                )}
+                {expanded && isExpandable && !isRecordElement && !isNestedArray && (
+                    <TreeChildren>
+                        <MemoizedParameterBranch parameters={[element]} depth={depth + 1} onChange={onChange} />
+                    </TreeChildren>
+                )}
+            </React.Fragment>
+        );
+    };
+
+    const renderBody = () => (
+        <TreeChildren>
+            {elements.map(renderElement)}
+            <TreeAdd label={isUnionElement ? "Add" : `Add ${elementTypeName}`} onAdd={handleAddElement}>
+                {isUnionElement && unionMembers && (
+                    <MemberSelect
+                        aria-label="Item Type"
+                        value={selectedUnionMember}
+                        onChange={(event) => setSelectedUnionMember(event.target.value)}
+                    >
+                        {unionMembers.map((m, i) => (
+                            <option key={i} value={getUnionFormFieldName(m)}>{getUnionFormFieldName(m)}</option>
+                        ))}
+                    </MemberSelect>
+                )}
+            </TreeAdd>
+        </TreeChildren>
     );
 
     // When rendered as a nested array element, skip the header (checkbox + label)
@@ -234,38 +190,17 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
     }
 
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine}>
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
-                    />
-                    <Typography variant="body3" sx={{ margin: '0px 5px' }}>
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    <Typography className={helperStyleClass.suggestionDataType} variant="body3">
-                        {elementTypeName}[]
-                        {getOptionalityLabel(param)}
-                    </Typography>
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                <Typography className={helperStyleClass.paramTreeDescriptionText} variant="body3">
-                                    {param.documentation}
-                                </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon name="info" sx={{ marginLeft: '4px' }} />
-                        </Tooltip>
-                    )}
-                </div>
-                {paramSelected && renderBody()}
-            </div>
-        </div>
+        <>
+            <TreeRow
+                param={param}
+                checked={paramSelected}
+                required={requiredParam}
+                onToggle={toggleParamCheck}
+                type={`${elementTypeName}[]`}
+                open={paramSelected && open}
+                onOpen={(next) => paramSelected ? setOpen(next) : toggleParamCheck()}
+            />
+            {paramSelected && open && renderBody()}
+        </>
     );
 }

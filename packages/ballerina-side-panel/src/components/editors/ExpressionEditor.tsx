@@ -61,7 +61,7 @@ import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import ModeSwitcher from '../ModeSwitcher';
 import { ExpressionField, getEditorConfiguration } from './ExpressionField';
 import { InputMode } from './MultiModeExpressionEditor/ChipExpressionEditor/types';
-import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, reviewNote, runValueActions, useFieldAssist } from './FieldAssist/FieldAssist';
+import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, createForValue, removeItems, reviewNote, runValueActions, useFieldAssist, withCreated } from './FieldAssist/FieldAssist';
 import { AssistCardFrame, reviewFieldChange, reviseInCard, useAssistHost, usePresence } from './FieldAssist/AssistHost';
 import { HostedFieldPanel, replaceEditorText, switchesToExpression, useFieldThread, whenEditorReplaced } from './FieldAssist/StructuredFieldAssist';
 import { S as AssistStyles } from './FieldAssist/styles';
@@ -555,8 +555,9 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const writeForReview = async (proposal: Proposal, request: string) => {
         const before = fieldText();
         // A configurable the value names is declared as it lands; Undo removes it with the value.
-        const removeCreated = await runValueActions(props.runAssistActions, proposal.actions, before);
+        const made = await createForValue(props.runAssistActions, proposal.actions, before);
         await applyProposal({ ...proposal, actions: undefined }, false);
+        const created = await withCreated(host?.applied?.marks[markKey]?.created, made, proposal.expression);
         reviewFieldChange(host, markKey, {
             before: display(before),
             after: display(proposal.expression),
@@ -568,7 +569,8 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             handoff: proposal.flowChange,
             values: { before, after: proposal.expression },
             revert: () => void applyProposal({ expression: before }, false),
-        }, removeCreated);
+            created,
+        }, () => removeItems(made));
         if (expanded) {
             assist.close();
         }
@@ -651,6 +653,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         onRemove,
         handleOnFieldFocus,
         onOpenRecordConfigPage,
+        loadRecordModel,
         targetLineRange,
         fileName,
         helperPaneHeight,
@@ -1163,6 +1166,12 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 }}
                                                 onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
+                                                recordSummary={recordTypeField && loadRecordModel && onOpenRecordConfigPage ? {
+                                                    fieldKey: key,
+                                                    recordTypeField,
+                                                    loadRecord: loadRecordModel,
+                                                    invalid: !!error || (formDiagnostics ?? []).length > 0,
+                                                } : undefined}
                                             />
                                         </div>
                                     </div>

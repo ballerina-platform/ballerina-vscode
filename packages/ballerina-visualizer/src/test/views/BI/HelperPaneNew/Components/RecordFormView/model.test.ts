@@ -26,6 +26,7 @@ import {
     PrimitiveTypeName,
     choiceOptions,
     choiceValue,
+    declaredType,
     fieldKind,
     isNumberLiteral,
     isPrimitiveTypeName,
@@ -172,6 +173,35 @@ describe("choices", () => {
         const optional: TypeField = { typeName: "union", name: "proxy", members: [record, { typeName: "()" }] };
         expect(resolveUnion(optional)).toBe(record);
         expect(fieldKind(optional)).toBe("record");
+    });
+});
+
+describe("declared type", () => {
+    const mongo = { orgName: "ballerinax", moduleName: "mongodb", version: "5.2.4" };
+    const address: TypeField = { typeName: "record", typeInfo: { ...mongo, name: "ServerAddress" } } as TypeField;
+
+    it("names a built-in as is and needs no import", () => {
+        const imports = {};
+        expect(declaredType({ typeName: "string" } as TypeField, imports)).toBe("string");
+        expect(imports).toEqual({});
+    });
+
+    it("qualifies a named type and records its module", () => {
+        const imports = {};
+        expect(declaredType(address, imports)).toBe("mongodb:ServerAddress");
+        expect(imports).toEqual({ mongodb: "ballerinax/mongodb:5.2.4" });
+    });
+
+    it("declares unions and arrays of declarable types", () => {
+        const union = { typeName: "union", members: [address, { typeName: "array", memberType: address }] } as TypeField;
+        expect(declaredType(union, {})).toBe("mongodb:ServerAddress|mongodb:ServerAddress[]");
+        const list = { typeName: "array", memberType: { typeName: "union", members: [{ typeName: "int" }, { typeName: "()" }] } } as TypeField;
+        expect(declaredType(list, {})).toBe("(int|())[]");
+    });
+
+    it("declares nothing for a type it can't name", () => {
+        const union = { typeName: "union", members: [address, { typeName: "record" }] } as TypeField;
+        expect(declaredType(union, {})).toBeUndefined();
     });
 });
 
