@@ -254,7 +254,10 @@ notification does not fire on a Windows failure. Windows results still reach the
 carries an `os` field (absent on rows written before this). It is not a gate yet because Windows hosted
 runners still lose their connection mid-run, for a reason not yet known. A lost leg uploads nothing, so
 as a gate it would fail `Report` and fire the notification with no test at fault. GitHub keeps no log
-for a lost job either. Tests that cannot pass on Windows yet are skipped there with
+for a lost job either. The legs that were lost had been testing for 50 minutes or more, and complete
+legs finish within about 40, so the scheduled run stops the Windows test run after 45 minutes
+(`run-e2e-group`'s `windowsGlobalTimeout`, passed to Playwright's `--global-timeout`; PR builds set no limit). The leg then fails with its report, log and process list instead of being lost.
+Tests that cannot pass on Windows yet are skipped there with
 `test.skip(process.platform === 'win32', …)` and a comment giving the reason; remove the skip with the
 fix.
 

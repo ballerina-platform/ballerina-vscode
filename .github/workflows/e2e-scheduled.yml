@@ -138,6 +138,7 @@ jobs:
         uses: ./.github/actions/run-e2e-group
         with:
           group: ${{ matrix.group }}
+          windowsGlobalTimeout: 2700000
 
   Report:
     name: Aggregate flakiness report

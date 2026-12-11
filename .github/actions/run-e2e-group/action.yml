@@ -12,6 +12,10 @@ inputs:
   group:
     description: 'Matrix group name, e.g. group1'
     required: true
+  windowsGlobalTimeout:
+    description: 'Playwright --global-timeout for the first attempt on Windows, in milliseconds; 0 means no limit'
+    required: false
+    default: '0'
 runs:
   using: "composite"
   steps:
@@ -67,6 +71,7 @@ runs:
         # literal matrix value today; this keeps that from being load-bearing. Same reason
         # setup-ballerina/action.yml passes gradlePropertiesRef this way.
         TEST_GROUP: ${{ inputs.group }}
+        WINDOWS_GLOBAL_TIMEOUT: ${{ inputs.windowsGlobalTimeout }}
       run: |
         # Windows runs VS Code headed on the runner's own desktop, so there is no xvfb
         # display to create and no ffmpeg X11 screen grab to wrap the run in. The suite
@@ -74,7 +79,7 @@ runs:
         # on both platforms; only the whole-session record.mp4 is Linux-only.
         if [ "$RUNNER_OS" = "Windows" ]; then
           cd packages/ballerina-extension
-          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP"
+          pnpm exec playwright test -c e2e-test/playwright.config.js --grep "$TEST_GROUP" --global-timeout "$WINDOWS_GLOBAL_TIMEOUT"
           exit
         fi
         export $(dbus-launch)
