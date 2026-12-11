@@ -81,10 +81,14 @@ export default function createTests() {
             }
             logStep('Wait for alpha_service to answer');
             expect(await waitForStatus(ALPHA_URL, 120000)).toBe(200);
-            // A run started from Run Integration offers "Test with Try It?" once its service is up.
-            // Clear it, so the only Test button the next test can click is beta_service's.
-            await page.page.waitForTimeout(3000);
-            await page.executePaletteCommand('Notifications: Clear All Notifications');
+            // A run started from Run Integration offers "Test with Try It Client?" once its service
+            // is up. Wait for that prompt and clear it, so the only Test button the next test can
+            // click is beta_service's.
+            logStep('Wait for alpha_service\'s Try It prompt and cancel it');
+            const alphaPrompt = page.page.locator('.notification-toast', { hasText: 'Test with Try It Client?' }).first();
+            await alphaPrompt.waitFor({ timeout: 30000 });
+            await alphaPrompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await alphaPrompt.waitFor({ state: 'hidden', timeout: 10000 });
         });
 
         test('Try It on beta_service waits for beta_service while alpha_service is running', async () => {
