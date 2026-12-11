@@ -49,6 +49,7 @@ import {
     checkIsBallerinaWorkspace,
     isInWI
 } from '../utils';
+import { findWslBallerinaInstall } from '../utils/wsl-ballerina';
 import { AssertionError } from "assert";
 import {
     BALLERINA_HOME, ENABLE_ALL_CODELENS, ENABLE_TELEMETRY, ENABLE_SEMANTIC_HIGHLIGHTING, OVERRIDE_BALLERINA_HOME,
@@ -1880,6 +1881,8 @@ export class BallerinaExtension {
         }
 
         let distPath = "";
+        // Set when the WSL lookup names a different command than `<distPath>bal`.
+        let wslBallerinaCmd: string | undefined;
         if (overrideBallerinaHome) {
             try {
                 distPath = join(ballerinaHome, "bin") + sep;
@@ -1897,51 +1900,19 @@ export class BallerinaExtension {
             }
         } else if (isWSL()) {
             // In WSL, try to detect Ballerina installation dynamically
-            // First try to use 'bal' command to get the home directory
-            try {
-                const balHomeOutput = execSync('bal home', {
+            const wslInstall = findWslBallerinaInstall({
+                runBalHome: () => execSync('bal home', {
                     encoding: 'utf8',
                     timeout: 10000,
                     env: { ...process.env }
-                }).trim();
-
-                if (balHomeOutput) {
-                    const wslBinPath = join(balHomeOutput, "bin");
-                    if (fs.existsSync(wslBinPath)) {
-                        distPath = wslBinPath + sep;
-                        debug(`[VERSION] Using WSL Ballerina installation from 'bal home': ${distPath}`);
-                    }
-                }
-            } catch (error) {
-                debug(`[VERSION] Failed to get Ballerina home via 'bal home' command: ${error}`);
-                // Fallback to checking common installation paths
-                const commonPaths = [
-                    process.env.HOME + '/.ballerina/ballerina-home',
-                    '/usr/lib/ballerina/distributions/ballerina-*',
-                ];
-                for (const pathPattern of commonPaths) {
-                    if (pathPattern.includes('*')) {
-                        // Handle glob patterns
-                        const matches = glob.sync(pathPattern);
-                        for (const match of matches) {
-                            const binPath = join(match, "bin");
-                            if (fs.existsSync(binPath)) {
-                                distPath = binPath + sep;
-                                debug(`[VERSION] Using WSL Ballerina installation from glob pattern: ${distPath}`);
-                                break;
-                            }
-                        }
-                    } else {
-                        const binPath = join(pathPattern, "bin");
-                        if (fs.existsSync(binPath)) {
-                            distPath = binPath + sep;
-                            debug(`[VERSION] Using WSL Ballerina installation from common path: ${distPath}`);
-                            break;
-                        }
-                    }
-                    if (distPath) { break; }
-                }
-            }
+                }),
+                exists: (p) => fs.existsSync(p),
+                globSync: (pattern) => glob.sync(pattern),
+                home: process.env.HOME,
+                log: debug
+            });
+            distPath = wslInstall.distPath;
+            wslBallerinaCmd = wslInstall.command;
         } else if (isWindows() && !ballerinaHome) {
             // On Windows, if syncEnvironment() already merged the User+Machine PATH the
             // 'bal.bat version' call below will just work via PATH lookup (distPath stays
@@ -2085,7 +2056,7 @@ export class BallerinaExtension {
                 debug(`[VERSION] 'bal' executor is picked up by the plugin.`);
 
                 try {
-                    this.ballerinaCmd = (distPath + ballerinaExecutor + exeExtension).trim();
+                    this.ballerinaCmd = (wslBallerinaCmd ?? distPath + ballerinaExecutor + exeExtension).trim();
                     debug(`[VERSION] Ballerina command set to: '${this.ballerinaCmd}'`);
 
                     debug(`[VERSION] Parsing version from output: ${stdout}`);
