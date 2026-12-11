@@ -18,6 +18,7 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { getPopupAnchor, PopupAnchor, ViewportPopup } from "../../ViewportPopup";
 import styled from "@emotion/styled";
 import { DiagramEngine, PortWidget } from "@projectstorm/react-diagrams-core";
 import { Button, Icon, Item, Menu, MenuItem, Tooltip } from "@wso2/ui-toolkit";
@@ -270,20 +271,15 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
         useDiagramContext();
 
     const [isHovered, setIsHovered] = useState(false);
-    const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+    const [menuPos, setMenuPos] = useState<PopupAnchor | null>(null);
     const [menuButtonElement, setMenuButtonElement] = useState<HTMLElement | null>(null);
     const isMenuOpen = menuPos !== null;
-
-    const getMenuPos = (el: HTMLElement): { top: number; left: number } => {
-        const rect = el.getBoundingClientRect();
-        return { top: rect.bottom, left: rect.left };
-    };
 
     useEffect(() => {
         if (!isMenuOpen || !menuButtonElement) return;
         const handle = engine.getModel().registerListener({
-            offsetUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
-            zoomUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
+            offsetUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
+            zoomUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
         });
         return () => handle.deregister();
     }, [isMenuOpen, menuButtonElement]);
@@ -382,7 +378,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
             return;
         }
         const target = menuButtonElement || (event.currentTarget as HTMLElement);
-        setMenuPos(getMenuPos(target));
+        setMenuPos(getPopupAnchor(target));
     };
 
     const handleOnContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -391,7 +387,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
             return;
         }
         const target = menuButtonElement || event.currentTarget;
-        setMenuPos(getMenuPos(target as HTMLElement));
+        setMenuPos(getPopupAnchor(target as HTMLElement));
     };
 
     const handleOnMenuClose = () => {
@@ -583,11 +579,9 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
 
             {/* Context menu */}
             {isMenuOpen && menuPos && createPortal(
-                <div
+                <ViewportPopup
+                    anchor={menuPos}
                     style={{
-                        position: "fixed",
-                        top: menuPos.top,
-                        left: menuPos.left,
                         zIndex: 1300,
                         boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
                         borderRadius: 0,
@@ -606,7 +600,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
                             />
                         </>
                     </Menu>
-                </div>,
+                </ViewportPopup>,
                 document.body
             )}
         </NodeStyles.Node>
