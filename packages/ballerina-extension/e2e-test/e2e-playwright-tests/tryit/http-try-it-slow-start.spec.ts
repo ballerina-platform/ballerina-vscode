@@ -51,7 +51,7 @@ export default function createTests() {
                 .toBeGreaterThan(10);
 
             // The source writes the base path `/'order`; requests must use `/order`
-            // (product-integrator#2485). The markdown headings keep the source name.
+            // (product-integrator#2485).
             logStep('Verify the request line uses the HTTP base path');
             const requests = requestLines(hurl);
             expect(requests).toContain(`GET ${ITEMS_URL}`);

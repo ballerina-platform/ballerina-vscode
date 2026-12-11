@@ -70,8 +70,8 @@
   if (!lines.includes('GET http://localhost:9093/order/items')) {
     throw new Error('TryIt.hurl has no "GET http://localhost:9093/order/items" line:\n' + hurl);
   }
-  // The markdown heading names the service as written in source ("Try Service: 'order'");
-  // only the request lines must use the HTTP path.
+  // Only request lines are checked: the markdown heading wraps the service name in its
+  // own quotes ("Try Service: 'order'").
   if (lines.some((l) => /^(GET|POST|PUT|DELETE|PATCH) /.test(l) && l.includes("'"))) {
     throw new Error('a TryIt.hurl request line still contains the quoted segment:\n' + hurl);
   }
