@@ -96,6 +96,8 @@ import durableAgentForms from './workflow/durable-agent-forms.spec';
 import automationFlowNodes from './diagram/flow-nodes.spec';
 
 import httpTryItExisting from './tryit/http-try-it-existing.spec';
+import httpTryItSlowStart from './tryit/http-try-it-slow-start.spec';
+import tryItConcurrentRuns from './tryit/try-it-concurrent-runs.spec';
 
 import testExplorer from './test-explorer/test-explorer.spec';
 
@@ -219,6 +221,8 @@ test.describe('Ballerina E2E Group 3', { tag: '@group3' }, async () => {
     // <----Integration as API Test---->
     test.describe(tcpService);
     test.describe(httpTryItExisting);
+    test.describe(httpTryItSlowStart);
+    test.describe(tryItConcurrentRuns);
 
     // <----Event Integration Test---->
     test.describe(mqttIntegration);
