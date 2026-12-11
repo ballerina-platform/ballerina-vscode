@@ -76,7 +76,8 @@ describeBundle('extension bundle: websocket bridge', () => {
             const timer = setTimeout(() => reject(new Error(`bridge did not start:\n${tail(output)}`)), BRIDGE_TIMEOUT_MS);
             host.stdout!.on('data', (chunk) => {
                 output += chunk;
-                const line = output.split('\n').find((l) => l.startsWith('BRIDGE '));
+                // Only lines whose newline has arrived: stdout can split the record mid-JSON.
+                const line = output.split('\n').slice(0, -1).find((l) => l.startsWith('BRIDGE '));
                 if (line) { clearTimeout(timer); resolve(JSON.parse(line.slice('BRIDGE '.length))); }
             });
             host.once('exit', (code) => { clearTimeout(timer); reject(new Error(`bundle host exited (${code}):\n${tail(output)}`)); });
