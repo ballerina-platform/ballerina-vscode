@@ -59,9 +59,13 @@ async function waitForResponse(url: string, timeoutMs: number): Promise<Response
     return undefined;
 }
 
+// Throws if the service still answers at the deadline: a later 200 could come from the old run.
 async function waitForStopped(url: string, timeoutMs: number) {
     const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline && await get(url)) {
+    while (await get(url)) {
+        if (Date.now() >= deadline) {
+            throw new Error(`${url} still answers ${timeoutMs}ms after stopping the run`);
+        }
         await new Promise((r) => setTimeout(r, 1000));
     }
 }
@@ -102,20 +106,22 @@ async function openWorkspaceOverview() {
     await page.page.waitForTimeout(2500);
 }
 
-// Clicks Run Integration and, if Run asks which integration to start, picks
-// users_service.
-async function runUsersService() {
+// Clicks Run Integration. Run asks which integration to start only from the workspace overview,
+// so whether the picker appears also confirms which overview is open.
+async function runUsersService(fromWorkspaceOverview: boolean) {
     logStep('Clicking Run Integration');
     const runButton = page.page.locator(RUN_BUTTON_SELECTOR).first();
     await runButton.waitFor({ timeout: 10000 });
     await runButton.click();
     const picker = page.page.locator('.quick-input-widget').first();
-    if (await picker.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+    const pickerShown = await picker.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+    expect(pickerShown, 'Run asked which integration to start only from the workspace overview').toBe(fromWorkspaceOverview);
+    if (pickerShown) {
         logStep(`Picking '${USERS_SERVICE}' in the integration picker`);
         await page.page.keyboard.type(USERS_SERVICE);
-        await page.page.waitForTimeout(500);
+        await picker.locator('.monaco-list-row', { hasText: USERS_SERVICE }).first().waitFor({ timeout: 5000 });
         await page.page.keyboard.press('Enter');
-        await picker.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined);
+        await picker.waitFor({ state: 'hidden', timeout: 5000 });
     }
 }
 
@@ -143,7 +149,7 @@ export default function createTests() {
             await toggleNotifications(false);
             await waitForWorkspaceTree();
             await openIntegrationOverview(USERS_SERVICE);
-            await runUsersService();
+            await runUsersService(false);
             await expectFileReadFromIntegrationRoot();
         });
 
@@ -152,7 +158,7 @@ export default function createTests() {
             await stopAllRunningIntegrations();
             await waitForStopped(USERS_URL, 30000);
             await openWorkspaceOverview();
-            await runUsersService();
+            await runUsersService(true);
             await expectFileReadFromIntegrationRoot();
         });
     });
