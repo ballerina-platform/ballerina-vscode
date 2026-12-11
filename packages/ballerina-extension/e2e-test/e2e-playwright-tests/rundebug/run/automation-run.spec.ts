@@ -191,22 +191,31 @@ export default function createTests() {
         });
 
         test('Run from command palette', async () => {
+            // Earlier runs' terminals also read "Running executable", so close them first: the
+            // check below then only passes if this run starts.
+            logStep('Closing earlier terminals');
+            await page.executePaletteCommand('Terminal: Kill All Terminals');
+
             // 1. Open the Command Palette (Ctrl+Shift+P / Cmd+Shift+P)
+            logStep('Opening the Command Palette');
             await page.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P');
             await page.page.waitForTimeout(500);
 
             // 2. Type "Run Integration"
-            await page.page.keyboard.type('Run Integration');
-            await page.page.waitForTimeout(500);
+            await page.page.keyboard.insertText('Run Integration');
 
-            // 3. Verify the command is listed
-            // 4. Select the "BI.project.run" command
-            await page.page.keyboard.press('Enter');
-            await page.page.waitForTimeout(2000);
+            // 3. Verify the command is listed, and 4. select the "BI.project.run" command. Clicking
+            // the row, not pressing Enter, so a different top match can't run instead.
+            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: 'WSO2 Integrator: Run Integration' }).first();
+            await runCommand.waitFor({ state: 'visible', timeout: 10000 });
+            logStep('Selecting "WSO2 Integrator: Run Integration"');
+            await runCommand.click();
 
             // Wait until "Running executable" text appears in the terminal panel
+            logStep('Waiting for the run to start');
             const runningExecutableLocator = page.page.locator('.xterm-screen', { hasText: 'Running executable' }).first();
             await runningExecutableLocator.waitFor({ timeout: 30000 });
+            logStep('The run started from the Command Palette');
         });
 
     });
