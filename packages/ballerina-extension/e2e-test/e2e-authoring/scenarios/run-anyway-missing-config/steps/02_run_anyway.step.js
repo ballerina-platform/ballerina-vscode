@@ -1,5 +1,7 @@
 {
   // Count every "Missing Config.toml file" dialog the Run command shows, answering each with Run Anyway.
+  // Close earlier runs' terminals first: they also read "Running executable".
+  await extendedPage.executePaletteCommand('Terminal: Kill All Terminals').catch(() => {});
   await openProjectFileInEditor('automation.bal');
   await extendedPage.executePaletteCommand('BI.project.run');
 

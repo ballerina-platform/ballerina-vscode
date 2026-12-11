@@ -17,8 +17,9 @@
  */
 import { expect, test } from '@playwright/test';
 import { Form } from '@wso2/playwright-vscode-tester';
+import * as fs from 'fs';
 import * as path from 'path';
-import { clickTreeItemAction, domClick, initTest, logStep, page } from '../../utils/helpers';
+import { clickTreeItemAction, domClick, initTest, logStep, newProjectPath, page } from '../../utils/helpers';
 import { ConfigEditor, ProjectExplorer } from '../../utils/pages';
 import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
 import { FileUtils } from '../../utils/helpers/fileSystem';
@@ -161,8 +162,13 @@ export default function createTests() {
             await configEditor.init();
             logStep('Setting the url value in Config.toml');
             await configEditor.addConfigTomlValue('url', 'http://localhost:9090');
-            await page.page.waitForTimeout(1000); // Wait for the config toml value to be set.
             await configEditor.verifyNoWarning('url');
+            // The view updates before the value is written, and Run reads Config.toml from disk.
+            const configToml = path.join(newProjectPath, 'Config.toml');
+            await expect.poll(() => fs.existsSync(configToml) ? fs.readFileSync(configToml, 'utf-8') : '', {
+                message: 'url was not written to Config.toml',
+                timeout: 15000
+            }).toContain('http://localhost:9090');
 
             // 5. Run again: with every configurable set, the run starts without the dialog. Earlier
             // runs' terminals also read "Running executable", so close them first.
