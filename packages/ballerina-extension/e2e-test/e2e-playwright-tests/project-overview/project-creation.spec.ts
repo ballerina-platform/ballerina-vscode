@@ -84,6 +84,20 @@ async function fillProject(welcome: Frame, name: string, projectDir: string, sta
     await domClick(welcome.getByRole('radio', { name: new RegExp(startingPoint) }));
 }
 
+/**
+ * The form's Create button, once the form has settled on a new project and the button is
+ * enabled. Path validation runs as the fields change and holds the button meanwhile, and a
+ * click on a disabled button is dropped without an error. Until validation reaches the typed
+ * location, the form can still describe the window's open project as the target, with Create
+ * enabled, and a click then adds to that project instead of creating one.
+ */
+async function enabledCreateButton(welcome: Frame) {
+    await expect(welcome.getByText('You are creating a new project')).toBeVisible({ timeout: 30000 });
+    const create = welcome.getByRole('button', { name: 'Create', exact: true });
+    await expect(create).toBeEnabled({ timeout: 30000 });
+    return create;
+}
+
 const readToml = (dir: string) => fs.readFileSync(path.join(dir, 'Ballerina.toml'), 'utf8');
 
 async function waitForFile(file: string, timeout: number) {
@@ -101,11 +115,9 @@ export default function createTests() {
             const projectDir = path.join(dataFolder, 'shop');
             await fillProject(welcome, 'Shop', projectDir, 'Integration');
             await welcome.getByRole('textbox', { name: /^Integration name/ }).fill('Orders');
-            // Path validation runs as the fields change and holds the button meanwhile.
-            await page.page.waitForTimeout(1500);
 
             logStep('Click Create');
-            await domClick(welcome.getByRole('button', { name: 'Create', exact: true }));
+            await domClick(await enabledCreateButton(welcome));
 
             logStep('Wait for the window to land on the new integration');
             const integrationDir = path.join(projectDir, 'orders');
@@ -129,10 +141,9 @@ export default function createTests() {
             const projectDir = path.join(dataFolder, 'toolkit');
             await fillProject(welcome, 'Toolkit', projectDir, 'Library');
             await welcome.getByRole('textbox', { name: /^Library Name/ }).fill('Strings');
-            await page.page.waitForTimeout(1500);
 
             logStep('Click Create');
-            await domClick(welcome.getByRole('button', { name: 'Create', exact: true }));
+            await domClick(await enabledCreateButton(welcome));
 
             logStep('Check the project and library on disk');
             const libraryDir = path.join(projectDir, 'strings');
