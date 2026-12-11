@@ -110,6 +110,29 @@ async function runAllNotebookCells(): Promise<void> {
 }
 
 /**
+ * Diagnostic for the resource-menu test, which fails on Linux CI with TryIt.hurl never rewritten. Describes, in one
+ * line, each stage the Try Resource click passes through: the button's spinner (shown while its handler runs), a
+ * quick pick, a modal dialog, notifications, the editor tabs (a dirty TryIt.hurl tab makes the extension's close ask
+ * to save), and TryIt.hurl's modified time. Remove with the fix.
+ */
+async function describeTryItState(webview: WebView, hurlPath: string): Promise<string> {
+    const texts = (locator: ReturnType<typeof page.page.locator>) =>
+        locator.allInnerTexts().then((all) => all.map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+    const button = webview.locator('vscode-button[title="Try Resource"]').first();
+    const spinner = await button.locator('vscode-progress-ring').count().catch(() => -1);
+    const quickPick = await page.page.locator('.quick-input-widget').isVisible().catch(() => false)
+        ? (await texts(page.page.locator('.quick-input-widget .quick-input-title, .quick-input-widget .monaco-list-row'))).slice(0, 4)
+        : [];
+    const dialog = await texts(page.page.locator('.monaco-dialog-box .dialog-message-text'));
+    const toasts = (await texts(page.page.locator('.notifications-toasts .notification-list-item-message'))).map((t) => t.slice(0, 80));
+    const tabs = await page.page.locator('.tabs-container .tab').evaluateAll((els) =>
+        els.map((el) => `${el.getAttribute('aria-label')?.split(',')[0]}${el.classList.contains('dirty') ? '*' : ''}`)).catch(() => []);
+    const mtime = fs.existsSync(hurlPath) ? new Date(fs.statSync(hurlPath).mtimeMs).toISOString().slice(11, 23) : 'missing';
+    return `spinner=${spinner} quickPick=${JSON.stringify(quickPick)} dialog=${JSON.stringify(dialog)} `
+        + `toasts=${JSON.stringify(toasts)} tabs=${JSON.stringify(tabs)} hurlMtime=${mtime}`;
+}
+
+/**
  * Drive Try It entirely from the Service Designer toolbar button. Since the
  * service was never run in this session, the button flow auto-starts it:
  *   Try It -> Hurl-vs-AI pick (first use only) -> "Run Integration"
@@ -303,12 +326,24 @@ export default function createTests() {
 
             const hurlPath = path.join(newProjectPath, 'target', 'TryIt.hurl');
             const before = fs.statSync(hurlPath).mtimeMs;
+            const started = Date.now();
+            let lastState = '';
+            const logStateIfChanged = async (label: string) => {
+                const state = await describeTryItState(webview, hurlPath);
+                if (state !== lastState) {
+                    console.log(`  [try-resource +${((Date.now() - started) / 1000).toFixed(1)}s ${label}] ${state}`);
+                    lastState = state;
+                }
+            };
+            await logStateIfChanged('before click');
 
             logStep('Click the resource\'s own Try It button');
             const tryResourceBtn = webview.locator('vscode-button[title="Try Resource"]').first();
             await tryResourceBtn.waitFor({ timeout: 15000 });
             await domClick(tryResourceBtn);
+            await logStateIfChanged('after click');
             await page.page.waitForTimeout(1500);
+            await logStateIfChanged('1.5 s after click');
 
             const hurlOption = page.page.getByRole('option', { name: /Try It.*Hurl Client/ }).first();
             if (await hurlOption.isVisible({ timeout: 5000 }).catch(() => false)) {
@@ -334,8 +369,10 @@ export default function createTests() {
                 if (await hurlOption.isVisible().catch(() => false)) {
                     await hurlOption.click({ force: true }).catch(() => {});
                 }
+                await logStateIfChanged('waiting');
                 await page.page.waitForTimeout(500);
             }
+            await logStateIfChanged('end of wait');
             expect(fs.statSync(hurlPath).mtimeMs).toBeGreaterThan(before);
 
             logStep('Verify the notebook is scoped to just /secure');
