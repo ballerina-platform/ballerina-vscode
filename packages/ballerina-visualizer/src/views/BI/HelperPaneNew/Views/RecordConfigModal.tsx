@@ -30,6 +30,7 @@ import { RecordFormSkeleton } from "../../../../components/Skeletons";
 import { ConfigurableLine } from "../Components/RecordFormView/ConfigurableLine";
 import { adoptsExistingValue, choiceAt, choicesToSend, configurableFields, FieldConfigurable, FieldConfigurables, fieldAtPath, isConfigurable, parameterKey, planRename, RenameConfigurable, renameConfigurableInChoices, replaceIdentifiers, shownName } from "../Components/RecordFormView/configurables";
 import { useConfigurableRename } from "../Components/RecordFormView/useConfigurableRename";
+import { hasValue } from "../../Forms/FlowNodeForm/fieldConfigurables";
 import type { ConnectionConfigurableChoices, ConnectionConfigurablePreview, ConnectionConfigurablesResponse } from "@wso2/ballerina-core";
 
 /**
@@ -1010,7 +1011,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         // The language server keeps some values in source whatever the choice (a line break, `.5`, a byte) and gives
         // them no configurable: a checked line would say they move to Config.toml. An empty field has none yet either,
         // but keeps its line, so a required one can be left out of Config.toml before anything is typed.
-        const typed = typeof args.field.value === "string" && args.field.value.trim() !== "";
+        const typed = hasValue(args.field.value);
         if (previewAnswered && !configurablesError && !preview && !editing && typed) {
             return null;
         }

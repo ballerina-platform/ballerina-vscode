@@ -154,6 +154,7 @@ import {
     adoptExistingConfigurables,
     connectionRangeAfterRename,
     isSameLineRange,
+    makesConfigurables,
     mayAdoptConfigurables,
     OWN_VALUE_PATH,
     withRecordModeOnly
@@ -1193,7 +1194,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
 
     // A connection's form, new or edited: whether it is one, the form's values as last typed (so a preview sees the
     // connection name), and what the user chose for the configurables of each record field, by field key.
-    const isConnectionForm = node?.codedata?.node === "NEW_CONNECTION";
+    const isConnectionForm = makesConfigurables(node);
     // A new connection's required values start configurable; an existing one's literals stay unless the user says so.
     const isNewConnection = node?.codedata?.isNew === true;
     const latestFormValuesRef = useRef<FormValues | undefined>(undefined);
@@ -1261,7 +1262,9 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
             }
             try {
                 const { flowModel } = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
-                const range = connectionRangeAfterRename(flowModel?.connections, node);
+                // An MCP toolkit is listed with the module's variables.
+                const range = connectionRangeAfterRename(
+                    [...(flowModel?.connections ?? []), ...(flowModel?.variables ?? [])], node);
                 if (range) {
                     setRangeAfterRename({ from, range });
                     rangeUnresolvedRef.current = false;
@@ -1340,7 +1343,8 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
             }
             formValuesRef.current = allValues;
             void retypeDependentFields(fieldKey, value);
-            onChange?.(fieldKey, value, allValues);
+            // A record field may show the configurables' names in place of the values they stand for.
+            onChange?.(fieldKey, withConfigurableValues(fieldKey, value), allValues);
         },
         [onChange, retypeDependentFields]
     );

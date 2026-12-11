@@ -25,6 +25,7 @@ import io.ballerina.flowmodelgenerator.core.model.FlowNode;
 import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.McpToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
 import io.ballerina.modelgenerator.commons.FormattedEdits;
@@ -71,11 +72,13 @@ public class SourceGenerator {
     public ConnectionConfigurables.PreviewResult previewConnectionConfigurables(JsonElement diagramNode,
                                                                                LSClientLogger lsClientLogger) {
         FlowNode flowNode = gson.fromJson(diagramNode, FlowNode.class);
-        if (flowNode.codedata() == null || flowNode.codedata().node() != NodeKind.NEW_CONNECTION) {
+        NodeKind kind = flowNode.codedata() == null ? null : flowNode.codedata().node();
+        if (kind != NodeKind.NEW_CONNECTION && kind != NodeKind.MCP_TOOL_KIT) {
             throw new UserFacingException("Only a connection's values can be made configurable.");
         }
         SourceBuilder sourceBuilder = new SourceBuilder(flowNode, workspaceManager, filePath, lsClientLogger);
-        return new NewConnectionBuilder().previewConfigurables(sourceBuilder);
+        return kind == NodeKind.MCP_TOOL_KIT ? new McpToolKitBuilder().previewConfigurables(sourceBuilder)
+                : new NewConnectionBuilder().previewConfigurables(sourceBuilder);
     }
 
     /**

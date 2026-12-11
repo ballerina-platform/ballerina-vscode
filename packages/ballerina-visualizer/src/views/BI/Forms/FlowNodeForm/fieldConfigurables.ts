@@ -100,6 +100,13 @@ export function withRecordModeOnly(fields: FormField[], recordKeys: ReadonlySet<
     });
 }
 
+/** The nodes whose form makes typed values configurable: a connection, and an MCP toolkit, which connects like one. */
+const CONFIGURABLE_NODE_KINDS = new Set(["NEW_CONNECTION", "MCP_TOOL_KIT"]);
+
+export function makesConfigurables(node: FlowNode | undefined): boolean {
+    return CONFIGURABLE_NODE_KINDS.has(node?.codedata?.node);
+}
+
 /** Whether a field's value could be a configurable the connection already uses: a plain name, maybe quoted. */
 export function mayUseConfigurable(value: unknown): boolean {
     const text = typeof value === "string" ? value.trim().replace(/^'/, "") : "";
@@ -111,6 +118,7 @@ export function mayUseConfigurable(value: unknown): boolean {
  * any, and only an argument's value can name one (the connection's own name never does).
  */
 export function mayAdoptConfigurables(node: FlowNode | undefined, fields: FormField[]): boolean {
+    // Adopting re-reads the form's fields, which drops the auth an MCP toolkit's form derives from httpConfig.
     if (node?.codedata?.node !== "NEW_CONNECTION" || node.codedata.isNew === true) {
         return false;
     }
