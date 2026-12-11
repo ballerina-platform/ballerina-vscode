@@ -36,6 +36,7 @@ import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.TemplateExpressionNode;
 import io.ballerina.compiler.syntax.tree.Token;
+import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
 import io.ballerina.compiler.syntax.tree.UnaryExpressionNode;
 import io.ballerina.flowmodelgenerator.core.UserFacingException;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -469,12 +470,35 @@ public class ConnectionConfigurables {
                 String fieldName = fieldKey(specificField);
                 RecordFieldSymbol fieldSymbol = record.fieldDescriptors().get(fieldName);
                 if (fieldSymbol != null) {
-                    collect(specificField.valueExpr().get(), fieldSymbol.typeDescriptor(), prefixes,
+                    ExpressionNode fieldValue = specificField.valueExpr().get();
+                    collect(uncast(fieldValue), castMember(fieldSymbol.typeDescriptor(), fieldValue), prefixes,
                             suffix + fieldSuffix(fieldName), path.isEmpty() ? fieldName : path + "." + fieldName,
                             replacements);
                 }
             }));
         }
+    }
+
+    // The record source writes `<T>{...}` for a union member whose fields another member shares; T names it.
+    private static ExpressionNode uncast(ExpressionNode value) {
+        return value instanceof TypeCastExpressionNode cast
+                && cast.expression() instanceof MappingConstructorExpressionNode ? cast.expression() : value;
+    }
+
+    /**
+     * The type of a field's value: the member of the field's union that a cast names, else the field's own type.
+     */
+    private static TypeSymbol castMember(TypeSymbol type, ExpressionNode value) {
+        if (!(value instanceof TypeCastExpressionNode cast) || cast.typeCastParam().type().isEmpty()
+                || !(CommonUtils.getRawType(type) instanceof UnionTypeSymbol union)) {
+            return type;
+        }
+        String typeName = cast.typeCastParam().type().get().toSourceCode().strip();
+        String name = typeName.substring(typeName.lastIndexOf(':') + 1);
+        return union.memberTypeDescriptors().stream()
+                .filter(member -> member.getName().filter(name::equals).isPresent())
+                .findFirst()
+                .orElse(type);
     }
 
     /**

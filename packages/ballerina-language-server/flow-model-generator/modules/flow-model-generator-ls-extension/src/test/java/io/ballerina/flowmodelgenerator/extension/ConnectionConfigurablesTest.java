@@ -50,6 +50,7 @@ public class ConnectionConfigurablesTest {
     private RecordTypeSymbol config;
     private RecordTypeSymbol pool;
     private RecordTypeSymbol client;
+    private RecordTypeSymbol credentials;
     private TypeSymbol connection;
     private Symbol sharedUrl;
     private Symbol sharedSize;
@@ -64,6 +65,7 @@ public class ConnectionConfigurablesTest {
         config = record(model, "Config");
         pool = record(model, "Pool");
         client = record(model, "Client");
+        credentials = record(model, "Credentials");
         connection = model.moduleSymbols().stream()
                 .filter(symbol -> symbol instanceof TypeDefinitionSymbol
                         && symbol.getName().orElseThrow().equals("Connection"))
@@ -215,6 +217,16 @@ public class ConnectionConfigurablesTest {
                 false), "{serverAddress: {host: mongodbClientServerAddressHost}}");
         Assert.assertEquals(configurables.previews(), List.of(new Preview("connection", "serverAddress.host",
                 "mongodbClientServerAddressHost", "string", false, false, null)));
+    }
+
+    @Test
+    public void aFieldOfAUnionMemberWrittenWithACastIsConfigured() {
+        // Members of one shape can't be told apart by their fields, so the record source names the member in a cast.
+        ConnectionConfigurables configurables = new ConnectionConfigurables("c", Map.of(), symbol -> false, true);
+        Assert.assertEquals(configurables.rewrite("{auth: <ScramCredential>{username: \"u\"}}", "config", credentials,
+                false), "{auth: <ScramCredential>{username: cAuthUsername}}");
+        Assert.assertEquals(configurables.previews(), List.of(
+                new Preview("config", "auth.username", "cAuthUsername", "string", false, false, null)));
     }
 
     @Test

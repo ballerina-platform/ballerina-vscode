@@ -97,9 +97,16 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
     private static void updateUnionTypeConfig(UnionType unionType,
                                              MappingConstructorExpressionNode mappingConstructor) {
+        updateUnionTypeConfig(unionType, mappingConstructor, null);
+    }
+
+    private static void updateUnionTypeConfig(UnionType unionType,
+                                             MappingConstructorExpressionNode mappingConstructor,
+                                             String castMember) {
         List<Type> selectedTypes = new ArrayList<>();
         for (Type type : unionType.members) {
-            if (type instanceof RecordType recordType) {
+            if (type instanceof RecordType recordType
+                    && (castMember == null || castMember.equals(localName(recordType.name)))) {
                 updateTypeConfig(recordType, mappingConstructor);
             }
             if (type.selected) {
@@ -139,30 +146,8 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 break;
             }
 
-            ExpressionNode expr;
             if (specificFieldNode.valueExpr().isPresent()) {
-                expr = specificFieldNode.valueExpr().get();
-                if (expr instanceof MappingConstructorExpressionNode mapping) {
-                    if (matchingType instanceof RecordType rt) {
-                        updateTypeConfig(rt, mapping);
-                    } else if (matchingType instanceof UnionType ut) {
-                        updateUnionTypeConfig(ut, mapping);
-                    }
-                } else if (expr instanceof ListConstructorExpressionNode listExpr
-                        && matchingType instanceof ArrayType arrayType) {
-                    updateArrayTypeConfig(arrayType, listExpr);
-                } else {
-                    if (matchingType instanceof UnionType ut) {
-                        for (Type memberType : ut.members) {
-                            if (memberType.typeName.equals(sanitizeValue(expr.toSourceCode()))) {
-                                memberType.selected = true;
-                                break;
-                            }
-                        }
-                    }
-                    matchingType.value = expr.toSourceCode();
-                    matchingType.selected = true;
-                }
+                updateFieldValue(matchingType, specificFieldNode.valueExpr().get());
                 requiredFields.remove(fieldName);
             } else {
                 matchingType.value = fieldName;
@@ -175,6 +160,44 @@ public class TypeSymbolAnalyzerFromTypeModel {
         } else {
             recordType.selected = true;
         }
+    }
+
+    private static void updateFieldValue(Type field, ExpressionNode value) {
+        // The record source writes `<T>{...}` for a union member whose fields another member shares; T names it.
+        String castMember = castMemberName(value);
+        ExpressionNode expr = castMember == null ? value : ((TypeCastExpressionNode) value).expression();
+        if (expr instanceof MappingConstructorExpressionNode mapping) {
+            if (field instanceof RecordType rt) {
+                updateTypeConfig(rt, mapping);
+            } else if (field instanceof UnionType ut) {
+                updateUnionTypeConfig(ut, mapping, castMember);
+            }
+        } else if (expr instanceof ListConstructorExpressionNode listExpr && field instanceof ArrayType arrayType) {
+            updateArrayTypeConfig(arrayType, listExpr);
+        } else {
+            if (field instanceof UnionType ut) {
+                for (Type memberType : ut.members) {
+                    if (memberType.typeName.equals(sanitizeValue(expr.toSourceCode()))) {
+                        memberType.selected = true;
+                        break;
+                    }
+                }
+            }
+            field.value = expr.toSourceCode();
+            field.selected = true;
+        }
+    }
+
+    private static String castMemberName(ExpressionNode value) {
+        if (!(value instanceof TypeCastExpressionNode cast)
+                || !(cast.expression() instanceof MappingConstructorExpressionNode)) {
+            return null;
+        }
+        return cast.typeCastParam().type().map(type -> localName(type.toSourceCode().trim())).orElse(null);
+    }
+
+    private static String localName(String typeName) {
+        return typeName == null ? null : typeName.substring(typeName.lastIndexOf(':') + 1);
     }
 
     private static void updateArrayTypeConfig(ArrayType arrayType,
