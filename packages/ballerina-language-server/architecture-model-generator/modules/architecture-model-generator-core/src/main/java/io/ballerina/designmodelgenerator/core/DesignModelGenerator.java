@@ -898,6 +898,19 @@ public class DesignModelGenerator {
                         invalidWorkflowSendData, dependentServiceClasses);
             });
 
+            functionModel.usedModuleVariables.forEach(usedVariable -> {
+                IntermediateModel.FunctionModel initializer =
+                        intermediateModel.moduleHandlerInitializers.get(usedVariable);
+                if (initializer == null) {
+                    return;
+                }
+                if (!initializer.analyzed) {
+                    buildConnectionAndWorkflowGraph(intermediateModel, initializer, serviceModel);
+                }
+                extractFieldsFromFunctionModel(initializer, connections, workflows, workflowSendData,
+                        invalidWorkflowSendData, dependentServiceClasses);
+            });
+
             functionModel.dependentObjFuncs.forEach(dependentObjFunc -> {
                 if (serviceModel == null) {
                     return;

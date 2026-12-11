@@ -41,6 +41,7 @@ import io.ballerina.compiler.api.values.ConstantValue;
 import io.ballerina.compiler.syntax.tree.AssignmentStatementNode;
 import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.BlockStatementNode;
+import io.ballerina.compiler.syntax.tree.CaptureBindingPatternNode;
 import io.ballerina.compiler.syntax.tree.CheckExpressionNode;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
 import io.ballerina.compiler.syntax.tree.ClientResourceAccessActionNode;
@@ -497,10 +498,15 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private void recordAgentRunningFieldCall(MethodCallExpressionNode methodCallExpressionNode, String methodName) {
-        if (A2A_AGENT_RUNNING_METHODS.contains(methodName)
-                && methodCallExpressionNode.expression() instanceof FieldAccessExpressionNode fieldAccess
+        if (!A2A_AGENT_RUNNING_METHODS.contains(methodName)) {
+            return;
+        }
+        if (methodCallExpressionNode.expression() instanceof FieldAccessExpressionNode fieldAccess
                 && SELF.equals(fieldAccess.expression().toSourceCode().trim())) {
             this.currentFunctionModel.usedFields.add(fieldAccess.fieldName().toSourceCode().trim());
+        } else if (methodCallExpressionNode.expression() instanceof SimpleNameReferenceNode handler) {
+            // A handler shared by the services of an agent served over both bindings is a module variable.
+            this.currentFunctionModel.usedModuleVariables.add(handler.name().text().strip());
         }
     }
 
@@ -823,6 +829,7 @@ public class CodeAnalyzer extends NodeVisitor {
     @Override
     public void visit(ModuleVariableDeclarationNode moduleVariableDeclarationNode) {
         moduleVariableDeclarationNode.initializer().ifPresent(expr -> expr.accept(this));
+        recordModuleHandler(moduleVariableDeclarationNode);
         Optional<Symbol> symbol = this.semanticModel.symbol(moduleVariableDeclarationNode);
         if (symbol.isPresent()) {
             io.ballerina.tools.diagnostics.Location location = symbol.get().getLocation().get();
@@ -852,6 +859,36 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
             }
         }
+    }
+
+    /**
+     * Records the initializer of a module-level variable that is an {@code a2a:DefaultHandler}, visiting it as the
+     * initializer of a service field is visited, so the executor it creates is found.
+     */
+    private void recordModuleHandler(ModuleVariableDeclarationNode moduleVariableDeclarationNode) {
+        Optional<ExpressionNode> initializer = moduleVariableDeclarationNode.initializer();
+        if (initializer.isEmpty() || currentFunctionModel != null
+                || !(moduleVariableDeclarationNode.typedBindingPattern().bindingPattern()
+                instanceof CaptureBindingPatternNode capture)
+                || !isA2aDefaultHandler(moduleVariableDeclarationNode)) {
+            return;
+        }
+        String name = capture.variableName().text().strip();
+        IntermediateModel.FunctionModel handlerInitializer = new IntermediateModel.FunctionModel(name);
+        currentFunctionModel = handlerInitializer;
+        initializer.get().accept(this);
+        currentFunctionModel = null;
+        intermediateModel.moduleHandlerInitializers.put(name, handlerInitializer);
+    }
+
+    private boolean isA2aDefaultHandler(ModuleVariableDeclarationNode moduleVariableDeclarationNode) {
+        Optional<Symbol> symbol = semanticModel.symbol(moduleVariableDeclarationNode);
+        if (symbol.isEmpty() || !(symbol.get() instanceof VariableSymbol variable)) {
+            return false;
+        }
+        TypeSymbol raw = CommonUtils.getRawType(variable.typeDescriptor());
+        return raw instanceof ClassSymbol classSymbol && classSymbol.nameEquals("DefaultHandler")
+                && classSymbol.getModule().map(module -> "a2a".equals(module.id().moduleName())).orElse(false);
     }
 
     @Override

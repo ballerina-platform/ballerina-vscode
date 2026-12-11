@@ -46,6 +46,9 @@ public class IntermediateModel {
     protected final Map<String, Connection> connectionMap;
     protected final Map<String, Connection> uuidToConnectionMap;
     protected final Map<String, ServiceClassModel> serviceClassModelMap;
+    // the initializers of module-level A2A handlers, by variable name, so a service that calls one is linked to the
+    // agent its executor runs
+    protected final Map<String, FunctionModel> moduleHandlerInitializers;
     protected final Map<String, Workflow> workflowMap;
     protected final Map<String, Workflow> uuidToWorkflowMap;
     protected final Map<String, Activity> activityMap;
@@ -58,6 +61,7 @@ public class IntermediateModel {
         this.connectionMap = new HashMap<>();
         this.uuidToConnectionMap = new HashMap<>();
         this.serviceClassModelMap = new HashMap<>();
+        this.moduleHandlerInitializers = new HashMap<>();
         this.workflowMap = new HashMap<>();
         this.uuidToWorkflowMap = new HashMap<>();
         this.activityMap = new HashMap<>();
@@ -129,6 +133,8 @@ public class IntermediateModel {
         protected final Set<String> workflows = new HashSet<>();
         protected final Set<String> usedClasses = new HashSet<>();
         protected final Set<String> usedFields = new HashSet<>();
+        // module-level variables whose A2A handler runs the agent, by name
+        protected final Set<String> usedModuleVariables = new HashSet<>();
         // workflow uuid -> data event names sent via workflow:sendData
         protected final Map<String, Set<String>> workflowSendData = new HashMap<>();
         protected final Map<String, Set<String>> allDependentWorkflowSendData = new HashMap<>();
