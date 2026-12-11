@@ -190,6 +190,15 @@ jobs:
         with:
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
+      # Loads the built dist/extension.js, which the jest suites above never do (they run
+      # source), and drives its websocket bridge the way the WSO2 Integrator project form does.
+      # Catches bundle-only breakage such as wso2/product-integrator#3135.
+      - name: Smoke-test the extension bundle
+        working-directory: packages/ballerina-extension
+        env:
+          REQUIRE_EXTENSION_BUNDLE: "true"
+        run: node node_modules/jest/bin/jest.js --config jest.bundle.config.js --ci
+
       - name: Type-check test code
         # Test files are excluded from the emitting build and babel/ts-jest don't type-check
         # at run time, so this catches type errors in test code. Reports only test-file errors
