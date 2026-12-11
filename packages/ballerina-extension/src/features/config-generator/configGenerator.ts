@@ -111,15 +111,15 @@ export async function prepareAndGenerateConfig(
     const ignoreFile = path.join(packagePath, ".gitignore");
     const configFile = path.join(packagePath, BAL_CONFIG_FILE);
 
-    const hasWarnings = (
-        await checkConfigUpdateRequired(
-            ballerinaExtInstance,
-            packagePath
-        )).hasWarnings;
+    const { hasWarnings, checkFailed } = await checkConfigUpdateRequired(
+        ballerinaExtInstance,
+        packagePath
+    );
 
     if (!hasWarnings) {
         if (!isCommand && executeRun) {
-            executeRunCommand(ballerinaExtInstance, packagePath, isBi);
+            // A check that failed has not cleared the configurables, so the run checks them again.
+            executeRunCommand(ballerinaExtInstance, packagePath, isBi, !checkFailed);
         }
         return true;
     }
@@ -130,7 +130,7 @@ export async function prepareAndGenerateConfig(
 export async function checkConfigUpdateRequired(
     ballerinaExtInstance: BallerinaExtension,
     projectPath: string
-): Promise<{ hasWarnings: boolean }> {
+): Promise<{ hasWarnings: boolean; checkFailed?: boolean }> {
     try {
         const showLibraryConfigVariables = ballerinaExtInstance.showLibraryConfigVariables();
 
@@ -170,7 +170,7 @@ export async function checkConfigUpdateRequired(
         return { hasWarnings };
     } catch (error) {
         console.error('Error while checking config update requirement:', error);
-        return { hasWarnings: false };
+        return { hasWarnings: false, checkFailed: true };
     }
 }
 
@@ -250,7 +250,7 @@ export async function handleOnUnSetValues(packageName: string, packagePath: stri
         return false;
     } else if (!isCommand && result === ignoreButton) {
         if (executeRun) {
-            executeRunCommand(ballerinaExtInstance, packagePath, isBi);
+            executeRunCommand(ballerinaExtInstance, packagePath, isBi, true);
         }
         return true;
     }
@@ -258,7 +258,7 @@ export async function handleOnUnSetValues(packageName: string, packagePath: stri
 }
 
 
-async function executeRunCommand(ballerinaExtInstance: BallerinaExtension, filePath: string, isBi?: boolean) {
+async function executeRunCommand(ballerinaExtInstance: BallerinaExtension, filePath: string, isBi: boolean | undefined, configurablesChecked: boolean) {
     TracerMachine.startServer();
     if (ballerinaExtInstance.enabledRunFast() || isBi) {
         filePath = (await getCurrentBallerinaProject(filePath)).path;
@@ -267,7 +267,7 @@ async function executeRunCommand(ballerinaExtInstance: BallerinaExtension, fileP
             window.showErrorMessage("Project contains errors. Please fix them and try again.");
         } else {
             clearTerminal();
-            await startDebugging(Uri.file(filePath), false, true, true);
+            await startDebugging(Uri.file(filePath), { suggestTryit: true, noDebug: true, configurablesChecked });
         }
     } else {
         commands.executeCommand(PALETTE_COMMANDS.RUN_CMD, filePath);

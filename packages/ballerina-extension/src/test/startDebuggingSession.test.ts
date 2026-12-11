@@ -79,7 +79,7 @@ describe("startDebuggingSession", () => {
         const other = sessionFor("other", { type: "ballerina", name: "Other", request: "launch" });
         mockStart(true, [other]);
 
-        const session = await startDebuggingSession(uri, false, false, true);
+        const session = await startDebuggingSession(uri, { noDebug: true });
 
         expect(session?.id).toBe("ours");
         expect(disposed).toBe(1);
@@ -88,15 +88,15 @@ describe("startDebuggingSession", () => {
     it("returns undefined when no session starts", async () => {
         mockStart(false);
 
-        expect(await startDebuggingSession(uri, false, false, true)).toBeUndefined();
+        expect(await startDebuggingSession(uri, { noDebug: true })).toBeUndefined();
         expect(disposed).toBe(1);
     });
 
     it("launches the same configuration as startDebugging, plus its marker", async () => {
         mockStart(true);
 
-        await startDebugging(uri, false, true, true);
-        await startDebuggingSession(uri, false, true, true);
+        await startDebugging(uri, { suggestTryit: true, noDebug: true });
+        await startDebuggingSession(uri, { suggestTryit: true, noDebug: true });
 
         const [plain, marked] = launched;
         const { launchId, ...rest } = marked;
