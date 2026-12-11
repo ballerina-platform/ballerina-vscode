@@ -23,7 +23,7 @@ import { ExpressionProperty, AssistFlowChange, CreateConfigurableAction, FORM_FI
 import { Enclosing, FORM_SYSTEM_PROMPT, IDENTIFIER, NOT_EXPRESSIONS, buildFormPrompt, choices, declaredVariables, scopeNames, selectedKind } from "./prompts";
 import { AssistSite, checkExpression, describeEnclosing, describeType, stripSemicolon, subjectCode, withReferencedNodes } from "./context";
 import { LookupState, candidateImports, describeInScope, lookupTools, usagesTool } from "./tools";
-import { askUserTool, attemptFeedback, AttemptState, cannotDoTool, checkSlot, explainTool, failureOf, FLOW_CHANGE_INPUT, handOffRequestErrors, IMPORTS, newAttemptState, recordAttempt, secretInValue } from "./attempt";
+import { askUserTool, attemptFeedback, AttemptState, cannotDoTool, checkSlot, explainTool, failureOf, FLOW_CHANGE_INPUT, handOffRequestErrors, IMPORTS, newAttemptState, recordAttempt, restoreRedacted, secretInValue } from "./attempt";
 import { asDeclared, createFormConfigurableTool, namedIn } from "./configurable";
 import { runAssist, withEscalation } from "./run";
 import { AnthropicModel } from "../utils/ai-client";
@@ -217,6 +217,8 @@ function configurableTool(req: FormAssistRequest, run: FormRunState) {
 
 async function submitCandidate(req: FormAssistRequest, run: FormRunState, names: string[], candidate: FormCandidate): Promise<string> {
     candidate.values = mapValues(candidate.values, stripSemicolon);
+    // The code the model reads shows secrets as "<redacted>"; one it kept goes back before the checks read the value.
+    candidate.values = Object.fromEntries(Object.entries(candidate.values).map(([path, value]) => [path, restoreRedacted(value, slotAt(req, path)?.value ?? "")]));
     candidate.groups = mapValues(candidate.groups, (rows) => rows.map((row) => mapValues(row, stripSemicolon)));
     candidate.imports = candidateImports(allExpressions(candidate).join(" "), run, candidate.imports);
     // A configurable a value names is declared when the value lands.
