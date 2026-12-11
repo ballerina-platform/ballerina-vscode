@@ -187,12 +187,44 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
+// A zip ends with an end-of-central-directory record (signature PK\x05\x06) followed by a comment of at
+// most 65535 bytes, so a download cut short has no signature in its last 65557 bytes.
+function isCompleteZip(file: string): boolean {
+    const size = fs.statSync(file).size;
+    const length = Math.min(size, 65557);
+    const tail = Buffer.alloc(length);
+    const fd = fs.openSync(file, 'r');
+    try {
+        fs.readSync(fd, tail, 0, length, size - length);
+    } finally {
+        fs.closeSync(fd);
+    }
+    return tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) !== -1;
+}
+
+// downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
+// in the folder, so a file left by an interrupted download would otherwise be reused by every later test.
+function removeIncompleteVsixFiles(folder: string): void {
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.vsix'))) {
+        const fullPath = path.join(folder, file);
+        if (!isCompleteZip(fullPath)) {
+            console.warn(`Removing incomplete VSIX ${fullPath}`);
+            fs.rmSync(fullPath, { force: true });
+        }
+    }
+}
+
 async function prepareExtensionsForLaunch(profileName: string): Promise<string> {
     fs.mkdirSync(extensionsWorkRoot, { recursive: true });
     fs.mkdirSync(marketplaceExtensionsFolder, { recursive: true });
 
     // Ensure marketplace prerequisite VSIX is available locally.
-    await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    try {
+        await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    } finally {
+        removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    }
 
     const launchExtensionsFolder = path.join(extensionsWorkRoot, profileName);
     if (fs.existsSync(launchExtensionsFolder)) {

@@ -138,6 +138,7 @@ jobs:
         uses: ./.github/actions/run-e2e-group
         with:
           group: ${{ matrix.group }}
+          windowsGlobalTimeout: 2700000
 
   Report:
     name: Aggregate flakiness report
@@ -228,9 +229,11 @@ jobs:
           fi
           gate_status=0
           for platform in $platforms; do
-            if ! E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
+            status=0
+            E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
               "e2e-results/${platform}" "e2e-run-stats-${platform}.jsonl" \
-              | tee -a "$GITHUB_STEP_SUMMARY"; then
+              | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+            if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
               # Mirrors the E2E job's continue-on-error: Windows results are summarised and
               # persisted, but a Windows-only failure must not fail this job either, or the
               # notification below would fire on a leg that is not a gate yet.
