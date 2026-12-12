@@ -23,7 +23,7 @@ import { useContext, useEffect, useMemo, useReducer, useRef, useState, RefObject
 import { createPortal } from "react-dom";
 import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { RecordConfigView } from "./RecordConfigView";
-import { ChipExpressionEditorComponent, Context as FormContext, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
+import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
 import { ModalHeaderButton, ModalHeaderSlot } from "../../../../components/Modal";
 import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs, ShownFields } from "../Components/RecordFormView";
 import { RecordFormSkeleton } from "../../../../components/Skeletons";
@@ -466,7 +466,8 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
                     fileName={fileName}
                     targetLineRange={targetLineRange}
                     getHelperPane={fieldHelperPane}
-                    configuration={args.text ? new StringTemplateEditorConfig() : new ChipExpressionEditorDefaultConfiguration()}
+                    configuration={args.prompt ? new RawTemplateEditorConfig()
+                        : args.text ? new StringTemplateEditorConfig() : new ChipExpressionEditorDefaultConfiguration()}
                     // A literal shows as text; the model keeps it as is until the field is edited.
                     onNormalizeValue={setValue}
                     isExpandedVersion={false}
@@ -648,9 +649,14 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         setPromptEditTarget(null);
     };
 
+    // The form's prompt fields open the Prompt Editor here, over the modal.
+    const promptEditorAccess = useMemo(() => ({
+        openPromptEditor: (param: TypeField, onChange: () => void) => setPromptEditTarget({ param, onChange })
+    }), []);
+
     const promptField: FormField | null = promptEditTarget && {
         key: "instructions",
-        label: promptEditTarget.param.name || "Prompt",
+        label: formatMethodName(promptEditTarget.param.name ?? "") || "Prompt",
         type: "EXPRESSION",
         optional: promptEditTarget.param.optional ?? true,
         editable: true,
@@ -1616,7 +1622,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                         aria-label="Type"
                                         value={selectedMemberName}
                                         items={recordTypeField.recordTypeMembers.map((member) => ({
-                                            label: member.type,
+                                            id: member.type,
+                                            content: formatMethodName(member.type),
                                             value: member.type
                                         }))}
                                         sx={{ width: '100%' }}
@@ -1632,15 +1639,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                             {hasTooManyFieldsError ? (
                                 <Typography variant="body3">Record construction assistance is unavailable due to too many fields in the record type. Please switch to Expression mode.</Typography>
                             ) : selectedMemberName && recordModel?.length > 0 ? (
-                                <PromptFieldEditorContext.Provider
-                                    value={{ openPromptEditor: (param, onChange) => setPromptEditTarget({ param, onChange }) }}
-                                >
-                                    <RecordConfigView
-                                        recordModel={recordModel}
-                                        onModelChange={handleTreeModelChange}
-                                        query={treeQuery}
-                                    />
-                                </PromptFieldEditorContext.Provider>
+                                <RecordConfigView
+                                    recordModel={recordModel}
+                                    onModelChange={handleTreeModelChange}
+                                    query={treeQuery}
+                                />
                             ) : !isLoading ? (
                                 <Typography variant="body3">Record construction assistance is unavailable. Please switch to Expression mode.</Typography>
                             ) : null}
@@ -1662,6 +1665,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                             {/* The header holds the field's Copilot, so the editors below do not offer their own. */}
                             <FieldAssistContext.Provider value={undefined}>
                             {recordView === "form" ? (
+                                <PromptFieldEditorContext.Provider value={promptEditorAccess}>
                                 <FormContainer>
                                     {isLoading || adoptingConfigurables || syncingCode ? (
                                         <RecordFormSkeleton />
@@ -1676,7 +1680,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                             onStructureChange={handleFormStructureChange}
                                             renderExpressionEditor={(args) => (
                                                 <FieldExpressionEditor
-                                                    key={args.text ? `${args.id}:text` : args.id}
+                                                    key={args.prompt ? `${args.id}:prompt` : args.text ? `${args.id}:text` : args.id}
                                                     args={args}
                                                     fileName={fileName}
                                                     targetLineRange={targetLineRange}
@@ -1702,6 +1706,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                         <ErrorBanner errorMsg={formDiagnostics.map((d: any) => d.message).join(', ')} />
                                     )}
                                 </FormContainer>
+                                </PromptFieldEditorContext.Provider>
                             ) : (
                             <FieldProvider
                                     initialField={field ? {

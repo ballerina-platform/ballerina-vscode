@@ -19,12 +19,10 @@ import React, { useContext } from "react";
 
 import { TypeField } from "@wso2/ballerina-core";
 
-import { isModelProviderField, isOptionalParam, isPromptField, isRequiredParam } from "./utils";
+import { isOptionalParam, isRequiredParam } from "./utils";
 import { matchesQuery, TreeQuery } from "./TreeRow";
 
 import * as Types from "./Types";
-import PromptType from "./Types/PromptType";
-import ModelProviderType from "./Types/ModelProviderType";
 
 export interface ParameterBranchProps {
     parameters: TypeField[];
@@ -39,12 +37,6 @@ export interface TypeProps {
 }
 
 function typeComponent(param: TypeField): React.ComponentType<TypeProps> {
-    if (isPromptField(param)) {
-        return PromptType;
-    }
-    if (isModelProviderField(param)) {
-        return ModelProviderType;
-    }
     return (Types as any)[param.typeName] ?? Types.custom;
 }
 

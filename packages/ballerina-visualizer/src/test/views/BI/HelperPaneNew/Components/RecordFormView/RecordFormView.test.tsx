@@ -31,6 +31,7 @@ jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
     keywords: [] as string[],
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/optionality-utils"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/ai-utils"),
 }));
 
 // Stubbed so the assertions read plain inputs and selects, not toolkit web components.
@@ -62,6 +63,12 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
         }
     },
     TypeChip: ({ label }: any) => <span data-testid="type-chip">{label}</span>,
+    // The model provider picker lists the project's connections; here it is the value and a way to pick another.
+    NodeReferenceSelectEditor: ({ value, field, onChange }: any) => (
+        <select data-testid={`model-select-${field.key}`} value={value} onChange={(e) => onChange(e.target.value)}>
+            <option value="">-</option><option value="supportModel">supportModel</option><option value="otherModel">otherModel</option>
+        </select>
+    ),
     ModeToggle: ({ primaryLabel, secondaryLabel, secondary, onChange, testId }: any) => (
         <span data-testid={testId} data-secondary={String(secondary)}>
             <button type="button" data-testid={`${testId}-primary`} onClick={() => onChange(false)}>{primaryLabel}</button>
@@ -71,6 +78,7 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
 }));
 
 import { RecordFormView, ExpressionEditorArgs, ShownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
+import { PromptFieldEditorContext } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/PromptFieldEditorContext";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
 
 declare global {
@@ -118,8 +126,10 @@ describe("RecordFormView", () => {
     let onValueChange: jest.Mock;
     let onStructureChange: jest.Mock;
     let expressionEditors: ExpressionEditorArgs[];
+    let openPromptEditor: jest.Mock | undefined;
 
     beforeEach(() => {
+        openPromptEditor = undefined;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -136,15 +146,17 @@ describe("RecordFormView", () => {
     const render = (record: TypeField) => {
         act(() => {
             root.render(
-                <RecordFormView
-                    record={record}
-                    onValueChange={onValueChange}
-                    onStructureChange={onStructureChange}
-                    renderExpressionEditor={(args) => {
-                        expressionEditors.push(args);
-                        return <textarea data-testid={`expression-${args.id}`} defaultValue={args.value} />;
-                    }}
-                />
+                <PromptFieldEditorContext.Provider value={openPromptEditor && { openPromptEditor }}>
+                    <RecordFormView
+                        record={record}
+                        onValueChange={onValueChange}
+                        onStructureChange={onStructureChange}
+                        renderExpressionEditor={(args) => {
+                            expressionEditors.push(args);
+                            return <textarea data-testid={`expression-${args.id}`} defaultValue={args.value} />;
+                        }}
+                    />
+                </PromptFieldEditorContext.Provider>
             );
         });
     };
@@ -452,6 +464,51 @@ describe("RecordFormView", () => {
         render({ typeName: "record", name: "Config", selected: true, fields: [host] });
         expect(byTestId("record-form-field-host")).not.toBeNull();
         expect(byTestId("record-form-member-host")).toBeNull();
+    });
+
+    const aiField = (name: string, type: string, value?: string): TypeField => ({
+        typeName: "object", name, selected: true, optional: true, value,
+        typeInfo: { orgName: "ballerina", moduleName: "ai", name: type } as any,
+    });
+
+    it("edits an ai:Prompt as a prompt, with the Prompt Editor a click away", () => {
+        openPromptEditor = jest.fn();
+        const prompt = aiField("prompt", "Prompt", "`Summarize the chat.`");
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [prompt] });
+        expect(editorFor("prompt")).toMatchObject({ prompt: true, value: "`Summarize the chat.`" });
+
+        click(Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Open in Prompt Editor"))!);
+        expect(openPromptEditor).toHaveBeenCalledWith(prompt, expect.any(Function));
+        // The Prompt Editor writes the field, then says so: the record is written again and the field shows the edit.
+        prompt.value = "`Summarize it briefly.`";
+        act(() => openPromptEditor!.mock.calls[0][1]());
+        expect(onValueChange).toHaveBeenCalled();
+        expect(editorFor("prompt")?.value).toBe("`Summarize it briefly.`");
+    });
+
+    it("writes an ai:Prompt that is no raw template as an expression", () => {
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [aiField("prompt", "Prompt", "defaultPrompt")] });
+        expect(editorFor("prompt")?.prompt).toBe(false);
+        expect(container.textContent).not.toContain("Open in Prompt Editor");
+    });
+
+    it("picks an ai:ModelProvider from the project's model providers, or writes it as an expression", () => {
+        const model = aiField("model", "ModelProvider", "supportModel");
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [model] });
+        typeInto(byTestId("model-select-model")!, "otherModel");
+        expect(model.value).toBe("otherModel");
+
+        click(byTestId("record-form-mode-model-secondary")!);
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [model] });
+        expect(byTestId("model-select-model")).toBeNull();
+        expect(editorFor("model")?.value).toBe("otherModel");
+    });
+
+    it("opens an ai:ModelProvider on the default model provider as a pick, not an expression", () => {
+        render({ typeName: "record", name: "Overflow", selected: true,
+            fields: [aiField("model", "ModelProvider", "check ai:getDefaultModelProvider()")] });
+        expect(byTestId("model-select-model")).not.toBeNull();
+        expect(editorFor("model")).toBeUndefined();
     });
 
     it("adds and removes values of a list", () => {

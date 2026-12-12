@@ -39,7 +39,8 @@ export interface RecordChange {
 
 const label = (field: TypeField) => formatMethodName(field.name ?? "");
 
-const memberLabel = (union: TypeField) => formatMethodName(typeLabel(resolveUnion(union)));
+/** A type as a person picks it: a named type in words (`ProbeBasic` as Probe Basic), a built-in as written (`string[]`). */
+export const typeTitle = (type: TypeField) => type.typeInfo ? formatMethodName(typeLabel(type)) : typeLabel(type);
 
 // What the form shows for a field's value: a literal as typed, a list by its length, anything else as written.
 function shown(field: TypeField): string {
@@ -118,7 +119,7 @@ function changesWithin(earlier: TypeField, field: TypeField, path: string): Reco
     }
     if (field.typeName === "union" && unionMemberName(resolveUnion(earlier)) !== unionMemberName(resolveUnion(field))) {
         return [{
-            path, label: label(field), before: memberLabel(earlier), after: memberLabel(field),
+            path, label: label(field), before: typeTitle(resolveUnion(earlier)), after: typeTitle(resolveUnion(field)),
             removed: shownFields(sectionRecord(earlier)).map(label), restores: [path],
         }];
     }

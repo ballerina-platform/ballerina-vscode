@@ -42,8 +42,19 @@ export type FieldKind =
     | "record"
     /** An array: a list of items. */
     | "array"
+    /** An `ai:Prompt`: written as a prompt, or as an expression. */
+    | "prompt"
+    /** An `ai:ModelProvider`: one of the project's model providers, or an expression. */
+    | "modelProvider"
     /** Anything else: written as an expression. */
     | "expression";
+
+// Types of `ballerina/ai` with editors of their own, as the agent's forms have.
+const AI_FIELD_KINDS: Record<string, FieldKind> = { Prompt: "prompt", ModelProvider: "modelProvider" };
+
+const aiFieldKind = (field: TypeField): FieldKind | undefined =>
+    field.typeInfo?.orgName === "ballerina" && field.typeInfo?.moduleName === "ai"
+        ? AI_FIELD_KINDS[field.typeInfo.name] : undefined;
 
 /** The input a primitive field's literal mode uses; each pairs with Expression in the mode switch. */
 export type LiteralMode = "Text" | "Number" | "Boolean";
@@ -87,6 +98,10 @@ export function resolveUnion(union: TypeField): TypeField {
 }
 
 export function fieldKind(field: TypeField): FieldKind {
+    const aiKind = aiFieldKind(field);
+    if (aiKind) {
+        return aiKind;
+    }
     switch (field.typeName) {
         case "record":
             return holdsOwnExpression(field) ? "expression" : "record";

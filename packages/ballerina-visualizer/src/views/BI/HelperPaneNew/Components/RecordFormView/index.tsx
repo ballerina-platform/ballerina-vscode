@@ -21,9 +21,13 @@
 // the code view and the parent form follow whatever is typed here.
 
 import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from "react";
-import { TypeField } from "@wso2/ballerina-core";
+import { isDefaultModelProviderExpr, TypeField } from "@wso2/ballerina-core";
 import { Codicon, Dropdown, TextField } from "@wso2/ui-toolkit";
-import { formatMethodName, ModeToggle, StringTemplateEditorConfig, TypeChip } from "@wso2/ballerina-side-panel";
+import {
+    formatMethodName, FormField, ModeToggle, NodeReferenceSelectEditor, StringTemplateEditorConfig, TypeChip
+} from "@wso2/ballerina-side-panel";
+import { usePromptFieldEditor } from "../RecordConstructView/PromptFieldEditorContext";
+import { DEFAULT_MODEL_PROVIDER_ITEM } from "../../../../../utils/node-property-utils";
 import { cloneElement, resetFieldValues, selectUnionMember, unionMemberName, updateFieldsSelection } from "../RecordConstructView/utils";
 import {
     PrimitiveTypeName,
@@ -45,6 +49,7 @@ import {
     toStringLiteral,
     typeLabel,
 } from "./model";
+import { typeTitle } from "./changes";
 import {
     CardBody,
     CardHeader,
@@ -82,6 +87,8 @@ export interface ExpressionEditorArgs {
     field: TypeField;
     /** Typed as text, as a string template; a value from the Data Browser goes in as an interpolation. */
     text?: boolean;
+    /** Typed as a prompt, a raw template, as the agent's forms edit an `ai:Prompt`. */
+    prompt?: boolean;
 }
 
 /** What a field shows under its input, such as the configurable line of a connection's field. */
@@ -252,6 +259,10 @@ function FieldOfKind({ field, path, trail }: { field: TypeField; path: string; t
             return <ChoiceField field={field} path={path} />;
         case "primitive":
             return <PrimitiveField field={field} path={path} />;
+        case "prompt":
+            return <PromptField field={field} path={path} />;
+        case "modelProvider":
+            return <ModelProviderField field={field} path={path} />;
         default:
             return <ExpressionOnlyField field={field} path={path} />;
     }
@@ -364,6 +375,96 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
                 <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={field.name} />
             )}
             {renderFieldFooter?.({ field, path, isExpression: expression, value: expression ? "" : source })}
+            {renderChangeMark?.(path)}
+        </FieldBlock>
+    );
+}
+
+// A prompt typed as one is a raw template; anything else written for it is an expression.
+const isPromptTemplate = (source: string) => /^`[\s\S]*`$/.test(source.trim());
+// A model provider is picked by its connection's name; anything else is an expression.
+const IDENTIFIER = /^'?[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** A field's value, read and written on the field as source. */
+function useFieldValue(field: TypeField) {
+    const { onValueChange } = useFormView();
+    const source = typeof field.value === "string" ? field.value : "";
+    const write = (value: string) => {
+        field.value = value;
+        onValueChange();
+    };
+    return { source, write };
+}
+
+/** An `ai:Prompt`, as the agent's forms edit one: a prompt with the Prompt Editor a click away, or an expression. */
+function PromptField({ field, path }: { field: TypeField; path: string }) {
+    const { isExpression, setExpression, renderExpressionEditor, renderChangeMark } = useFormView();
+    const { source, write } = useFieldValue(field);
+    const promptEditor = usePromptFieldEditor();
+    // The Prompt Editor writes the field itself; the inline editor then starts again from what it wrote.
+    const [edits, countEdit] = useReducer((count: number) => count + 1, 0);
+    const prompt = !source.trim() || isPromptTemplate(source);
+    const expression = isExpression(path, () => !prompt);
+    const switchMode = (toExpression: boolean) => {
+        if (!toExpression && !prompt) {
+            write("");
+        }
+        setExpression(path, toExpression);
+    };
+    return (
+        <FieldBlock data-testid={`record-form-field-${path}`}>
+            <FieldHeader field={field}>
+                <ModeToggle primaryLabel="Prompt" secondaryLabel="Expression" secondary={expression} onChange={switchMode}
+                    testId={`record-form-mode-${path}`} />
+            </FieldHeader>
+            <React.Fragment key={edits}>
+                {renderExpressionEditor({ id: path, value: source, onChange: write, field, prompt: !expression })}
+            </React.Fragment>
+            {!expression && promptEditor && (
+                <LinkButton type="button" onClick={() => promptEditor.openPromptEditor(field, () => { write(field.value as string); countEdit(); })}>
+                    <Codicon name="edit" /> Open in Prompt Editor
+                </LinkButton>
+            )}
+            {renderChangeMark?.(path)}
+        </FieldBlock>
+    );
+}
+
+/** An `ai:ModelProvider`, as the agent's forms pick one: from the project's model providers, or as an expression. */
+function ModelProviderField({ field, path }: { field: TypeField; path: string }) {
+    const { isExpression, setExpression, renderExpressionEditor, renderChangeMark } = useFormView();
+    const { source, write } = useFieldValue(field);
+    const picked = !source.trim() || IDENTIFIER.test(source.trim()) || isDefaultModelProviderExpr(source.trim());
+    const expression = isExpression(path, () => !picked);
+    const switchMode = (toExpression: boolean) => {
+        if (!toExpression && !picked) {
+            write("");
+        }
+        setExpression(path, toExpression);
+    };
+    const selectField: FormField = {
+        key: path,
+        label: fieldLabel(field),
+        type: "ACTION_EXPRESSION",
+        // A field in the form is one the user is setting, as the agent's model provider is.
+        optional: false,
+        editable: true,
+        documentation: field.documentation ?? "",
+        value: source,
+        types: [{ fieldType: "ACTION_EXPRESSION", selected: true }],
+        enabled: true,
+        codedata: { searchNodesKind: "MODEL_PROVIDER", staticItems: [DEFAULT_MODEL_PROVIDER_ITEM] },
+    };
+    return (
+        <FieldBlock data-testid={`record-form-field-${path}`}>
+            <FieldHeader field={field}>
+                <ModeToggle primaryLabel="Select" secondaryLabel="Expression" secondary={expression} onChange={switchMode}
+                    testId={`record-form-mode-${path}`} />
+            </FieldHeader>
+            {expression
+                ? renderExpressionEditor({ id: path, value: source, onChange: write, field })
+                // One block, so its Create New link keeps the editor's own spacing rather than the form's gap.
+                : <div><NodeReferenceSelectEditor value={source} field={selectField} onChange={(value) => write(value)} /></div>}
             {renderChangeMark?.(path)}
         </FieldBlock>
     );
@@ -529,9 +630,6 @@ function deselect(field: TypeField) {
 const picksMember = (field: TypeField) =>
     field.typeName === "union" && (field.members ?? []).filter((member) => member.typeName !== "()").length > 1;
 
-// A named type reads as words (`ProbeBasic` as Probe Basic); a built-in one (`string[]`) as written.
-const memberLabel = (member: TypeField) => member.typeInfo ? formatMethodName(typeLabel(member)) : typeLabel(member);
-
 /** A union's member, picked where its fields are filled in. */
 function UnionMemberSelect({ field, label }: { field: TypeField; label: string }) {
     const { onStructureChange } = useFormView();
@@ -545,7 +643,7 @@ function UnionMemberSelect({ field, label }: { field: TypeField; label: string }
             id={`record-form-member-${field.name}`}
             aria-label={`${label} Type`}
             value={unionMemberName(selectedUnionMember(field))}
-            items={(field.members ?? []).map((member) => ({ content: memberLabel(member), value: unionMemberName(member) }))}
+            items={(field.members ?? []).map((member) => ({ content: typeTitle(member), value: unionMemberName(member) }))}
             sx={{ width: "100%" }}
             containerSx={{ width: "100%" }}
             onValueChange={pick}
