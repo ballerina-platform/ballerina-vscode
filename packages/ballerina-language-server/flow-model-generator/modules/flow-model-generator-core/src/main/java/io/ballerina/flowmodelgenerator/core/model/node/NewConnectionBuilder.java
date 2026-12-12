@@ -95,8 +95,9 @@ public class NewConnectionBuilder extends CallBuilder {
      */
     public static final String CONFIGURABLES_DATA_KEY = "configurables";
     private static final String TESTS = "tests";
+    // An included record is one argument when the source passes it whole, as `new ({connection: {...}})`.
     private static final Set<ParameterData.Kind> ARGUMENT_KINDS = Set.of(ParameterData.Kind.REQUIRED,
-            ParameterData.Kind.DEFAULTABLE, ParameterData.Kind.INCLUDED_FIELD);
+            ParameterData.Kind.DEFAULTABLE, ParameterData.Kind.INCLUDED_FIELD, ParameterData.Kind.INCLUDED_RECORD);
     private static final String DRIVER_SUB_PACKAGE = ".driver";
 
     /**
