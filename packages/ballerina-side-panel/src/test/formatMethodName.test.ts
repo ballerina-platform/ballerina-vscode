@@ -53,6 +53,13 @@ describe("formatMethodName", () => {
         expect(formatMethodName("USER_ID")).toBe("User ID");
     });
 
+    it("writes OAuth as one word, in its own casing", () => {
+        expect(formatMethodName("OAuth2ClientCredentialsGrantConfig")).toBe("OAuth2 Client Credentials Grant Config");
+        expect(formatMethodName("oauth2Config")).toBe("OAuth2 Config");
+        expect(formatMethodName("useOAuth")).toBe("Use OAuth");
+        expect(formatMethodName("OAuth2PasswordGrantConfig", { casing: "sentence" })).toBe("OAuth2 password grant config");
+    });
+
     it("keeps a bare all-caps acronym as-is", () => {
         expect(formatMethodName("HTTP")).toBe("HTTP");
     });
