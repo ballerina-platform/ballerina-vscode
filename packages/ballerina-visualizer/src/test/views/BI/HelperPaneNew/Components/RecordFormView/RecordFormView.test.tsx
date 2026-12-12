@@ -383,6 +383,77 @@ describe("RecordFormView", () => {
         expect(proxy.members!.some((member) => member.selected)).toBe(false);
     });
 
+    it("shows a record holding an expression of its own as that expression", () => {
+        const address: TypeField = {
+            typeName: "record", name: "address", selected: true, value: "homeAddress",
+            fields: [{ typeName: "string", name: "street" }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [address] });
+        expect(byTestId("record-form-section-address")).toBeNull();
+        expect(expressionEditors.find((args) => args.id === "address")?.value).toBe("homeAddress");
+    });
+
+    it("edits a union of a value and a list with the editor of the type picked for it", () => {
+        const scopes: TypeField = {
+            typeName: "union", name: "scopes", selected: true,
+            members: [
+                { typeName: "string" },
+                { typeName: "array", memberType: { typeName: "string" }, selected: true,
+                    elements: [{ typeName: "string", value: "\"a\"", selected: true }] },
+            ],
+        };
+        const record: TypeField = { typeName: "record", name: "Config", selected: true, fields: [scopes] };
+        render(record);
+        const picker = byTestId("record-form-member-scopes") as HTMLSelectElement;
+        expect(Array.from(picker.options).map((option) => option.text)).toEqual(["string", "string[]"]);
+        expect(byTestId("record-form-item-scopes[0]")).not.toBeNull();
+        typeInto(picker, "string");
+        render(record);
+        expect(scopes.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        expect(byTestId("record-form-section-scopes")).toBeNull();
+        expect(byTestId("record-form-field-scopes")).not.toBeNull();
+    });
+
+    it("tells two list types of a union apart", () => {
+        const lists: TypeField = {
+            typeName: "union", name: "lists", selected: true,
+            members: [
+                { typeName: "array", memberType: { typeName: "int" }, selected: true, elements: [] },
+                { typeName: "array", memberType: { typeName: "string" } },
+            ],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [lists] });
+        typeInto(byTestId("record-form-member-lists")!, "string[]");
+        expect(lists.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("shows () picked for an optional record as its type picker, with nothing to fill in", () => {
+        const keepAlive: TypeField = {
+            typeName: "union", name: "keepAlive", selected: true,
+            members: [
+                { typeName: "()", selected: true },
+                { typeName: "record", name: "KeepAliveConfig", fields: [{ typeName: "int", name: "idle", selected: true }] },
+            ],
+        };
+        render({ typeName: "record", name: "Options", selected: true, fields: [keepAlive] });
+        expect((byTestId("record-form-member-keepAlive") as HTMLSelectElement).value).toBe("()");
+        expect(byTestId("record-form-field-keepAlive.idle")).toBeNull();
+        expect(container.textContent).not.toContain("Select its fields");
+    });
+
+    it("shows () picked for an optional value as ()", () => {
+        const host: TypeField = { typeName: "union", name: "host", selected: true, members: [{ typeName: "string" }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [host] });
+        expect(editorFor("host")?.value).toBe("()");
+    });
+
+    it("offers no type to pick for a value that may be left out", () => {
+        const host: TypeField = { typeName: "union", name: "host", selected: true, members: [{ typeName: "string" }, { typeName: "()" }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [host] });
+        expect(byTestId("record-form-field-host")).not.toBeNull();
+        expect(byTestId("record-form-member-host")).toBeNull();
+    });
+
     it("adds and removes values of a list", () => {
         const record = connectionConfig();
         render(record);

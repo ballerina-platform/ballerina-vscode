@@ -22,6 +22,7 @@ import { TypeField } from "@wso2/ballerina-core";
 
 import { TypeProps } from "../../ParameterBranch";
 import { ParameterBranch } from "../../ParameterBranch";
+import ArrayType from "../ArrayType";
 import { MemberSelect, TreeChildren, TreeRow, useTreeOpen } from "../../TreeRow";
 import {
     getSelectedUnionMember,
@@ -33,6 +34,24 @@ import {
 } from "../../utils";
 import { holdsOwnExpression } from "../../utils/unionValue";
 import { fieldKind, typeLabel } from "../../../RecordFormView/model";
+
+// Members that need a row of their own to pick or fill in what they hold.
+const NESTED_MEMBERS = new Set(["union", "enum", "inclusion"]);
+
+const hasBranch = (member: TypeField | undefined) => member?.typeName === "record" ? member.fields?.length > 0
+    : member?.typeName === "array" ? !!member.memberType : NESTED_MEMBERS.has(member?.typeName ?? "");
+
+// The picked member hangs off the union's own row, which names its type: a record's fields, a list's items.
+function MemberBranch({ member, depth, onChange }: Omit<TypeProps, "param"> & { member: TypeField }) {
+    if (member.typeName === "array") {
+        return <ArrayType param={member} depth={depth} onChange={onChange} bodyOnly />;
+    }
+    return (
+        <TreeChildren>
+            <ParameterBranch parameters={member.typeName === "record" ? member.fields : [member]} depth={depth} onChange={onChange} />
+        </TreeChildren>
+    );
+}
 
 export default function UnionType(props: TypeProps) {
     const { param, depth, onChange } = props;
@@ -149,10 +168,8 @@ export default function UnionType(props: TypeProps) {
             ))}
         </MemberSelect>
     );
-    // A record member's fields hang off the union itself.
-    const children = isChoice || !parameter || ownExpression ? [] :
-        parameter.typeName === "record" ? parameter.fields ?? [] : [parameter];
-    const hasChildren = children.length > 0;
+    const member = isChoice || ownExpression ? undefined : parameter;
+    const hasChildren = hasBranch(member);
 
     return (
         <div data-testid="union-arg">
@@ -166,11 +183,7 @@ export default function UnionType(props: TypeProps) {
                 onOpen={(next) => paramSelected ? setOpen(next) : toggleParamCheck()}
                 checkTestId="arg-check"
             />
-            {paramSelected && open && hasChildren && (
-                <TreeChildren>
-                    <ParameterBranch parameters={children} depth={depth + 1} onChange={onChange} />
-                </TreeChildren>
-            )}
+            {paramSelected && open && hasChildren && <MemberBranch member={member} depth={depth + 1} onChange={onChange} />}
         </div>
     );
 }

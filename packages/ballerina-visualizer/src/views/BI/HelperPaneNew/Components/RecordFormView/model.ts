@@ -70,7 +70,8 @@ function isConstantMember(member: TypeField): boolean {
 /** The member a union's value comes from: the selected one, else the one the editor would show first. */
 export function selectedUnionMember(union: TypeField): TypeField | undefined {
     const members = union.members ?? [];
-    return members.find((member) => member.selected) ?? members[0];
+    return members.find((member) => member.selected)
+        ?? members.find((member) => member.typeName !== "()") ?? members[0];
 }
 
 /**
@@ -88,7 +89,7 @@ export function resolveUnion(union: TypeField): TypeField {
 export function fieldKind(field: TypeField): FieldKind {
     switch (field.typeName) {
         case "record":
-            return "record";
+            return holdsOwnExpression(field) ? "expression" : "record";
         case "enum":
             return "choice";
         case "array":
@@ -98,6 +99,10 @@ export function fieldKind(field: TypeField): FieldKind {
             if (resolved === field) {
                 return "choice";
             }
+            // () picked for an optional record keeps the record's section, to pick the record again from the form.
+            if (resolved.typeName === "()" && field.members.some((member) => member.typeName === "record")) {
+                return "record";
+            }
             const memberKind = fieldKind(resolved);
             // A union of records that holds an expression of its own, with no member chosen, is that expression:
             // generateUnionValue writes it before any member, so edits to a member's fields would be lost.
@@ -105,8 +110,9 @@ export function fieldKind(field: TypeField): FieldKind {
                 return "expression";
             }
             // A union's own value carries an expression or a literal (RecordValueGenerator writes it when
-            // the union is selected); a nested choice or array under a union is left to the tree.
-            return memberKind === "record" || memberKind === "primitive" ? memberKind : "expression";
+            // the union is selected); a nested choice under a union is left to the tree.
+            return memberKind === "record" || memberKind === "primitive" || memberKind === "array" ? memberKind
+                : "expression";
         }
         default:
             return isPrimitiveTypeName(field.typeName) ? "primitive" : "expression";
@@ -161,8 +167,7 @@ export function typeLabel(field: TypeField | undefined): string {
         case "enum":
             return field.typeInfo?.name ?? field.typeName;
         case "union":
-            return field.typeInfo?.name
-                ?? (field.members ?? []).map((member) => member.typeInfo?.name ?? member.typeName).join("|");
+            return field.typeInfo?.name ?? (field.members ?? []).map(typeLabel).join("|");
         default:
             return field.typeInfo?.name ?? field.typeName;
     }

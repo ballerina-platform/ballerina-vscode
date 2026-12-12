@@ -50,7 +50,7 @@ function shown(field: TypeField): string {
         case "choice":
             return choiceValue(field) ?? source;
         case "array": {
-            const count = field.elements?.length ?? 0;
+            const count = (field.typeName === "union" ? resolveUnion(field) : field).elements?.length ?? 0;
             return source || (count === 1 ? "1 Item" : `${count} Items`);
         }
         default:

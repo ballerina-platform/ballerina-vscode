@@ -123,7 +123,7 @@ describe("ParameterBranch on a readonly & record field", () => {
     });
 });
 
-describe("ParameterBranch on a union that holds an expression of its own", () => {
+describe("ParameterBranch on a field that holds an expression of its own", () => {
     let container: HTMLDivElement;
     let root: Root;
 
@@ -153,6 +153,18 @@ describe("ParameterBranch on a union that holds an expression of its own", () =>
         expect(proxy.value).toBe("defaultProxy");
     });
 
+    it("lists no fields under a record that holds one, so none is ticked behind it", () => {
+        const address: TypeField = {
+            typeName: "record", name: "address", selected: true, value: "homeAddress",
+            fields: [{ typeName: "string", name: "street" }],
+        };
+        act(() => {
+            root.render(<ParameterBranch parameters={[address]} depth={2} onChange={(): void => undefined} />);
+        });
+        expect(container.textContent).not.toContain("Street");
+        expect(address.fields![0].selected).toBeFalsy();
+    });
+
     it("still picks a member for a union that holds none", () => {
         const proxy: TypeField = {
             typeName: "union", name: "proxy", selected: true,
@@ -165,5 +177,87 @@ describe("ParameterBranch on a union that holds an expression of its own", () =>
             root.render(<ParameterBranch parameters={[proxy]} depth={2} onChange={(): void => undefined} />);
         });
         expect(proxy.members!.map((member) => !!member.selected)).toEqual([true, false]);
+    });
+});
+
+describe("ParameterBranch row names", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it("tick an optional record to fill it in, not to set it to ()", () => {
+        const keepAlive: TypeField = {
+            typeName: "union", name: "keepAlive", optional: true,
+            members: [{ typeName: "()" }, { typeName: "record", name: "KeepAliveConfig", fields: [] }],
+        };
+        act(() => {
+            root.render(<ParameterBranch parameters={[keepAlive]} depth={2} onChange={(): void => undefined} />);
+        });
+        act(() => (container.querySelector("button[title='keepAlive']") as HTMLButtonElement).click());
+        expect(keepAlive.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("tick and untick an optional field, as its box does", () => {
+        const host: TypeField = { typeName: "string", name: "host", optional: true, selected: true };
+        const name = () => container.querySelector("button[title='host']") as HTMLButtonElement;
+        act(() => {
+            root.render(<ParameterBranch parameters={[host]} depth={2} onChange={(): void => undefined} />);
+        });
+        act(() => name().click());
+        expect(host.selected).toBe(false);
+        act(() => name().click());
+        expect(host.selected).toBe(true);
+    });
+});
+
+// The picked member has no field name of its own, so a row for it read as a bare `*`.
+describe("ParameterBranch on a union of a value and a list of values", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const scopes = (picked: number): TypeField => ({
+        typeName: "union", name: "scopes", optional: true, selected: true,
+        members: [
+            { typeName: "string", selected: picked === 0 },
+            { typeName: "array", memberType: { typeName: "string" }, selected: picked === 1 },
+        ],
+    });
+    const render = (field: TypeField) => act(() => {
+        root.render(<ParameterBranch parameters={[field]} depth={2} onChange={(): void => undefined} />);
+    });
+    const bareStar = () => Array.from(container.querySelectorAll("*"))
+        .some((el) => el.children.length === 0 && el.textContent === "*");
+
+    it("adds the list's items right under the union's row, with no row for the member", () => {
+        render(scopes(1));
+        expect(container.textContent).toContain("Add string");
+        expect(bareStar()).toBe(false);
+    });
+
+    it("shows nothing under the union's row for a plain value", () => {
+        render(scopes(0));
+        expect(container.querySelectorAll('[data-testid="parameter-branch"]')).toHaveLength(1);
+        expect(bareStar()).toBe(false);
     });
 });

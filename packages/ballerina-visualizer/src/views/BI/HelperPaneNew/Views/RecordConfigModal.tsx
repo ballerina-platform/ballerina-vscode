@@ -289,7 +289,8 @@ export const FormContainer = styled.div({
     overflowY: 'auto',
     // Reaches the card's edge, so the scrollbar sits there rather than on the fields.
     marginRight: '-20px',
-    padding: '0 20px 4px 0'
+    // The type chip reaches 4px past its label's row; this keeps the first and last field's chip in view.
+    padding: '4px 20px 4px 0'
 });
 
 export const NotAFormMessage = styled.div({
@@ -548,14 +549,15 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [configurablePreviews, setConfigurablePreviews] = useState<Record<string, ConnectionConfigurablePreview>>({});
     // Why the last preview failed: shown on each line in place of names that would be stale.
     const [configurablesError, setConfigurablesError] = useState<string | undefined>(undefined);
-    // Whether a preview has answered: from then on, a value it gives no configurable shows no line.
-    const [previewAnswered, setPreviewAnswered] = useState(false);
+    // Each field's value when the last answered preview was asked for: a value it gives no configurable shows no line.
+    const [previewedValues, setPreviewedValues] = useState<Record<string, unknown> | undefined>(undefined);
     const [renaming, setRenaming] = useState<{ path: string; draft: string } | null>(null);
     const previewRequestIdRef = useRef(0);
     const configurablesRef = useRef(configurables);
     configurablesRef.current = configurables;
     const debouncedPreviewConfigurables = useRef(
-        debounce(async (recordValue: string, choices: ConnectionConfigurableChoices, parameter: string) => {
+        debounce(async (recordValue: string, choices: ConnectionConfigurableChoices, parameter: string,
+            fieldValues: Record<string, unknown>) => {
             const support = configurablesRef.current;
             if (!support) {
                 return;
@@ -580,7 +582,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                 return;
             }
             setConfigurablesError(undefined);
-            setPreviewAnswered(true);
+            setPreviewedValues(fieldValues);
             // The preview covers every argument of the connection; this modal edits one of them.
             const byPath: Record<string, ConnectionConfigurablePreview> = {};
             (response?.configurables ?? [])
@@ -1061,7 +1063,9 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         }
         const send = choicesToSend(record, configurableChoices, configurables.newConnection, isExpressionPath);
         configurables.onChoicesChange(send, configurableChoices);
-        debouncedPreviewConfigurables(localExpressionValue, send, field?.key ?? recordTypeField.key);
+        const fieldValues = Object.fromEntries(
+            configurableFields(record).map(({ path, field: child }) => [path, child.value]));
+        debouncedPreviewConfigurables(localExpressionValue, send, field?.key ?? recordTypeField.key, fieldValues);
     }, [configurableChoices, localExpressionValue, modelRevision, modeRevision, recordModel]);
 
     useEffect(() => () => debouncedPreviewConfigurables.cancel(), []);
@@ -1137,7 +1141,9 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         // them no configurable: a checked line would say they move to Config.toml. An empty field has none yet either,
         // but keeps its line, so a required one can be left out of Config.toml before anything is typed.
         const typed = typeof args.field.value === "string" && args.field.value.trim() !== "";
-        if (previewAnswered && !configurablesError && !preview && !editing && typed) {
+        // A value typed since the last preview keeps its line until a preview for it answers.
+        const previewed = previewedValues !== undefined && previewedValues[args.path] === args.field.value;
+        if (previewed && !configurablesError && !preview && !editing && typed) {
             return null;
         }
         return (

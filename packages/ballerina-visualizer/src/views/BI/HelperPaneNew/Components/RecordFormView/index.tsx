@@ -345,6 +345,7 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
                     testId={`record-form-mode-${path}`}
                 />
             </FieldHeader>
+            {!expression && picksMember(field) && <UnionMemberSelect field={field} label={fieldLabel(field)} />}
             {expression ? (
                 renderExpressionEditor({ id: path, value: source, onChange: write, field })
             ) : literalMode === "Boolean" ? (
@@ -487,7 +488,9 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
 /** A type the form has no input for, such as a map or an object: written as an expression. */
 function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }) {
     const { renderExpressionEditor, renderChangeMark, onValueChange } = useFormView();
-    const source = typeof field.value === "string" ? field.value : "";
+    // A union with () picked holds () without text of its own; RecordValueGenerator writes it from the member.
+    const nilPicked = field.typeName === "union" && resolveUnion(field).typeName === "()";
+    const source = (typeof field.value === "string" ? field.value : "") || (nilPicked ? "()" : "");
     return (
         <FieldBlock data-testid={`record-form-field-${path}`}>
             <FieldHeader field={field} />
@@ -522,6 +525,13 @@ function deselect(field: TypeField) {
     });
 }
 
+/** Whether a union offers a choice of type: `string|string[]` does, `string?` is a string that may be left out. */
+const picksMember = (field: TypeField) =>
+    field.typeName === "union" && (field.members ?? []).filter((member) => member.typeName !== "()").length > 1;
+
+// A named type reads as words (`ProbeBasic` as Probe Basic); a built-in one (`string[]`) as written.
+const memberLabel = (member: TypeField) => member.typeInfo ? formatMethodName(typeLabel(member)) : typeLabel(member);
+
 /** A union's member, picked where its fields are filled in. */
 function UnionMemberSelect({ field, label }: { field: TypeField; label: string }) {
     const { onStructureChange } = useFormView();
@@ -535,7 +545,7 @@ function UnionMemberSelect({ field, label }: { field: TypeField; label: string }
             id={`record-form-member-${field.name}`}
             aria-label={`${label} Type`}
             value={unionMemberName(selectedUnionMember(field))}
-            items={(field.members ?? []).map((member) => ({ content: formatMethodName(typeLabel(member)), value: unionMemberName(member) }))}
+            items={(field.members ?? []).map((member) => ({ content: memberLabel(member), value: unionMemberName(member) }))}
             sx={{ width: "100%" }}
             containerSx={{ width: "100%" }}
             onValueChange={pick}
@@ -587,7 +597,7 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
             )}
             {renderChangeMark?.(path)}
             {fields.length === 0 ? (
-                <FieldDescription>Select its fields on the left.</FieldDescription>
+                record.typeName !== "()" && <FieldDescription>Select its fields on the left.</FieldDescription>
             ) : (
                 <RecordFields>
                     {fields.map((child) => (
@@ -606,15 +616,17 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
     const { isExpression, setExpression, forgetItem, forgetItems, renderExpressionEditor, renderChangeMark, onValueChange,
         onStructureChange } = useFormView();
     const [open, setOpen] = useState(true);
-    const memberType = field.memberType;
+    // A union such as `string|string[]` keeps its items on the array member; its own value stays on the union.
+    const list = field.typeName === "union" ? resolveUnion(field) : field;
+    const memberType = list.memberType;
     const itemKind = memberType ? fieldKind(memberType) : "expression";
-    const elements = field.elements ?? [];
+    const elements = list.elements ?? [];
     const source = typeof field.value === "string" ? field.value : "";
     const expression = isExpression(path, () => elements.length === 0 && source.trim() !== "" && source.trim() !== "[]");
 
     const setElements = (next: TypeField[]) => {
-        field.elements = next;
-        field.selected = true;
+        list.elements = next;
+        list.selected = true;
         onStructureChange();
     };
 
@@ -666,7 +678,7 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
                             id: path,
                             value: source,
                             onChange: (value) => {
-                                field.elements = [];
+                                list.elements = [];
                                 forgetItems(path);
                                 field.value = value;
                                 onValueChange();
@@ -675,6 +687,7 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
                         })
                     ) : (
                         <>
+                            {picksMember(field) && <UnionMemberSelect field={field} label={fieldLabel(field)} />}
                             {elements.map((element, index) => {
                                 const elementPath = itemPath(path, index);
                                 const remove = () => {

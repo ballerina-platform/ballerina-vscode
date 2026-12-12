@@ -22,6 +22,7 @@ import { TypeProps } from "../../ParameterBranch";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { TreeChildren, TreeRow, useTreeOpen } from "../../TreeRow";
 import { isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
+import { holdsOwnExpression } from "../../utils/unionValue";
 import { typeLabel } from "../../../RecordFormView/model";
 
 export default function RecordType(props: TypeProps) {
@@ -33,7 +34,7 @@ export default function RecordType(props: TypeProps) {
 
     const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
     const [open, setOpen] = useTreeOpen(param);
-    const hasFields = param.fields?.length > 0;
+    const hasFields = param.fields?.length > 0 && !holdsOwnExpression(param);
 
     const toggleParamCheck = () => {
         if (!requiredParam) {

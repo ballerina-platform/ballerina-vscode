@@ -133,6 +133,8 @@ const Info = styled.span`
     width: 16px;
     height: 16px;
     margin-inline-start: -4px;
+    /* The font draws the glyph 1px above the centre of its box; this lines it up with the name. */
+    transform: translateY(1px);
     color: var(--vscode-list-deemphasizedForeground);
     opacity: 0;
     @media (prefers-reduced-motion: no-preference) {
@@ -247,8 +249,8 @@ interface TreeRowProps {
 export function TreeRow({ param, checked, required, onToggle, type, open, onOpen, checkTestId }: TreeRowProps) {
     const label = treeLabel(param);
     const expandable = open !== undefined;
-    // The name includes the field; once included, it folds or opens the field's children instead.
-    const onLabel = !checked ? onToggle : expandable ? () => onOpen?.(!open) : undefined;
+    // The name does what the box does; a required field's box can't change, so its name folds the field instead.
+    const onLabel = !required ? onToggle : expandable ? () => onOpen?.(!open) : undefined;
     return (
         <Node>
             <Box

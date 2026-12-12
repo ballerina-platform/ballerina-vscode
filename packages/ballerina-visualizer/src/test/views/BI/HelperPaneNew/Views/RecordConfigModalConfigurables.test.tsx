@@ -725,6 +725,14 @@ describe.each([
         expect(byTestId("record-form-configurable-name-auth.token")?.textContent).toBe("salesforceClientAuthToken1");
     });
 
+    it("keeps a field's line while a value typed into it waits for its preview", async () => {
+        await typeBaseUrl("");
+        // The preview of the typed value never answers, so the line rests on the empty value's preview alone.
+        support.preview = () => new Promise(() => undefined);
+        await typeBaseUrl("https://new");
+        expect(byTestId("record-form-configurable-baseUrl")).not.toBeNull();
+    });
+
     it("keeps an empty required field's line checked, so it can be left out of Config.toml before typing", async () => {
         await typeBaseUrl("");
         expect(byTestId("record-form-configurable-baseUrl")).not.toBeNull();
