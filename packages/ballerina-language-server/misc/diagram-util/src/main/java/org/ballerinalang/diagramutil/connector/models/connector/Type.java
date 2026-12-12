@@ -37,6 +37,7 @@ import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.compiler.api.symbols.SymbolKind;
 import io.ballerina.compiler.api.symbols.TableTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeDefinitionSymbol;
+import io.ballerina.compiler.api.symbols.TypeDescKind;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.UnionTypeSymbol;
@@ -303,12 +304,6 @@ public class Type {
         return null;
     }
 
-    public static void completeVisitedTypeEntry(String typeName, Type typeNode) {
-        VisitedType visitedType = visitedTypeMap.get().get(typeName);
-        visitedType.setCompleted(true);
-        visitedType.setTypeNode(typeNode);
-    }
-
     public static Type fromSemanticSymbol(Symbol symbol) {
         return fromSemanticSymbol(symbol, null);
     }
@@ -334,16 +329,15 @@ public class Type {
             type = getEnumType(typeReferenceTypeSymbol, symbol, documentationMap, semanticModel, packageName);
         } else if (symbol instanceof RecordTypeSymbol recordTypeSymbol) {
             String typeName = String.valueOf(recordTypeSymbol.hashCode());
-            VisitedType visitedType = getVisitedType(typeName);
-            if (visitedType != null) {
-                return getAlreadyVisitedType(symbol, typeName, visitedType, false);
+            if (getVisitedType(typeName) != null) {
+                return getAlreadyVisitedType(symbol, typeName);
             } else {
                 if (typeName.contains("record {")) {
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
                 } else {
                     visitedTypeMap.get().put(typeName, new VisitedType());
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
-                    completeVisitedTypeEntry(typeName, type);
+                    visitedTypeMap.get().remove(typeName);
                 }
             }
         } else if (symbol instanceof ArrayTypeSymbol arrayTypeSymbol) {
@@ -363,13 +357,12 @@ public class Type {
                     semanticModel, packageName));
         } else if (symbol instanceof UnionTypeSymbol unionSymbol) {
             String typeName = String.valueOf(unionSymbol.hashCode());
-            VisitedType visitedType = getVisitedType(typeName);
-            if (visitedType != null) {
-                return getAlreadyVisitedType(symbol, typeName, visitedType, true);
+            if (getVisitedType(typeName) != null) {
+                return getAlreadyVisitedType(symbol, typeName);
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getUnionType(unionSymbol, documentationMap, semanticModel, packageName);
-                completeVisitedTypeEntry(typeName, type);
+                visitedTypeMap.get().remove(typeName);
             }
         } else if (symbol instanceof ErrorTypeSymbol errSymbol) {
             ErrorType errType = new ErrorType();
@@ -380,13 +373,12 @@ public class Type {
             type = errType;
         } else if (symbol instanceof IntersectionTypeSymbol intersectionTypeSymbol) {
             String typeName = String.valueOf(intersectionTypeSymbol.hashCode());
-            VisitedType visitedType = getVisitedType(typeName);
-            if (visitedType != null) {
-                return getAlreadyVisitedType(symbol, typeName, visitedType, false);
+            if (getVisitedType(typeName) != null) {
+                return getAlreadyVisitedType(symbol, typeName);
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getIntersectionType(intersectionTypeSymbol, documentationMap, semanticModel, packageName);
-                completeVisitedTypeEntry(typeName, type);
+                visitedTypeMap.get().remove(typeName);
             }
         } else if (symbol instanceof StreamTypeSymbol streamTypeSymbol) {
             type = getStreamType(streamTypeSymbol, documentationMap, semanticModel, packageName);
@@ -420,11 +412,7 @@ public class Type {
             }
             type = fromSemanticSymbol(variableSymbol.typeDescriptor(), documentationMap, semanticModel, packageName);
         } else if (symbol instanceof TypeSymbol typeSymbol) {
-            String typeName = typeSymbol.signature();
-            if (typeName.startsWith("\"") && typeName.endsWith("\"")) {
-                typeName = typeName.substring(1, typeName.length() - 1);
-            }
-            type = new PrimitiveType(typeName);
+            type = getLeafType(typeSymbol);
         } else if (symbol instanceof EnumSymbol enumSymbol) {
             type = getEnumType(enumSymbol, documentationMap, semanticModel, packageName);
         } else if (symbol instanceof TypeDefinitionSymbol typeDefinitionSymbol) {
@@ -440,30 +428,22 @@ public class Type {
         return type;
     }
 
-    private static Type getAlreadyVisitedType(Symbol symbol, String typeName, VisitedType visitedType,
-                                              boolean getClone) {
-        if (visitedType.isCompleted()) {
-            Type existingType = visitedType.getTypeNode();
-            if (getClone) {
-                if (existingType instanceof UnionType unionType) {
-                    return new UnionType(unionType);
-                }
-                return new Type(existingType.getName(), existingType.getTypeName(), existingType.isOptional(),
-                        existingType.getTypeInfo(), existingType.isDefaultable(), existingType.getDefaultValue(),
-                        existingType.getDisplayAnnotation(), existingType.getDocumentation());
-            }
-            if (existingType instanceof RecordType recordType) {
-                return new RecordType(recordType);
-            }
-            if (existingType instanceof IntersectionType intersectionType) {
-                return new IntersectionType(intersectionType);
-            }
-            return existingType;
-        } else {
-            Type type = new Type();
-            setTypeInfo(typeName, symbol, type);
-            return type;
+    private static Type getLeafType(TypeSymbol typeSymbol) {
+        String signature = typeSymbol.signature();
+        boolean stringLiteral = signature.startsWith("\"") && signature.endsWith("\"");
+        Type type = new PrimitiveType(stringLiteral ? signature.substring(1, signature.length() - 1) : signature);
+        // A singleton's one value, as source: the name drops a string's quotes, so `2` and `"2"` would read alike.
+        if (typeSymbol.typeKind() == TypeDescKind.SINGLETON) {
+            type.defaultValue = signature;
         }
+        return type;
+    }
+
+    // Reached again while still being built: a recursive reference, so a bare node stands in for it.
+    private static Type getAlreadyVisitedType(Symbol symbol, String typeName) {
+        Type type = new Type();
+        setTypeInfo(typeName, symbol, type);
+        return type;
     }
 
     private static Type getIntersectionType(IntersectionTypeSymbol intersectionTypeSymbol,
@@ -512,6 +492,7 @@ public class Type {
             Type semanticSymbol = fromSemanticSymbol(member.typeDescriptor(), documentationMap, semanticModel,
                     packageName);
             if (semanticSymbol != null) {
+                semanticSymbol.setName(member.getName().orElse(null));
                 fields.add(semanticSymbol);
             }
         });
@@ -585,17 +566,8 @@ public class Type {
                                     Map<String, String> documentationMap, SemanticModel semanticModel,
                                     String packageName) {
         Type type;
-        if (typeReferenceTypeSymbol.definition().kind().equals(SymbolKind.ENUM)) {
-            List<Type> fields = new ArrayList<>();
-            ((UnionTypeSymbol) typeReferenceTypeSymbol.typeDescriptor()).memberTypeDescriptors()
-                    .forEach(typeSymbol -> {
-                        Type semanticSymbol = fromSemanticSymbol(typeSymbol, documentationMap, semanticModel,
-                                packageName);
-                        if (semanticSymbol != null) {
-                            fields.add(semanticSymbol);
-                        }
-                    });
-            type = new EnumType(fields);
+        if (typeReferenceTypeSymbol.definition() instanceof EnumSymbol enumSymbol) {
+            type = getEnumType(enumSymbol, documentationMap, semanticModel, packageName);
         } else {
             type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), documentationMap, semanticModel,
                     packageName);
@@ -634,7 +606,7 @@ public class Type {
         if (fieldSymbol.getModule().isPresent()) {
             ModuleID moduleID = fieldSymbol.getModule().get().id();
             String org = moduleID.orgName();
-            String pkgName = packageName != null ? packageName : moduleID.packageName();
+            String pkgName = moduleID.packageName();
             String version = moduleID.version();
 
             Optional<Package> packageOpt = PackageUtil.resolveModulePackage(org, pkgName,

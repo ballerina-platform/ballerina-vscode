@@ -67,8 +67,7 @@
                             "defaultable": true,
                             "documentation": "The host address of the MongoDB server",
                             "isRestType": false,
-                            "value": "\"localhost\"",
-                            "selected": true
+                            "selected": false
                           },
                           {
                             "name": "port",
@@ -77,8 +76,7 @@
                             "defaultable": true,
                             "documentation": "The port of the MongoDB server",
                             "isRestType": false,
-                            "value": "27017",
-                            "selected": true
+                            "selected": false
                           }
                         ],
                         "hasRestType": false,
@@ -119,6 +117,7 @@
                           "typeName": "PLAIN",
                           "optional": false,
                           "defaultable": true,
+                          "defaultValue": "\"PLAIN\"",
                           "documentation": "The authentication mechanism to use",
                           "isRestType": false,
                           "selected": false
@@ -172,6 +171,7 @@
                           "typeName": "SCRAM_SHA_1",
                           "optional": false,
                           "defaultable": true,
+                          "defaultValue": "\"SCRAM_SHA_1\"",
                           "documentation": "The authentication mechanism to use",
                           "isRestType": false,
                           "selected": false
@@ -228,6 +228,7 @@
                           "typeName": "SCRAM_SHA_256",
                           "optional": false,
                           "defaultable": true,
+                          "defaultValue": "\"SCRAM_SHA_256\"",
                           "documentation": "The authentication mechanism to use",
                           "isRestType": false,
                           "selected": false
@@ -281,6 +282,7 @@
                           "typeName": "MONGODB_X509",
                           "optional": false,
                           "defaultable": true,
+                          "defaultValue": "\"MONGODB_X509\"",
                           "documentation": "The authentication mechanism to use",
                           "isRestType": false,
                           "selected": false
@@ -316,6 +318,7 @@
                           "typeName": "GSSAPI",
                           "optional": false,
                           "defaultable": true,
+                          "defaultValue": "\"GSSAPI\"",
                           "documentation": "The authentication mechanism to use",
                           "isRestType": false,
                           "selected": false
@@ -398,37 +401,47 @@
             {
               "members": [
                 {
+                  "name": "SNAPSHOT",
                   "typeName": "snapshot",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"snapshot\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "LINEARIZABLE",
                   "typeName": "linearizable",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"linearizable\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "MAJORITY",
                   "typeName": "majority",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"majority\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "AVAILABLE",
                   "typeName": "available",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"available\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "LOCAL",
                   "typeName": "local",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"local\"",
                   "isRestType": false,
                   "selected": false
                 }

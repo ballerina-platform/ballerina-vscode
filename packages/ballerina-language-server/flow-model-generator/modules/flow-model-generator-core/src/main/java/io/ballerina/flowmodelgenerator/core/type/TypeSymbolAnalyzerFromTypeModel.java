@@ -20,15 +20,19 @@ package io.ballerina.flowmodelgenerator.core.type;
 
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.Symbol;
+import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
+import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
 import org.ballerinalang.diagramutil.connector.models.connector.Type;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ArrayType;
+import org.ballerinalang.diagramutil.connector.models.connector.types.EnumType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.IntersectionType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.RecordType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.UnionType;
@@ -172,20 +176,49 @@ public class TypeSymbolAnalyzerFromTypeModel {
             } else if (field instanceof UnionType ut) {
                 updateUnionTypeConfig(ut, mapping, castMember);
             }
-        } else if (expr instanceof ListConstructorExpressionNode listExpr && field instanceof ArrayType arrayType) {
-            updateArrayTypeConfig(arrayType, listExpr);
+        } else if (expr instanceof ListConstructorExpressionNode listExpr && listType(field) instanceof ArrayType at) {
+            updateArrayTypeConfig(at, listExpr);
+            field.selected = true;
         } else {
-            if (field instanceof UnionType ut) {
-                for (Type memberType : ut.members) {
-                    if (memberType.typeName.equals(sanitizeValue(expr.toSourceCode()))) {
-                        memberType.selected = true;
-                        break;
-                    }
-                }
-            }
-            field.value = expr.toSourceCode();
+            selectMember(field, expr);
+        }
+        // Whatever the model can't hold field by field (a map, json, extra keys, a recursive record) is kept as is.
+        if (!field.selected) {
+            field.value = value.toSourceCode();
             field.selected = true;
         }
+    }
+
+    // The array a list fills: the field itself, or the array member of a union such as `string|string[]`.
+    private static Type listType(Type field) {
+        return field instanceof UnionType ut
+                ? ut.members.stream().filter(ArrayType.class::isInstance).findFirst().orElse(null) : field;
+    }
+
+    // The member a value names (a constant, an enum member) or, for a literal, the member of its type.
+    private static void selectMember(Type field, ExpressionNode expr) {
+        String literal = sanitizeValue(expr.toSourceCode());
+        String literalType = literalType(expr);
+        List<Type> members = field instanceof UnionType ut ? ut.members
+                : field instanceof EnumType et ? et.members : List.of();
+        members.stream().filter(m -> literal.equals(m.typeName) || localName(literal).equals(m.name)
+                        || literalType.equals(m.typeName))
+                .findFirst().ifPresent(m -> m.selected = true);
+    }
+
+    private static String literalType(ExpressionNode expr) {
+        return switch (expr.kind()) {
+            case STRING_LITERAL, STRING_TEMPLATE_EXPRESSION -> "string";
+            case BOOLEAN_LITERAL -> "boolean";
+            case NUMERIC_LITERAL -> numericType(((BasicLiteralNode) expr).literalToken());
+            default -> "";
+        };
+    }
+
+    private static String numericType(Token literal) {
+        boolean floating = literal.kind() == SyntaxKind.DECIMAL_FLOATING_POINT_LITERAL_TOKEN
+                || literal.kind() == SyntaxKind.HEX_FLOATING_POINT_LITERAL_TOKEN;
+        return !floating ? "int" : literal.text().matches(".*[dD]") ? "decimal" : "float";
     }
 
     private static String castMemberName(ExpressionNode value) {

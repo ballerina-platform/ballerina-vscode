@@ -30,6 +30,7 @@
                   "typeName": "AUTO",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"AUTO\"",
                   "isRestType": false,
                   "selected": false
                 },
@@ -37,6 +38,7 @@
                   "typeName": "ALWAYS",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"ALWAYS\"",
                   "isRestType": false,
                   "selected": false
                 },
@@ -44,6 +46,7 @@
                   "typeName": "NEVER",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"NEVER\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -100,6 +103,7 @@
               "typeName": "AUTO",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"AUTO\"",
               "isRestType": false,
               "selected": false
             },
@@ -107,6 +111,7 @@
               "typeName": "ALWAYS",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"ALWAYS\"",
               "isRestType": false,
               "selected": true
             },
@@ -114,6 +119,7 @@
               "typeName": "NEVER",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"NEVER\"",
               "isRestType": false,
               "selected": false
             }
@@ -760,9 +766,11 @@
                                   {
                                     "members": [
                                       {
+                                        "name": "LRU",
                                         "typeName": "LRU",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"LRU\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -820,16 +828,20 @@
                                   {
                                     "members": [
                                       {
+                                        "name": "HTTP_1_1",
                                         "typeName": "HTTP_1_1",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"HTTP_1_1\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
                                       {
+                                        "name": "HTTP_2",
                                         "typeName": "HTTP_2",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"HTTP_2\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -1061,6 +1073,7 @@
                                         "typeName": "RSA",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"RSA\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1068,6 +1081,7 @@
                                         "typeName": "ML-KEM-768",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"ML-KEM-768\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1075,6 +1089,7 @@
                                         "typeName": "ML-DSA-65",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"ML-DSA-65\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -1331,9 +1346,11 @@
                           {
                             "members": [
                               {
+                                "name": "LRU",
                                 "typeName": "LRU",
                                 "optional": false,
                                 "defaultable": false,
+                                "defaultValue": "\"LRU\"",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -1526,9 +1543,11 @@
                           {
                             "members": [
                               {
+                                "name": "LRU",
                                 "typeName": "LRU",
                                 "optional": false,
                                 "defaultable": false,
+                                "defaultValue": "\"LRU\"",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -1595,16 +1614,20 @@
                           {
                             "members": [
                               {
+                                "name": "HTTP_1_1",
                                 "typeName": "HTTP_1_1",
                                 "optional": false,
                                 "defaultable": false,
+                                "defaultValue": "\"HTTP_1_1\"",
                                 "isRestType": false,
                                 "selected": false
                               },
                               {
+                                "name": "HTTP_2",
                                 "typeName": "HTTP_2",
                                 "optional": false,
                                 "defaultable": false,
+                                "defaultValue": "\"HTTP_2\"",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -1748,16 +1771,20 @@
                                   {
                                     "members": [
                                       {
+                                        "name": "AUTH_HEADER_BEARER",
                                         "typeName": "AUTH_HEADER_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
                                       {
+                                        "name": "POST_BODY_BEARER",
                                         "typeName": "POST_BODY_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"POST_BODY_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -1948,16 +1975,20 @@
                                           {
                                             "members": [
                                               {
+                                                "name": "AUTH_HEADER_BEARER",
                                                 "typeName": "AUTH_HEADER_BEARER",
                                                 "optional": false,
                                                 "defaultable": false,
+                                                "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                                 "isRestType": false,
                                                 "selected": false
                                               },
                                               {
+                                                "name": "POST_BODY_BEARER",
                                                 "typeName": "POST_BODY_BEARER",
                                                 "optional": false,
                                                 "defaultable": false,
+                                                "defaultValue": "\"POST_BODY_BEARER\"",
                                                 "isRestType": false,
                                                 "selected": false
                                               }
@@ -2009,6 +2040,7 @@
                                         "typeName": "INFER_REFRESH_CONFIG",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"INFER_REFRESH_CONFIG\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -2058,16 +2090,20 @@
                                   {
                                     "members": [
                                       {
+                                        "name": "AUTH_HEADER_BEARER",
                                         "typeName": "AUTH_HEADER_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
                                       {
+                                        "name": "POST_BODY_BEARER",
                                         "typeName": "POST_BODY_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"POST_BODY_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -2222,16 +2258,20 @@
                                   {
                                     "members": [
                                       {
+                                        "name": "AUTH_HEADER_BEARER",
                                         "typeName": "AUTH_HEADER_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       },
                                       {
+                                        "name": "POST_BODY_BEARER",
                                         "typeName": "POST_BODY_BEARER",
                                         "optional": false,
                                         "defaultable": false,
+                                        "defaultValue": "\"POST_BODY_BEARER\"",
                                         "isRestType": false,
                                         "selected": false
                                       }
