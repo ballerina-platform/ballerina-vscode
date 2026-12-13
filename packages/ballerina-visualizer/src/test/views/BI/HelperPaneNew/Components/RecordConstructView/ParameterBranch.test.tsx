@@ -218,6 +218,23 @@ describe("ParameterBranch row names", () => {
         act(() => name().click());
         expect(host.selected).toBe(true);
     });
+
+    it("keep a required list as [] when its last item is removed, and leave an optional one out", () => {
+        const list = (optional: boolean): TypeField => ({
+            typeName: "array", name: optional ? "tags" : "filters", optional, selected: true,
+            memberType: { typeName: "string" }, elements: [{ typeName: "string", value: "\"a\"", selected: true }],
+        });
+        const filters = list(false);
+        const tags = list(true);
+        act(() => {
+            root.render(<ParameterBranch parameters={[filters, tags]} depth={1} onChange={(): void => undefined} />);
+        });
+        for (let i = 0; i < 2; i++) {
+            act(() => (container.querySelector("[aria-label='Remove Item 1']") as HTMLElement).click());
+        }
+        expect([filters.selected, filters.elements]).toEqual([true, []]);
+        expect([tags.selected, tags.elements]).toEqual([false, []]);
+    });
 });
 
 // The picked member has no field name of its own, so a row for it read as a bare `*`.

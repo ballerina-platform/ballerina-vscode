@@ -72,8 +72,9 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
 
     const syncToParam = useCallback((newElements: ElementEntry[]) => {
         param.elements = newElements.map(e => e.field);
-        param.selected = newElements.length > 0;
-        setParamSelected(newElements.length > 0);
+        // A required list emptied stays in the record as []: left out, the record is missing it.
+        param.selected = newElements.length > 0 || isRequiredParam(param);
+        setParamSelected(param.selected);
     }, [param]);
 
     const handleAddElement = () => {
