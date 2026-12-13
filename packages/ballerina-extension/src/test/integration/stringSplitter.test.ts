@@ -62,11 +62,8 @@ type EditorMock = {
 };
 const mockWindow = window as unknown as { activeTextEditor: EditorMock | undefined };
 
-// With a CRLF newline, split-provider.ts places the second line's quote at `text.length - 1` = 1 and
-// deletes up to `indexOf('\n')` = 1, so it removes the space before "giga". Skipped on Windows until
-// the splitter handles CRLF (https://github.com/wso2/product-integrator/issues/3065); the integration
-// job runs on Ubuntu.
-const itUnlessWindows = process.platform === "win32" ? it.skip : it;
+// Runs on every platform: split-provider.ts now takes the start of the new line from the inserted
+// text's own line ending, so a CRLF document splits the same way an LF one does.
 
 function offsetOf(text: string, pos: Position): number {
     const lines = text.split(newLine);
@@ -159,7 +156,7 @@ describe("string splitter (real LS)", () => {
         return { afterEnter, edits };
     }
 
-    itUnlessWindows("splits a string literal when Enter is pressed inside it", async () => {
+    it("splits a string literal when Enter is pressed inside it", async () => {
         const original = fs.readFileSync(filePath, "utf8");
         const { afterEnter, edits } = await pressEnter(new Position(0, original.indexOf(" giga")));
 
