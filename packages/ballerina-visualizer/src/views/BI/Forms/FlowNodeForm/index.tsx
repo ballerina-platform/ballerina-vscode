@@ -321,6 +321,19 @@ const ActionButton = styled(Button)`
     gap: 4px;
 `;
 
+const NodeErrorActions = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: 100%;
+`;
+
+const NodeErrorNote = styled.span`
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+`;
+
 const DiagnosticsActionContent = styled.span`
     display: inline-flex;
     align-items: center;
@@ -1020,6 +1033,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             autoSubmit: true,
         });
     }, [canFixFormDiagnostics, diagnosticsTargetRange, fileName, formDiagnostics, rpcClient]);
+
+    // A node saved with a node-level error is reopened on its source (wso2/product-integrator#282), so Fix with AI
+    // finds the step in the file, where the unsaved node had no source to fix.
+    const showsSavedNodeErrors = !!props.saveWithNodeErrors && node?.codedata?.isNew !== true &&
+        !!node?.codedata?.lineRange && formDiagnostics.some((diagnostic) => diagnostic?.severity === "ERROR");
 
     const buildValidationData = (data: FormValues): FormValues => {
         const expressionFieldKeys = fields
@@ -2809,14 +2827,19 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     renameLog={renameLogRef.current}
                     formDiagnostics={formDiagnostics}
                     formDiagnosticsAction={formDiagnostics.length > 0 ? (
-                        <Tooltip content={formDiagnosticsFixTooltip}>
-                            <span style={{ display: "block" }}>
-                                <ActionButton onClick={handleFixFormDiagnostics} disabled={!canFixFormDiagnostics} appearance='primary'>
-                                <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
-                                Fix with AI
-                            </ActionButton>
-                            </span>
-                        </Tooltip>
+                        <NodeErrorActions>
+                            {showsSavedNodeErrors && (
+                                <NodeErrorNote>Saved, but this step has an error.</NodeErrorNote>
+                            )}
+                            <Tooltip content={formDiagnosticsFixTooltip}>
+                                <span style={{ display: "block" }}>
+                                    <ActionButton onClick={handleFixFormDiagnostics} disabled={!canFixFormDiagnostics} appearance='primary'>
+                                    <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
+                                    Fix with AI
+                                </ActionButton>
+                                </span>
+                            </Tooltip>
+                        </NodeErrorActions>
                     ) : undefined}
                     projectPath={projectPath}
                     selectedNode={node.codedata.node}
