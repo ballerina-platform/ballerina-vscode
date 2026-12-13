@@ -242,6 +242,12 @@ interface FlowNodeFormProps {
     customValidator?: (fieldKey: string, value: any, allValues: FormValues) => string | undefined; // Custom validation function for form fields
     defaultExpandAdvanced?: boolean;
     onConnectionCreated?: () => void; // Notified when a connection (e.g. model provider) is created from a field
+    /**
+     * Set by a host that reopens a node saved with a node-level error (one about where the node sits, such as a
+     * `check` its function cannot return; wso2/product-integrator#282), so the error can be fixed with AI on the saved
+     * source. The form then saves such a node instead of blocking Save. Without it, node-level errors block Save.
+     */
+    saveWithNodeErrors?: boolean;
 }
 
 // How many times, and how far apart, the connection is looked for after a configurable's rename edited its source.
@@ -398,6 +404,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
 
     const [baseFields, setBaseFields] = useState<FormField[]>([]);
     const [formDiagnostics, setFormDiagnostics] = useState<DiagnosticMessage[]>([]);
+    // The node-level errors the last validation let through to Save, stamped on the submitted node so the host
+    // knows to reopen it (see saveWithNodeErrors).
+    const submittedNodeErrorsRef = useRef<DiagnosticMessage[]>([]);
     const [isAiUserAuthenticated, setIsAiUserAuthenticated] = useState(false);
     const formImportsRef = useRef<FormImports>({});
 
@@ -957,6 +966,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 return;
             }
             const updatedNode = mergeFormDataWithFlowNode(data, targetLineRange, dirtyFields);
+            if (submittedNodeErrorsRef.current.length > 0) {
+                updatedNode.diagnostics = { hasDiagnostics: true, diagnostics: submittedNodeErrorsRef.current };
+            }
             const editorConfig = data["editorConfig"];
             onSubmit(updatedNode, editorConfig, formImportsRef.current);
         }
@@ -1786,6 +1798,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             rpcClient.getCommonRpcClient().showErrorMessage({ message: audienceError.message });
             return false;
         }
+        submittedNodeErrorsRef.current = [];
         if (node && targetLineRange && !skipFormValidation) {
             const validationData = buildValidationData(data);
             const updatedNode = mergeFormDataWithFlowNode(validationData, targetLineRange, dirtyFields);
@@ -1796,11 +1809,20 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 setDiagnosticsToFields(data, nodeWithDiagnostics);
             }
 
-            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message. Node-level errors also block,
-            // since a call-wide error sits only on the node and the banner shows it.
-            if (nodeWithDiagnostics?.diagnostics?.hasDiagnostics &&
-                (hasPropertyDiagnosticMessages(nodeWithDiagnostics) || hasNodeErrorMessages(nodeWithDiagnostics))) {
-                return false
+            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message.
+            if (nodeWithDiagnostics?.diagnostics?.hasDiagnostics) {
+                const hasFieldErrors = hasPropertyDiagnosticMessages(nodeWithDiagnostics);
+                const hasNodeErrors = hasNodeErrorMessages(nodeWithDiagnostics);
+                // A field error is fixed in the form, so it blocks Save. A node-level error is about where the node
+                // sits (e.g. a `check` its function cannot return): when the host can reopen the saved node, the node
+                // is saved and Fix with AI is offered there (wso2/product-integrator#282). Otherwise it blocks too.
+                if (hasFieldErrors || (hasNodeErrors && !props.saveWithNodeErrors)) {
+                    return false;
+                }
+                if (hasNodeErrors) {
+                    submittedNodeErrorsRef.current = (nodeWithDiagnostics.diagnostics.diagnostics ?? [])
+                        .filter((diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim()));
+                }
             }
         }
         return true;
