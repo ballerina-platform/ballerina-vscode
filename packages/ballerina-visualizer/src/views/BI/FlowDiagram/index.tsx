@@ -143,6 +143,13 @@ interface NavigationStackItem {
     clientName?: string;
 }
 
+// Whether the node carries an error message of its own (not only a flag), as a form stamps one saved with a
+// node-level error.
+const hasNodeErrors = (node?: FlowNode): boolean =>
+    (node?.diagnostics?.diagnostics ?? []).some(
+        (diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim())
+    );
+
 export type FormSubmitOptions = {
     closeSidePanel?: boolean;
     isChangeFromHelperPane?: boolean;
@@ -235,6 +242,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     const isMountedRef = useRef(true);
     const selectedNodeRef = useRef<FlowNode>();
+    // A node the form saved with a node-level error, to reopen once its save lands (see reopenSavedNodeWithErrors).
+    const savedNodeWithErrorsRef = useRef<FlowNode | undefined>(undefined);
     const nodeTemplateRef = useRef<FlowNode>();
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
@@ -1841,6 +1850,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     }, [searchText, debouncedSearch]);
 
     const updateArtifactLocation = async (artifacts: UpdatedArtifactsResponse) => {
+        // Taken first, so a creation flow that returns early below cannot leave it for a later save.
+        const savedNodeWithErrors = savedNodeWithErrorsRef.current;
+        savedNodeWithErrorsRef.current = undefined;
         await rpcClient.getVisualizerRpcClient().updateCurrentArtifactLocation(artifacts);
 
         if (isCreatingNewModelProvider.current) {
@@ -1883,7 +1895,86 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await handleActivityAdded((artifacts.artifacts?.find((a: any) => a.isNew) as any)?.name);
             return;
         }
+        if (savedNodeWithErrors && await reopenSavedNodeWithErrors(savedNodeWithErrors)) {
+            return;
+        }
         closeSidePanelAndFetchUpdatedFlowModel();
+    };
+
+    /**
+     * Opens the edit form on the node as saved, so its node-level error
+     * shows on the saved source and Fix with AI can find the step there. It costs one flow-model fetch, whose model
+     * also redraws the canvas, and reuses the form's template when it is the saved node's kind. Answers false, for
+     * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error.
+     */
+    const reopenSavedNodeWithErrors = async (submitted: FlowNode): Promise<boolean> => {
+        try {
+            const response = await rpcClient.getBIDiagramRpcClient().getFlowModel({});
+            const flowModel = response?.flowModel;
+            if (!flowModel?.nodes) {
+                return false;
+            }
+            // The canvas shows the saved step now, without waiting for the refresh the save triggers.
+            updateAgentModelTypes(flowModel);
+            setModel(flowModel);
+            const saved = findSavedNode(flowModel.nodes, submitted);
+            if (!saved?.diagnostics?.hasDiagnostics) {
+                return false;
+            }
+            // The flow model may flag the node without its messages; the ones the form saved it with stand in.
+            if (!hasNodeErrors(saved)) {
+                saved.diagnostics = submitted.diagnostics;
+            }
+            const template = isTemplateFor(nodeTemplateRef.current, saved)
+                ? nodeTemplateRef.current
+                : (await rpcClient.getBIDiagramRpcClient().getNodeTemplate({
+                    position: saved.codedata.lineRange.startLine,
+                    filePath: model.fileName,
+                    id: saved.codedata,
+                }))?.flowNode;
+            if (!template) {
+                return false;
+            }
+            topNodeRef.current = undefined;
+            changeTargetRange(saved.codedata.lineRange);
+            nodeTemplateRef.current = template;
+            selectedNodeRef.current = saved;
+            setSelectedNodeId(saved.id);
+            showEditForm.current = true;
+            setSidePanelView(SidePanelView.FORM);
+            setShowSidePanel(true);
+            return true;
+        } catch (error) {
+            console.error(">>> Could not reopen the node saved with errors", error);
+            return false;
+        }
+    };
+
+    // Whether a form template fetched for one node also fits another: same kind, from the same function.
+    const isTemplateFor = (template: FlowNode | undefined, node: FlowNode): boolean =>
+        !!template &&
+        template.codedata?.node === node.codedata?.node &&
+        template.codedata?.org === node.codedata?.org &&
+        template.codedata?.module === node.codedata?.module &&
+        template.codedata?.object === node.codedata?.object &&
+        template.codedata?.symbol === node.codedata?.symbol;
+
+    // The submitted node as saved: at its own start line when it was edited, else the nearest node of its kind (and
+    // name, when it declares a variable) at or after the line it was inserted at.
+    const findSavedNode = (nodes: FlowNode[], submitted: FlowNode): FlowNode | undefined => {
+        const startLine = submitted.codedata?.lineRange?.startLine;
+        const sameKind = flattenNodes(nodes).filter((node) => node.codedata?.node === submitted.codedata?.node);
+        if (!submitted.codedata?.isNew && startLine) {
+            const atStart = sameKind.find((node) => findNodeWithStartLine(node, startLine));
+            if (atStart) {
+                return atStart;
+            }
+        }
+        const name = submitted.properties?.variable?.value;
+        const named = name ? sameKind.filter((node) => node.properties?.variable?.value === name) : [];
+        return (named.length > 0 ? named : sameKind)
+            .filter((node) => !startLine || node.codedata?.lineRange?.startLine.line >= startLine.line)
+            .sort((a, b) => a.codedata.lineRange.startLine.line - b.codedata.lineRange.startLine.line)[0];
     };
 
     const handleOnSelectNode = (nodeId: string, metadata?: any, fileName?: string) => {
@@ -2668,6 +2759,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     }
                     if (noFormSubmitOptions) {
                         selectedNodeRef.current = undefined;
+                        // A node the form saved with a node-level error is reopened on its source rather than
+                        // closed, so the error can be fixed there (wso2/product-integrator#282).
+                        savedNodeWithErrorsRef.current = hasNodeErrors(nodeToSubmit) ? nodeToSubmit : undefined;
                         await updateArtifactLocation(response);
                     }
                     if (options?.closeSidePanel) {
@@ -4327,6 +4421,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 onAddDataLoader={handleOnAddNewDataLoader}
                 onAddChunker={handleOnAddNewChunker}
                 onSubmitForm={handleOnFormSubmit}
+                saveWithNodeErrors
                 showProgressIndicator={showProgressIndicator}
                 onDiscardSuggestions={onDiscardSuggestions}
                 onSubPanel={handleSubPanel}
