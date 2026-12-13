@@ -1902,7 +1902,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     /**
-     * Opens the edit form on the node as saved, so its node-level error
+     * Swaps the form, still showing the submitted node while it saves, to the node as saved, so its node-level error
      * shows on the saved source and Fix with AI can find the step there. It costs one flow-model fetch, whose model
      * also redraws the canvas, and reuses the form's template when it is the saved node's kind. Answers false, for
      * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error.
@@ -2758,10 +2758,12 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         await rpcClient.getAIAgentRpcClient().configureDefaultModelProvider(providerKind);
                     }
                     if (noFormSubmitOptions) {
-                        selectedNodeRef.current = undefined;
                         // A node the form saved with a node-level error is reopened on its source rather than
-                        // closed, so the error can be fixed there (wso2/product-integrator#282).
-                        savedNodeWithErrorsRef.current = hasNodeErrors(nodeToSubmit) ? nodeToSubmit : undefined;
+                        // closed, so the error can be fixed there (wso2/product-integrator#282). Until then the
+                        // form keeps showing it as submitted, rather than going blank while it saves.
+                        const reopensSavedNode = hasNodeErrors(nodeToSubmit);
+                        selectedNodeRef.current = reopensSavedNode ? nodeToSubmit : undefined;
+                        savedNodeWithErrorsRef.current = reopensSavedNode ? nodeToSubmit : undefined;
                         await updateArtifactLocation(response);
                     }
                     if (options?.closeSidePanel) {
