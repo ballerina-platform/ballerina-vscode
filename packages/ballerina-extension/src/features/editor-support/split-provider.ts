@@ -100,8 +100,12 @@ export class StringSplitter {
                     sendTelemetryEvent(extension, TM_EVENT_STRING_SPLIT, CMP_STRING_SPLIT);
                     editor.edit(editBuilder => {
                         const startPosition = new Position(range.start.line, range.start.character);
-                        const nextLinePosition = new Position(range.start.line + 1, documentChange!.text.length - 1);
-                        const endPosition = new Position(range.end.line + 1, documentChange!.text.indexOf('\n'));
+                        // Where the new line begins inside the inserted text: 0 for both '\n' and '\r\n',
+                        // so the quote goes at the start of the new line and the delete stops at the line
+                        // break instead of eating the first character of the line.
+                        const nextLineCharacter = documentChange!.text.indexOf(newLine);
+                        const nextLinePosition = new Position(range.start.line + 1, nextLineCharacter);
+                        const endPosition = new Position(range.end.line + 1, nextLineCharacter);
                         editBuilder.insert(startPosition, `\" +${newLine}`);
                         editBuilder.insert(nextLinePosition, `\"`);
                         editBuilder.delete(new Range(startPosition, endPosition));
