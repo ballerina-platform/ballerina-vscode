@@ -192,6 +192,25 @@ describe("declared type", () => {
         expect(imports).toEqual({ mongodb: "ballerinax/mongodb:5.2.4" });
     });
 
+    it("names a type of the project's own module bare, as a module can't import itself", () => {
+        const imports = {};
+        const shade = { typeName: "union", typeInfo: { orgName: "acme", moduleName: "demo", name: "Shade" } } as TypeField;
+        expect(declaredType({ typeName: "array", memberType: shade } as TypeField, imports, "acme/demo")).toBe("Shade[]");
+        expect(imports).toEqual({});
+    });
+
+    it("edits int and string subtypes, decimals written with d, and constants that may be () or sit in a union", () => {
+        expect(fieldKind({ typeName: "int:Signed8" } as TypeField)).toBe("primitive");
+        expect(fieldKind({ typeName: "string:Char" } as TypeField)).toBe("primitive");
+        expect(literalText("-8", "int:Signed8" as any)).toBe("-8");
+        expect(literalText("2.5d", "decimal")).toBe("2.5d");
+        const level = { typeName: "union", members: [{ typeName: "LOW" }, { typeName: "HIGH", selected: true }, { typeName: "()" }] };
+        expect(fieldKind(level as TypeField)).toBe("choice");
+        const shade = { typeName: "union", name: "Shade", typeInfo: { name: "Shade" }, members: [{ typeName: "DARK", selected: true }] };
+        expect(fieldKind({ typeName: "union", members: [{ typeName: "record", fields: [] }, { ...shade, selected: true }] } as TypeField))
+            .toBe("choice");
+    });
+
     it("declares unions and arrays of declarable types", () => {
         const union = { typeName: "union", members: [address, { typeName: "array", memberType: address }] } as TypeField;
         expect(declaredType(union, {})).toBe("mongodb:ServerAddress|mongodb:ServerAddress[]");

@@ -235,6 +235,20 @@ describe("ParameterBranch row names", () => {
         expect([filters.selected, filters.elements]).toEqual([true, []]);
         expect([tags.selected, tags.elements]).toEqual([false, []]);
     });
+
+    it("add an enum list's item as the enum with the picked name, so the item writes that name", () => {
+        const levels: TypeField = {
+            typeName: "array", name: "levels", optional: true, selected: true, elements: [],
+            memberType: { typeName: "enum", members: [{ typeName: "LOW", name: "LOW" }, { typeName: "HIGH", name: "HIGH" }] },
+        };
+        act(() => {
+            root.render(<ParameterBranch parameters={[levels]} depth={1} onChange={(): void => undefined} />);
+        });
+        const add = Array.from(container.querySelectorAll("button")).find((button) => button.textContent!.trim() === "Add")!;
+        act(() => add.click());
+        expect(levels.elements![0].typeName).toBe("enum");
+        expect(levels.elements![0].members!.map((member) => !!member.selected)).toEqual([true, false]);
+    });
 });
 
 // The picked member has no field name of its own, so a row for it read as a bare `*`.

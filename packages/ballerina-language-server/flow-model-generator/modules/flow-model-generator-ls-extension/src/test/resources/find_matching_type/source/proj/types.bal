@@ -69,3 +69,20 @@ type Choice record {|
     string|int label;
     string? note;
 |};
+
+type FilterGroup record {|
+    (FilterGroup|Filter)[] filters;
+    string condition = "and";
+|};
+
+type Filter record {|
+    string key;
+    json value;
+|};
+
+type Shade "LIGHT"|"DARK";
+
+type Palette record {|
+    (Shade|int)[] list;
+    Point|Shade one;
+|};

@@ -40,6 +40,10 @@ public class RecordValueGenerator {
 
     private static void generateValue(JsonObject json, StringBuilder builder, int indentLevel) {
         boolean hasTypeName = json.has("typeName");
+        // A type the model names only, such as a recursive record, is written as the expression given for it.
+        if (!hasTypeName && hasValue(json)) {
+            builder.append(json.get("value").getAsString());
+        }
         if (hasTypeName) {
             String typeName = json.get("typeName").getAsString();
             switch (typeName) {
@@ -136,6 +140,11 @@ public class RecordValueGenerator {
     }
 
     private static void generateEnumValue(JsonObject jsonObject, StringBuilder builder, int indentLevel) {
+        // An enum given as an expression (`level: defaultLevel`) is written as that expression.
+        if (hasValue(jsonObject)) {
+            builder.append(jsonObject.get("value").getAsString());
+            return;
+        }
         if (jsonObject.has("members") && jsonObject.get("members").isJsonArray()) {
             JsonElement members = jsonObject.get("members");
             for (JsonElement member : members.getAsJsonArray()) {

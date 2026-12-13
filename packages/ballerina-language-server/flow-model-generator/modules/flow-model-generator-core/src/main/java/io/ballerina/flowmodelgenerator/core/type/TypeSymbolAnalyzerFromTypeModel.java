@@ -196,14 +196,17 @@ public class TypeSymbolAnalyzerFromTypeModel {
     }
 
     // The member a value names (a constant, an enum member) or, for a literal, the member of its type.
-    private static void selectMember(Type field, ExpressionNode expr) {
+    private static boolean selectMember(Type field, ExpressionNode expr) {
         String literal = sanitizeValue(expr.toSourceCode());
         String literalType = literalType(expr);
         List<Type> members = field instanceof UnionType ut ? ut.members
                 : field instanceof EnumType et ? et.members : List.of();
-        members.stream().filter(m -> literal.equals(m.typeName) || localName(literal).equals(m.name)
-                        || literalType.equals(m.typeName))
-                .findFirst().ifPresent(m -> m.selected = true);
+        // A member that is itself a set of constants, such as `Color` in `Color|int`, is picked by its constant.
+        var member = members.stream().filter(m -> literal.equals(m.typeName) || localName(literal).equals(m.name)
+                        || literalType.equals(m.typeName) || selectMember(m, expr))
+                .findFirst();
+        member.ifPresent(m -> m.selected = true);
+        return member.isPresent();
     }
 
     private static String literalType(ExpressionNode expr) {
@@ -240,15 +243,8 @@ public class TypeSymbolAnalyzerFromTypeModel {
         arrayType.elements = new ArrayList<>();
         for (var memberExpr : listExpr.expressions()) {
             Type element = arrayType.memberType.copy();
-            if (memberExpr instanceof MappingConstructorExpressionNode mapping) {
-                if (element instanceof RecordType rt) {
-                    updateTypeConfig(rt, mapping);
-                } else if (element instanceof UnionType ut) {
-                    updateUnionTypeConfig(ut, mapping);
-                }
-            } else if (memberExpr instanceof ListConstructorExpressionNode nestedList
-                    && element instanceof ArrayType nestedArray) {
-                updateArrayTypeConfig(nestedArray, nestedList);
+            if (memberExpr instanceof ExpressionNode expr) {
+                updateFieldValue(element, expr);
             } else {
                 element.value = memberExpr.toSourceCode().trim();
                 element.selected = true;

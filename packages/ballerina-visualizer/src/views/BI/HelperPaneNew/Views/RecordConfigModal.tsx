@@ -380,11 +380,13 @@ type FieldExpressionEditorProps = {
     /** The key the field's check runs under, apart from the form's own fields. */
     checkKey: string;
     onCheck: (id: string, state?: FieldCheck) => void;
+    /** The project's own module, `org/name`, whose types a check names bare. */
+    ownModule?: string;
 };
 
 /** The expression editor of one field of the form, the same chip editor the code view and the side panel use. */
 function FieldExpressionEditor(props: FieldExpressionEditorProps) {
-    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck } = props;
+    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck, ownModule } = props;
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     // The editor is controlled; the form writes the model without redrawing on every keystroke.
@@ -416,7 +418,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
         }
         onCheck(args.id, "pending");
         const imports: Record<string, string> = {};
-        const ballerinaType = declaredType(args.field, imports);
+        const ballerinaType = declaredType(args.field, imports, ownModule);
         const property: ExpressionProperty = {
             ...getPropertyFromFormField({ ...fieldDefinition, value: expression }),
             types: [{ fieldType: "EXPRESSION", ballerinaType, selected: true }],
@@ -489,6 +491,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     // getRecordConfig request and reused for the generateValue (getRecordSource) call so the
     // backend can resolve imports.
     const codedataRef = useRef<RecordSourceGenRequest["codedata"]>(undefined);
+    const [ownModule, setOwnModule] = useState<string>();
+    useEffect(() => {
+        rpcClient.getCommonRpcClient().getCurrentProjectTomlValues()
+            .then((toml) => setOwnModule(`${toml?.package?.org}/${toml?.package?.name}`));
+    }, [rpcClient]);
     // Guards against a stale getRecordSource response overwriting a newer one
     const modelChangeRequestIdRef = useRef<number>(0);
     const [selectedMemberName, setSelectedMemberName] = useState<string>("");
@@ -1689,6 +1696,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                                     getHelperPane={getHelperPane}
                                                     checkKey={`${field?.key ?? recordTypeField.key}.${args.id}`}
                                                     onCheck={handleFieldCheck}
+                                                    ownModule={ownModule}
                                                 />
                                             )}
                                             renderFieldFooter={configurables ? renderConfigurableLine : undefined}

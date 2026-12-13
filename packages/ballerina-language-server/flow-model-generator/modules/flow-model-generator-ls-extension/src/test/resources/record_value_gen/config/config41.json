@@ -1,0 +1,36 @@
+{
+  "filePath": "proj",
+  "description": "An enum given as an expression is written as that expression",
+  "type": {
+    "typeName": "record",
+    "selected": true,
+    "hasRestType": false,
+    "optional": false,
+    "defaultable": false,
+    "isRestType": false,
+    "fields": [
+      {
+        "name": "level",
+        "typeName": "enum",
+        "selected": true,
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "value": "defaultLevel",
+        "members": [
+          {
+            "name": "LOW",
+            "typeName": "LOW",
+            "selected": false
+          },
+          {
+            "name": "HIGH",
+            "typeName": "HIGH",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "output": "{\n    level: defaultLevel\n}"
+}

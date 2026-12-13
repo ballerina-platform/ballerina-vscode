@@ -24,6 +24,7 @@ import { TypeProps } from "../../ParameterBranch";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { MemberSelect, TreeAdd, TreeChildren, TreeItem, TreeRow, useTreeOpen } from "../../TreeRow";
 import { isRequiredParam, resetFieldValues, getUnionFormFieldName, cloneElement } from "../../utils";
+import { resolveUnion } from "../../../RecordFormView/model";
 
 interface ElementEntry {
     id: number;
@@ -84,7 +85,12 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
         if (isUnionElement && unionMembers) {
             const member = unionMembers.find(m => getUnionFormFieldName(m) === selectedUnionMember)
                 || unionMembers[0];
-            newElement = cloneElement(member);
+            // An enum or a set of constants is added whole with the name picked, so it writes and offers that name.
+            const isChoice = resolveUnion(memberType) === memberType;
+            newElement = cloneElement(isChoice ? memberType : member);
+            if (isChoice) {
+                newElement.members.forEach((m, i) => { m.selected = unionMembers[i] === member; });
+            }
         } else {
             newElement = cloneElement(memberType);
         }

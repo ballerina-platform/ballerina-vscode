@@ -583,6 +583,97 @@ describe("RecordFormView", () => {
         expect(counts.elements![0].value).toBe("5");
     });
 
+    /** `(MetadataFilters|MetadataFilter)[]`: the LS sends the recursive `MetadataFilters` as a bare reference. */
+    const metadataFilters = (elements: TypeField[]): TypeField => ({
+        typeName: "array", name: "filters", selected: true, elements,
+        memberType: {
+            typeName: "union",
+            members: [
+                { name: "MetadataFilters", typeInfo: { orgName: "ballerina", moduleName: "ai", name: "MetadataFilters" } } as TypeField,
+                metadataFilter(),
+            ],
+        },
+    });
+    const metadataFilter = (key?: string): TypeField => ({
+        typeName: "record", name: "MetadataFilter", typeInfo: { orgName: "ballerina", moduleName: "ai", name: "MetadataFilter" },
+        fields: [{ typeName: "string", name: "key", selected: true, value: key }],
+    });
+
+    it("edits each item of a list of a union with the editor of the item's own type", () => {
+        const filters = metadataFilters([
+            { ...metadataFilter("\"tag\""), selected: true },
+            { name: "MetadataFilters", value: "{filters: []}", selected: true } as TypeField,
+        ]);
+        render({ typeName: "record", name: "MetadataFilters", selected: true, fields: [filters] });
+        expect(editorFor("filters[0].key")?.value).toBe("\"tag\"");
+        expect(editorFor("filters[0]")).toBeUndefined();
+        expect(editorFor("filters[1]")?.value).toBe("{filters: []}");
+    });
+
+    it("adds an item of the type picked beside Add, the pick itself no edit", () => {
+        const filters = metadataFilters([]);
+        render({ typeName: "record", name: "MetadataFilters", selected: true, fields: [filters] });
+        const picker = byTestId("record-form-member-filters-item") as HTMLSelectElement;
+        expect(Array.from(picker.options).map((option) => option.text)).toEqual(["Metadata Filters", "Metadata Filter"]);
+        typeInto(picker, "MetadataFilter");
+        expect(onStructureChange).not.toHaveBeenCalled();
+        click(byTestId("record-form-add-filters")!);
+        expect(filters.elements!.map((element) => element.name)).toEqual(["MetadataFilter"]);
+        expect(filters.memberType!.members!.some((member) => member.selected)).toBe(false);
+    });
+
+    it("offers no type to pick beside Add for a list of constants", () => {
+        const colors: TypeField = {
+            typeName: "array", name: "colors", selected: true, elements: [],
+            memberType: { typeName: "union", members: [{ typeName: "\"RED\"" }, { typeName: "\"BLUE\"" }] },
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [colors] });
+        expect(byTestId("record-form-member-colors-item")).toBeNull();
+        expect(byTestId("record-form-add-colors")!.textContent).toContain("Add value");
+    });
+
+    it("edits the items of a nested list as a list of their own", () => {
+        const nested: TypeField = {
+            typeName: "array", name: "nested", selected: true, memberType: { typeName: "array", memberType: { typeName: "string" } },
+            elements: [{ typeName: "array", memberType: { typeName: "string" }, selected: true,
+                elements: [{ typeName: "string", value: "\"a\"", selected: true }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [nested] });
+        expect(editorFor("nested[0][0]")?.value).toBe("\"a\"");
+    });
+
+    it("picks a () item's type in its card, and adds an item of an optional record as that record", () => {
+        const basic = (): TypeField => ({ typeName: "record", name: "Basic", fields: [{ typeName: "string", name: "name" }] });
+        const list: TypeField = {
+            typeName: "array", name: "list", selected: true, memberType: { typeName: "union", members: [basic(), { typeName: "()" }] },
+            elements: [{ typeName: "union", value: "()", selected: true, members: [basic(), { typeName: "()", selected: true }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [list] });
+        expect((byTestId("record-form-member-list[0]") as HTMLSelectElement).value).toBe("()");
+        click(byTestId("record-form-add-list")!);
+        render({ typeName: "record", name: "Config", selected: true, fields: [list] });
+        expect(byTestId("record-form-field-list[1].name")).not.toBeNull();
+    });
+
+    it("picks an enum list's items from a dropdown", () => {
+        const levels: TypeField = {
+            typeName: "array", name: "levels", selected: true,
+            memberType: { typeName: "enum", members: [{ typeName: "LOW" }, { typeName: "HIGH" }] },
+            elements: [{ typeName: "enum", selected: true, members: [{ typeName: "LOW", selected: true }, { typeName: "HIGH" }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [levels] });
+        typeInto(byTestId("record-form-levels[0]")!, "HIGH");
+        expect(levels.elements![0].members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("lets an enum take an expression, starting from the name it held", () => {
+        const level: TypeField = { typeName: "enum", name: "level", selected: true, members: [{ typeName: "LOW" }, { typeName: "HIGH", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [level] });
+        click(byTestId("record-form-mode-level-secondary")!);
+        expect(level.value).toBe("\"HIGH\"");
+        expect(level.members!.some((member) => member.selected)).toBe(false);
+    });
+
     it("shows the value that moves up when an earlier one is removed", () => {
         const record = connectionConfig();
         render(record);

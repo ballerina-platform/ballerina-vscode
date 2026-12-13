@@ -59,15 +59,18 @@ const aiFieldKind = (field: TypeField): FieldKind | undefined =>
 /** The input a primitive field's literal mode uses; each pairs with Expression in the mode switch. */
 export type LiteralMode = "Text" | "Number" | "Boolean";
 
+// `int:Signed8` and `string:Char` take the literals of the type they narrow.
+const baseTypeName = (typeName: string) => typeName.replace(/^(int|string):\w+$/, "$1");
+
 export function isPrimitiveTypeName(typeName: string | undefined): typeName is PrimitiveTypeName {
-    return !!typeName && (PRIMITIVE_TYPE_NAMES as readonly string[]).includes(typeName);
+    return !!typeName && (PRIMITIVE_TYPE_NAMES as readonly string[]).includes(baseTypeName(typeName));
 }
 
 export function literalModeOf(typeName: PrimitiveTypeName): LiteralMode {
     if (typeName === "boolean") {
         return "Boolean";
     }
-    return NUMERIC_TYPE_NAMES.has(typeName) ? "Number" : "Text";
+    return NUMERIC_TYPE_NAMES.has(baseTypeName(typeName)) ? "Number" : "Text";
 }
 
 /** A union member that names a constant (`"AUTO"`), not a type: it has no fields and no type of its own. */
@@ -91,7 +94,7 @@ export function selectedUnionMember(union: TypeField): TypeField | undefined {
  */
 export function resolveUnion(union: TypeField): TypeField {
     const members = union.members ?? [];
-    if (members.length > 0 && members.every(isConstantMember)) {
+    if (members.length > 0 && members.every((member) => isConstantMember(member) || member.typeName === "()")) {
         return union;
     }
     return selectedUnionMember(union) ?? union;
@@ -126,8 +129,7 @@ export function fieldKind(field: TypeField): FieldKind {
             }
             // A union's own value carries an expression or a literal (RecordValueGenerator writes it when
             // the union is selected); a nested choice under a union is left to the tree.
-            return memberKind === "record" || memberKind === "primitive" || memberKind === "array" ? memberKind
-                : "expression";
+            return ["record", "primitive", "array", "choice"].includes(memberKind) ? memberKind : "expression";
         }
         default:
             return isPrimitiveTypeName(field.typeName) ? "primitive" : "expression";
@@ -164,10 +166,8 @@ export function setChoiceValue(field: TypeField, name: string): void {
     for (const member of field.members ?? []) {
         member.selected = member.typeName === name;
     }
-    if (field.typeName === "union") {
-        // A literal left from an expression would win over the member (generateUnionValue reads `value` first).
-        field.value = "";
-    }
+    // A literal left from an expression would win over the member (the generator reads `value` first).
+    field.value = "";
 }
 
 /** The type a field's chip shows: `string`, `ProxyConfig`, `string[]`, `HttpVersion`. */
@@ -194,10 +194,14 @@ const DECLARABLE_TYPE_NAMES = new Set<string>([...PRIMITIVE_TYPE_NAMES, "json", 
  * The type a field's value is checked against, as the expression check declares it: built-ins, named types
  * (recording in `imports` the module each prefix needs), and arrays and unions of them. Undefined for anything else.
  */
-export function declaredType(field: TypeField | undefined, imports: Record<string, string>): string | undefined {
+export function declaredType(field: TypeField | undefined, imports: Record<string, string>, ownModule?: string): string | undefined {
     const info = field?.typeInfo;
     if (DECLARABLE_TYPE_NAMES.has(field?.typeName)) {
         return field.typeName;
+    }
+    // A type of the project's own module is named bare: a module can't import itself.
+    if (info?.name && `${info.orgName}/${info.moduleName}` === ownModule) {
+        return info.name;
     }
     if (info?.name && info.orgName && info.moduleName) {
         const prefix = info.moduleName.split(".").pop();
@@ -205,10 +209,10 @@ export function declaredType(field: TypeField | undefined, imports: Record<strin
         return `${prefix}:${info.name}`;
     }
     if (field?.typeName === "array") {
-        const member = declaredType(field.memberType, imports);
+        const member = declaredType(field.memberType, imports, ownModule);
         return member && (member.includes("|") ? `(${member})[]` : `${member}[]`);
     }
-    const members = field?.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports)) : [];
+    const members = field?.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports, ownModule)) : [];
     return members.length && members.every(Boolean) ? members.join("|") : undefined;
 }
 
@@ -300,17 +304,18 @@ const INT_LITERAL = /^-?(?:0|[1-9][0-9]*)$/;
 const INT_MIN = BigInt("-9223372036854775808");
 const INT_MAX = BigInt("9223372036854775807");
 // Its whole part is written without leading zeros, as Ballerina requires: 0.5 and .5, not 007.5.
-const DECIMAL_LITERAL = /^-?(?:(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+const DECIMAL_LITERAL = /^-?(?:(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[dDfF]?$/;
 
 /** Whether text is a number literal of the type; a `float` or `decimal` takes an integer too. */
 export function isNumberLiteral(text: string, typeName: PrimitiveTypeName): boolean {
     const trimmed = text.trim();
-    if (typeName === "int" || typeName === "byte") {
+    const base = baseTypeName(typeName);
+    if (base === "int" || base === "byte") {
         if (!INT_LITERAL.test(trimmed)) {
             return false;
         }
         // An int is signed 64-bit: compared exactly, as a Number rounds at that size.
-        return typeName === "int"
+        return base === "int"
             ? BigInt(trimmed) >= INT_MIN && BigInt(trimmed) <= INT_MAX
             : Number(trimmed) >= 0 && Number(trimmed) <= 255;
     }
