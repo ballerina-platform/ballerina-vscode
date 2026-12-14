@@ -274,10 +274,13 @@ describe("AddConnectionPopupContent", () => {
         await act(async () => {
             jest.advanceTimersByTime(1500);
         });
+        const kafkaSearchesBeforeRefresh = mockSearch.mock.calls.filter(([request]) => request?.queryMap?.q === "kafka").length;
         await act(async () => {
             mockProjectContentUpdated(true);
             await Promise.resolve();
         });
+        expect(mockSearch.mock.calls.filter(([request]) => request?.queryMap?.q === "kafka").length)
+            .toBe(kafkaSearchesBeforeRefresh + 1);
         await act(async () => {
             answerKafkaSearch({ categories: [kafkaCategory] });
             await kafkaSearch;
