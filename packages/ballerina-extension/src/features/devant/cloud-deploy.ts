@@ -30,7 +30,7 @@ import { configs, reconcileAgentConfigs, usedConfigs } from "../agent-manager/bi
 import { agentManagerCloudConsoleUrl, onCloudAgentManager } from "../agent-manager/auth";
 import { api as agentManagerApi, consoleOrgUrl, envVariables } from "../agent-manager/client";
 import { changesOutside, comesAfter, isExposed, LOCAL_ONLY_FILES, localOnlyNotes, preparationState, pushBlocker, readFacts } from "../agent-manager/github";
-import { commitAndPush, hasAmpImport, prepareHttpInterface, readPreparation, requireHttpEntryPoint } from "../agent-manager/flows";
+import { commitAndPush, hasAmpImport, isChatAgent, readPreparation, requireHttpEntryPoint } from "../agent-manager/flows";
 import { ensureMcpEndpoint } from "../agent-manager/mcp-publish";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import { StateMachine } from "../../stateMachine";
@@ -323,7 +323,7 @@ async function agentConfigs(projectPath: string) {
         modelConfig: modelConfig.map((config) => ({ providerName: config.handle, environmentVariables: envVariables(config.env) })),
         mcpConfig: mcpConfig.map((config) => ({ proxyName: config.handle, environmentVariables: envVariables(config.env) })),
         autoInstrumentation: hasAmpImport(projectPath),
-        agentInterface: await agentInterface(projectPath),
+        agentInterface: { subType: isChatAgent(projectPath) ? "chat-api" : "custom-api" },
     };
 }
 
@@ -333,12 +333,6 @@ function entryPointName(projectPath: string): string | undefined {
     } catch {
         return undefined;
     }
-}
-
-// The platform falls back to its own custom API placeholder when this is left out.
-async function agentInterface(projectPath: string) {
-    const iface = await prepareHttpInterface(projectPath).catch(() => undefined);
-    return iface?.subType === "custom-api" ? { subType: iface.subType, port: iface.port, basePath: iface.basePath } : iface;
 }
 
 export async function startCloudDeploy(request: CloudDeployRequest): Promise<CloudDeployResponse> {
