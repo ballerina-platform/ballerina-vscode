@@ -55,7 +55,7 @@ jest.mock("../features/tracing/tracer-machine", () => ({ __esModule: true, Trace
 jest.mock("../features/tracing/utils", () => ({ __esModule: true, getActiveTracingProvider: jest.fn(), updateOrAddSection: jest.fn() }));
 jest.mock("../utils/config", () => ({ __esModule: true, getProjectTomlValues: jest.fn() }));
 import * as vscode from "vscode";
-import { checkPushed, pushToRemote, repoDetails } from "../features/agent-manager/github";
+import { checkPushed, isSignInFailure, pushToRemote, repoDetails } from "../features/agent-manager/github";
 
 const GITHUB_URL = "https://github.com/acme/agent.git";
 const run = (cwd: string, ...args: string[]) => cp.execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -95,10 +95,14 @@ afterEach(() => {
 });
 
 // Stands in for VS Code's Git extension, which signs in to GitHub with the VS Code account.
-function withGitExtension(push: jest.Mock) {
+function withGitExtension(push: jest.Mock, rootPath = project) {
+    stubGitApi(() => ({ getRepository: () => ({ rootUri: { fsPath: rootPath }, push }) }));
+}
+
+function stubGitApi(getAPI: () => unknown) {
     const getExtension = vscode.extensions.getExtension;
     jest.spyOn(vscode.extensions, "getExtension").mockImplementation((id: string) => (id === "vscode.git"
-        ? { activate: async () => ({ getAPI: () => ({ getRepository: () => ({ push }) }) }) } as never
+        ? { activate: async () => ({ getAPI }) } as never
         : getExtension(id)));
 }
 
@@ -108,9 +112,21 @@ describe("Agent Manager repository access", () => {
         expect(details).toMatchObject({ branches: [], isPrivate: true, error: "Couldn't read the branches of acme/agent." });
     });
 
-    it("doesn't block a deploy on a branch this machine can't read", async () => {
-        expect(await checkPushed(project, "origin", "main", "/", [])).toEqual({ ok: true, message: "Couldn't read main from acme/agent, so it isn't checked." });
+    it("blocks a deploy when the branch can't be fetched for a reason other than signing in", async () => {
+        expect(await checkPushed(project, "origin", "main", "/", [])).toEqual({ ok: false, message: "Couldn't fetch main from acme/agent." });
     });
+
+    it.each([
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+        "fatal: Cannot prompt because user interactivity has been disabled.",
+        "remote: Repository not found.\nfatal: repository 'https://github.com/acme/agent.git/' not found",
+        "fatal: Authentication failed for 'https://github.com/acme/agent.git/'",
+    ])("counts %s as a sign-in failure", (stderr) => expect(isSignInFailure(stderr)).toBe(true));
+
+    it.each([
+        "fatal: couldn't find remote ref refs/heads/main",
+        "fatal: unable to access 'https://github.com/acme/agent.git/': Could not resolve host: github.com",
+    ])("doesn't count %s as a sign-in failure", (stderr) => expect(isSignInFailure(stderr)).toBe(false));
 
     it("pushes through VS Code's Git extension, so the VS Code GitHub sign-in is used", async () => {
         const push = jest.fn(async () => run(project, "update-ref", "refs/remotes/origin/main", "HEAD"));
@@ -127,5 +143,24 @@ describe("Agent Manager repository access", () => {
     it("reports the Git extension's push error", async () => {
         withGitExtension(jest.fn(async () => Promise.reject({ stderr: "Authentication failed" })));
         expect(await pushToRemote(project, "origin", "main", false, 1000)).toMatchObject({ status: 1, stderr: "Authentication failed" });
+    });
+
+    it("gives up on a push that doesn't finish in time", async () => {
+        withGitExtension(jest.fn(() => new Promise(() => undefined)));
+        expect(await pushToRemote(project, "origin", "main", false, 50)).toMatchObject({ status: 1, stderr: "" });
+    });
+
+    it("pushes with git when the Git extension's open repository encloses the project's own", async () => {
+        const push = jest.fn(async () => undefined);
+        withGitExtension(push, root);
+        expect((await pushToRemote(project, "origin", "main", false, 1000)).stderr).toContain("transport 'https' not allowed");
+        expect(push).not.toHaveBeenCalled();
+    });
+
+    it("pushes with git when the Git extension is turned off", async () => {
+        stubGitApi(() => {
+            throw new Error("Git model not found");
+        });
+        expect((await pushToRemote(project, "origin", "main", false, 1000)).stderr).toContain("transport 'https' not allowed");
     });
 });

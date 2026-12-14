@@ -511,6 +511,8 @@ function firstMissing(form: DeployForm, v: ConfigureValues, needsToken: boolean)
     const field = form.fields.find((item) => item.required && !v.values[item.id]?.trim());
     const checks: [boolean, string][] = [
         [!v.name.trim(), "deploy-name"],
+        // WSO2 Cloud takes the branch from WSO2 Integrator's check, which blocks the deploy itself.
+        [form.appPath !== undefined && !v.branch, "deploy-branch"],
         [v.project === NEW_PROJECT && !v.newProject.trim(), "deploy-new-project"],
         [needsToken && !v.newToken.trim(), "deploy-token"],
         [!!field, `deploy-field-${field?.id}`],
@@ -684,7 +686,7 @@ function SourceFields({ form, v, set, error, commit, changedFiles }: SectionProp
                     <Row><DeployIcon name="bi-github" /><span>{remote?.repository}</span></Row>
                 )}
                 <Dropdown id="deploy-branch" label="Branch" value={v.branch} onValueChange={(value) => set("branch", value)}
-                    items={(remote?.branches ?? []).map((name) => ({ id: name, value: name, content: name }))} />
+                    items={(remote?.branches ?? []).map((name) => ({ id: name, value: name, content: name }))} errorMsg={error(v.branch, "branch")} />
                 {remote?.error && <Detail role="note">{remote.error}</Detail>}
                 {form.appPath !== undefined && (
                     <TextField id="deploy-app-path" label="Project Path" value={v.appPath} onTextChange={(text) => set("appPath", text)} />

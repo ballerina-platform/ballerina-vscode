@@ -633,7 +633,7 @@ export async function commitAndPush(projectPath: string, _autoInstrumentation?: 
     const pushed = await pushToRemote(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch, !facts.upstreamBranch, HOOK_TIMEOUT_MS);
     // Publish to GitHub returns before its own push ends, so a push can lose that race to the same commit.
     if (pushed.status !== 0 && !(await remoteHasHead(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch))) {
-        throw new Error(`${gitError("push", pushed).message} Push from Source Control instead.`);
+        throw new Error(`${gitError("push", pushed).message.replace(/\.?$/, ".")} Push from Source Control instead.`);
     }
 }
 
