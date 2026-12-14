@@ -21,8 +21,14 @@
   await frame.getByRole('textbox', { name: 'Location', exact: true }).fill(projectDir);
   await domClick(frame.getByRole('radio', { name: /Library/ }));
   await frame.getByRole('textbox', { name: /^Library Name/ }).fill('Strings');
-  await window.waitForTimeout(1500);
-  await domClick(frame.getByRole('button', { name: 'Create', exact: true }));
+  // As the spec's enabledCreateButton: validation holds Create as the fields change, and until it
+  // reaches the typed location the form can still target the open project.
+  await frame.getByText('You are creating a new project').waitFor({ timeout: 30000 });
+  const create = frame.getByRole('button', { name: 'Create', exact: true });
+  const enabledBy = Date.now() + 30000;
+  while (Date.now() < enabledBy && !await create.isEnabled()) await window.waitForTimeout(250);
+  if (!await create.isEnabled()) throw new Error('Create stayed disabled after 30 s');
+  await domClick(create);
 
   const workspaceTomlPath = path.join(projectDir, 'Ballerina.toml');
   const libraryDir = path.join(projectDir, 'strings');
