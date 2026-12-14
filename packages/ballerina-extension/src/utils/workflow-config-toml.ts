@@ -50,19 +50,19 @@ function reportManualEdit(subject: string, reason: string, assignment: string, t
  * comments, key order and formatting elsewhere are left byte for byte as the author wrote them.
  * Only `enableManagementApi` is written; every other setting keeps its module default.
  */
-export function enableWorkflowManagementConfig(projectPath: string): void {
-    writeRestKey(projectPath, KEY, true, true);
+export function enableWorkflowManagementConfig(projectPath: string): string | undefined {
+    return writeRestKey(projectPath, KEY, true, true);
 }
 
 /** Removes `enableManagementApi` and `enableBasicAuth`, and the table too once nothing else is left in it. */
-export function disableWorkflowManagementConfig(projectPath: string): void {
-    writeRestKey(projectPath, BASIC_AUTH_KEY, undefined, true);
-    writeRestKey(projectPath, KEY, undefined, false);
+export function disableWorkflowManagementConfig(projectPath: string): string | undefined {
+    const basicAuth = writeRestKey(projectPath, BASIC_AUTH_KEY, undefined, true);
+    return writeRestKey(projectPath, KEY, undefined, false) ?? basicAuth;
 }
 
 /** Local access turns basic auth off (`enableBasicAuth = false`); turning it off restores the module default. */
-export function setWorkflowManagementLocalAccess(projectPath: string, localAccess: boolean): void {
-    writeRestKey(projectPath, BASIC_AUTH_KEY, localAccess ? false : undefined, !localAccess);
+export function setWorkflowManagementLocalAccess(projectPath: string, localAccess: boolean): string | undefined {
+    return writeRestKey(projectPath, BASIC_AUTH_KEY, localAccess ? false : undefined, !localAccess);
 }
 
 export function readWorkflowManagementAuth(
@@ -83,13 +83,16 @@ export function readWorkflowManagementAuth(
 }
 
 // `value` undefined removes the key; `manualValue` is what the warning asks the author to set when the edit is refused.
-function writeRestKey(projectPath: string, key: string, value: boolean | undefined, manualValue: boolean): void {
+// Returns that warning when the file was left alone.
+function writeRestKey(projectPath: string, key: string, value: boolean | undefined, manualValue: boolean
+): string | undefined {
     const configPath = path.join(projectPath, 'Config.toml');
     const content = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf-8') : '';
-    const updated = withRestKey(content, key, value, `${key} = ${manualValue}`);
-    if (updated !== content) {
-        fs.writeFileSync(configPath, updated, 'utf-8');
+    const edit = withRestKey(content, key, value, `${key} = ${manualValue}`);
+    if (edit.content !== content) {
+        fs.writeFileSync(configPath, edit.content, 'utf-8');
     }
+    return edit.refused;
 }
 
 // Writes `mode` under `[ballerina.workflow]`; returns the user-facing message when the file was left alone.
@@ -136,12 +139,13 @@ type Toml = Record<string, any>;
  * original with exactly this change applied — a key line that sat inside a multiline string, a
  * table written as dotted keys — is thrown away, and the file is left for the author.
  */
-function withRestKey(original: string, key: string, value: boolean | undefined, assignment: string): string {
+function withRestKey(original: string, key: string, value: boolean | undefined, assignment: string
+): { content: string; refused?: string } {
+    const refuse = (reason: string) =>
+        ({ content: original, refused: reportManualEdit('Workflow management', reason, assignment, TABLE) });
     const before = parseToml(original);
     if (before === undefined) {
-        reportManualEdit('Workflow management', 'Config.toml could not be parsed, so it was left unchanged',
-            assignment, TABLE);
-        return original;
+        return refuse('Config.toml could not be parsed, so it was left unchanged');
     }
 
     const content = dropStaleKeys(original);
@@ -149,9 +153,7 @@ function withRestKey(original: string, key: string, value: boolean | undefined, 
     const line = table && keyLine(key).exec(table.body);
     let updated: string;
     if (!line && value === undefined && setsKey(before, key)) {
-        reportManualEdit('Workflow management', `Config.toml sets ${key} in a form this editor does not rewrite`,
-            assignment, TABLE);
-        return original;
+        return refuse(`Config.toml sets ${key} in a form this editor does not rewrite`);
     }
     if (!line) {
         updated = value === undefined ? content : appendKey(content, table, TABLE, `${key} = ${value}`);
@@ -164,7 +166,7 @@ function withRestKey(original: string, key: string, value: boolean | undefined, 
     }
 
     if (updated === original) {
-        return original;
+        return { content: original };
     }
     const after = parseToml(updated);
     let expected: boolean;
@@ -177,11 +179,9 @@ function withRestKey(original: string, key: string, value: boolean | undefined, 
         expected = false;
     }
     if (!expected) {
-        reportManualEdit('Workflow management', `Config.toml declares ${TABLE} in a form this editor does not rewrite`,
-            assignment, TABLE);
-        return original;
+        return refuse(`Config.toml declares ${TABLE} in a form this editor does not rewrite`);
     }
-    return updated;
+    return { content: updated };
 }
 
 function parseToml(content: string): Toml | undefined {

@@ -65,16 +65,20 @@ export function ManagementApiButton({ projectPath, compact }: ManagementApiButto
     const [busy, setBusy] = useState(false);
     const client = rpcClient.getWorkflowManagementRpcClient();
 
+    // A failed read or change keeps the last confirmed state and shows why.
+    const apply = useCallback((response: WorkflowManagementResponse) => setState((last) =>
+        response.errorMsg ? { ...last, errorMsg: response.errorMsg } : response), []);
+
     const refresh = useCallback(() => {
-        client.isWorkflowManagementEnabled({ projectPath }).then(setState).catch((): void => undefined);
-    }, [client, projectPath]);
+        client.isWorkflowManagementEnabled({ projectPath }).then(apply).catch((): void => undefined);
+    }, [client, projectPath, apply]);
 
     useEffect(refresh, [refresh]);
 
     const run = (request: Promise<WorkflowManagementResponse>) => {
         setBusy(true);
-        request.then(setState)
-            .catch((error: unknown) => setState((last) => ({ ...last, errorMsg: String(error) })))
+        request.then(apply)
+            .catch((error: unknown) => apply({ errorMsg: String(error) }))
             .finally(() => setBusy(false));
     };
 

@@ -321,6 +321,12 @@ describe("setWorkflowManagementLocalAccess", () => {
         expect(restTable()).toEqual({ enableManagementApi: true, enableBasicAuth: false });
     });
 
+    it("reports no refusal when the edit applies", () => {
+        write("[ballerina.workflow.management.rest]\nenableManagementApi = true\n");
+
+        expect(setWorkflowManagementLocalAccess(projectPath, true)).toBeUndefined();
+    });
+
     it("removes the key again so the module default applies", () => {
         write("[ballerina.workflow.management.rest]\nenableManagementApi = true\nenableBasicAuth = false\n");
 
@@ -334,10 +340,11 @@ describe("setWorkflowManagementLocalAccess", () => {
         const quoted = '[ballerina.workflow.management.rest]\nenableManagementApi = true\n"enableBasicAuth" = false\n';
         write(quoted);
 
-        setWorkflowManagementLocalAccess(projectPath, false);
+        const refused = setWorkflowManagementLocalAccess(projectPath, false);
 
         expect(read()).toBe(quoted);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("enableBasicAuth = true"));
+        expect(refused).toContain("enableBasicAuth = true");
+        expect(warn).toHaveBeenCalledWith(refused);
         warn.mockRestore();
     });
 

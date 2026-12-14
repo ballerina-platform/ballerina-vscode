@@ -2545,6 +2545,16 @@ public class AgentTriggerGenerationTest {
         Assert.assertFalse(src.contains("workflow:"), src);
     }
 
+    @Test
+    public void testDurableStartSwapsPrefixesThatNameEachOther() {
+        String src = generateDurableStart(durableStartForm(startEndpoint(".",
+                List.of(param("PAYLOAD", "string", "payload"))), 0, 0, Map.of("addCancelEndpoint", "true")),
+                "import ballerina/workflow as management;\nimport ballerina/workflow.management as workflow;\n");
+
+        Assert.assertTrue(src.contains("management:InstanceStatus|error status"), src);
+        Assert.assertTrue(src.contains("check workflow:cancelWorkflow(instanceId, \"\");"), src);
+    }
+
     private String generateFromRequestWith(String path, Map<String, String> values) {
         return generateDurableStart(durableStartForm(startEndpoint(path,
                 List.of(param("PAYLOAD", "string", "payload"))), 1, values.containsKey("resultTimeout") ? 1 : 0,

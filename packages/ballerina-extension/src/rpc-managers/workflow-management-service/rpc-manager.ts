@@ -44,7 +44,7 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
             return { ...res, ...readWorkflowManagementAuth(projectPath) };
         } catch (error) {
             console.log(error);
-            return { enabled: false };
+            return { errorMsg: `The status could not be read: ${error instanceof Error ? error.message : error}` };
         }
     }
 
@@ -56,8 +56,7 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Enable Workflow Management' });
             }
-            enableWorkflowManagementConfig(projectPath);
-            return this.isWorkflowManagementEnabled({ projectPath });
+            return this.withRefusal(projectPath, enableWorkflowManagementConfig(projectPath));
         } catch (error) {
             return this.failed(projectPath, error);
         }
@@ -71,8 +70,7 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Disable Workflow Management' });
             }
-            disableWorkflowManagementConfig(projectPath);
-            return this.isWorkflowManagementEnabled({ projectPath });
+            return this.withRefusal(projectPath, disableWorkflowManagementConfig(projectPath));
         } catch (error) {
             return this.failed(projectPath, error);
         }
@@ -81,11 +79,15 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
     async setWorkflowManagementLocalAccess(params: WorkflowManagementLocalAccessRequest): Promise<WorkflowManagementResponse> {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
         try {
-            setWorkflowManagementLocalAccess(projectPath, params.localAccess);
+            return this.withRefusal(projectPath, setWorkflowManagementLocalAccess(projectPath, params.localAccess));
         } catch (error) {
             return this.failed(projectPath, error);
         }
-        return this.isWorkflowManagementEnabled({ projectPath });
+    }
+
+    private async withRefusal(projectPath: string, refused: string | undefined): Promise<WorkflowManagementResponse> {
+        const status = await this.isWorkflowManagementEnabled({ projectPath });
+        return refused ? { ...status, errorMsg: refused } : status;
     }
 
     // The status as it now stands, with the reason the change did not apply.

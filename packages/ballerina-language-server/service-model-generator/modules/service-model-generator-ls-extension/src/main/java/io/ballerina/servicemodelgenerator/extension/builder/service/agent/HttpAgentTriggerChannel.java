@@ -141,6 +141,7 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
             }""";
     private static final String ACCEPTED_STATUS = "http:Accepted";
     private static final String RESPONSE_KEY = "response";
+    private static final Pattern MODULE_PREFIX = Pattern.compile("\\b(workflow|management):");
     private static final String ONE_WAY_EVENT_RESOURCE = """
             {{signature}}{
                 do {
@@ -425,10 +426,11 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
 
     // Generated code names the workflow modules by their default prefixes; the file may import them under others.
     private static String withModulePrefixes(AgentTriggerContext context, String source) {
-        Map<String, String> values = context.formValues();
-        return source.replace("workflow:", values.getOrDefault(AgentTriggerContext.WORKFLOW_PREFIX, "workflow") + ":")
-                .replace("management:", values.getOrDefault(AgentTriggerContext.MANAGEMENT_PREFIX, "management")
-                        + ":");
+        Map<String, String> prefixes = Map.of(
+                "workflow", context.formValues().getOrDefault(AgentTriggerContext.WORKFLOW_PREFIX, "workflow"),
+                "management", context.formValues().getOrDefault(AgentTriggerContext.MANAGEMENT_PREFIX, "management"));
+        return MODULE_PREFIX.matcher(source)
+                .replaceAll(match -> Matcher.quoteReplacement(prefixes.get(match.group(1)) + ":"));
     }
 
     private static String joined(List<DurableHttpResources.Resource> resources) {
