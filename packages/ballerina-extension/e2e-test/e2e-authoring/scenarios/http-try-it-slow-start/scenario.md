@@ -22,6 +22,7 @@ daemon stays in the foreground, so start it in one terminal, from
 `packages/ballerina-extension`:
 
 ```bash
+rm -rf /tmp/tryit-slow
 cp -R e2e-test/e2e-playwright-tests/data/http_try_it_slow_start_project /tmp/tryit-slow
 BI_E2E_VSCODE_VERSION=1.125.1 node e2e-test/e2e-authoring/scripts/daemon.mjs tryit-slow /tmp/tryit-slow
 ```

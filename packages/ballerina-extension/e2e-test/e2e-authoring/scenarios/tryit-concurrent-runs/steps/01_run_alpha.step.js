@@ -32,4 +32,11 @@
   }
   const res = await waitForEndpoint('http://localhost:9094/alpha/ping', 120000);
   console.log(`RESULT alphaListeningAfter=${(Date.now() - started) / 1000}s status=${res.status} body=${res.body}`);
+
+  // A run started from Run Integration offers "Test with Try It Client?" once its service is up.
+  // Cancel alpha_service's prompt so it does not cover the toasts step 02 clicks.
+  const alphaPrompt = window.locator('.notification-toast', { hasText: 'Test with Try It Client?' }).first();
+  await alphaPrompt.waitFor({ timeout: 30000 });
+  await alphaPrompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await alphaPrompt.waitFor({ state: 'hidden', timeout: 10000 });
 }

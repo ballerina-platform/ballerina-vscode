@@ -14,6 +14,13 @@
     throw new Error(`Notification action "${name}" not found within ${timeoutMs}ms`);
   };
 
+  // TryIt.hurl files left by an earlier run would end the notebook wait at once, or fail the
+  // alpha_service check below.
+  const hurlPath = path.join(workspacePath, 'beta_service', 'target', 'TryIt.hurl');
+  const alphaHurl = path.join(workspacePath, 'alpha_service', 'target', 'TryIt.hurl');
+  fs.rmSync(hurlPath, { force: true });
+  fs.rmSync(alphaHurl, { force: true });
+
   await openIntegrationOverview('beta_service');
   const frame = await getBIWebview();
   const serviceNode = frame.getByText('http:Service', { exact: false }).first();
@@ -37,30 +44,18 @@
   const probe = waitForEndpoint('http://localhost:9096/beta/ping', 180000)
     .then(() => { betaListeningAfter = (Date.now() - started) / 1000; }, () => {});
 
-  const hurlPath = path.join(workspacePath, 'beta_service', 'target', 'TryIt.hurl');
   const deadline = Date.now() + 180000;
-  let openedCenterAt = 0;
   while (Date.now() < deadline && !fs.existsSync(hurlPath)) {
-    for (const container of ['.notifications-toasts', '.notifications-center']) {
-      const testBtn = window.locator(container).getByRole('button', { name: 'Test', exact: true }).first();
-      if (await testBtn.isVisible().catch(() => false)) {
-        await testBtn.click({ timeout: 3000 }).catch(() => {});
-        break;
-      }
-    }
+    // A run Try It starts has no "Test with Try It Client?" prompt of its own; any Test button
+    // on screen belongs to another run, so it is left alone.
     if (await hurlOption.isVisible().catch(() => false)) {
       await hurlOption.click({ force: true }).catch(() => {});
-    }
-    if (Date.now() - openedCenterAt > 8000) {
-      await extendedPage.executePaletteCommand('Notifications: Show Notifications').catch(() => {});
-      openedCenterAt = Date.now();
     }
     await window.waitForTimeout(500);
   }
   const notebookAfter = (Date.now() - started) / 1000;
   await probe;
   await window.screenshot({ path: path.join(sessionDir, 'after-beta-try-it.png') });
-  const alphaHurl = path.join(workspacePath, 'alpha_service', 'target', 'TryIt.hurl');
   if (!fs.existsSync(hurlPath)) {
     throw new Error(`beta_service/target/TryIt.hurl was not generated (alpha TryIt.hurl exists: ${fs.existsSync(alphaHurl)}; beta listening after ${betaListeningAfter}s)`);
   }

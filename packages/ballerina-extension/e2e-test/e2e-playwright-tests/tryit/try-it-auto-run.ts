@@ -92,7 +92,9 @@ export async function openServiceDesigner(webview: WebView) {
 
 /**
  * Clicks Try It for a service that is not running and lets Try It start it:
- *   Try It -> Hurl client pick (first use only) -> "Run Integration" -> "Test" -> notebook.
+ *   Try It -> Hurl client pick (first use only) -> "Run Integration" -> notebook.
+ * A run Try It starts does not offer its own "Test with Try It Client?" prompt, so any "Test"
+ * button on screen belongs to another run and is left alone.
  * Times how long the service takes to answer `probeUrl` and how long until TryIt.hurl exists.
  */
 export async function tryItAutoRun(webview: WebView, hurlPath: string, probeUrl: string): Promise<TryItAutoRunResult> {
@@ -118,30 +120,18 @@ export async function tryItAutoRun(webview: WebView, hurlPath: string, probeUrl:
         }
     });
 
-    logStep('Confirm "Test with Try It Client?" and wait for the notebook');
+    logStep('Wait for the notebook');
     const deadline = Date.now() + 180000;
-    let openedCenterAt = 0;
     while (Date.now() < deadline && !fs.existsSync(hurlPath)) {
-        for (const container of ['.notifications-toasts', '.notifications-center']) {
-            const testBtn = page.page.locator(container).getByRole('button', { name: 'Test', exact: true }).first();
-            if (await testBtn.isVisible().catch(() => false)) {
-                await testBtn.click({ timeout: 3000 }).catch(() => {});
-                break;
-            }
-        }
         if (await hurlOption.isVisible().catch(() => false)) {
             await hurlOption.click({ force: true }).catch(() => {});
-        }
-        if (Date.now() - openedCenterAt > 8000) {
-            await page.executePaletteCommand('Notifications: Show Notifications').catch(() => {});
-            openedCenterAt = Date.now();
         }
         await page.page.waitForTimeout(500);
     }
     const notebookAfter = (Date.now() - started) / 1000;
     await probe;
     if (!fs.existsSync(hurlPath)) {
-        throw new Error(`${hurlPath} was not generated after Run Integration / Test (service answered after ${listeningAfter}s)`);
+        throw new Error(`${hurlPath} was not generated after Run Integration (service answered after ${listeningAfter}s)`);
     }
     return { hurl: fs.readFileSync(hurlPath, 'utf8'), listeningAfter, notebookAfter };
 }

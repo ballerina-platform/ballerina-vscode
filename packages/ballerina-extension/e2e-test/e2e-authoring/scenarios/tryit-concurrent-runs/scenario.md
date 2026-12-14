@@ -22,6 +22,7 @@ daemon stays in the foreground, so start it in one terminal, from
 `packages/ballerina-extension`:
 
 ```bash
+rm -rf /tmp/tryit-concurrent
 cp -R e2e-test/e2e-playwright-tests/data/tryit_concurrent_workspace /tmp/tryit-concurrent
 BI_E2E_VSCODE_VERSION=1.125.1 node e2e-test/e2e-authoring/scripts/daemon.mjs tryit-concurrent /tmp/tryit-concurrent
 ```

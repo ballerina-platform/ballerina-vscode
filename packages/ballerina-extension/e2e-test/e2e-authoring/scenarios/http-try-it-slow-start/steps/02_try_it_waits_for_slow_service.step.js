@@ -1,6 +1,6 @@
 {
   // Try It on a service that is not running: Try It offers "Run Integration",
-  // starts the run, waits for the service, then asks "Test with Try It?".
+  // starts the run, waits for the service, then opens the notebook.
   await ensureWorkbench();
 
   const clickToastButton = async (name, timeoutMs) => {
@@ -14,6 +14,10 @@
     }
     throw new Error(`Notification action "${name}" not found within ${timeoutMs}ms`);
   };
+
+  // A TryIt.hurl left by an earlier run would end the notebook wait at once.
+  const hurlPath = path.join(workspacePath, 'target', 'TryIt.hurl');
+  fs.rmSync(hurlPath, { force: true });
 
   const frame = await getBIWebview();
   // Attached, not visible: a narrow webview hides the button's "Try It" label and shows only
@@ -39,23 +43,12 @@
   const probe = waitForEndpoint('http://localhost:9093/order/items', 180000)
     .then(() => { listeningAfter = (Date.now() - started) / 1000; }, () => {});
 
-  const hurlPath = path.join(workspacePath, 'target', 'TryIt.hurl');
   const deadline = Date.now() + 180000;
-  let openedCenterAt = 0;
   while (Date.now() < deadline && !fs.existsSync(hurlPath)) {
-    for (const container of ['.notifications-toasts', '.notifications-center']) {
-      const testBtn = window.locator(container).getByRole('button', { name: 'Test', exact: true }).first();
-      if (await testBtn.isVisible().catch(() => false)) {
-        await testBtn.click({ timeout: 3000 }).catch(() => {});
-        break;
-      }
-    }
+    // A run Try It starts has no "Test with Try It Client?" prompt of its own; any Test button
+    // on screen belongs to another run, so it is left alone.
     if (await hurlOption.isVisible().catch(() => false)) {
       await hurlOption.click({ force: true }).catch(() => {});
-    }
-    if (Date.now() - openedCenterAt > 8000) {
-      await extendedPage.executePaletteCommand('Notifications: Show Notifications').catch(() => {});
-      openedCenterAt = Date.now();
     }
     await window.waitForTimeout(1000);
   }

@@ -82,8 +82,8 @@ export default function createTests() {
             logStep('Wait for alpha_service to answer');
             expect(await waitForStatus(ALPHA_URL, 120000)).toBe(200);
             // A run started from Run Integration offers "Test with Try It Client?" once its service
-            // is up. Wait for that prompt and clear it, so the only Test button the next test can
-            // click is beta_service's.
+            // is up. Wait for that prompt and clear it, so it does not cover the toasts the next
+            // test clicks.
             logStep('Wait for alpha_service\'s Try It prompt and cancel it');
             const alphaPrompt = page.page.locator('.notification-toast', { hasText: 'Test with Try It Client?' }).first();
             await alphaPrompt.waitFor({ timeout: 30000 });
@@ -100,9 +100,10 @@ export default function createTests() {
                 webview, path.join(newProjectPath, 'beta_service', 'target', 'TryIt.hurl'), BETA_URL);
             logStep(`beta_service answered after ${listeningAfter}s; notebook after ${notebookAfter}s`);
 
-            // Try It used to wait on the focused debug session, which with alpha_service running
-            // could be alpha_service's, and offer Try It before beta_service was up
-            // (product-integrator#1519). The probe checks every 500 ms, hence the 1 second margin.
+            // With alpha_service already listening, Try It must wait for beta_service's own process
+            // and not open the notebook while only alpha_service answers. Which session the wait
+            // follows (product-integrator#1519) is covered by the startDebuggingSession and
+            // waitForBallerinaService unit tests. The probe checks every 500 ms, hence the 1 second margin.
             expect(listeningAfter, 'beta_service never started').toBeDefined();
             expect(notebookAfter, 'the notebook opened before beta_service was listening')
                 .toBeGreaterThanOrEqual(listeningAfter! - 1);
