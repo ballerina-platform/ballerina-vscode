@@ -24,6 +24,7 @@ import { CallIcon, LogIcon } from "../../resources";
 import { Category, Node } from "./../NodeList/types";
 import { stripHtmlTags } from "../Form/utils";
 import { ConnectionListItem } from "@wso2/wso2-platform-core";
+import { cloudName as defaultCloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { DownloadIcon } from "../../resources/icons/nodes/DownloadIcon";
 import { formatMethodName } from "../../utils/formatMethodName";
 
@@ -196,10 +197,12 @@ interface GroupListProps {
     onSelect: (node: Node, category: string) => void;
     enableSingleNodeDirectNav?: boolean;
     onImportDevantConn?: (devantConn: ConnectionListItem) => void;
+    /** The cloud's name as the person knows it. */
+    cloudName?: string;
 }
 
 export function GroupList(props: GroupListProps) {
-    const { category, expand, onToggle, onSelect, enableSingleNodeDirectNav, onImportDevantConn } = props;
+    const { category, expand, onToggle, onSelect, enableSingleNodeDirectNav, onImportDevantConn, cloudName = defaultCloudName() } = props;
 
     const [showList, setShowList] = useState(expand ?? false);
 
@@ -226,6 +229,7 @@ export function GroupList(props: GroupListProps) {
                 title={category.title}
                 devantConn={category.devant}
                 onImportDevantConn={onImportDevantConn}
+                cloudName={cloudName}
             />
         );
     }
@@ -297,17 +301,18 @@ const UnusedDevantCard = (props: {
     title: string;
     devantConn: ConnectionListItem;
     onImportDevantConn?: (devantConn: ConnectionListItem) => void;
+    cloudName: string;
 }) => {
-    const { title, devantConn, onImportDevantConn } = props;
+    const { title, devantConn, onImportDevantConn, cloudName } = props;
     return (
         <S.DevantInputCard>
             <S.DevantPullTitleRow>
                 <S.CardIcon>{<DownloadIcon />}</S.CardIcon>
                 <S.Title>{title || devantConn?.name}</S.Title>
-                <Codicon name="info" tooltip="Unused Choreo Cloud Connection" />
+                <Codicon name="info" tooltip={`Unused ${cloudName} Connection`} />
                 <S.CardAction>
                     <Button
-                        tooltip="Import and use this Choreo Cloud connection"
+                        tooltip={`Import and use this ${cloudName} connection`}
                         appearance="icon"
                         onClick={onImportDevantConn ? () => onImportDevantConn(devantConn) : undefined}
                     >

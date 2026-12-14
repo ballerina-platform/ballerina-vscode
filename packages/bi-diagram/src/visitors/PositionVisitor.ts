@@ -192,6 +192,10 @@ export class PositionVisitor implements BaseVisitor {
         }
     }
 
+    beginVisitDurableAgentRunWithId(node: FlowNode, parent?: FlowNode): void {
+        this.beginVisitDurableAgentRun(node, parent);
+    }
+
     beginVisitEmpty(node: FlowNode, parent?: FlowNode): void {
         if (!this.validateNode(node)) return;
         // add empty node end of the block

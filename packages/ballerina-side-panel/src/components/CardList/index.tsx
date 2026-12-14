@@ -22,6 +22,7 @@ import styled from "@emotion/styled";
 import { CloseIcon, LogIcon } from "../../resources";
 import { PanelHeader } from "../Panel";
 import { Category, Item, Node } from "../NodeList/types";
+import { matchesWithinGroups } from "../../utils/searchWords";
 import { cloneDeep, debounce } from "lodash";
 
 namespace S {
@@ -724,7 +725,7 @@ function CardList(props: CardListProps) {
     }, [expandedGroupId]);
 
     // Filter items based on search text (only if no onSearch prop - local filtering)
-    const filterItems = (items: Item[]): Item[] => {
+    const filterItems = (items: Item[], groupTexts: (string | undefined)[] = []): Item[] => {
         if (!items || onSearch) return items || []; // If onSearch is provided, don't filter locally
 
         return items
@@ -732,10 +733,10 @@ function CardList(props: CardListProps) {
             .map((item) => {
                 if (isCategory(item)) {
                     // This is a Category
-                    const filteredItems = filterItems(item.items);
-                    const categoryMatches =
-                        item.title.toLowerCase().includes(searchText.toLowerCase()) ||
-                        (item.description?.toLowerCase() || "").includes(searchText.toLowerCase());
+                    // A word of the search may also name a group the item sits in, whether the item is a node
+                    // or a group itself, so "bedrock anthropic" finds the Anthropic group under Bedrock.
+                    const filteredItems = filterItems(item.items, [...groupTexts, item.title, item.description]);
+                    const categoryMatches = matchesWithinGroups(searchText, [item.title, item.description], groupTexts);
 
                     if (categoryMatches || filteredItems.length > 0) {
                         return {
@@ -746,14 +747,7 @@ function CardList(props: CardListProps) {
                     return null;
                 } else if ("id" in item && "label" in item) {
                     // This is a Node
-                    const lowerCaseTitle = item.label.toLowerCase();
-                    const lowerCaseDescription = item.description?.toLowerCase() || "";
-                    const lowerCaseSearchText = searchText.toLowerCase();
-
-                    if (
-                        lowerCaseTitle.includes(lowerCaseSearchText) ||
-                        lowerCaseDescription.includes(lowerCaseSearchText)
-                    ) {
+                    if (matchesWithinGroups(searchText, [item.label, item.description], groupTexts)) {
                         return item;
                     }
                     return null;

@@ -32,6 +32,7 @@ import {
     getItemKind,
     normalizeFunctionSearchCategories,
 } from "./function-category";
+import { cloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { AddNodeVisitor, RemoveNodeVisitor, NodeIcon, traverseFlow, ConnectorIcon, AIModelIcon, getWorkflowFunctionIconName } from "@wso2/bi-diagram";
 import {
     Category,
@@ -227,7 +228,8 @@ function convertDiagramCategoryToSidePanelCategory(category: Category, functionT
 export function enrichCategoryWithDevant(
     connections: ConnectionListItem[] = [],
     panelCategories: PanelCategory[] = [],
-    importingConn?: ConnectionListItem
+    importingConn?: ConnectionListItem,
+    cloud = cloudName()
 ): PanelCategory[] {
     const updated = panelCategories?.map((category) => {
         if (category.title === "Connections") {
@@ -245,7 +247,7 @@ export function enrichCategoryWithDevant(
                 .map((conn) => ({
                     title: conn.name?.replaceAll("-","_").replaceAll(" ","_"),
                     items: [] as PanelItem[],
-                    description: "Unused Choreo Cloud Connection",
+                    description: `Unused ${cloud} Connection`,
                     devant: conn,
                     unusedDevantConn: true,
                     isLoading: importingConn?.name === conn.name,

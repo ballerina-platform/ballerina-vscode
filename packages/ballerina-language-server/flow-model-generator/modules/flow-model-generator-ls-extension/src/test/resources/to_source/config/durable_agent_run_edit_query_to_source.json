@@ -1,0 +1,107 @@
+{
+  "source": "durable_agent_run_edit.bal",
+  "description": "Editing the run box from a resource flow rewrites the run call arguments",
+  "diagram": {
+    "id": "1",
+    "metadata": {
+      "label": "Editing the run box from a resource flow rewrites the run call arguments"
+    },
+    "codedata": {
+      "node": "DURABLE_AGENT_RUN",
+      "org": "ballerina",
+      "module": "workflow",
+      "object": "DurableAgent",
+      "parentSymbol": "supportAgent",
+      "symbol": "run",
+      "lineRange": {
+        "fileName": "durable_agent_run_edit.bal",
+        "startLine": {
+          "line": 11,
+          "offset": 4
+        },
+        "endLine": {
+          "line": 11,
+          "offset": 73
+        }
+      },
+      "isNew": false
+    },
+    "returning": false,
+    "properties": {
+      "agent": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "supportAgent",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "query": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "\"Handle the case again\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "input": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "{caseNo: 7}",
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "variable": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "IDENTIFIER",
+        "value": "instanceId",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "FLAG",
+        "value": true,
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      }
+    },
+    "branches": [],
+    "flags": 0
+  },
+  "output": {
+    "durable_agent_run_edit.bal": [
+      {
+        "range": {
+          "start": {
+            "line": 11,
+            "character": 47
+          },
+          "end": {
+            "line": 11,
+            "character": 71
+          }
+        },
+        "newText": "\"Handle the case again\", {caseNo: 7}"
+      }
+    ]
+  }
+}

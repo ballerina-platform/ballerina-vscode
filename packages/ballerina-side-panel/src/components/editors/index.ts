@@ -36,11 +36,16 @@ export { getTypeCompletionSearchText } from "./typeCompletionUtils";
 export { InputMode } from "./MultiModeExpressionEditor/ChipExpressionEditor/types";
 export { HelperPaneMenuItem } from "./MultiModeExpressionEditor/ChipExpressionEditor/ChipExpressionDefaultConfig";
 export { getEditorConfiguration } from "./ExpressionField";
+export { IdentifierRenameLog } from "./identifierRenames";
+export { useTrustedRange, UNTRUSTED_RANGE_MESSAGE } from "./useTrustedRange";
 export { ExpandedEditor } from "./ExpandedEditor";
 export { getInputModeFromTypes } from "./MultiModeExpressionEditor/ChipExpressionEditor/utils";
 export { NodeReferenceSelectEditor } from "./MultiModeExpressionEditor/NodeReferenceSelectEditor/NodeReferenceSelectEditor";
 export { ApprovalEditor, AddApprovalFunctionForm } from "./ApprovalEditor";
 export { CheckBoxField, FieldDescription, FieldLabel } from "./CheckBoxField";
+export { TypeChip } from "./TypeChip";
+export { ModeToggle } from "../ModeSwitcher/ModeToggle";
+export type { ModeToggleProps } from "../ModeSwitcher/ModeToggle";
 export {
     applyTypedText,
     canToggleModifier,

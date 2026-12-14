@@ -1,0 +1,96 @@
+{
+  "source": "durable_agent_run_edit.bal",
+  "description": "Editing a run box drawn for a return statement keeps the return and rewrites the call arguments",
+  "diagram": {
+    "id": "1",
+    "metadata": {
+      "label": "Editing a run box drawn for a return statement keeps the return and rewrites the call arguments"
+    },
+    "codedata": {
+      "node": "DURABLE_AGENT_RUN",
+      "org": "ballerina",
+      "module": "workflow",
+      "object": "DurableAgent",
+      "parentSymbol": "supportAgent",
+      "symbol": "run",
+      "lineRange": {
+        "fileName": "durable_agent_run_edit.bal",
+        "startLine": {
+          "line": 12,
+          "offset": 4
+        },
+        "endLine": {
+          "line": 12,
+          "offset": 54
+        }
+      },
+      "isNew": false
+    },
+    "returning": false,
+    "properties": {
+      "agent": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "SINGLE_SELECT",
+        "value": "supportAgent",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "query": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "EXPRESSION",
+        "value": "\"Review it\"",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "variable": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "IDENTIFIER",
+        "value": "instanceId",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": ""
+        },
+        "valueType": "FLAG",
+        "value": true,
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      }
+    },
+    "branches": [],
+    "flags": 0
+  },
+  "output": {
+    "durable_agent_run_edit.bal": [
+      {
+        "range": {
+          "start": {
+            "line": 12,
+            "character": 28
+          },
+          "end": {
+            "line": 12,
+            "character": 52
+          }
+        },
+        "newText": "\"Review it\""
+      }
+    ]
+  }
+}
