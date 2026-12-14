@@ -29,6 +29,7 @@ import {
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { glyphScaleSx } from "../components/glyphScale";
 import styled from "@emotion/styled";
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -589,7 +590,7 @@ function SectionIcon({ section, size = 24 }: { section: SectionConfig; size?: nu
             name={section.icon}
             isCodicon={section.isCodicon}
             sx={{ width: iconSize, height: iconSize, display: "flex", alignItems: "center", justifyContent: "center" }}
-            iconSx={{ fontSize: iconSize }}
+            iconSx={{ fontSize: iconSize, ...glyphScaleSx(section.icon) }}
         />
     );
 }
