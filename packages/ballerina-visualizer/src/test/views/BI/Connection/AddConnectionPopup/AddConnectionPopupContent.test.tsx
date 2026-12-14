@@ -85,6 +85,7 @@ jest.mock("../../../../../views/BI/Connection/DevantLegacyConnections/utils", ()
 }));
 
 import { AddConnectionPopupContent } from "../../../../../views/BI/Connection/AddConnectionPopup/AddConnectionPopupContent";
+import issue3128 from "./fixtures/issue-3128.json";
 
 declare global {
     // eslint-disable-next-line no-var
@@ -153,7 +154,7 @@ describe("AddConnectionPopupContent", () => {
 
     it("INVARIANT: a search the language server failed shows a load error instead of crashing", async () => {
         const failures: Array<[string, () => Promise<unknown>]> = [
-            ["an errorMsg and no categories", () => Promise.resolve({ errorMsg: "'void org.sqlite.core.NativeDB._open_utf8(byte[], int)'" })],
+            ["an errorMsg and no categories (issue-3128)", () => Promise.resolve(issue3128.searchResponse)],
             ["no response", () => Promise.resolve(undefined)],
             ["a rejected request", () => Promise.reject(new Error("connection closed"))],
         ];
