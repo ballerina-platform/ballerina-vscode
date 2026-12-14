@@ -66,3 +66,8 @@ export function findDevantScope(triggerKind: string | undefined, moduleName: str
     }
     return findDevantScopeByModule(moduleName);
 }
+
+/** {@link findDevantScope}, else Event Integration: the Devant counterpart of `findServiceScope`. */
+export function findServiceDevantScope(triggerKind: string | undefined, moduleName: string): DevantScopes {
+    return findDevantScope(triggerKind, moduleName) ?? DevantScopes.EVENT_INTEGRATION;
+}

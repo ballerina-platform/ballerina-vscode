@@ -105,6 +105,16 @@ export function findScope(triggerKind: string | undefined, moduleName: string | 
 }
 
 /**
+ * The integration type a service deploys as: {@link findScope}, else Event Integration. A service the
+ * extension cannot place otherwise is a listener it has no entry for, such as a trigger connector that
+ * ships no metadata; the Add Artifact page gives those the same `event` kind
+ * (`TriggerSearchUtil` in the language server), so the deploy follows it rather than finding no type.
+ */
+export function findServiceScope(triggerKind: string | undefined, moduleName: string | undefined): SCOPE {
+    return findScope(triggerKind, moduleName) ?? SCOPE.EVENT_INTEGRATION;
+}
+
+/**
  * Whether the project runs on the workflow engine. A durable agent does, so it counts here even
  * though it is listed under AGENT — the explorer renders it in the Agents section and keeps what
  * it is in `kind`.

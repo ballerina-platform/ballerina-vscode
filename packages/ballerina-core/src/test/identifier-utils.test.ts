@@ -19,8 +19,8 @@
 import { DevantScopes } from "@wso2/wso2-platform-core";
 import { DIRECTORY_MAP, ProjectStructure } from "../interfaces/bi";
 import { SCOPE } from "../interfaces/shared-types";
-import { findDevantScope } from "../rpc-types/platform-ext/utils";
-import { findScope, hasWorkflowArtifacts } from "../utils/identifier-utils";
+import { findDevantScope, findServiceDevantScope } from "../rpc-types/platform-ext/utils";
+import { findScope, findServiceScope, hasWorkflowArtifacts } from "../utils/identifier-utils";
 
 describe("metadata-driven integration scope", () => {
     it.each([
@@ -46,6 +46,40 @@ describe("metadata-driven integration scope", () => {
         ["http", DevantScopes.INTEGRATION_AS_API],
     ])("routes a new %s connector for deployment using only triggerKind", (triggerKind, expected) => {
         expect(findDevantScope(triggerKind, "new.connector.not.in.any.allowlist")).toBe(expected);
+    });
+});
+
+// Every service deploys as some type. A service the extension cannot otherwise place, such as one on
+// ballerinax/trigger.quickbooks (no trigger metadata, absent from the module lists; wso2/product-integrator
+// issue 1705), gets Event Integration, the kind the Add Artifact page gives a trigger without metadata.
+describe("service deployment type", () => {
+    // Responses the deploy sees: a declared triggerKind or legacy kind, or only a module name.
+    const services: Array<[string | undefined, string]> = [
+        ["event", "new.connector"], ["file", "new.connector"], ["http", "new.connector"],
+        ["graphql", "new.connector"], ["ai", "new.connector"], ["mcp", "new.connector"],
+        [undefined, "http"], [undefined, "graphql"], [undefined, "tcp"], [undefined, "ai"], [undefined, "mcp"],
+        [undefined, "kafka"], [undefined, "trigger.github"], [undefined, "salesforce"],
+        [undefined, "ftp"], [undefined, "file"], [undefined, "smb"],
+        [undefined, "trigger.quickbooks"], [undefined, "websocket"], [undefined, "acme.listener"],
+        ["listener", "trigger.quickbooks"],
+    ];
+
+    it.each(services)("gives a %s service on %s a type, keeping any type it already had", (triggerKind, moduleName) => {
+        const known = findScope(triggerKind, moduleName);
+        expect(findServiceScope(triggerKind, moduleName)).toBe(known ?? SCOPE.EVENT_INTEGRATION);
+
+        const knownDevant = findDevantScope(triggerKind, moduleName);
+        expect(findServiceDevantScope(triggerKind, moduleName)).toBe(knownDevant ?? DevantScopes.EVENT_INTEGRATION);
+    });
+
+    it("deploys a QuickBooks trigger service as an Event Integration", () => {
+        expect(findServiceScope(undefined, "trigger.quickbooks")).toBe(SCOPE.EVENT_INTEGRATION);
+        expect(findServiceDevantScope(undefined, "trigger.quickbooks")).toBe(DevantScopes.EVENT_INTEGRATION);
+    });
+
+    it("keeps TCP an API", () => {
+        expect(findServiceScope(undefined, "tcp")).toBe(SCOPE.INTEGRATION_AS_API);
+        expect(findServiceDevantScope(undefined, "tcp")).toBe(DevantScopes.INTEGRATION_AS_API);
     });
 });
 

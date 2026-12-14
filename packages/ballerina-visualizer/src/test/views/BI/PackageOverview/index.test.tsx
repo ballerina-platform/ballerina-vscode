@@ -48,6 +48,8 @@ jest.mock("@wso2/ballerina-core", () => ({
     // from. Irrelevant to which add-artifact button renders; undefined means "no scope",
     // which the caller already filters out.
     findScope: (): undefined => undefined,
+    findServiceScope: jest.requireActual(
+        "../../../../../../ballerina-core/src/utils/identifier-utils").findServiceScope,
     SCOPE: { AUTOMATION: "AUTOMATION", WORKFLOW: "WORKFLOW", LIBRARY: "LIBRARY" },
 }));
 
