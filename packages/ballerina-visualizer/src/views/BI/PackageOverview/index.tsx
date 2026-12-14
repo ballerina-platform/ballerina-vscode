@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { DEVANT_DEPLOY_WORDS } from "../Connection/DevantLegacyConnections/deploy-words";
+import { DEPLOY_DISABLED_WORDS, DEPLOY_TO_CLOUD_DOCS_URL, DEVANT_DEPLOY_WORDS } from "../Connection/DevantLegacyConnections/deploy-words";
 import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenInConsoleParams } from "@wso2/wso2-cloud-client/contract";
 import { useQuery } from "@tanstack/react-query";
@@ -488,6 +488,31 @@ const DeploymentBody = styled.div<DeploymentBodyProps>`
     margin-top: ${(props: DeploymentBodyProps) => props.isExpanded ? '8px' : '0'};
 `;
 
+const DisabledReason = styled.p`
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+`;
+
+/** Why a deploy button is off when the integration has nothing to deploy, with the way to fix it. */
+function NothingToDeployNote({ text }: { text: string }) {
+    const { rpcClient } = useRpcContext();
+    const openArtifactList = (e: React.MouseEvent) => {
+        // The card toggles open and closed on a click anywhere inside it.
+        e.stopPropagation();
+        rpcClient.getVisualizerRpcClient().openView({
+            type: EVENT_TYPE.OPEN_VIEW,
+            location: { view: MACHINE_VIEW.BIComponentView },
+        });
+    };
+    return (
+        <>
+            {text}{" "}
+            <VSCodeLink onClick={openArtifactList}>{DEPLOY_DISABLED_WORDS.addArtifact}</VSCodeLink>
+        </>
+    );
+}
+
 interface DeploymentOptionProps {
     title: ReactNode;
     description: string;
@@ -497,6 +522,8 @@ interface DeploymentOptionProps {
     onDeploy: () => void;
     learnMoreLink?: string;
     hasDeployableIntegration?: boolean;
+    /** Why the button is disabled, shown under it while it is. */
+    disabledReason?: ReactNode;
     /** Shown under the description. */
     details?: ReactNode;
     secondaryAction?: {
@@ -516,6 +543,7 @@ function DeploymentOption({
     learnMoreLink,
     secondaryAction,
     hasDeployableIntegration,
+    disabledReason,
     details
 }: DeploymentOptionProps) {
     const { rpcClient } = useRpcContext();
@@ -560,10 +588,10 @@ function DeploymentOption({
                         onDeploy();
                     }}
                     disabled={!hasDeployableIntegration}
-                    tooltip={hasDeployableIntegration ? "" : "No deployable integration found"}
                 >
                     {buttonText}
                 </Button>
+                {!hasDeployableIntegration && disabledReason && <DisabledReason>{disabledReason}</DisabledReason>}
                 {secondaryAction && (
                     <>
                         <p>{secondaryAction.description}</p>
@@ -675,6 +703,10 @@ function DeploymentOptions({
         }
     };
 
+    const nothingToDeploy = <NothingToDeployNote text={DEPLOY_DISABLED_WORDS.nothingToDeploy} />;
+    // A refresh disables the cloud card too, though there is something to deploy.
+    const cloudDisabledReason = isRefreshing ? DEPLOY_DISABLED_WORDS.checkingStatus : nothingToDeploy;
+
     return (
         <>
             <div>
@@ -704,8 +736,9 @@ function DeploymentOptions({
                         isExpanded={expandedOptions.has("devant")}
                         onToggle={() => toggleOption("devant")}
                         onDeploy={isDeployed ? () => goToDevant() : handleDeploy}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
+                        learnMoreLink={DEPLOY_TO_CLOUD_DOCS_URL}
                         hasDeployableIntegration={hasDeployableIntegration && !isRefreshing}
+                        disabledReason={cloudDisabledReason}
                         secondaryAction={
                             hasLocalChanges
                                 ? {
@@ -762,8 +795,9 @@ function DeploymentOptions({
                         isExpanded={expandedOptions.has("devant")}
                         onToggle={() => toggleOption("devant")}
                         onDeploy={isDeployed ? () => goToDevant() : handleDeploy}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
+                        learnMoreLink={DEPLOY_TO_CLOUD_DOCS_URL}
                         hasDeployableIntegration={hasDeployableIntegration && !isRefreshing}
+                        disabledReason={cloudDisabledReason}
                         secondaryAction={
                             hasLocalChanges
                                 ? {
@@ -784,6 +818,7 @@ function DeploymentOptions({
                     onToggle={() => toggleOption('docker')}
                     onDeploy={handleDockerBuild}
                     hasDeployableIntegration={hasDeployableIntegration}
+                    disabledReason={nothingToDeploy}
                 />
 
                 <DeploymentOption
@@ -794,6 +829,7 @@ function DeploymentOptions({
                     onToggle={() => toggleOption('vm')}
                     onDeploy={handleJarBuild}
                     hasDeployableIntegration={hasDeployableIntegration}
+                    disabledReason={nothingToDeploy}
                 />
             </div>
         </>
@@ -1153,7 +1189,7 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { proje
             {platformExtState?.selectedIntegration ? <Title variant="h3">Created in {cloud}</Title> : <Title variant="h3">Create in {cloud}</Title>}
             {!hasDeployableArtifact ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can create your integration in {cloud}, please add an artifact (such as a Service or Automation) to your integration.
+                    <NothingToDeployNote text={DEPLOY_DISABLED_WORDS.nothingToCreate(cloud)} />
                 </Typography>
             ) : (
                 <>
@@ -1176,6 +1212,9 @@ function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { proje
                             >
                                 <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to {cloud}
                             </Button>
+                            {!platformExtState?.hasLocalChanges && (
+                                <DisabledReason style={{ textAlign: "center" }}>{DEPLOY_DISABLED_WORDS.noLocalChanges}</DisabledReason>
+                            )}
                             <Button
                                 appearance="icon"
                                 onClick={goToDevant}

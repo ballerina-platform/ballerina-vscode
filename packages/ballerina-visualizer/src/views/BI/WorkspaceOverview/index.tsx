@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { DEVANT_DEPLOY_WORDS, devantPartlyDeployedWords } from "../Connection/DevantLegacyConnections/deploy-words";
+import { DEPLOY_TO_CLOUD_DOCS_URL, DEVANT_DEPLOY_WORDS, devantPartlyDeployedWords } from "../Connection/DevantLegacyConnections/deploy-words";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditableTitle } from "../../../components/EditableTitle";
 import {
@@ -585,7 +585,7 @@ function DeploymentOptions({
                         isExpanded={expandedOptions.has("cloud")}
                         onToggle={() => toggleOption("cloud")}
                         onDeploy={primaryAction}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
+                        learnMoreLink={DEPLOY_TO_CLOUD_DOCS_URL}
                         hasDeployableIntegration={!isDeploymentDisabled && !isRefreshing}
                         disabledTooltip={isRefreshing ? (isDevant ? DEVANT_DEPLOY_WORDS.refreshingTooltip : "Refreshing the Choreo Cloud status…") : disabledTooltip}
                         secondaryAction={secondaryAction}
