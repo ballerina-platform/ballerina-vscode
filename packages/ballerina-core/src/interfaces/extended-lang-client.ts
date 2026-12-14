@@ -1131,7 +1131,10 @@ export type BISearchResponse = {
     categories: Category[];
     /** Absent with older language servers; consumers retain legacy pagination in that case. */
     functionPagination?: FunctionSearchPagination;
-    /** Set, with no categories, when the search failed in the language server. */
+    /**
+     * Set when the search failed in the language server. `categories` is then absent, even though it is
+     * typed as required, so a consumer that reads this response must check it before use.
+     */
     errorMsg?: string;
     stacktrace?: string;
 }
