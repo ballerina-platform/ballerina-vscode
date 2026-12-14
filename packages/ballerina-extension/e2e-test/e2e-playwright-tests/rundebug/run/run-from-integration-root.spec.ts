@@ -35,22 +35,29 @@ const USERS_URL = 'http://127.0.0.1:9097/users';
 
 interface Response { status: number; body: string }
 
-function get(url: string): Promise<Response | undefined> {
+// 'refused' means nothing listens on the port; 'no-answer' (an error, a timeout or a response cut
+// off) does not prove that.
+function probe(url: string): Promise<Response | 'refused' | 'no-answer'> {
     return new Promise((resolve) => {
         const req = http.get(url, (res) => {
             let body = '';
             res.on('data', (chunk) => body += chunk);
             res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
             // A response cut off by the timeout below emits error or aborted, not end.
-            res.on('error', () => resolve(undefined));
-            res.on('aborted', () => resolve(undefined));
+            res.on('error', () => resolve('no-answer'));
+            res.on('aborted', () => resolve('no-answer'));
         });
-        req.on('error', () => resolve(undefined));
+        req.on('error', (err: NodeJS.ErrnoException) => resolve(err.code === 'ECONNREFUSED' ? 'refused' : 'no-answer'));
         req.setTimeout(3000, () => {
             req.destroy();
-            resolve(undefined);
+            resolve('no-answer');
         });
     });
+}
+
+async function get(url: string): Promise<Response | undefined> {
+    const res = await probe(url);
+    return typeof res === 'string' ? undefined : res;
 }
 
 // Polls until the service answers; undefined if it never does.
@@ -66,12 +73,13 @@ async function waitForResponse(url: string, timeoutMs: number): Promise<Response
     return undefined;
 }
 
-// Throws if the service still answers at the deadline: a later 200 could come from the old run.
+// Returns once the port refuses connections. Throws if it still does not at the deadline: a later
+// 200 could come from the old run, and a slow or cut-off reply does not prove it stopped.
 async function waitForStopped(url: string, timeoutMs: number) {
     const deadline = Date.now() + timeoutMs;
-    while (await get(url)) {
+    while (await probe(url) !== 'refused') {
         if (Date.now() >= deadline) {
-            throw new Error(`${url} still answers ${timeoutMs}ms after stopping the run`);
+            throw new Error(`${url} still accepts connections ${timeoutMs}ms after stopping the run`);
         }
         await new Promise((r) => setTimeout(r, 1000));
     }
