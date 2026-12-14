@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import type { AgentManagerAction, AgentManagerActionRequest, AgentManagerSourceStep, AgentManagerStatus } from "@wso2/ballerina-core";
+import type { AgentManagerAction, AgentManagerActionRequest, AgentManagerSourceStep, AgentManagerStatus, AgentPreparation } from "@wso2/ballerina-core";
 import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import type { DeployBackend, DeployRun, DeployStatus, PrepItem, RunStepState } from "./deployBackend";
 
@@ -100,6 +100,11 @@ export function includedConnections(llmProviders: string[] = [], mcpServers: str
     ];
 }
 
+/** The source fields the Prepare step reads from an agent's preparation state. */
+export function preparationFields(preparation?: AgentPreparation) {
+    return { prepItems: prepItems(preparation), entryPoints: preparation?.entryPoints, entryPoint: preparation?.entryPoint, prepUnpushed: preparation?.unpushed };
+}
+
 export function prepItems(preparation?: { openApiSpec: boolean; gitignore: boolean; ampImport: boolean }): PrepItem[] {
     if (!preparation) {
         return [];
@@ -130,9 +135,7 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
                 branches: source?.branch ? [source.branch] : [],
                 branch: source?.branch ?? "",
                 commit: short(source?.remoteCommit),
-                prepItems: prepItems(source?.preparation),
-                entryPoints: source?.preparation?.entryPoints,
-                entryPoint: source?.preparation?.entryPoint,
+                ...preparationFields(source?.preparation),
                 changedFiles: source?.changedFiles ?? 0,
                 otherChanges: source?.otherChanges,
                 changedConfigs: source?.changedConfigs,
@@ -141,7 +144,6 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
                 unpushedCommits: source?.unpushedCommits ?? 0,
                 blocker: source?.blocker,
                 missingOnRemote: source?.missingOnRemote,
-                prepUnpushed: source?.preparation?.unpushed,
             };
         },
         prepare: (_target, projectPath, skip, entryPoint) => run(projectPath, "prepare", { autoInstrumentation: !skip.includes("tracing"), entryPoint }),

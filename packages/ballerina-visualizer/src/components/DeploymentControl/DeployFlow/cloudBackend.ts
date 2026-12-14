@@ -18,7 +18,7 @@
 
 import type { CloudDeployAction, CloudDeployResponse, CloudDeploySourceCheck, CloudDeployStatus } from "@wso2/ballerina-core";
 import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
-import { includedConnections, prepItems } from "./agentManagerBackend";
+import { includedConnections, preparationFields } from "./agentManagerBackend";
 import type { DeployBackend, DeployLink, DeployRun, DeployStatus, RunStepState, SourceCheck } from "./deployBackend";
 
 const SOURCE_ACTION_LABELS: Record<string, string> = {
@@ -133,9 +133,7 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
                 branches: source?.branch ? [source.branch] : [],
                 branch: source?.branch ?? "",
                 commit: source?.commit,
-                prepItems: prepItems(preparation),
-                entryPoints: preparation?.entryPoints,
-                entryPoint: preparation?.entryPoint,
+                ...preparationFields(preparation),
                 changedFiles: source?.changedFiles ?? 0,
                 otherChanges: source?.otherChanges,
                 changedConfigs: source?.changedConfigs,
@@ -144,7 +142,6 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
                 unpushedCommits: source?.unpushedCommits ?? 0,
                 blocker: source?.blocker,
                 missingOnRemote: source?.missingOnRemote,
-                prepUnpushed: preparation?.unpushed,
             };
         },
         async prepare(_target, projectPath, skip, entryPoint) {
