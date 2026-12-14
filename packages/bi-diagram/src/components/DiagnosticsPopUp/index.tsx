@@ -18,6 +18,7 @@
 
 import React, { useMemo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { getPopupAnchor, PopupAnchor, ViewportPopup } from "../ViewportPopup";
 import styled from "@emotion/styled";
 import { Button, Icon, Tooltip } from "@wso2/ui-toolkit";
 import { DiagnosticMessage, FlowNode, LineRange, NodeProperties, Property, webviewAssistantName } from "@wso2/ballerina-core";
@@ -97,21 +98,16 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
     const { node, engine } = props;
     const { onAddNodePrompt, isUserAuthenticated, readOnly } = useDiagramContext();
 
-    const [popupPos, setPopupPos] = useState<{ top: number; left: number } | null>(null);
+    const [popupPos, setPopupPos] = useState<PopupAnchor | null>(null);
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const isDiagnosticsOpen = popupPos !== null;
-
-    const getPopupPos = (el: HTMLElement): { top: number; left: number } => {
-        const rect = el.getBoundingClientRect();
-        return { top: rect.bottom, left: rect.left };
-    };
 
     // Re-anchor whenever the canvas is panned or zoomed
     useEffect(() => {
         if (!isDiagnosticsOpen || !anchorEl || !engine) return;
         const handle = engine.getModel().registerListener({
-            offsetUpdated: () => setPopupPos(getPopupPos(anchorEl)),
-            zoomUpdated: () => setPopupPos(getPopupPos(anchorEl)),
+            offsetUpdated: () => setPopupPos(getPopupAnchor(anchorEl)),
+            zoomUpdated: () => setPopupPos(getPopupAnchor(anchorEl)),
         });
         return () => handle.deregister();
     }, [isDiagnosticsOpen, anchorEl, engine]);
@@ -132,7 +128,7 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
         event.stopPropagation();
         const el = event.currentTarget as HTMLElement;
         setAnchorEl(el);
-        setPopupPos(getPopupPos(el));
+        setPopupPos(getPopupAnchor(el));
     };
 
     const handleOnDiagnosticsClose = () => {
@@ -270,11 +266,9 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
                 <Icon name={getDiagnosticIconName(triggerSeverity)} sx={{ width: 20, height: 20 }} />
             </IconBtn>
             {isDiagnosticsOpen && popupPos && createPortal(
-                <div
+                <ViewportPopup
+                    anchor={popupPos}
                     style={{
-                        position: "fixed",
-                        top: popupPos.top,
-                        left: popupPos.left,
                         zIndex: 1300,
                         backgroundColor: NODE_BG_COLOR,
                         boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
@@ -301,7 +295,7 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
                             </Tooltip>
                         </Footer>
                     </PopupContainer>
-                </div>,
+                </ViewportPopup>,
                 document.body
             )}
         </>
