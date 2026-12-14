@@ -50,8 +50,13 @@ describe("Connect to Agent Manager errors", () => {
         mockSignIn.mockRejectedValueOnce(failedConnect("ENOTFOUND"));
         expect(await runAction("", "signIn", undefined, undefined, true)).toEqual({
             success: false,
-            message: "Can't find console.amp.localhost:8080. Check the URL, or add the host to this machine's hosts file.",
+            message: "Can't find console.amp.localhost:8080. Add it to this machine's hosts file for 127.0.0.1.",
         });
+    });
+
+    it("asks to check the URL when a host that isn't local can't be found", async () => {
+        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }), { host: "am.example.com" }));
+        expect((await runAction("", "signIn", undefined, undefined, true)).message).toBe("Can't find am.example.com. Check the URL.");
     });
 
     it("names the self-hosted console that refused the connection", async () => {

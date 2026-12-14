@@ -137,7 +137,8 @@ function describeError(error: unknown, instanceUrl?: string): string {
         return `The certificate of ${host} ${CERTIFICATE_ERRORS[code]}`;
     }
     if (code === "ENOTFOUND") {
-        return `Can't find ${host}. Check the URL, or add the host to this machine's hosts file.`;
+        // Some systems resolve *.localhost names, as a local Agent Manager uses, only from the hosts file.
+        return `Can't find ${host}. ${/\.localhost(:\d+)?$/.test(host) ? "Add it to this machine's hosts file for 127.0.0.1." : "Check the URL."}`;
     }
     return error instanceof TypeError && message === "fetch failed" ? `Can't reach ${host}. Check that it's running and try again.` : message;
 }
