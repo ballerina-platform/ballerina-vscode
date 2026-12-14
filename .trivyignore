@@ -50,3 +50,14 @@ CVE-2026-140006
 # consumers call, so 7.x cannot be forced onto 14 via an override. Remove once
 # those consumers move to glob 14 or a 7.x fix is published.
 CVE-2026-144291
+
+# css-what@6.2.2 — stack exhaustion on deeply nested selectors, and raw CSS
+# delimiters re-emitted in serialized selectors. Fixed only in 8.1.0, which is
+# ESM-only and needs Node >= 20.19; no 6.x backport. Every consumer here is
+# css-select 4.x/5.x, which require() css-what ^6 (via cheerio in @vscode/vsce,
+# renderkid in pretty-error, and svgo in postcss-svgo): build tooling, not
+# shipped in the VSIX. Remove once those consumers move to css-select 7
+# (css-what ^8) or a 6.x fix is published.
+CVE-2026-141399
+CVE-2026-141400
+CVE-2026-141401
