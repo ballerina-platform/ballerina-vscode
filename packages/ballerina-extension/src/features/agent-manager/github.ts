@@ -101,16 +101,27 @@ export async function pushToRemote(cwd: string, remote: string, branch: string, 
         return git(cwd, ["push", ...(setUpstream ? ["-u"] : []), remote, `HEAD:${branch}`], timeout);
     }
     const failed = (stderr: string): GitResult => ({ status: 1, stdout: "", stderr, missing: false });
+    let timer: NodeJS.Timeout | undefined;
     const pushed = repository.push(remote, `HEAD:${branch}`, setUpstream).then(
         // A declined "Create Fork" prompt resolves without pushing.
-        async () => (await remoteTrackingHasHead(cwd, remote, branch) ? { status: 0, stdout: "", stderr: "", missing: false } : failed(`${remote}/${branch} doesn't have the commit.`)),
+        async () => (await pushLanded(cwd, remote, branch) ? { status: 0, stdout: "", stderr: "", missing: false } : failed(`${remote}/${branch} doesn't have the commit.`)),
         (error: { stderr?: string; message?: string }) => failed(error.stderr ?? error.message ?? ""),
     );
-    return Promise.race([pushed, new Promise<GitResult>((resolve) => setTimeout(() => resolve(failed("")), timeout))]);
+    const timedOut = new Promise<GitResult>((resolve) => {
+        timer = setTimeout(() => resolve(failed("it didn't finish in time and may still go through")), timeout);
+    });
+    return Promise.race([pushed, timedOut]).finally(() => clearTimeout(timer));
 }
 
-// git moves the remote-tracking ref only when a push lands, so this needs no credentials.
-async function remoteTrackingHasHead(cwd: string, remote: string, branch: string): Promise<boolean> {
+// git moves the remote-tracking ref only when a push lands, so this needs no credentials. It moves only a ref
+// the remote's fetch refspecs map, which a --single-branch clone's don't for other branches: those count as landed.
+async function pushLanded(cwd: string, remote: string, branch: string): Promise<boolean> {
+    const ref = `refs/heads/${branch}`;
+    const sources = ((await out(cwd, ["config", "--get-all", `remote.${remote}.fetch`])) ?? "").split("\n").map((spec) => spec.replace(/^\+/, "").split(":")[0]);
+    const tracked = sources.some((source) => source === ref || (source.endsWith("*") && ref.startsWith(source.slice(0, -1))));
+    if (!tracked) {
+        return true;
+    }
     const [head, tip] = await Promise.all([out(cwd, ["rev-parse", "HEAD"]), out(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`])]);
     return !!head && head === tip;
 }

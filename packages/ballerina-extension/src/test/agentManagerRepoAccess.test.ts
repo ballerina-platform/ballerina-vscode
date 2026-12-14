@@ -145,9 +145,15 @@ describe("Agent Manager repository access", () => {
         expect(await pushToRemote(project, "origin", "main", false, 1000)).toMatchObject({ status: 1, stderr: "Authentication failed" });
     });
 
-    it("gives up on a push that doesn't finish in time", async () => {
+    it("gives up on a push that doesn't finish in time, saying it may still go through", async () => {
         withGitExtension(jest.fn(() => new Promise(() => undefined)));
-        expect(await pushToRemote(project, "origin", "main", false, 50)).toMatchObject({ status: 1, stderr: "" });
+        expect(await pushToRemote(project, "origin", "main", false, 50)).toMatchObject({ status: 1, stderr: "it didn't finish in time and may still go through" });
+    });
+
+    it("counts a push to a branch the fetch refspecs don't track as landed, as in a --single-branch clone", async () => {
+        run(project, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+        withGitExtension(jest.fn(async () => undefined));
+        expect(await pushToRemote(project, "origin", "feature", true, 1000)).toMatchObject({ status: 0 });
     });
 
     it("pushes with git when the Git extension's open repository encloses the project's own", async () => {
