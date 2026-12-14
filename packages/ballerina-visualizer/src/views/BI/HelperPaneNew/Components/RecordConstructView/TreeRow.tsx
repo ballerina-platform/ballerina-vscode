@@ -20,16 +20,13 @@ import React, { createContext, useContext, useState } from "react";
 import styled from "@emotion/styled";
 import { TypeField } from "@wso2/ballerina-core";
 import { Icon, Tooltip } from "@wso2/ui-toolkit";
-import { formatMethodName } from "@wso2/ballerina-side-panel";
+import { fieldLabel } from "../RecordFormView/changes";
 
 /** The tree's filter text, lower-cased; empty shows every field. */
 export const TreeQuery = createContext("");
 
 /** Records the user folded; the tree remounts on every change, and these stay folded across it. */
 export const TreeFolded = createContext<WeakSet<TypeField> | undefined>(undefined);
-
-/** A field's name as the form labels it (`serverAddress` is `Server Address`). */
-export const treeLabel = (param: TypeField) => formatMethodName(param.name ?? "");
 
 const childFields = (param: TypeField): TypeField[] => [
     ...(param.fields ?? []),
@@ -40,7 +37,7 @@ const childFields = (param: TypeField): TypeField[] => [
 /** A field stays in a filtered tree when it, or anything inside it, matches. */
 export function matchesQuery(param: TypeField, query: string): boolean {
     return !query
-        || treeLabel(param).toLowerCase().includes(query)
+        || fieldLabel(param).toLowerCase().includes(query)
         || (param.name ?? "").toLowerCase().includes(query)
         || childFields(param).some((child) => matchesQuery(child, query));
 }
@@ -144,7 +141,7 @@ const Info = styled.span`
 `;
 
 /** The type column: plain text, or a union's member picker; it narrows before the name. */
-export const NodeType = styled.span`
+const NodeType = styled.span`
     display: flex;
     align-items: center;
     flex: 0 1000 auto;
@@ -158,7 +155,7 @@ export const NodeType = styled.span`
     color: var(--vscode-list-deemphasizedForeground);
 `;
 
-const Twisty = styled.button<{ open?: boolean }>`
+const Remove = styled.button`
     display: flex;
     align-items: center;
     justify-content: center;
@@ -171,13 +168,16 @@ const Twisty = styled.button<{ open?: boolean }>`
     background: transparent;
     color: var(--vscode-list-deemphasizedForeground);
     cursor: pointer;
+    &:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-editor-foreground); }
+    &:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+`;
+
+const Twisty = styled(Remove)<{ open?: boolean }>`
     & > * { transform: rotate(${({ open }: { open?: boolean }) => open ? 0 : -90}deg); }
     @media (prefers-reduced-motion: no-preference) {
         & > * { transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
     }
-    &:hover { color: var(--vscode-editor-foreground); background: var(--vscode-toolbar-hoverBackground); }
 `;
-
 /** A field's children hang off an indent guide drawn through its checkbox. */
 export const TreeChildren = styled.div`
     display: flex;
@@ -247,7 +247,7 @@ interface TreeRowProps {
 
 /** One field in the tree: its box, name, description on hover, type and fold control. */
 export function TreeRow({ param, checked, required, onToggle, type, open, onOpen, checkTestId }: TreeRowProps) {
-    const label = treeLabel(param);
+    const label = fieldLabel(param);
     const expandable = open !== undefined;
     // The name does what the box does; a required field's box can't change, so its name folds the field instead.
     const onLabel = !required ? onToggle : expandable ? () => onOpen?.(!open) : undefined;
@@ -277,31 +277,10 @@ export function TreeRow({ param, checked, required, onToggle, type, open, onOpen
                 )}
             </NodeText>
             {type && <NodeType>{type}</NodeType>}
-            {expandable && (
-                <Twisty type="button" tabIndex={-1} open={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={() => onOpen?.(!open)}>
-                    <Glyph name="bi-arrow-down" />
-                </Twisty>
-            )}
+            {expandable && <Fold open={open} label={label} onOpen={onOpen} />}
         </Node>
     );
 }
-
-const Remove = styled.button`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--vscode-list-deemphasizedForeground);
-    cursor: pointer;
-    &:hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-editor-foreground); }
-    &:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-`;
 
 interface TreeItemProps {
     label: string;
@@ -323,12 +302,16 @@ export function TreeItem({ label, type, onRemove, open, onOpen }: TreeItemProps)
             <Remove type="button" aria-label={`Remove ${label}`} title="Remove" onClick={onRemove}>
                 <Glyph name="bi-delete" size={14} />
             </Remove>
-            {expandable && (
-                <Twisty type="button" tabIndex={-1} open={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={() => onOpen?.(!open)}>
-                    <Glyph name="bi-arrow-down" />
-                </Twisty>
-            )}
+            {expandable && <Fold open={open} label={label} onOpen={onOpen} />}
         </Node>
+    );
+}
+
+function Fold({ open, label, onOpen }: { open?: boolean; label: string; onOpen?: (open: boolean) => void }) {
+    return (
+        <Twisty type="button" tabIndex={-1} open={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={() => onOpen?.(!open)}>
+            <Glyph name="bi-arrow-down" />
+        </Twisty>
     );
 }
 

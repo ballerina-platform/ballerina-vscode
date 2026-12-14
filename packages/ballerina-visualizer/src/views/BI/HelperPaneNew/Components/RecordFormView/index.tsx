@@ -24,7 +24,7 @@ import React, { createContext, useContext, useEffect, useReducer, useRef, useSta
 import { isDefaultModelProviderExpr, TypeField } from "@wso2/ballerina-core";
 import { Codicon, Dropdown, TextField } from "@wso2/ui-toolkit";
 import {
-    formatMethodName, FormField, ModeToggle, NodeReferenceSelectEditor, StringTemplateEditorConfig, TypeChip
+    FormField, ModeToggle, NodeReferenceSelectEditor, StringTemplateEditorConfig, TypeChip
 } from "@wso2/ballerina-side-panel";
 import { usePromptFieldEditor } from "../RecordConstructView/PromptFieldEditorContext";
 import { DEFAULT_MODEL_PROVIDER_ITEM } from "../../../../../utils/node-property-utils";
@@ -49,7 +49,7 @@ import {
     toStringLiteral,
     typeLabel,
 } from "./model";
-import { typeTitle } from "./changes";
+import { fieldLabel, typeTitle } from "./changes";
 import {
     CardBody,
     CardHeader,
@@ -67,7 +67,6 @@ import {
     PathCrumb,
     PathSep,
     RecordBlock,
-    RecordFields,
     RemoveButton,
     RequiredMark,
     SectionBody,
@@ -268,11 +267,6 @@ function FieldOfKind({ field, path, trail }: { field: TypeField; path: string; t
     }
 }
 
-/** A field's name as the side panel labels its fields (`baseUrl` is `Base URL`); the name itself is its tooltip. */
-function fieldLabel(field: TypeField): string {
-    return formatMethodName(field.name ?? "");
-}
-
 function Label({ field, label }: { field: TypeField; label?: string }) {
     return (
         <FieldLabel title={field.name}>
@@ -323,16 +317,11 @@ function isTypedValue(source: string, typeName: PrimitiveTypeName): boolean {
  * type comes from the member it resolves to.
  */
 function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
-    const { isExpression, setExpression, renderExpressionEditor, renderFieldFooter, renderChangeMark, onValueChange } = useFormView();
+    const { isExpression, setExpression, renderExpressionEditor, renderFieldFooter, renderChangeMark } = useFormView();
     const typeName = (field.typeName === "union" ? resolveUnion(field).typeName : field.typeName) as PrimitiveTypeName;
-    const source = typeof field.value === "string" ? field.value : "";
+    const { source, write } = useFieldValue(field);
     const expression = isExpression(path, () => !isTypedValue(source, typeName));
     const literalMode = literalModeOf(typeName);
-
-    const write = (value: string) => {
-        field.value = value;
-        onValueChange();
-    };
 
     const switchMode = (toExpression: boolean) => {
         if (toExpression === expression) {
@@ -365,7 +354,7 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
                     aria-label={field.name}
                     value={literalText(source, typeName) || ""}
                     items={[{ value: "", content: "" }, { value: "true", content: "true" }, { value: "false", content: "false" }]}
-                    onValueChange={(value) => write(value)}
+                    onValueChange={write}
                     sx={{ width: "100%" }}
                     containerSx={{ width: "100%" }}
                 />
@@ -464,7 +453,7 @@ function ModelProviderField({ field, path }: { field: TypeField; path: string })
             {expression
                 ? renderExpressionEditor({ id: path, value: source, onChange: write, field })
                 // One block, so its Create New link keeps the editor's own spacing rather than the form's gap.
-                : <div><NodeReferenceSelectEditor value={source} field={selectField} onChange={(value) => write(value)} /></div>}
+                : <div><NodeReferenceSelectEditor value={source} field={selectField} onChange={write} /></div>}
             {renderChangeMark?.(path)}
         </FieldBlock>
     );
@@ -520,10 +509,10 @@ function LiteralInput(props: {
  * expression, written on the field itself.
  */
 function ChoiceField({ field, path }: { field: TypeField; path: string }) {
-    const { isExpression, setExpression, renderExpressionEditor, renderChangeMark, onValueChange, onStructureChange } = useFormView();
+    const { isExpression, setExpression, renderExpressionEditor, renderChangeMark, onStructureChange } = useFormView();
     const choice = resolveUnion(field);
     const current = choiceValue(choice);
-    const source = typeof field.value === "string" ? field.value : "";
+    const { source, write } = useFieldValue(field);
     const expression = isExpression(path, () => !current && source.trim() !== "");
 
     const switchMode = (toExpression: boolean) => {
@@ -559,7 +548,7 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
                 renderExpressionEditor({
                     id: path,
                     value: source,
-                    onChange: (value) => { field.value = value; onValueChange(); },
+                    onChange: write,
                     field,
                 })
             ) : (
@@ -596,17 +585,18 @@ function ChoiceSelect({ field, path, label }: { field: TypeField; path: string; 
 
 /** A type the form has no input for, such as a map or an object: written as an expression. */
 function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }) {
-    const { renderExpressionEditor, renderChangeMark, onValueChange } = useFormView();
+    const { renderExpressionEditor, renderChangeMark } = useFormView();
+    const { source: written, write } = useFieldValue(field);
     // A union with () picked holds () without text of its own; RecordValueGenerator writes it from the member.
     const nilPicked = field.typeName === "union" && resolveUnion(field).typeName === "()";
-    const source = (typeof field.value === "string" ? field.value : "") || (nilPicked ? "()" : "");
+    const source = written || (nilPicked ? "()" : "");
     return (
         <FieldBlock data-testid={`record-form-field-${path}`}>
             <FieldHeader field={field} />
             {renderExpressionEditor({
                 id: path,
                 value: source,
-                onChange: (value) => { field.value = value; onValueChange(); },
+                onChange: write,
                 field,
             })}
             {renderChangeMark?.(path)}
@@ -715,11 +705,11 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
             {fields.length === 0 ? (
                 record.typeName !== "()" && <FieldDescription>Select its fields on the left.</FieldDescription>
             ) : (
-                <RecordFields>
+                <FieldList>
                     {fields.map((child) => (
                         <FieldView key={child.name} field={child} path={childPath(path, child.name)} trail={names} />
                     ))}
-                </RecordFields>
+                </FieldList>
             )}
         </RecordBlock>
     );
@@ -878,9 +868,9 @@ const newItemType = (memberType: TypeField, picked?: string) =>
 
 /** A list item that is no record: the input of its type, else the expression it holds. */
 function ItemValue({ element, path, label }: { element: TypeField; path: string; label: string }) {
-    const { renderExpressionEditor, onValueChange } = useFormView();
+    const { renderExpressionEditor } = useFormView();
+    const { source, write } = useFieldValue(element);
     const kind = fieldKind(element);
-    const source = typeof element.value === "string" ? element.value : "";
     // A choice given as an expression of its own, such as a variable, stays that expression.
     if (kind === "choice" && (choiceValue(resolveUnion(element)) || !source)) {
         return <ChoiceSelect field={element} path={path} label={label} />;
@@ -891,20 +881,15 @@ function ItemValue({ element, path, label }: { element: TypeField; path: string;
     if (kind === "array") {
         return <ArrayField field={element} path={path} />;
     }
-    const write = (value: string) => { element.value = value; onValueChange(); };
     return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element })}</>;
 }
 
 /** One simple value of an array, typed as a literal of the array's member type, named by its list and place in it. */
 function PrimitiveItem({ element, path, label }: { element: TypeField; path: string; label: string }) {
-    const { onValueChange, isExpression, renderExpressionEditor } = useFormView();
+    const { isExpression, renderExpressionEditor } = useFormView();
     // A union of a simple type and nil, such as int?, is typed as that simple type, as for a field.
     const typeName = (element.typeName === "union" ? resolveUnion(element).typeName : element.typeName) as PrimitiveTypeName;
-    const source = typeof element.value === "string" ? element.value : "";
-    const write = (value: string) => {
-        element.value = value;
-        onValueChange();
-    };
+    const { source, write } = useFieldValue(element);
     // A value no literal input can show (a reference, a call) is edited as the expression it is.
     if (isExpression(path, () => !isTypedValue(source, typeName))) {
         return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element })}</>;

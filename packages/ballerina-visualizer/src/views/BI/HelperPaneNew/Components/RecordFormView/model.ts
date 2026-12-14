@@ -194,9 +194,9 @@ const DECLARABLE_TYPE_NAMES = new Set<string>([...PRIMITIVE_TYPE_NAMES, "json", 
  * The type a field's value is checked against, as the expression check declares it: built-ins, named types
  * (recording in `imports` the module each prefix needs), and arrays and unions of them. Undefined for anything else.
  */
-export function declaredType(field: TypeField | undefined, imports: Record<string, string>, ownModule?: string): string | undefined {
-    const info = field?.typeInfo;
-    if (DECLARABLE_TYPE_NAMES.has(field?.typeName)) {
+export function declaredType(field: TypeField, imports: Record<string, string>, ownModule?: string): string | undefined {
+    const info = field.typeInfo;
+    if (DECLARABLE_TYPE_NAMES.has(field.typeName)) {
         return field.typeName;
     }
     // A type of the project's own module is named bare: a module can't import itself.
@@ -208,11 +208,11 @@ export function declaredType(field: TypeField | undefined, imports: Record<strin
         imports[prefix] = `${info.orgName}/${info.moduleName}${info.version ? `:${info.version}` : ""}`;
         return `${prefix}:${info.name}`;
     }
-    if (field?.typeName === "array") {
-        const member = declaredType(field.memberType, imports, ownModule);
+    if (field.typeName === "array") {
+        const member = field.memberType && declaredType(field.memberType, imports, ownModule);
         return member && (member.includes("|") ? `(${member})[]` : `${member}[]`);
     }
-    const members = field?.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports, ownModule)) : [];
+    const members = field.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports, ownModule)) : [];
     return members.length && members.every(Boolean) ? members.join("|") : undefined;
 }
 

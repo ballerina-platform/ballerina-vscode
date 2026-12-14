@@ -21,6 +21,7 @@ import { createPortal } from "react-dom";
 import styled from "@emotion/styled";
 import { Icon, Divider, ThemeColors, Typography, Tooltip, Button } from "@wso2/ui-toolkit";
 import { MinimizeIcon } from "@wso2/ballerina-side-panel/lib/components/editors/MultiModeExpressionEditor/ChipExpressionEditor/components/FloatingButtonIcons";
+import { HeaderButton } from "@wso2/ballerina-side-panel";
 import { useVisualizerContext } from "../../Context";
 
 export const MODAL_BACKDROP =
@@ -119,31 +120,6 @@ const EditorBody = styled.div`
     padding: 8px 16px 16px;
 `;
 
-/** A header button sized as the expanded editor's: a step below the toolbar's 32px buttons. */
-export const ModalHeaderButton = styled.button<{ active?: boolean }>`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: none;
-    border-radius: var(--vscode-cornerRadius-small, 4px);
-    color: ${ThemeColors.ON_SURFACE};
-    background-color: ${({ active }: { active?: boolean }) => active ? "var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground))" : "transparent"};
-    cursor: pointer;
-    &:hover {
-        background-color: var(--vscode-toolbar-hoverBackground);
-    }
-    &:focus-visible {
-        outline: 1px solid var(--vscode-focusBorder);
-    }
-    svg {
-        width: 18px;
-        height: 18px;
-    }
-`;
-
 export const CloseButton = styled(Button)`
     border-radius: 5px;
 `;
@@ -238,9 +214,9 @@ const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = 
                             <HeaderEnd>
                                 <div ref={setHeaderSlot} style={{ display: "contents" }} />
                                 {editor ? (
-                                    <ModalHeaderButton type="button" title="Minimize" aria-label="Minimize" onClick={handleClose}>
+                                    <HeaderButton type="button" title="Minimize" aria-label="Minimize" onClick={handleClose}>
                                         <MinimizeIcon />
-                                    </ModalHeaderButton>
+                                    </HeaderButton>
                                 ) : (
                                     <Tooltip content="Close" position="bottom">
                                         <CloseButton appearance="icon" onClick={handleClose}>

@@ -65,7 +65,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
             if (type instanceof RecordType recordType) {
                 TypeSymbolAnalyzerFromTypeModel.updateTypeConfig(recordType, mapping);
             } else if (type instanceof UnionType unionType) {
-                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping);
+                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping, null);
             } else if (type instanceof IntersectionType intersectionType) {
                 TypeSymbolAnalyzerFromTypeModel.updateIntersectionTypeConfig(intersectionType, mapping);
             }
@@ -97,11 +97,6 @@ public class TypeSymbolAnalyzerFromTypeModel {
             return nestedIntersectionType.selected;
         }
         return false;
-    }
-
-    private static void updateUnionTypeConfig(UnionType unionType,
-                                             MappingConstructorExpressionNode mappingConstructor) {
-        updateUnionTypeConfig(unionType, mappingConstructor, null);
     }
 
     private static void updateUnionTypeConfig(UnionType unionType,

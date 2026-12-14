@@ -141,9 +141,7 @@ export function RecordSummary({ fieldKey, recordTypeField, value, invalid, loadR
                     {items.map((item) => (
                         <React.Fragment key={item.key}>
                             <S.Key depth={item.depth} heading={item.heading}>{item.label}</S.Key>
-                            {item.heading
-                                ? <S.Value unset>{item.value}</S.Value>
-                                : <S.Value unset={!item.value}>{item.value || item.unset}</S.Value>}
+                            <S.Value unset={item.heading || !item.value}>{item.value || item.unset}</S.Value>
                         </React.Fragment>
                     ))}
                 </S.Pairs>

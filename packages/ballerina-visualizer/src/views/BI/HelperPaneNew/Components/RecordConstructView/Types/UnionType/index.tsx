@@ -187,5 +187,3 @@ export default function UnionType(props: TypeProps) {
         </div>
     );
 }
-
-export const getUnionParamName = unionMemberName;

@@ -23,8 +23,8 @@ import { useContext, useEffect, useMemo, useReducer, useRef, useState, RefObject
 import { createPortal } from "react-dom";
 import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { RecordConfigView } from "./RecordConfigView";
-import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
-import { ModalHeaderButton, ModalHeaderSlot } from "../../../../components/Modal";
+import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, HeaderButton, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
+import { ModalHeaderSlot } from "../../../../components/Modal";
 import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs, ShownFields } from "../Components/RecordFormView";
 import { RecordFormSkeleton } from "../../../../components/Skeletons";
 import { ConfigurableLine } from "../Components/RecordFormView/ConfigurableLine";
@@ -182,7 +182,7 @@ export const TwoColumnLayout = styled.div({
 });
 
 // The field tree: a narrow card beside the form, its filter above the list.
-export const LeftColumn = styled.nav({
+const LeftColumn = styled.nav({
     ...COLUMN_CARD,
     flex: 'none',
     width: 'clamp(240px, 36%, 340px)',
@@ -255,7 +255,7 @@ function HeaderActions({ view, onView }: HeaderActionsProps) {
     const code = view === "code";
     const actions = (
         <>
-            <ModalHeaderButton
+            <HeaderButton
                 type="button"
                 active={code}
                 aria-pressed={code}
@@ -265,9 +265,9 @@ function HeaderActions({ view, onView }: HeaderActionsProps) {
                 onClick={() => onView(code ? "form" : "code")}
             >
                 <Icon name="bi-code" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
-            </ModalHeaderButton>
+            </HeaderButton>
             {assist && (
-                <ModalHeaderButton
+                <HeaderButton
                     type="button"
                     active={assist.isOpen}
                     aria-pressed={assist.isOpen}
@@ -276,7 +276,7 @@ function HeaderActions({ view, onView }: HeaderActionsProps) {
                     onClick={() => assist.open()}
                 >
                     <Icon name="bi-ai-chat" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
-                </ModalHeaderButton>
+                </HeaderButton>
             )}
         </>
     );

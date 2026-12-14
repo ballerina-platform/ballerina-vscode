@@ -37,7 +37,8 @@ export interface RecordChange {
     restores: string[];
 }
 
-const label = (field: TypeField) => formatMethodName(field.name ?? "");
+/** A field's name as the side panel labels its fields (`baseUrl` is `Base URL`). */
+export const fieldLabel = (field: TypeField) => formatMethodName(field.name ?? "");
 
 /** A type as a person picks it: a named type in words (`ProbeBasic` as Probe Basic), a built-in as written (`string[]`). */
 export const typeTitle = (type: TypeField) => type.typeInfo ? formatMethodName(typeLabel(type)) : typeLabel(type);
@@ -77,7 +78,7 @@ const sameValue = (a: TypeField, b: TypeField) => JSON.stringify(valueOf(a)) ===
  */
 export function recordChanges(before: TypeField | undefined, after: TypeField): RecordChange[] {
     if (before && before.name !== after.name) {
-        return [{ path: RECORD_TYPE, label: "Type", before: before.name, after: after.name, removed: shownFields(before).map(label), restores: [] }];
+        return [{ path: RECORD_TYPE, label: "Type", before: before.name, after: after.name, removed: shownFields(before).map(fieldLabel), restores: [] }];
     }
     return fieldChanges(before, after, "", "");
 }
@@ -97,7 +98,7 @@ function fieldChanges(before: TypeField | undefined, after: TypeField, path: str
         }
     }
     if (removed.length) {
-        const labels = removed.map(label);
+        const labels = removed.map(fieldLabel);
         changes.push({
             path, label: sectionLabel, before: labels.join(", "), after: "", removed: labels,
             restores: removed.map((field) => childPath(path, field.name)),
@@ -109,21 +110,21 @@ function fieldChanges(before: TypeField | undefined, after: TypeField, path: str
 // A section the value adds is reviewed on each field it fills, unless it takes a type the form did not offer there.
 function addedChanges(earlier: TypeField | undefined, field: TypeField, path: string): RecordChange[] {
     const opens = earlier && fieldKind(field) === "record" && unionMemberName(resolveUnion(earlier)) === unionMemberName(resolveUnion(field));
-    const filled = opens ? fieldChanges(sectionRecord(earlier), sectionRecord(field), path, label(field)) : [];
-    return filled.length ? filled : [{ path, label: label(field), before: "", after: shown(field), removed: [], restores: [path] }];
+    const filled = opens ? fieldChanges(sectionRecord(earlier), sectionRecord(field), path, fieldLabel(field)) : [];
+    return filled.length ? filled : [{ path, label: fieldLabel(field), before: "", after: shown(field), removed: [], restores: [path] }];
 }
 
 function changesWithin(earlier: TypeField, field: TypeField, path: string): RecordChange[] {
     if (fieldKind(field) !== "record" || fieldKind(earlier) !== "record") {
-        return sameValue(earlier, field) ? [] : [{ path, label: label(field), before: shown(earlier), after: shown(field), removed: [], restores: [path] }];
+        return sameValue(earlier, field) ? [] : [{ path, label: fieldLabel(field), before: shown(earlier), after: shown(field), removed: [], restores: [path] }];
     }
     if (field.typeName === "union" && unionMemberName(resolveUnion(earlier)) !== unionMemberName(resolveUnion(field))) {
         return [{
-            path, label: label(field), before: typeTitle(resolveUnion(earlier)), after: typeTitle(resolveUnion(field)),
-            removed: shownFields(sectionRecord(earlier)).map(label), restores: [path],
+            path, label: fieldLabel(field), before: typeTitle(resolveUnion(earlier)), after: typeTitle(resolveUnion(field)),
+            removed: shownFields(sectionRecord(earlier)).map(fieldLabel), restores: [path],
         }];
     }
-    return fieldChanges(sectionRecord(earlier), sectionRecord(field), path, label(field));
+    return fieldChanges(sectionRecord(earlier), sectionRecord(field), path, fieldLabel(field));
 }
 
 // The record a section's path leads to: each name is a field, and a union stands for its chosen member.

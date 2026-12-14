@@ -112,6 +112,7 @@ jest.mock("@wso2/ballerina-side-panel", () => {
             <textarea data-testid="code-editor" value={value ?? ""} onChange={(event) => onChange(event.target.value, 0)} />
         ),
         ExpandedEditor: (): null => null,
+        HeaderButton: ({ active, ...props }: any) => <button {...props} />,
         RecordConfigExpressionEditorConfig: class { },
         StringTemplateEditorConfig,
         getPropertyFromFormField: () => ({}),

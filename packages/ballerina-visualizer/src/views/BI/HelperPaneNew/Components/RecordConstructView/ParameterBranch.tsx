@@ -46,7 +46,7 @@ export function ParameterBranch(props: ParameterBranchProps) {
     const shown = (parameters ?? []).filter((param) => matchesQuery(param, query));
     // Required fields first, then defaultable, then optional ones.
     const rank = (param: TypeField) => isRequiredParam(param) ? 0 : isOptionalParam(param) ? 2 : 1;
-    const ordered = [0, 1, 2].flatMap((tier) => shown.filter((param) => rank(param) === tier));
+    const ordered = shown.sort((a, b) => rank(a) - rank(b));
 
     return (
         <div data-testid="parameter-branch" style={{ display: "flex", flexDirection: "column", gap: "1px" }}>

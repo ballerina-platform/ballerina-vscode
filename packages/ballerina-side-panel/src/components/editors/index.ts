@@ -38,7 +38,7 @@ export { HelperPaneMenuItem } from "./MultiModeExpressionEditor/ChipExpressionEd
 export { getEditorConfiguration } from "./ExpressionField";
 export { IdentifierRenameLog } from "./identifierRenames";
 export { useTrustedRange, UNTRUSTED_RANGE_MESSAGE } from "./useTrustedRange";
-export { ExpandedEditor } from "./ExpandedEditor";
+export { ExpandedEditor, HeaderButton } from "./ExpandedEditor";
 export { getInputModeFromTypes } from "./MultiModeExpressionEditor/ChipExpressionEditor/utils";
 export { NodeReferenceSelectEditor } from "./MultiModeExpressionEditor/NodeReferenceSelectEditor/NodeReferenceSelectEditor";
 export { ApprovalEditor, AddApprovalFunctionForm } from "./ApprovalEditor";

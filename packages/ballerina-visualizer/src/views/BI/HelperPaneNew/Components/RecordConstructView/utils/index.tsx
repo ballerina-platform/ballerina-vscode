@@ -21,7 +21,7 @@ import {
     TypeField,
     keywords,
 } from "@wso2/ballerina-core";
-import { typeLabel } from "../../RecordFormView/model";
+import { selectedUnionMember, typeLabel } from "../../RecordFormView/model";
 
 export { getOptionalityLabel, isOptionalParam } from "@wso2/ballerina-core";
 
@@ -50,11 +50,7 @@ export function getSelectedUnionMember(unionFields: FormField): FormField {
             (member) => member.typeName === unionFields.value?.replace(/['"]+/g, "")
         );
     }
-    if (!selectedMember && unionFields.members && unionFields.members.length > 0) {
-        // An optional `T?` is ticked to fill in T, so () is never the member picked first.
-        selectedMember = unionFields.members.find((member) => member.typeName !== "()") ?? unionFields.members[0];
-    }
-    return selectedMember;
+    return selectedMember ?? selectedUnionMember(unionFields);
 }
 
 export function getFieldName(fieldName: string): string {

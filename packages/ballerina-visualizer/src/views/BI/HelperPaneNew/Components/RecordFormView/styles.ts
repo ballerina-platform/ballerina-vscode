@@ -116,13 +116,6 @@ export const RecordBlock = styled.div({
     minWidth: 0,
 });
 
-export const RecordFields = styled.div({
-    display: "flex",
-    flexDirection: "column",
-    gap: FORM_FIELD_GAP,
-    minWidth: 0,
-});
-
 export const SectionPath = styled.span({
     display: "flex",
     alignItems: "center",
