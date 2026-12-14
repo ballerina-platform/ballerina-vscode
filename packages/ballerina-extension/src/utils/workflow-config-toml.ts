@@ -67,7 +67,7 @@ export function setWorkflowManagementLocalAccess(projectPath: string, localAcces
 
 export function readWorkflowManagementAuth(
     projectPath: string
-): Required<Pick<WorkflowManagementResponse, 'localAccess' | 'authUnconfigured' | 'port'>> {
+): Required<Pick<WorkflowManagementResponse, 'localAccess' | 'authUnconfigured' | 'otherAuth' | 'port'>> {
     const configPath = path.join(projectPath, 'Config.toml');
     const toml = (fs.existsSync(configPath) && parseToml(fs.readFileSync(configPath, 'utf-8'))) || {};
     const rest = toml.ballerina?.workflow?.management?.rest ?? {};
@@ -75,8 +75,9 @@ export function readWorkflowManagementAuth(
     const otherAuth = [rest.enableJwtAuth, rest.enableOAuth, rest.enableApiKey].includes(true);
     const users = toml.ballerina?.auth?.users;
     return {
-        localAccess: !basicAuth,
+        localAccess: !basicAuth && !otherAuth,
         authUnconfigured: basicAuth && !otherAuth && !(Array.isArray(users) && users.length > 0),
+        otherAuth,
         port: typeof rest.port === 'number' ? rest.port : DEFAULT_PORT,
     };
 }
@@ -147,6 +148,11 @@ function withRestKey(original: string, key: string, value: boolean | undefined, 
     const table = findTable(content, TABLE);
     const line = table && keyLine(key).exec(table.body);
     let updated: string;
+    if (!line && value === undefined && setsKey(before, key)) {
+        reportManualEdit('Workflow management', `Config.toml sets ${key} in a form this editor does not rewrite`,
+            assignment, TABLE);
+        return original;
+    }
     if (!line) {
         updated = value === undefined ? content : appendKey(content, table, TABLE, `${key} = ${value}`);
     } else {
@@ -184,6 +190,11 @@ function parseToml(content: string): Toml | undefined {
     } catch {
         return undefined;
     }
+}
+
+// A key the parser sees but the line edit cannot find, such as a quoted key.
+function setsKey(toml: Toml, key: string): boolean {
+    return toml.ballerina?.workflow?.management?.rest?.[key] !== undefined;
 }
 
 // True when `after` is `before` with the stale keys gone and `key` set (or removed) under the

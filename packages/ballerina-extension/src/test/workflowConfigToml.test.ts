@@ -329,6 +329,18 @@ describe("setWorkflowManagementLocalAccess", () => {
         expect(read()).toBe("[ballerina.workflow.management.rest]\nenableManagementApi = true\n");
     });
 
+    it("warns rather than leave a quoted key it cannot remove", () => {
+        const warn = jest.spyOn(window, "showWarningMessage").mockResolvedValue(undefined);
+        const quoted = '[ballerina.workflow.management.rest]\nenableManagementApi = true\n"enableBasicAuth" = false\n';
+        write(quoted);
+
+        setWorkflowManagementLocalAccess(projectPath, false);
+
+        expect(read()).toBe(quoted);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("enableBasicAuth = true"));
+        warn.mockRestore();
+    });
+
     it("is cleared when the API is disabled", () => {
         write("[ballerina.workflow.management.rest]\nenableManagementApi = true\nenableBasicAuth = false\n");
 
@@ -342,25 +354,32 @@ describe("readWorkflowManagementAuth", () => {
     it("reports basic auth with no users as unconfigured", () => {
         write("[ballerina.workflow.management.rest]\nenableManagementApi = true\n");
 
-        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: false, authUnconfigured: true, port: 8234 });
+        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: false, authUnconfigured: true, otherAuth: false, port: 8234 });
     });
 
     it("is configured once a user exists", () => {
         write('[ballerina.workflow.management.rest]\nport = 9000\n\n[[ballerina.auth.users]]\nusername = "ops"\npassword = "x"\n');
 
-        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: false, authUnconfigured: false, port: 9000 });
+        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: false, authUnconfigured: false, otherAuth: false, port: 9000 });
     });
 
     it("reports local access when basic auth is off", () => {
         write("[ballerina.workflow.management.rest]\nenableBasicAuth = false\n");
 
-        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: true, authUnconfigured: false, port: 8234 });
+        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: true, authUnconfigured: false, otherAuth: false, port: 8234 });
     });
 
     it("does not warn when another auth method is on", () => {
         write("[ballerina.workflow.management.rest]\nenableJwtAuth = true\n");
 
         expect(readWorkflowManagementAuth(projectPath).authUnconfigured).toBe(false);
+    });
+
+    it("does not report local access while another auth method is on", () => {
+        write("[ballerina.workflow.management.rest]\nenableBasicAuth = false\nenableJwtAuth = true\n");
+
+        expect(readWorkflowManagementAuth(projectPath)).toEqual({ localAccess: false, authUnconfigured: false,
+            otherAuth: true, port: 8234 });
     });
 });
 

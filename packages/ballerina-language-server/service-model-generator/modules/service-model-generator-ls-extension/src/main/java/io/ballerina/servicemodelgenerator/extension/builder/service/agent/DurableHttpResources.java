@@ -34,10 +34,12 @@ import io.ballerina.servicemodelgenerator.extension.model.Value;
 import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static io.ballerina.servicemodelgenerator.extension.util.Constants.HTTP_PARAM_TYPE_HEADER;
 import static io.ballerina.servicemodelgenerator.extension.util.Constants.HTTP_PARAM_TYPE_PAYLOAD;
@@ -75,6 +77,7 @@ public final class DurableHttpResources {
     static final String MANAGEMENT_MODULE = "ballerina/workflow.management";
 
     private static final String DEFAULT_TIMEOUT = "30";
+    private static final String UNRESOLVED_FIELD = "<unresolved>";
     private static final String STRING_TYPE = "string";
     // The index of "From Request" among the Instance ID choices.
     private static final int FROM_REQUEST_CHOICE = 1;
@@ -137,7 +140,7 @@ public final class DurableHttpResources {
     /** The modules the start trigger's resources use, besides {@code ballerina/http}. */
     static List<String> startImports(Map<String, String> formValues) {
         List<String> modules = new ArrayList<>();
-        if (rejectsRunning(formValues) || waitsForResult(formValues) || isOn(formValues, ADD_STATUS)
+        if (formValues.containsKey(INSTANCE_ID_SOURCE) || waitsForResult(formValues) || isOn(formValues, ADD_STATUS)
                 || isOn(formValues, ADD_RESULT)) {
             modules.add(WORKFLOW_MODULE);
         }
@@ -153,12 +156,19 @@ public final class DurableHttpResources {
         boolean fromRequest = context.formValues().containsKey(INSTANCE_ID_SOURCE);
         Instance instance = fromRequest ? fromRequest(context, shaped) : null;
         String signatureParams = instance == null ? parameters : withParameter(parameters, instance.addedParameter());
-        List<Resource> resources = new ArrayList<>();
-        resources.add(new Resource(method + "#" + path,
-                startEndpoint(context, method, path, signatureParams, input, instance)));
+        Set<String> taken = parameterNames(shaped, instance);
+        Resource start = new Resource(method + "#" + path,
+                startEndpoint(context, method, path, signatureParams, input, instance, taken));
         boolean idInPath = fromRequest && PATH_PARAMETER.equals(source(context, QUERY_PARAMETER));
-        resources.addAll(readEndpoints(context, idInPath ? path : underPath(path), idInPath
-                ? instance.expression() : INSTANCE_ID));
+        // The read endpoints take only the path, so only its parameters can clash with their names.
+        Set<String> inPath = new HashSet<>();
+        if (shaped != null) {
+            HttpAgentTriggerChannel.pathParameters(shaped).forEach(parameter -> inPath.add(parameter.name()));
+        }
+        String idVar = idInPath ? instance.expression() : freeName(INSTANCE_ID, inPath);
+        inPath.add(idVar);
+        List<Resource> resources = new ArrayList<>(List.of(start));
+        resources.addAll(readEndpoints(context, idInPath ? path : underPath(path, idVar), idVar, start, inPath));
         return resources;
     }
 
@@ -171,36 +181,73 @@ public final class DurableHttpResources {
         }
     }
 
-    private static String underPath(String path) {
-        String idSegment = "[string " + INSTANCE_ID + "]";
+    private static String underPath(String path, String idVar) {
+        String idSegment = "[string " + idVar + "]";
         return ".".equals(path) ? idSegment : path + "/" + idSegment;
     }
 
-    private static List<Resource> readEndpoints(AgentTriggerContext context, String base, String idVar) {
+    private static List<Resource> readEndpoints(AgentTriggerContext context, String base, String idVar,
+                                                Resource start, Set<String> taken) {
         String agent = context.agentVarName();
         Map<String, String> values = context.formValues();
-        List<Resource> resources = new ArrayList<>();
+        Map<String, Resource> asked = new LinkedHashMap<>();
         if (isOn(values, ADD_STATUS)) {
-            resources.add(new Resource("get#" + base, statusEndpoint(agent, base, idVar)));
+            asked.put(ADD_STATUS, new Resource("get#" + base,
+                    statusEndpoint(agent, base, idVar, freeName("status", taken))));
         }
         if (isOn(values, ADD_RESULT)) {
-            resources.add(new Resource("get#" + base + "/result", resultEndpoint(agent, base + "/result", idVar)));
+            asked.put(ADD_RESULT, new Resource("get#" + base + "/result",
+                    resultEndpoint(agent, base + "/result", idVar, freeName("result", taken))));
         }
         if (isOn(values, ADD_CANCEL)) {
-            resources.add(new Resource("delete#" + base, cancelEndpoint(base, idVar)));
+            asked.put(ADD_CANCEL, new Resource("delete#" + base, cancelEndpoint(base, idVar)));
         }
-        return resources;
+        String startShape = HttpAgentTriggerChannel.pathShape(start.signature());
+        asked.forEach((flag, read) -> {
+            if (HttpAgentTriggerChannel.pathShape(read.signature()).equals(startShape)) {
+                throw new GenerationRefusedException(flag, "The start endpoint already serves "
+                        + read.signature().replace('#', ' ') + ". Change its HTTP method or resource path, "
+                        + "or turn this endpoint off.");
+            }
+        });
+        return new ArrayList<>(asked.values());
+    }
+
+    // Each request parameter's name, so the generated locals and the appended ID segment do not redeclare one.
+    private static Set<String> parameterNames(Function shaped, Instance instance) {
+        Set<String> names = new HashSet<>();
+        if (shaped == null) {
+            names.add("payload");
+        } else {
+            HttpAgentTriggerChannel.pathParameters(shaped).forEach(parameter -> names.add(parameter.name()));
+            parameters(shaped).stream().map(p -> HttpAgentTriggerChannel.valueOf(p.getName()))
+                    .filter(java.util.Objects::nonNull).forEach(names::add);
+        }
+        if (instance != null && instance.addedParameter() != null) {
+            names.add(instance.expression());
+        }
+        return names;
+    }
+
+    static String freeName(String name, Set<String> taken) {
+        String candidate = name;
+        for (int i = 2; taken.contains(candidate); i++) {
+            candidate = name + i;
+        }
+        return candidate;
     }
 
     private static String startEndpoint(AgentTriggerContext context, String method, String path, String parameters,
-                                        String input, Instance instance) {
+                                        String input, Instance instance, Set<String> taken) {
         boolean rejects = rejectsRunning(context.formValues());
         boolean waits = waitsForResult(context.formValues());
+        String result = freeName("result", taken);
+        String started = freeName("started", taken);
         String run = runCall(context.agentVarName(), input, instance, instance != null && !rejects);
-        StringBuilder body = new StringBuilder(rejects ? rejectingStart(run, instance, waits)
-                : "string " + (waits ? "started" : "result") + " = check " + run + ";" + NEW_LINE);
-        body.append(waits ? waitForAnswer(context) : "return <http:Accepted>{body: {instanceId: "
-                + (rejects ? "check result" : "result") + "}};");
+        StringBuilder body = new StringBuilder(rejects ? rejectingStart(run, instance, waits, result, started)
+                : "string " + (waits ? started : result) + " = check " + run + ";" + NEW_LINE);
+        body.append(waits ? waitForAnswer(context, started, freeName("answer", taken))
+                : "return <http:Accepted>{body: {instanceId: " + (rejects ? "check " : "") + result + "}};");
         String returns = (waits ? "json|" : "") + "http:Accepted|" + (rejects ? "http:Conflict|" : "") + "error";
         return "resource function " + method + " " + path + parameters + " returns " + returns + " {" + NEW_LINE
                 + "    do {" + NEW_LINE
@@ -221,45 +268,46 @@ public final class DurableHttpResources {
                 + (useExisting ? ", ifRunning = workflow:USE_EXISTING" : "") + ")";
     }
 
-    // Not "instanceId" for the started run: the request's own ID parameter may already have that name.
-    private static String rejectingStart(String run, Instance instance, boolean waits) {
-        return "string|error result = " + run + ";" + NEW_LINE
-                + "if result is workflow:InstanceAlreadyExistsError {" + NEW_LINE
+    private static String rejectingStart(String run, Instance instance, boolean waits, String result,
+                                         String started) {
+        return "string|error " + result + " = " + run + ";" + NEW_LINE
+                + "if " + result + " is workflow:InstanceAlreadyExistsError {" + NEW_LINE
                 + "    return <http:Conflict>{body: {instanceId: " + instance.expression()
-                + ", message: result.message()}};" + NEW_LINE
+                + ", message: " + result + ".message()}};" + NEW_LINE
                 + "}" + NEW_LINE
-                + (waits ? "string started = check result;" + NEW_LINE : "");
+                + (waits ? "string " + started + " = check " + result + ";" + NEW_LINE : "");
     }
 
-    private static String waitForAnswer(AgentTriggerContext context) {
-        return "json|error answer = " + context.agentVarName() + ".waitForResult(started, timeout = {seconds: "
-                + timeout(context) + "});" + NEW_LINE
-                + "if answer is workflow:WorkflowInProgressError {" + NEW_LINE
-                + "    return <http:Accepted>{body: {instanceId: started}};" + NEW_LINE
+    private static String waitForAnswer(AgentTriggerContext context, String started, String answer) {
+        return "json|error " + answer + " = " + context.agentVarName() + ".waitForResult(" + started
+                + ", timeout = {seconds: " + timeout(context) + "});" + NEW_LINE
+                + "if " + answer + " is workflow:WorkflowInProgressError {" + NEW_LINE
+                + "    return <http:Accepted>{body: {instanceId: " + started + "}};" + NEW_LINE
                 + "}" + NEW_LINE
-                + "return check answer;";
+                + "return check " + answer + ";";
     }
 
-    private static String statusEndpoint(String agent, String path, String idVar) {
+    private static String statusEndpoint(String agent, String path, String idVar, String status) {
         return "resource function get " + path + "() returns json|http:NotFound|error {" + NEW_LINE
-                + "    workflow:InstanceStatus|error status = " + agent + ".getStatus(" + idVar + ");" + NEW_LINE
-                + "    if status is workflow:InstanceNotFoundError {" + NEW_LINE
+                + "    workflow:InstanceStatus|error " + status + " = " + agent + ".getStatus(" + idVar + ");"
+                + NEW_LINE
+                + "    if " + status + " is workflow:InstanceNotFoundError {" + NEW_LINE
                 + "        return http:NOT_FOUND;" + NEW_LINE
                 + "    }" + NEW_LINE
-                + "    return {instanceId: " + idVar + ", status: check status};" + NEW_LINE
+                + "    return {instanceId: " + idVar + ", status: check " + status + "};" + NEW_LINE
                 + "}";
     }
 
-    private static String resultEndpoint(String agent, String path, String idVar) {
+    private static String resultEndpoint(String agent, String path, String idVar, String result) {
         return "resource function get " + path + "() returns json|http:Accepted|http:NotFound|error {" + NEW_LINE
-                + "    json|error result = " + agent + ".getResult(" + idVar + ");" + NEW_LINE
-                + "    if result is workflow:WorkflowInProgressError {" + NEW_LINE
+                + "    json|error " + result + " = " + agent + ".getResult(" + idVar + ");" + NEW_LINE
+                + "    if " + result + " is workflow:WorkflowInProgressError {" + NEW_LINE
                 + "        return <http:Accepted>{body: {instanceId: " + idVar + "}};" + NEW_LINE
                 + "    }" + NEW_LINE
-                + "    if result is workflow:InstanceNotFoundError {" + NEW_LINE
+                + "    if " + result + " is workflow:InstanceNotFoundError {" + NEW_LINE
                 + "        return http:NOT_FOUND;" + NEW_LINE
                 + "    }" + NEW_LINE
-                + "    return result;" + NEW_LINE
+                + "    return " + result + ";" + NEW_LINE
                 + "}";
     }
 
@@ -302,10 +350,24 @@ public final class DurableHttpResources {
         return parameterInstance(shaped, HTTP_PARAM_TYPE_QUERY, variable, "string " + variable);
     }
 
+    // Header names match case-insensitively on the wire, whatever the parameter is called.
     private static Instance headerInstance(Function shaped, String headerName) {
-        String variable = variable(HEADER, headerName);
-        return parameterInstance(shaped, HTTP_PARAM_TYPE_HEADER, variable,
-                "@http:Header {name: \"" + headerName + "\"} string " + variable);
+        Optional<Parameter> sameHeader = parameters(shaped).stream()
+                .filter(p -> p.isEnabled() && HTTP_PARAM_TYPE_HEADER.equals(p.getHttpParamType()))
+                .filter(p -> headerName.equalsIgnoreCase(wireName(p)))
+                .findFirst();
+        if (sameHeader.isPresent()) {
+            return idOf(HttpAgentTriggerChannel.valueOf(sameHeader.get().getName()),
+                    HttpAgentTriggerChannel.valueOf(sameHeader.get().getType()));
+        }
+        String variable = freeName(variable(HEADER, headerName), parameterNames(shaped, null));
+        return new Instance(variable, "@http:Header {name: \"" + headerName + "\"} string " + variable);
+    }
+
+    private static String wireName(Parameter header) {
+        Value headerName = header.getHeaderName();
+        return headerName != null && headerName.isEnabledWithValue() ? headerName.getValue()
+                : IdentifierUtil.toPlainName(String.valueOf(HttpAgentTriggerChannel.valueOf(header.getName())));
     }
 
     /** The variable a query or header instance ID is read into. */
@@ -342,6 +404,11 @@ public final class DurableHttpResources {
                             + "Source.");
         }
         String fieldType = context.formValues().get(AgentTriggerContext.ID_FIELD_TYPE);
+        if (UNRESOLVED_FIELD.equals(fieldType)) {
+            throw new GenerationRefusedException(INSTANCE_ID_SOURCE, "A payload field needs a record type defined "
+                    + "in this integration that declares " + field + ". Change the payload type, or choose another "
+                    + "Source.");
+        }
         if (fieldType != null && fieldType.isEmpty()) {
             throw new GenerationRefusedException(INSTANCE_ID_NAME, type + " has no field named " + field + ".");
         }
@@ -359,8 +426,8 @@ public final class DurableHttpResources {
         String field = IdentifierUtil.toPlainName(name.isEmpty() ? INSTANCE_ID : name);
         return payloadParameter(shaped)
                 .map(p -> HttpAgentTriggerChannel.valueOf(p.getType()))
-                .flatMap(type -> recordNamed(roots, type))
-                .flatMap(record -> fieldType(record, field));
+                .map(type -> recordNamed(roots, type).map(record -> fieldType(record, field, roots, new HashSet<>()))
+                        .orElse(UNRESOLVED_FIELD));
     }
 
     private static Optional<RecordTypeDescriptorNode> recordNamed(List<ModulePartNode> roots, String typeName) {
@@ -375,8 +442,13 @@ public final class DurableHttpResources {
                 .map(RecordTypeDescriptorNode.class::cast);
     }
 
-    // Empty when the record lacks the field; unknown when an included type may declare it.
-    private static Optional<String> fieldType(RecordTypeDescriptorNode record, String field) {
+    // Empty when the record lacks the field; unresolved when an included type is not a record of this module.
+    private static String fieldType(RecordTypeDescriptorNode record, String field, List<ModulePartNode> roots,
+                                    Set<String> visited) {
+        return declaredFieldType(record, field).orElseGet(() -> includedFieldType(record, field, roots, visited));
+    }
+
+    private static Optional<String> declaredFieldType(RecordTypeDescriptorNode record, String field) {
         for (Node member : record.fields()) {
             if (member instanceof RecordFieldNode declared
                     && field.equals(IdentifierUtil.toPlainName(declared.fieldName().text()))) {
@@ -388,8 +460,26 @@ public final class DurableHttpResources {
                 return Optional.of(defaulted.typeName().toSourceCode().strip());
             }
         }
-        boolean includes = record.fields().stream().anyMatch(TypeReferenceNode.class::isInstance);
-        return includes ? Optional.empty() : Optional.of("");
+        return Optional.empty();
+    }
+
+    private static String includedFieldType(RecordTypeDescriptorNode record, String field,
+                                            List<ModulePartNode> roots, Set<String> visited) {
+        boolean unresolved = false;
+        for (Node member : record.fields()) {
+            if (!(member instanceof TypeReferenceNode included)
+                    || !visited.add(included.typeName().toSourceCode().strip())) {
+                continue;
+            }
+            String found = recordNamed(roots, included.typeName().toSourceCode().strip())
+                    .map(inner -> fieldType(inner, field, roots, visited)).orElse(UNRESOLVED_FIELD);
+            if (UNRESOLVED_FIELD.equals(found)) {
+                unresolved = true;
+            } else if (!found.isEmpty()) {
+                return found;
+            }
+        }
+        return unresolved ? UNRESOLVED_FIELD : "";
     }
 
     // runWithId takes a string, and an ID the request may leave out cannot name a run.

@@ -140,6 +140,7 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
                 }
             }""";
     private static final String ACCEPTED_STATUS = "http:Accepted";
+    private static final String RESPONSE_KEY = "response";
     private static final String ONE_WAY_EVENT_RESOURCE = """
             {{signature}}{
                 do {
@@ -277,7 +278,7 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
     }
 
     // Path parameter names do not tell resources apart: get [string id] and get [string claimId] clash.
-    private static String pathShape(String signature) {
+    static String pathShape(String signature) {
         return PARAM_NAME.matcher(signature).replaceAll("[$1]");
     }
 
@@ -413,13 +414,21 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
             String prompt = durablePrompt(context, shaped);
             return durableResources(context, shaped).stream()
                     .map(resource -> new DurableHttpResources.Resource(unescape(resource.signature()),
-                            AgentTriggerChannel.indent(resource.source())
+                            withModulePrefixes(context, AgentTriggerChannel.indent(resource.source()))
                                     .replace(DurableHttpResources.PROMPT_SLOT, prompt)))
                     .toList();
         }
-        String source = context.isEventTrigger() ? eventResource(context, shaped)
+        String source = context.isEventTrigger() ? withModulePrefixes(context, eventResource(context, shaped))
                 : shaped == null ? defaultResource(context) : shapedResource(context, shaped);
         return List.of(new DurableHttpResources.Resource(resourceSignature(shaped), source));
+    }
+
+    // Generated code names the workflow modules by their default prefixes; the file may import them under others.
+    private static String withModulePrefixes(AgentTriggerContext context, String source) {
+        Map<String, String> values = context.formValues();
+        return source.replace("workflow:", values.getOrDefault(AgentTriggerContext.WORKFLOW_PREFIX, "workflow") + ":")
+                .replace("management:", values.getOrDefault(AgentTriggerContext.MANAGEMENT_PREFIX, "management")
+                        + ":");
     }
 
     private static String joined(List<DurableHttpResources.Resource> resources) {
@@ -432,9 +441,23 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
         String parameters = shaped == null ? "(@http:Payload string " + DEFAULT_PAYLOAD_NAME + ")"
                 : signatureParameters(context, shaped);
         String payload = payloadName(shaped);
+        boolean typed = hasTypedInput(context, payload);
+        if (typed) {
+            requireInputTypedPayload(context, shaped);
+        }
         return DurableHttpResources.startResources(context, shaped == null ? "post" : accessor(shaped),
-                shaped == null ? "." : resourcePath(shaped), parameters,
-                hasTypedInput(context, payload) ? payload + ".toJson()" : null, shaped);
+                shaped == null ? "." : resourcePath(shaped), parameters, typed ? payload : null, shaped);
+    }
+
+    // The agent validates its input against the declared type, so the payload must already be that type.
+    private static void requireInputTypedPayload(AgentTriggerContext context, Function shaped) {
+        String declared = context.formValue(AgentTriggerContext.AGENT_INPUT_TYPE).strip();
+        String payloadType = shaped == null ? STRING_TYPE
+                : DurableHttpResources.payloadParameter(shaped).map(p -> valueOf(p.getType())).orElse(null);
+        if (!declared.equals(payloadType)) {
+            throw new GenerationRefusedException(DEFAULT_PAYLOAD_NAME, context.agentVarName() + " takes "
+                    + declared + " input. Set the payload type to " + declared + ".");
+        }
     }
 
     // An agent that declares its input type takes the payload as that input, so the prompt is the instructions alone.
@@ -660,14 +683,17 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
                 .toList();
     }
 
-    // A one-way event replies with the endpoint's own success status, which need not be 202.
+    // A one-way event replies with the endpoint's own success status, which need not be 202, and no body.
     private static String acknowledgement(Function shaped) {
-        return (shaped == null ? List.<HttpResponse>of() : answerResponses(shaped)).stream()
+        Optional<String> status = (shaped == null ? List.<HttpResponse>of() : answerResponses(shaped)).stream()
                 .findFirst()
                 .map(response -> HttpUtil.getStatusCodeResponse(response, new ArrayList<>(), new LinkedHashMap<>(),
-                        new LinkedHashMap<>(), defaultStatusCode(shaped)))
-                .filter(status -> status.startsWith("http:") && !ACCEPTED_STATUS.equals(status))
-                .map(status -> "<" + status + ">{}")
+                        new LinkedHashMap<>(), defaultStatusCode(shaped)));
+        if (status.isPresent() && !status.get().startsWith("http:")) {
+            throw new GenerationRefusedException(RESPONSE_KEY, "This event has no reply, so its success response "
+                    + "carries no body. Remove the body type from the response.");
+        }
+        return status.filter(code -> !ACCEPTED_STATUS.equals(code)).map(code -> "<" + code + ">{}")
                 .orElse("http:ACCEPTED");
     }
 

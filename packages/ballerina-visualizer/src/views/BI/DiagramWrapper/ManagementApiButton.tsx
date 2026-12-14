@@ -73,7 +73,9 @@ export function ManagementApiButton({ projectPath, compact }: ManagementApiButto
 
     const run = (request: Promise<WorkflowManagementResponse>) => {
         setBusy(true);
-        request.then(setState).catch((): void => undefined).finally(() => setBusy(false));
+        request.then(setState)
+            .catch((error: unknown) => setState((last) => ({ ...last, errorMsg: String(error) })))
+            .finally(() => setBusy(false));
     };
 
     const openPanel = () => {
@@ -124,6 +126,12 @@ export function ManagementApiButton({ projectPath, compact }: ManagementApiButto
                     {enabled && <EnabledDetails state={state} busy={busy}
                         onLocalAccess={(localAccess) =>
                             run(client.setWorkflowManagementLocalAccess({ projectPath, localAccess }))} />}
+                    {state.errorMsg && (
+                        <Warning>
+                            <Codicon name="error" sx={{ color: "var(--vscode-errorForeground)" }} />
+                            <span>{state.errorMsg}</span>
+                        </Warning>
+                    )}
                 </Panel>
             </Popover>
         </div>
@@ -143,11 +151,13 @@ function EnabledDetails({ state, busy, onLocalAccess }: EnabledDetailsProps) {
             <div>
                 <CheckBox
                     checked={!!state.localAccess}
-                    disabled={busy}
+                    disabled={busy || state.otherAuth}
                     label="Allow Access Without Authentication"
                     onChange={onLocalAccess}
                 />
-                <Hint>For local testing only. Turns off basic authentication in Config.toml.</Hint>
+                <Hint>{state.otherAuth
+                    ? "JWT, OAuth or API key authentication is on in Config.toml, so requests need credentials."
+                    : "For local testing only. Turns off basic authentication in Config.toml."}</Hint>
             </div>
             {state.authUnconfigured && (
                 <Warning>

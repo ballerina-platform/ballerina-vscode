@@ -124,6 +124,7 @@ const CONFIGURE_ENDPOINT_KEY = "configureEndpoint";
 const EXISTING_SERVICE_KEY = "existingService";
 const JOIN_EXISTING_BRANCH = 1;
 const BASE_PATH_KEY = "basePath";
+const AGENT_INPUT_TYPE_KEY = "agentInputType";
 
 interface HeaderInfo {
     title: string;
@@ -423,7 +424,7 @@ export function ServiceCreationView(props: ServiceCreationViewProps) {
         }
     }, [model]);
 
-function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel): FunctionModel {
+function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel, inputType?: string): FunctionModel {
     let seeded = { ...shaped };
     if (seeded.name && !seeded.name.value) {
         seeded.name = { ...seeded.name, value: event ? `[string instanceId]/${event.name}` : "." };
@@ -439,7 +440,7 @@ function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel): Fu
             enabled: true,
             httpParamType: "PAYLOAD",
             name: { ...payload.name, value: "payload" },
-            type: { ...payload.type, value: event?.request ?? "string" },
+            type: { ...payload.type, value: event?.request ?? inputType ?? "string" },
         }];
     }
     return event ? withEventResponse(seeded, event) : seeded;
@@ -483,17 +484,18 @@ function withEventResponse(seeded: FunctionModel, event: AgentEventChannel): Fun
     );
 
     useEffect(() => {
-        if (!collectEndpointShape || endpointModel) {
+        if (!collectEndpointShape || endpointModel || !model) {
             return;
         }
         rpcClient.getServiceDesignerRpcClient()
             .getHttpResourceModel({ type: "http", functionName: "resource" })
             .then((res) => {
                 if (isMountedRef.current && res?.function) {
-                    setEndpointModel(seedAgentEndpoint(res.function, agentEvent));
+                    setEndpointModel(seedAgentEndpoint(res.function, agentEvent,
+                        model?.properties?.[AGENT_INPUT_TYPE_KEY]?.value as string | undefined));
                 }
             });
-    }, [collectEndpointShape, endpointModel]);
+    }, [collectEndpointShape, endpointModel, model]);
 
     // The service the dropdown starts on. Picking the branch arrives before its dropdown has
     // registered a value, so without this the first event reports "joining nothing" and the

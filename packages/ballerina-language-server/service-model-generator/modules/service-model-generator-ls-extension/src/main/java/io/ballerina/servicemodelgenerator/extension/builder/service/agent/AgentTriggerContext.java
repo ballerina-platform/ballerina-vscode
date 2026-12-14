@@ -62,6 +62,9 @@ public record AgentTriggerContext(String emitAlias, String listenerVarName, Stri
     public static final String AGENT_INPUT_TYPE = "agentInputType";
     // The declared type of the payload field that carries the instance ID; empty when the record lacks the field.
     public static final String ID_FIELD_TYPE = "agentIdFieldType";
+    // The prefixes the edited file already imports the workflow modules under, when it does.
+    public static final String WORKFLOW_PREFIX = "workflowPrefix";
+    public static final String MANAGEMENT_PREFIX = "managementPrefix";
     private static final String BALLERINA_ORG = "ballerina";
     private static final String TEXT_ANSWER = "string";
     private static final String RUN_SLOT = "{{agentRun}}";

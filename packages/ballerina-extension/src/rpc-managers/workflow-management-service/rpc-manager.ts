@@ -50,8 +50,8 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
 
     async addWorkflowManagement(params: WorkflowManagementRequest): Promise<WorkflowManagementResponse> {
         const context = StateMachine.context();
+        const projectPath: string = params.projectPath || context.projectPath;
         try {
-            const projectPath: string = params.projectPath || context.projectPath;
             const res: any = await context.langClient.addWorkflowManagement({ projectPath });
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Enable Workflow Management' });
@@ -59,15 +59,14 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
             enableWorkflowManagementConfig(projectPath);
             return this.isWorkflowManagementEnabled({ projectPath });
         } catch (error) {
-            console.log(error);
-            return { enabled: false };
+            return this.failed(projectPath, error);
         }
     }
 
     async disableWorkflowManagement(params: WorkflowManagementRequest): Promise<WorkflowManagementResponse> {
         const context = StateMachine.context();
+        const projectPath: string = params.projectPath || context.projectPath;
         try {
-            const projectPath: string = params.projectPath || context.projectPath;
             const res: any = await context.langClient.disableWorkflowManagement({ projectPath });
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Disable Workflow Management' });
@@ -75,8 +74,7 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
             disableWorkflowManagementConfig(projectPath);
             return this.isWorkflowManagementEnabled({ projectPath });
         } catch (error) {
-            console.log(error);
-            return { enabled: false };
+            return this.failed(projectPath, error);
         }
     }
 
@@ -85,9 +83,16 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
         try {
             setWorkflowManagementLocalAccess(projectPath, params.localAccess);
         } catch (error) {
-            console.log(error);
+            return this.failed(projectPath, error);
         }
         return this.isWorkflowManagementEnabled({ projectPath });
+    }
+
+    // The status as it now stands, with the reason the change did not apply.
+    private async failed(projectPath: string, error: unknown): Promise<WorkflowManagementResponse> {
+        console.log(error);
+        const status = await this.isWorkflowManagementEnabled({ projectPath });
+        return { ...status, errorMsg: `The change was not applied: ${error instanceof Error ? error.message : error}` };
     }
 
     async getWorkflowRuntimeStatus(params: WorkflowManagementRequest): Promise<WorkflowRuntimeStatusResponse> {

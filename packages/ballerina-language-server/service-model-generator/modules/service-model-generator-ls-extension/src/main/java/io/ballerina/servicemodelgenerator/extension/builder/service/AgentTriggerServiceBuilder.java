@@ -38,6 +38,7 @@ import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.ServiceDeclarationNode;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.modelgenerator.commons.IdentifierUtil;
+import io.ballerina.modelgenerator.commons.ImportPrefixReader;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerUISchemaModel;
 import io.ballerina.projects.DocumentId;
@@ -133,6 +134,10 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         if (durable) {
             initModel.addProperty(AGENT_KIND_PROPERTY, hiddenValue(context.agentKind()));
         }
+        if (durable && !context.isEventTrigger() && context.project() != null) {
+            declaredInputType(moduleRoots(context.project()), context.agentName())
+                    .ifPresent(type -> initModel.addProperty(AgentTriggerContext.AGENT_INPUT_TYPE, hiddenValue(type)));
+        }
         if (context.isEventTrigger()) {
             addEventChannelValues(initModel, context);
         }
@@ -190,6 +195,13 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
             }
         }
         return roots;
+    }
+
+    private static List<ModulePartNode> moduleRoots(Project project) {
+        Module module = project.currentPackage().getDefaultModule();
+        return module.documentIds().stream()
+                .map(id -> module.document(id).syntaxTree().<ModulePartNode>rootNode())
+                .toList();
     }
 
     private static boolean isDurableChat(AgentTriggerChannel channel, Map<String, String> formValues) {
@@ -333,10 +345,15 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         String emitAlias = SchemaDrivenSourceGenerator.resolveEmitAlias(rootNode, filledModel, triggerModel);
         Map<String, String> formValues = flattenFormValues(filledModel.getProperties());
         reclaimChannelKeys(formValues, filledModel, channel);
+        formValues.remove(AgentTriggerContext.AGENT_INPUT_TYPE);
         declaredInputType(moduleRoots, formValues.get(AGENT_NAME_PROPERTY))
                 .ifPresent(type -> formValues.put(AgentTriggerContext.AGENT_INPUT_TYPE, type));
         DurableHttpResources.idFieldType(filledModel.getResource(), formValues, moduleRoots)
                 .ifPresent(type -> formValues.put(AgentTriggerContext.ID_FIELD_TYPE, type));
+        ImportPrefixReader.existingImportPrefix(rootNode, BALLERINA_ORG, "workflow")
+                .ifPresent(prefix -> formValues.put(AgentTriggerContext.WORKFLOW_PREFIX, prefix));
+        ImportPrefixReader.existingImportPrefix(rootNode, BALLERINA_ORG, "workflow.management")
+                .ifPresent(prefix -> formValues.put(AgentTriggerContext.MANAGEMENT_PREFIX, prefix));
         List<TextEdit> edits = new ArrayList<>();
         List<String> moduleRefs = new ArrayList<>(channel.imports(formValues));
         moduleRefs.addAll(runShape.importRefs());

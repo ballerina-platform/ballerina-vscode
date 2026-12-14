@@ -706,6 +706,8 @@ export interface WorkflowManagementResponse {
     localAccess?: boolean;
     // Basic auth is on and no user is configured, so every API call gets 401.
     authUnconfigured?: boolean;
+    // JWT, OAuth or API key authentication is on, so turning basic auth off does not open the API.
+    otherAuth?: boolean;
     port?: number;
     errorMsg?: string;
     stacktrace?: string;
