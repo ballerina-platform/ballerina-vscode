@@ -57,7 +57,7 @@ export function AddConnectionPopupContent(props: Props) {
     const [isSearching, setIsSearching] = useState(false);
     const [fetchingInfo, setFetchingInfo] = useState(false);
     const [filterType, setFilterType] = useState<"All" | "Standard" | "Organization">("All");
-    // Set when the last connector search failed, so the list says so instead of "No connectors found".
+    // Set when the last connector search failed. Shown only when no list has loaded, in place of "No connectors found".
     const [searchFailed, setSearchFailed] = useState(false);
 
     const fetchConnectors = useCallback((filter?: boolean) => {
@@ -81,13 +81,17 @@ export function AddConnectionPopupContent(props: Props) {
             .then(async (model) => {
                 console.log(">>> bi connectors", model);
                 console.log(">>> bi filtered connectors", model?.categories);
-                setSearchFailed(!!model?.errorMsg || !Array.isArray(model?.categories));
-                setConnectors(Array.isArray(model?.categories) ? model.categories : []);
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    // Keep whatever list is already up: the error only shows while nothing has loaded.
+                    setSearchFailed(true);
+                    return;
+                }
+                setSearchFailed(false);
+                setConnectors(model.categories);
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
                 setSearchFailed(true);
-                setConnectors([]);
             })
             .finally(() => {
                 setIsSearching(false);
@@ -145,13 +149,17 @@ export function AddConnectionPopupContent(props: Props) {
                 }
 
                 console.log(">>> normalized categories for search", normalizedCategories);
-                setSearchFailed(!!model?.errorMsg || !Array.isArray(model?.categories));
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    // Keep whatever list is already up: the error only shows while nothing has loaded.
+                    setSearchFailed(true);
+                    return;
+                }
+                setSearchFailed(false);
                 setConnectors(normalizedCategories);
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
                 setSearchFailed(true);
-                setConnectors([]);
             })
             .finally(() => {
                 setIsSearching(false);

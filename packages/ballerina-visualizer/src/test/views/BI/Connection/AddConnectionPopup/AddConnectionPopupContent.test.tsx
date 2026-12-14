@@ -109,7 +109,7 @@ describe("AddConnectionPopupContent", () => {
     };
 
     // Opens a fresh popup. Both its initial fetch and its (debounced) empty search ask the language server.
-    const shownFor = async (answer: () => Promise<unknown>) => {
+    const shownFor = async (answer: (request?: any) => Promise<unknown>) => {
         unmount();
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -165,5 +165,21 @@ describe("AddConnectionPopupContent", () => {
         const text = await shownFor(() => Promise.resolve({ categories: [httpCategory] }));
         expect(text).toContain("HTTP");
         expect(text).not.toContain(SEARCH_FAILED);
+    });
+
+    it("INVARIANT: a failed repeat search keeps the connectors that already loaded", async () => {
+        const failures: Array<[string, () => Promise<unknown>]> = [
+            ["an errorMsg and no categories", () => Promise.resolve({ errorMsg: "search timed out" })],
+            ["a rejected request", () => Promise.reject(new Error("connection closed"))],
+        ];
+        for (const [name, fail] of failures) {
+            // The initial fetch loads the list; the debounced empty search (it sends a query) then fails.
+            const text = await shownFor((request) =>
+                request?.queryMap?.q === undefined ? Promise.resolve({ categories: [httpCategory] }) : fail()
+            );
+            expect(mockSearch.mock.calls.some(([request]) => request?.queryMap?.q !== undefined)).toBe(true);
+            expect({ name, listed: text.includes("HTTP"), failed: text.includes(SEARCH_FAILED) })
+                .toEqual({ name, listed: true, failed: false });
+        }
     });
 });
