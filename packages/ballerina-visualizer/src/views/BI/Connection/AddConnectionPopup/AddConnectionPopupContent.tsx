@@ -544,7 +544,7 @@ export function AddConnectionPopupContent(props: Props) {
                                     fontSize: selectionOnly ? "13px" : undefined,
                                 }}
                             >
-                                Couldn't load connectors. Close and reopen this panel to try again.
+                                Couldn't load connectors. Search again or reopen this panel to try again.
                             </Typography>
                         ) : filterType === "Organization" ? (
                             <>
