@@ -814,10 +814,12 @@ export class TypeEditorUtils {
     /**
      * Diagnostics render through TextField's `errorMsg` -> `ErrorBanner` in the
      * ui-toolkit, which carries no data-testid (and lives in `submodules/`, out
-     * of scope to change). The warning codicon is its only stable marker.
+     * of scope to change). Its codicon is its only stable marker: the banner
+     * draws `codicon-error`, and `codicon-warning` is kept for any field that
+     * shows a warning instead.
      */
     private fieldDiagnostics(panel: Locator): Locator {
-        return panel.locator('div:has(> i.codicon-warning)');
+        return panel.locator('div:has(> i.codicon-error), div:has(> i.codicon-warning)');
     }
 
     private async diagnosticTexts(panel: Locator): Promise<string[]> {
