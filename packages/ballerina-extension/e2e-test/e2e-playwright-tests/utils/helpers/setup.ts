@@ -22,6 +22,7 @@ import fs, { existsSync } from 'fs';
 import path from 'path';
 import { execFileSync, execSync } from 'child_process';
 import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
+import { logWindowsGuiResources } from './guiResources';
 import { getWebview } from './webview';
 import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_FOLDER_NAME, DEFAULT_PROJECT_NAME } from './constants';
 import { waitForBISidebarTreeView } from './sidebar';
@@ -349,6 +350,7 @@ async function initVSCode(workspacePath: string = newProjectPath) {
     ensureMacElectronSymlink();
     const profileName = getVsCodeProfileName();
     const launchExtensionsFolder = await prepareExtensionsForLaunch(profileName);
+    logWindowsGuiResources(`before starting VS Code (${profileName})`);
     vscode = await startVSCode(
         resourcesFolder,
         vscodeVersion,
@@ -390,6 +392,7 @@ async function resumeVSCode() {
     ensureMacElectronSymlink();
     const profileName = getVsCodeProfileName();
     const launchExtensionsFolder = await prepareExtensionsForLaunch(profileName);
+    logWindowsGuiResources(`before starting VS Code (${profileName})`);
     vscode = await startVSCode(
         resourcesFolder,
         vscodeVersion,
