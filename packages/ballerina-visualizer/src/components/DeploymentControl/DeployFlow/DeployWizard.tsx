@@ -685,6 +685,7 @@ function SourceFields({ form, v, set, error, commit, changedFiles }: SectionProp
                 )}
                 <Dropdown id="deploy-branch" label="Branch" value={v.branch} onValueChange={(value) => set("branch", value)}
                     items={(remote?.branches ?? []).map((name) => ({ id: name, value: name, content: name }))} />
+                {remote?.error && <Detail role="note">{remote.error}</Detail>}
                 {form.appPath !== undefined && (
                     <TextField id="deploy-app-path" label="Project Path" value={v.appPath} onTextChange={(text) => set("appPath", text)} />
                 )}

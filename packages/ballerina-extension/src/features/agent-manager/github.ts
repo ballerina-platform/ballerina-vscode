@@ -19,6 +19,7 @@
 import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
+import * as vscode from "vscode";
 import { AgentManagerLinkCandidate, AgentManagerRemote, AgentManagerRepoDetails, AgentManagerSourceCheck, AgentManagerSourceStep, AgentManagerSource } from "@wso2/ballerina-core";
 import { api, MANIFEST_FILE } from "./client";
 import { detectEol } from "../ai/utils/eol-utils";
@@ -78,6 +79,24 @@ export function git(cwd: string, args: string[], timeout = 30_000): Promise<GitR
             resolve({ status: error ? (typeof code === "number" ? code : -1) : 0, stdout: String(stdout), stderr: String(stderr), missing: code === "ENOENT" });
         });
     });
+}
+
+// VS Code's Git extension signs in with the VS Code GitHub account, and may ask for it; the git on PATH may hold no credential.
+async function gitExtensionRepository(cwd: string): Promise<any> {
+    const gitApi = (await vscode.extensions.getExtension("vscode.git")?.activate())?.getAPI?.(1);
+    return gitApi && (gitApi.getRepository(vscode.Uri.file(cwd)) ?? await gitApi.openRepository?.(vscode.Uri.file(cwd)));
+}
+
+/** Pushes HEAD to `branch` on `remote`, setting it as the upstream when asked; only on a user's request, since it may ask to sign in. */
+export async function pushToRemote(cwd: string, remote: string, branch: string, setUpstream: boolean, timeout: number): Promise<GitResult> {
+    const repository = await gitExtensionRepository(cwd);
+    if (!repository) {
+        return git(cwd, ["push", ...(setUpstream ? ["-u"] : []), remote, `HEAD:${branch}`], timeout);
+    }
+    return repository.push(remote, `HEAD:${branch}`, setUpstream).then(
+        () => ({ status: 0, stdout: "", stderr: "", missing: false }),
+        (error: { stderr?: string; message?: string }) => ({ status: 1, stdout: "", stderr: error.stderr ?? error.message ?? "", missing: false }),
+    );
 }
 
 async function out(cwd: string, args: string[]): Promise<string | undefined> {
@@ -339,14 +358,16 @@ export async function repoDetails(projectPath: string, remote: string): Promise<
         return { branches: [], error: `'${remote}' isn't a GitHub remote of this repository.` };
     }
     // "--" keeps a remote name that starts with "-" from being read as a git option.
-    const heads = await git(projectPath, ["ls-remote", "--symref", "--", remote, "HEAD", "refs/heads/*"]);
+    const [heads, isPrivate] = await Promise.all([
+        git(projectPath, ["ls-remote", "--symref", "--", remote, "HEAD", "refs/heads/*"]), isPrivateRepo(repository),
+    ]);
     if (heads.status !== 0) {
-        return { branches: [], error: `Couldn't list the branches of ${repository}: ${heads.stderr.trim().split("\n").pop()}` };
+        return { branches: [], isPrivate, error: `Couldn't read the branches of ${repository}.` };
     }
     const lines = heads.stdout.split("\n");
     const defaultBranch = lines.find((line) => line.startsWith("ref: "))?.match(/refs\/heads\/(\S+)\s+HEAD/)?.[1];
     const branches = lines.flatMap((line) => line.match(/\trefs\/heads\/(.+)$/)?.[1] ?? []);
-    return { branches, defaultBranch, isPrivate: await isPrivateRepo(repository) };
+    return { branches, defaultBranch, isPrivate };
 }
 
 export async function checkPushed(projectPath: string, remote: string, branch: string, appPath: string, buildFiles: string[]): Promise<AgentManagerSourceCheck> {
@@ -357,7 +378,8 @@ export async function checkPushed(projectPath: string, remote: string, branch: s
     const dir = appPath.replace(/^\/+|\/+$/g, "");
     const missing = await missingOnBranch(projectPath, { name: remote, branch }, dir, ["Ballerina.toml", ...buildFiles]);
     if (!missing) {
-        return { ok: false, message: `Couldn't fetch ${branch} from ${repository}.` };
+        // Agent Manager clones with its own Git secret, so a branch this machine can't read doesn't block the deploy.
+        return { ok: true, message: `Couldn't read ${branch} from ${repository}, so it isn't checked.` };
     }
     const where = `${repository} · ${branch}`;
     if (missing.includes("Ballerina.toml")) {
