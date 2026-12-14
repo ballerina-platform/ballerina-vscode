@@ -87,7 +87,10 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
 
     private async withRefusal(projectPath: string, refused: string | undefined): Promise<WorkflowManagementResponse> {
         const status = await this.isWorkflowManagementEnabled({ projectPath });
-        return refused && !status.errorMsg ? { ...status, warning: refused } : status;
+        if (!refused) {
+            return status;
+        }
+        return status.errorMsg ? { ...status, errorMsg: refused } : { ...status, warning: refused };
     }
 
     // The status as it now stands, with the reason the change did not apply.
