@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Aggregates Playwright JSON-reporter output (one or more files per matrix group,
 // downloaded into per-artifact subfolders) into a Markdown summary: attempt counts per
-// test and the error line for any failed attempt. Exits non-zero if any test's final
-// status is not 'passed'/'skipped', if a report file couldn't be parsed, or if no
-// readable report was found at all, so callers can gate a failure notification on it.
+// test and the error line for any failed attempt. Exits 3 if any test's final status is
+// not 'passed'/'skipped', and 1 if a report file couldn't be parsed, a group has no report,
+// a group stopped at maxFailures, or no readable report was found at all. The two codes let
+// a caller fail on incomplete results without failing again on test failures, which the
+// E2E jobs already report.
 // A malformed report is tracked separately (unreadableCount) rather than folded into
 // the test-level 'failed' count, since it isn't a test outcome and a report full of
 // unreadable files would otherwise produce nonsensical totals like "Total: 0 · Failed: 2".
@@ -364,12 +366,13 @@ function main() {
   }
 
   if (
-    summary.failed > 0 ||
     summary.unreadableCount > 0 ||
     summary.missingGroups.length > 0 ||
     summary.truncatedGroups.length > 0
   )
     process.exit(1);
+
+  if (summary.failed > 0) process.exit(3);
 }
 
 main();
