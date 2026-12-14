@@ -95,12 +95,13 @@ describe("startDebuggingSession", () => {
     it("launches the same configuration as startDebugging, plus its marker", async () => {
         mockStart(true);
 
-        await startDebugging(uri, { suggestTryit: true, noDebug: true });
-        await startDebuggingSession(uri, { suggestTryit: true, noDebug: true });
+        await startDebugging(uri, { suggestTryit: true, noDebug: true, configurablesChecked: true });
+        await startDebuggingSession(uri, { suggestTryit: true, noDebug: true, configurablesChecked: true });
 
         const [plain, marked] = launched;
         const { launchId, ...rest } = marked;
         expect(typeof launchId).toBe("string");
         expect(rest).toEqual(plain);
+        expect(plain.configurablesChecked).toBe(true);
     });
 });

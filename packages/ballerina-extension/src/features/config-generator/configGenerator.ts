@@ -139,7 +139,12 @@ export async function checkConfigUpdateRequired(
             includeLibraries: showLibraryConfigVariables !== false
         }) as ConfigVariableResponse;
 
-        const configVariables = response?.configVariables;
+        // An error with no variables, or no response at all, has not cleared the configurables.
+        if (!response || (response.errorMsg && !response.configVariables)) {
+            console.error('Config variable check returned an error:', response?.errorMsg);
+            return { hasWarnings: false, checkFailed: true };
+        }
+        const configVariables = response.configVariables;
 
         const configVariablesMap = configVariables || {};
         let hasWarnings = false;
