@@ -281,7 +281,8 @@ export default function createTests() {
          * Regression coverage for product-integrator#356. A new field used to be
          * named `name<count + 1>`, so after deleting fields the default could
          * repeat a field that was still there ([name3] -> name2 -> name3), and
-         * the type saved with a duplicate field ($CompilationError$).
+         * the type saved with a duplicate field ($CompilationError$). New fields
+         * are now numbered after the highest default name: [name3] -> name4, name5.
          */
         test('Default Field Names Stay Unique After Deleting Fields', async ({ }, testInfo) => {
             const testAttempt = testInfo.retry + 1;
@@ -307,10 +308,10 @@ export default function createTests() {
             await typeUtils.deleteRecordField(0);
             await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name3']);
 
-            logStep('Adding two more fields — neither may repeat name3');
+            logStep('Adding two more fields — numbered after name3, never repeating it');
             await typeUtils.addEmptyRecordField();
             await typeUtils.addEmptyRecordField();
-            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name3', 'name2', 'name4']);
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name3', 'name4', 'name5']);
 
             logStep(`Saving ${recordName}`);
             await typeUtils.saveAndWait(form);
@@ -319,7 +320,7 @@ export default function createTests() {
                 .not.toContainText('$CompilationError$');
 
             logStep('Verifying generated record fields in types.bal');
-            await verifyRecordFields('types.bal', recordName, ['name3', 'name2', 'name4']);
+            await verifyRecordFields('types.bal', recordName, ['name3', 'name4', 'name5']);
         });
 
     });

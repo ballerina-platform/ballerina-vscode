@@ -184,7 +184,7 @@ export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
 
     return (
         <>
-            <FieldRow>
+            <FieldRow data-testid="record-field-row">
                 <ExpandIconButton
                     data-testid={`field-expand-btn`}
                     appearance="icon"

@@ -104,11 +104,24 @@ describe("nextAvailableName", () => {
         expect(nextAvailableName(names)).toBe(expected);
     });
 
-    // The issue's video: a record left with name3 gets name2, then name4.
+    // INVARIANT: the new name is numbered after every default name there is, so the numbers never go back down.
+    it.each(NAME_CORPUS.map((names) => [JSON.stringify(names), names] as const))(
+        "INVARIANT: the name for %s is numbered after the highest default name",
+        (_label, names) => {
+            const suffix = (name: string) => Number(/^name(\d+)$/.exec(name)?.[1] ?? 0);
+            const highest = Math.max(0, ...plain(names).map(suffix));
+            expect(suffix(nextAvailableName(names))).toBeGreaterThan(highest);
+        }
+    );
+
+    // The issue's video: a record left with name3 gets name4, then name5 (not name2, which reads out of order).
     it.each([
-        [["name3"], "name2"],
-        [["name3", "name2"], "name4"],
-    ])("skips taken names for %j", (names, expected) => {
+        [["name3"], "name4"],
+        [["name3", "name4"], "name5"],
+        [["'name2"], "name3"],
+        // Fewer default names than fields: the count still wins, as before.
+        [["id", "age", "name1"], "name4"],
+    ])("numbers after the highest default name for %j", (names, expected) => {
         expect(nextAvailableName(names)).toBe(expected);
     });
 

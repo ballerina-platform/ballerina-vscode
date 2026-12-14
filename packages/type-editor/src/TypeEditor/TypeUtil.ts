@@ -256,16 +256,16 @@ export const isGraphQLScalarType = (type: string | Type): boolean => {
 };
 
 /**
- * The default name for a new field or function: `name<n>`, starting from the number of existing names + 1 and
- * skipping any name a sibling already has (a leading `'` is ignored). Counting alone repeats a name once a field
- * is deleted.
+ * The default name for a new field or function: `name<n>`, numbered after both the number of existing names and the
+ * highest `name<n>` a sibling already has (a leading `'` is ignored). Counting alone repeats a name once a field is
+ * deleted; numbering past the highest one never repeats a name and never goes back down (`name3` is followed by
+ * `name4`, not `name2`).
  */
 export const nextAvailableName = (existingNames: (string | undefined)[]): string => {
     // In Ballerina, 'name2 and name2 are the same identifier.
-    const taken = new Set(existingNames.map((name) => (name ?? "").replace(/^'/, "")));
-    let index = existingNames.length + 1;
-    while (taken.has(`name${index}`)) {
-        index++;
-    }
-    return `name${index}`;
+    const highestSuffix = existingNames.reduce((highest, name) => {
+        const match = /^'?name(\d+)$/.exec(name ?? "");
+        return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    return `name${Math.max(existingNames.length, highestSuffix) + 1}`;
 };

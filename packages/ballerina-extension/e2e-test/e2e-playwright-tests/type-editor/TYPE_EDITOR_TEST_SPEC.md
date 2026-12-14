@@ -747,10 +747,10 @@ The following test IDs should be added for better testability:
 6. Delete the second field (`data-testid="delete-field-1"`), then the first (`delete-field-0`)
 7. Verify the only field left is "name3"
 8. Click on the "Add Field" button twice
-9. Verify the field names are "name3", "name2", "name4" (no name repeats)
+9. Verify the field names are "name3", "name4", "name5" (numbered after the highest name, no name repeats)
 10. Click on "Save" button
 11. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
-12. **Verify the source generated:** the record declares `name3`, `name2` and `name4`
+12. **Verify the source generated:** the record declares `name3`, `name4` and `name5`
 
 **Expected Result:** A new field never gets the name of a field that is still there, and the type saves without a compilation error.
 
