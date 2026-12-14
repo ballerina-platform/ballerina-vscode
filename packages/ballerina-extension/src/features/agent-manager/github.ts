@@ -93,10 +93,18 @@ export async function pushToRemote(cwd: string, remote: string, branch: string, 
     if (!repository) {
         return git(cwd, ["push", ...(setUpstream ? ["-u"] : []), remote, `HEAD:${branch}`], timeout);
     }
+    const failed = (stderr: string): GitResult => ({ status: 1, stdout: "", stderr, missing: false });
     return repository.push(remote, `HEAD:${branch}`, setUpstream).then(
-        () => ({ status: 0, stdout: "", stderr: "", missing: false }),
-        (error: { stderr?: string; message?: string }) => ({ status: 1, stdout: "", stderr: error.stderr ?? error.message ?? "", missing: false }),
+        // A declined "Create Fork" prompt resolves without pushing.
+        async () => (await remoteTrackingHasHead(cwd, remote, branch) ? { status: 0, stdout: "", stderr: "", missing: false } : failed(`${remote}/${branch} doesn't have the commit.`)),
+        (error: { stderr?: string; message?: string }) => failed(error.stderr ?? error.message ?? ""),
     );
+}
+
+// git moves the remote-tracking ref only when a push lands, so this needs no credentials.
+async function remoteTrackingHasHead(cwd: string, remote: string, branch: string): Promise<boolean> {
+    const [head, tip] = await Promise.all([out(cwd, ["rev-parse", "HEAD"]), out(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`])]);
+    return !!head && head === tip;
 }
 
 async function out(cwd: string, args: string[]): Promise<string | undefined> {

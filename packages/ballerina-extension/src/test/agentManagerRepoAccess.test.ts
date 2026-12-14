@@ -63,6 +63,15 @@ let root: string;
 let project: string;
 let remote: string;
 
+// Keeps git off the network: the GitHub remote then fails at once, as it does on a machine with no credential.
+beforeAll(() => {
+    process.env.GIT_ALLOW_PROTOCOL = "file";
+});
+
+afterAll(() => {
+    delete process.env.GIT_ALLOW_PROTOCOL;
+});
+
 beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "repo-access-"));
     remote = path.join(root, "remote.git");
@@ -104,10 +113,15 @@ describe("Agent Manager repository access", () => {
     });
 
     it("pushes through VS Code's Git extension, so the VS Code GitHub sign-in is used", async () => {
-        const push = jest.fn(async () => undefined);
+        const push = jest.fn(async () => run(project, "update-ref", "refs/remotes/origin/main", "HEAD"));
         withGitExtension(push);
         expect(await pushToRemote(project, "origin", "main", true, 1000)).toMatchObject({ status: 0 });
         expect(push).toHaveBeenCalledWith("origin", "HEAD:main", true);
+    });
+
+    it("reports a push the Git extension returned without pushing, as after a declined fork", async () => {
+        withGitExtension(jest.fn(async () => undefined));
+        expect(await pushToRemote(project, "origin", "main", false, 1000)).toMatchObject({ status: 1, stderr: "origin/main doesn't have the commit." });
     });
 
     it("reports the Git extension's push error", async () => {
