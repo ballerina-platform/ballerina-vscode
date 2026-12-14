@@ -31,10 +31,13 @@ const Card = styled.div<{ active?: boolean; appearance?: ButtonCardAppearance, d
         ${(props: { active: boolean }) => (props.active ? ThemeColors.PRIMARY : ThemeColors.OUTLINE_VARIANT)};
     background-color: ${(props: { active: boolean }) =>
         props.active ? ThemeColors.PRIMARY_CONTAINER : ThemeColors.SURFACE_DIM};
-    cursor: ${(props: { disabled: boolean }) => (props.disabled ? 'not-allowed' : 'pointer')};;
+    cursor: ${(props: { disabled: boolean }) => (props.disabled ? 'not-allowed' : 'pointer')};
+    opacity: ${(props: { disabled: boolean }) => (props.disabled ? 0.5 : 1)};
     &:hover {
-        background-color: ${ThemeColors.PRIMARY_CONTAINER};
-        border: 1px solid ${ThemeColors.HIGHLIGHT};
+        background-color: ${(props: { disabled: boolean }) =>
+            props.disabled ? ThemeColors.SURFACE_DIM : ThemeColors.PRIMARY_CONTAINER};
+        border: 1px solid ${(props: { disabled: boolean }) =>
+            props.disabled ? ThemeColors.OUTLINE_VARIANT : ThemeColors.HIGHLIGHT};
     };
     &:focus-visible {
         outline: 1px solid var(--vscode-focusBorder);
@@ -177,6 +180,7 @@ export function ButtonCard(props: ButtonCardProps) {
                 disabled={disabled}
                 role="button"
                 tabIndex={disabled ? -1 : 0}
+                aria-disabled={disabled}
                 aria-pressed={active ?? false}
                 fillHeight={fillHeight}
             >

@@ -33,6 +33,7 @@ import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.TypesManager;
+import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.SourceCodeGenerator;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.DefaultValueGeneratorUtil;
@@ -74,6 +75,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static io.ballerina.flowmodelgenerator.core.model.Property.PROPERTY_TYPE_LIST_TYPE_TOKEN;
@@ -178,7 +180,7 @@ public class SourceBuilder {
             case NEW_CONNECTION, MODEL_PROVIDER, EMBEDDING_PROVIDER, VECTOR_STORE, KNOWLEDGE_BASE,
                  DATA_LOADER, CHUNKER, CLASS_INIT, DATA_MAPPER_DEFINITION,
                  FUNCTION_DEFINITION, NP_FUNCTION, NP_FUNCTION_DEFINITION, AUTOMATION,
-                 AGENT, AGENT_TOOL, MEMORY, SHORT_TERM_MEMORY_STORE, MCP_TOOL_KIT -> true;
+                 AGENT, AGENT_TOOL, MEMORY, SHORT_TERM_MEMORY_STORE, MCP_TOOL_KIT, A2A_TOOL_KIT -> true;
             default -> false;
         };
     }
@@ -187,7 +189,7 @@ public class SourceBuilder {
         if (Boolean.TRUE.equals(isNew) || lineRange == null) {
             String defaultFile = switch (node) {
                 case NEW_CONNECTION, MODEL_PROVIDER, EMBEDDING_PROVIDER, VECTOR_STORE, KNOWLEDGE_BASE,
-                     DATA_LOADER, CHUNKER, CLASS_INIT -> CONNECTIONS_BAL;
+                     DATA_LOADER, CHUNKER, CLASS_INIT, A2A_TOOL_KIT -> CONNECTIONS_BAL;
                 case DATA_MAPPER_DEFINITION -> DATA_MAPPINGS_BAL;
                 case WORKFLOW, DURABLE_AGENT -> WORKFLOWS_BAL;
                 case FUNCTION_DEFINITION, NP_FUNCTION, NP_FUNCTION_DEFINITION, ACTIVITY,
@@ -245,6 +247,13 @@ public class SourceBuilder {
         return this;
     }
 
+    public SourceBuilder checkUnlessUnchecked() {
+        if (!FlowNodeUtil.isUnchecked(flowNode)) {
+            tokenBuilder.keyword(SyntaxKind.CHECK_KEYWORD);
+        }
+        return this;
+    }
+
     public SourceBuilder newVariableWithInferredType() {
         Optional<Property> optionalType = getProperty(Property.TYPE_KEY);
         Optional<Property> variable = getProperty(Property.VARIABLE_KEY);
@@ -257,7 +266,9 @@ public class SourceBuilder {
         Property type = optionalType.get();
         String typeName = requalifiedType(type);
         if (flowNode.codedata().inferredReturnType() != null) {
-            typeName = getTypeNameForInferredParam(variable.get(), typeName);
+            // An inferred result type is only known here, so an unchecked call's error is added here too.
+            typeName = FlowNodeUtil.withErrorWhenUnchecked(flowNode,
+                    getTypeNameForInferredParam(variable.get(), typeName));
         }
 
         tokenBuilder.expressionWithType(typeName, variable.get()).keyword(SyntaxKind.EQUAL_TOKEN);
@@ -350,7 +361,7 @@ public class SourceBuilder {
             //  to assign the error to a variable and handle it.
             // Add the import statements if exists in the return type
             if (type.imports() != null && getProperty(Property.CHECK_ERROR_KEY)
-                    .map(property -> property.value().equals("false")).orElse(true)) {
+                    .map(property -> "false".equals(String.valueOf(property.value()))).orElse(true)) {
                 // TODO: Improve this logic to process all the imports at once
                 type.imports().values().forEach(moduleId -> {
                     String[] importParts = moduleId.split("/");
@@ -1099,7 +1110,7 @@ public class SourceBuilder {
                     String key = (String) keyObj;
                     String propertyValue = convertToProperty(valueObj).toSourceCode();
                     if (!propertyValue.isEmpty()) {
-                        keyValuePairs.add(key + " = " + propertyValue);
+                        keyValuePairs.add(CommonUtil.escapeReservedKeyword(key) + " = " + propertyValue);
                     }
                 });
 
@@ -1188,9 +1199,30 @@ public class SourceBuilder {
 
         // Remove the existing imports
         removeExistingImports(syntaxTree);
+        dropUnusedClientImport();
 
         // Generate the text edits for the imports
         generateImportsTextEdits(filePath, startLineRange);
+    }
+
+    // An action call goes through its connection, so its client's module is imported only if the text uses it.
+    private void dropUnusedClientImport() {
+        Codedata codedata = flowNode.codedata();
+        if (codedata == null || (codedata.node() != NodeKind.REMOTE_ACTION_CALL
+                && codedata.node() != NodeKind.RESOURCE_ACTION_CALL)) {
+            return;
+        }
+        String signature = CommonUtils.getImportStatement(codedata.org(), codedata.module(), codedata.module());
+        String prefix = imports.get(signature);
+        if (prefix == null || prefix.isEmpty()) {
+            return;
+        }
+        Pattern qualifier = Pattern.compile("(?<![\\w.'])" + Pattern.quote(prefix) + ":");
+        boolean used = textEditsMap.getOrDefault(filePath, List.of()).stream()
+                .anyMatch(edit -> qualifier.matcher(edit.getNewText()).find());
+        if (!used) {
+            imports.remove(signature);
+        }
     }
 
     private void cleanImportsForModuleImportsInSamePackage(String orgName, String moduleName) {

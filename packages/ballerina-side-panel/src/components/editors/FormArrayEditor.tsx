@@ -24,13 +24,14 @@ import { ErrorBanner, RequiredFormInput } from "@wso2/ui-toolkit";
 import { Codicon } from "@wso2/ui-toolkit/lib/components/Codicon/Codicon";
 import { ScrollableList, ScrollableListRef } from "@wso2/ui-toolkit/lib/components/ScrollableList/ScrollableList";
 import ModeSwitcher from "../ModeSwitcher";
+import { useStructuredFieldAssist } from "./FieldAssist/StructuredFieldAssist";
 import { getArrayElementTypes, getArrayElementValues, getArraySubFormFieldFromTypes, normalizeDiagnostics, getRepeatableErrorMessages, stringToRawArrayElements, buildStringArray, getRecordTypeFields, mapDiagnosticsServerityToFormSeverity, getPropertyFromFormField } from "./utils";
 import { InputMode } from "./MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { getInputModeFromTypes } from "./MultiModeExpressionEditor/ChipExpressionEditor/utils";
 import { FieldTypeChip } from "./FieldTypeChip";
 
 export const FormArrayEditor = (props: FormFieldEditorProps & {
-    onChange: (value: any) => void;
+    onChange: (value: any, isUserEdit?: boolean) => void;
     value: any;
     error?: string;
 }) => {
@@ -69,7 +70,7 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
         }, 100);
     }
 
-    const handleFormOnChange = (_fieldKey: string, value: any, _allValues: FormValues, parentKey: string) => {
+    const handleFormOnChange = (_fieldKey: string, value: any, _allValues: FormValues, parentKey: string, isFieldDirty?: boolean) => {
         setFieldDiagnostics([]);
         const newRepeatableFields = repeatableFields.map((formField) => {
             if (formField.key === parentKey) {
@@ -78,7 +79,8 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
             return formField;
         });
         setRepeatableFields(newRepeatableFields);
-        props.onChange(newRepeatableFields);
+        // An element form also reports the value it opened with; only an edit makes the array dirty.
+        props.onChange(newRepeatableFields, isFieldDirty);
     }
 
     const handleModeSwitchValueChange = () => {
@@ -167,6 +169,8 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
 
     useEffect(() => {
         if (!Array.isArray(props.value)) return;
+        // A list written from outside rebuilds the rows below; these rows would write the old list back.
+        if (!isEqual(getArrayElementValues(props.value), getArrayElementValues(repeatableFields))) return;
         const newRepeatableFields = repeatableFields.map(applyDiagnosticsToField);
         let changed = false;
         newRepeatableFields.forEach(field => {
@@ -183,7 +187,7 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
             return acc;
         }, {});
         setRepeatableFields(newRepeatableFields);
-        props.onChange(newRepeatableFields);
+        props.onChange(newRepeatableFields, false);
     }, [props.value]);
 
     /**
@@ -275,6 +279,9 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
 
     const errorMessages = getRepeatableErrorMessages(fieldDiagnostics, props.error);
 
+    const assist = useStructuredFieldAssist(props.field, handleModeSwitchValueChange,
+        () => (repeatableFields.length ? buildStringArray(repeatableFields) : ""));
+
     return (
         <S.Container>
             <S.Header>
@@ -304,11 +311,13 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
                                     modeSwitcherContext.onModeChange(value);
                                 }}
                                 types={modeSwitcherContext.types}
+                                assist={assist.button}
                             />
                         </S.FieldInfoSection>
                     )}
                 </div>
             </S.Header>
+            {assist.panel}
             <ScrollableList
                 ref={scrollableListRef}
                 itemCount={repeatableFields.length}
@@ -330,8 +339,8 @@ export const FormArrayEditor = (props: FormFieldEditorProps & {
 
                                 recordTypeFields={getRecordTypeFields([formField])}
                                 openRecordEditor={props.openRecordEditor}
-                                onChange={(fieldKey: string, value: any, allValues: FormValues) => {
-                                    handleFormOnChange(fieldKey, value, allValues, formField.key);
+                                onChange={(fieldKey: string, value: any, allValues: FormValues, isFieldDirty?: boolean) => {
+                                    handleFormOnChange(fieldKey, value, allValues, formField.key, isFieldDirty);
                                 }}
                                 onFormValidation={handleElementFormValidation}
                                 expressionEditor={{

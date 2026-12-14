@@ -37,11 +37,16 @@ const helperModule = (values: Record<string, unknown> = {}) => new Proxy(values,
 });
 
 let nodeListProps: Record<string, any> | undefined;
-jest.mock("@wso2/ballerina-side-panel", () => new Proxy({}, {
-    get: (_target, key) => key === "__esModule" ? true
-        : key === "NodeList" ? (props: Record<string, any>): null => { nodeListProps = props; return null; }
-            : (): null => null,
-}));
+jest.mock("@wso2/ballerina-side-panel", () => {
+    const unsavedChangesContext = require("react").createContext(undefined);
+    return new Proxy({}, {
+        get: (_target, key) => key === "__esModule" ? true
+            : key === "NodeList" ? (props: Record<string, any>): null => { nodeListProps = props; return null; }
+                : key === "UnsavedChangesContext" ? unsavedChangesContext
+                    : key === "useUnsavedChangesScope" ? () => ({ scope: undefined as undefined, confirmDiscard: (action: () => void) => action() })
+                        : (): null => null,
+    });
+});
 jest.mock("@wso2/ballerina-core", () => ({
     FUNCTION_TYPE: { REGULAR: "regular" }, MACHINE_VIEW: {}, EVENT_TYPE: {}, DIRECTORY_MAP: {},
     getPrimaryInputType: (): undefined => undefined, TRIGGER_CHARACTERS: [] as string[],
@@ -70,7 +75,7 @@ jest.mock("../../../../views/BI/Connection/ConnectorBrowser", () => stubModule()
 jest.mock("../../../../views/BI/Connection/styles", () => stubModule());
 jest.mock("../../../../views/BI/AIChatAgent/formUtils", () => helperModule({ createRequiresApprovalField: (): unknown => ({}) }));
 jest.mock("../../../../views/BI/AIChatAgent/toolForm", () => helperModule());
-jest.mock("../../../../views/BI/AIChatAgent/utils", () => helperModule({ ZERO_LINE_RANGE: {} }));
+jest.mock("../../../../views/BI/AIChatAgent/utils", () => helperModule());
 jest.mock("../../../../views/BI/AIChatAgent/agentTools", () => helperModule());
 jest.mock("../../../../views/BI/AIChatAgent/NewTool", () => ({
     NewToolSelectionMode: { CONNECTION: "connection", FUNCTION: "function", ALL: "all", CUSTOM_TOOL: "custom_tool" },
@@ -130,7 +135,7 @@ describe("agent tool function picker pagination", () => {
 
     // Library sections are cached per project, so each test uses its own project.
     const mount = async (projectPath = "/workspace") => {
-        const rpcClient = { getBIDiagramRpcClient: () => ({ search }), onParentPopupSubmitted: jest.fn() };
+        const rpcClient = { getBIDiagramRpcClient: () => ({ search, getEndOfFile: jest.fn().mockResolvedValue({ line: 0, offset: 0 }) }), onParentPopupSubmitted: jest.fn() };
         await act(async () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient }}>

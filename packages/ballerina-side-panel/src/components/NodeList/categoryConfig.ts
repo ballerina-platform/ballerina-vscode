@@ -33,7 +33,8 @@ export interface CategoryAction {
     type: CategoryActionType;
     codeIcon?: string;
     hideOnEmptyState?: boolean;
-    tooltip: string;
+    /** The text, or what makes it from the cloud's name as the person knows it. */
+    tooltip: string | ((cloudName: string) => string);
     emptyStateLabel: string;
     handlerKey: 'onAddConnection' | 'onAddFunction' | 'onAdd' | 'onLinkDevantProject' | 'onRefreshDevantConnections';
     condition?: (title: string) => boolean; // For special conditions like data mapper
@@ -66,7 +67,7 @@ export const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
             {
                 type: "connection",
                 codeIcon: "vm-connect",
-                tooltip: "Use Choreo Cloud Connections",
+                tooltip: (cloudName) => `Use ${cloudName} Connections`,
                 emptyStateLabel: "",
                 hideOnEmptyState: true,
                 handlerKey: "onLinkDevantProject",
@@ -74,7 +75,7 @@ export const CATEGORY_CONFIGS: Record<string, CategoryConfig> = {
             {
                 type: "connection",
                 codeIcon: "refresh",
-                tooltip: "Refresh Choreo Cloud Connections",
+                tooltip: (cloudName) => `Refresh ${cloudName} Connections`,
                 emptyStateLabel: "",
                 hideOnEmptyState: true,
                 handlerKey: "onRefreshDevantConnections",

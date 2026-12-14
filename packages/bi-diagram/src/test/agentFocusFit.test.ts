@@ -57,6 +57,15 @@ describe("fitAgentFocus", () => {
         expect(roomy.targetOffsetY).toBeCloseTo(900 / 2 - 150);
     });
 
+    it("re-centres at a given zoom, so a node of the same size lands where it was", () => {
+        const first = fitAgentFocus({ ...node, contentHeight: 300, canvasWidth: 465, canvasHeight: 900 });
+        const again = fitAgentFocus({ ...node, contentHeight: 300, canvasWidth: 465, canvasHeight: 900, zoomPct: first.targetZoomPct });
+        expect(again).toEqual(first);
+        const taller = fitAgentFocus({ ...node, contentHeight: 400, canvasWidth: 465, canvasHeight: 900, zoomPct: first.targetZoomPct });
+        expect(taller.targetZoomPct).toBe(first.targetZoomPct);
+        expect(taller.targetOffsetY).toBeCloseTo(first.targetOffsetY - 50 * (first.targetZoomPct / 100));
+    });
+
     it("keeps the top padding above a node the upward bias would otherwise lift into the header", () => {
         const tall = fitAgentFocus({ ...node, embedded: false, contentHeight: 900 - 2 * AGENT_FOCUS_FIT_PADDING_Y, canvasWidth: 1900, canvasHeight: 900 });
         expect(tall.targetZoomPct).toBe(100);

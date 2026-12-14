@@ -17,6 +17,12 @@
  */
 
 import type { ContextItemEnriched, DirectoryIntegration, Environment, PlatformSession } from "@wso2/wso2-cloud-client";
+import type {
+    ComponentKind as LegacyComponentKind,
+    ContextItemEnriched as LegacyContextItemEnriched,
+    Environment as LegacyEnvironment,
+    UserInfo as LegacyUserInfo,
+} from "@wso2/wso2-platform-core";
 // The browser-safe entry: this module reaches the webviews, and the package root pulls in Node modules.
 import { PLATFORM_EXTENSION_API_VERSION } from "@wso2/wso2-cloud-client/contract";
 import {
@@ -122,6 +128,14 @@ export interface PlatformExtConnectionState {
  */
 export type CloudAccess = "signed-out" | "no-access" | "declined" | "connected";
 
+/** `PlatformExtState.platform` while WSO2 Integrator works against Devant. */
+export const DEVANT_PLATFORM = "devant";
+
+/** The cloud's name as the people on `platform` know it: Devant's as WSO2 Cloud, as in 6.0.1; otherwise Choreo Cloud. */
+export function cloudName(platform?: string): string {
+    return platform === DEVANT_PLATFORM ? "WSO2 Cloud" : "Choreo Cloud";
+}
+
 /** What the visualizer sees of WSO2 Integrator's cloud state. */
 export interface PlatformExtState {
     isExtInstalled?: boolean;
@@ -145,6 +159,20 @@ export interface PlatformExtState {
     /** Why the project's environments could not be read, or that it has none; unset while they load and once they have. */
     envsError?: string;
     devantConns?: PlatformExtConnectionState;
+    /** The platform WSO2 Integrator works against when it is not WSO2 Cloud, such as `devant`. */
+    platform?: string;
+    /** On Devant, what the screens written for it read, in the shapes WSO2 Integrator 5.1 answered with. */
+    devant?: DevantPlatformExtState;
+}
+
+/** The Devant screens' state: the person, the open directory's components, the project and its environments. */
+export interface DevantPlatformExtState {
+    userInfo: LegacyUserInfo | null;
+    components: LegacyComponentKind[];
+    selectedComponent?: LegacyComponentKind;
+    selectedContext?: LegacyContextItemEnriched;
+    envs?: LegacyEnvironment[];
+    selectedEnv?: LegacyEnvironment;
 }
 
 export interface DevantTempConfig {
@@ -177,6 +205,8 @@ export interface CloudDeploySource {
     blocker?: { id: string; message: string; actionLabel?: string };
     /** The package folder isn't in the commit the branch has on GitHub. */
     missingOnRemote?: boolean;
+    /** `commit` is on the integration's branch and descends from the commit the deployment runs. */
+    aheadOfDeployment?: boolean;
 }
 
 export interface CloudDeployStatus {
@@ -189,7 +219,7 @@ export interface CloudDeployStatus {
     integration?: { name: string; displayName: string; project: string; branch?: string; agent?: boolean };
     /** The integration was created here and WSO2 Integrator has not matched it to the folder yet, so its first build may still be queued. */
     pending?: boolean;
-    build?: { name: string; status: string; commit?: string };
+    build?: { name: string; status: string; commit?: string; cloned?: boolean };
     deployment?: { environment: string; status: string; endpointUrl?: string; deployedAt?: string; commit?: string };
     /** Required configurations a deploy of the latest build still needs, by name, in the environment it deploys to. */
     unsetConfigs?: { environment: string; names: string[] };
@@ -243,7 +273,7 @@ export interface CloudDeployRequest {
 }
 
 export type CloudDeploySourceAction = "sourceControl" | "pushChanges" | "grantAccess" | "authorize" | "manageCredentials";
-export type CloudDeployAction = "signIn" | "signOut" | "openInConsole" | "openBuildLogs" | "openTryIt" | "openProjectInConsole" | "deployBuild" | "prepareMcpEndpoint"
+export type CloudDeployAction = "signIn" | "signOut" | "openInConsole" | "openBuildLogs" | "openTryIt" | "openProjectInConsole" | "deployBuild" | "rebuild" | "prepareMcpEndpoint"
     | "refresh" | "syncAgentConfigs" | "commitAndPush" | CloudDeploySourceAction;
 
 export interface CloudDeployActionRequest {

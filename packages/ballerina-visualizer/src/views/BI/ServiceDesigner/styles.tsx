@@ -123,7 +123,7 @@ export const disabledHeaderLabel = cx(css`
 export const HeaderLabel = styled.div<CSSObject>`
     display: flex;
     background: var(--vscode-editor-background);
-    border: 1px solid ${(props: { haveErrors: boolean; }) => props.haveErrors ? "red" : "var(--vscode-dropdown-border)"};
+    border: 1px solid ${(props: { haveErrors: boolean; }) => props.haveErrors ? "red" : "var(--field-changed-border, var(--vscode-dropdown-border))"};
     border-radius: ${FIELD_RADIUS};
     overflow: hidden;
     margin-top: 8px;
@@ -149,4 +149,12 @@ export const ParamContainer = styled.div<CSSObject>`
 export const ParamDescription = styled.div<CSSObject>`
     display: flex;
     padding: 10px;
+`;
+
+// SidePanelBody subtracts the panel title from its height, which PanelContainer's body has already left out.
+export const PanelBody = styled.div`
+    height: 100%;
+    box-sizing: border-box;
+    padding: 16px;
+    overflow-y: scroll;
 `;

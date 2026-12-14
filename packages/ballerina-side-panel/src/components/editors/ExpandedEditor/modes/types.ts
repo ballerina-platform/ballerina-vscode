@@ -51,11 +51,9 @@ export interface EditorModeWithPreviewProps extends EditorModeProps {
 /**
  * Extended props for expression mode with completions and helper pane support
  */
-export type AIStatusLabel = "AI Enhanced" | "AI Generated" | "Original" | null;
-
 export interface EditorModeExpressionProps extends EditorModeProps {
-    /** Callback to report AI enhancement status for display in the header */
-    onAIStatusChange?: (status: AIStatusLabel) => void;
+    /** Writes a value the editor rewrote on its own, without counting it as an edit */
+    onNormalizeValue?: (value: string) => void;
     /** Completion items for autocomplete */
     completions?: CompletionItem[];
     /** File name for context */
@@ -84,6 +82,8 @@ export interface EditorModeExpressionProps extends EditorModeProps {
     onTogglePreview?: (enabled: boolean) => void;
     /** Form validation error */
     error?: FieldError;
+    /** Fix action shown on the error banner */
+    errorAction?: (errorMessages: string[]) => React.ReactNode;
     /** Form diagnostics messages */
     formDiagnostics?: DiagnosticMessage[];
     /** Input mode */

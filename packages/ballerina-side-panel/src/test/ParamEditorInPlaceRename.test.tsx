@@ -115,7 +115,7 @@ const stub = <T extends object>(known: T, fallback: () => unknown): T =>
     });
 
 function renderForm() {
-    const renameIdentifier = jest.fn(async () => true);
+    const renameIdentifier = jest.fn(async () => ({ renamed: true, textEdits: [] }));
     const biDiagram = stub({ renameIdentifier }, () => jest.fn(async () => undefined));
     const rpcClient = stub(
         {

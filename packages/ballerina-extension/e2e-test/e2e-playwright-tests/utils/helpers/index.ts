@@ -39,6 +39,9 @@ export {
 // Re-export from webview
 export { getWebview, webviewFrame } from './webview';
 
+// Re-export from dataBrowser
+export { openDataBrowser, pickFromDataBrowser } from './dataBrowser';
+
 // Re-export from artifacts
 export { addArtifact, clickArtifactCard, createArtifactAndGetWebview, enableICP, submitArtifactCreation, domClick } from './artifacts';
 
@@ -47,6 +50,12 @@ export { confirmSaveChangesAndGoBack, deleteArtifactFromTree, stopAllRunningInte
 
 // Re-export from verification
 export { verifyGeneratedSource, verifyRecordFields } from './verification';
+
+// Re-export from sidebar
+export { clickTreeItemAction } from './sidebar';
+
+// Re-export from palette
+export { runPaletteCommand } from './palette';
 
 // Re-export from progress
 export { logStep } from './progress';

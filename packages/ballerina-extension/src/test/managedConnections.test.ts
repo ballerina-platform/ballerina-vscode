@@ -29,6 +29,7 @@ let access: CloudAccess = "connected";
 
 jest.mock("../utils/cloud-auth", () => ({
     describeCloudAccess: jest.requireActual("../utils/cloud-auth").describeCloudAccess,
+    currentCloudName: jest.requireActual("../utils/cloud-auth").currentCloudName,
     getPlatformGate: async () => ({}),
     readCloudAccess: async () => access,
     withPlatformAPI: async (call: (api: unknown) => Promise<unknown>) => call(connected ? { request } : undefined),

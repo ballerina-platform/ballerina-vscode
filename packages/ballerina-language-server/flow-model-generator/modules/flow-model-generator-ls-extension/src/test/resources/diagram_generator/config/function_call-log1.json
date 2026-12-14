@@ -195,24 +195,6 @@
                     },
                     "types": [
                       {
-                        "fieldType": "REPEATABLE_LIST",
-                        "ballerinaType": "error:StackFrame[]",
-                        "template": {
-                          "types": [
-                            {
-                              "fieldType": "EXPRESSION",
-                              "ballerinaType": "error:StackFrame",
-                              "selected": false
-                            }
-                          ],
-                          "optional": false,
-                          "editable": false,
-                          "advanced": false,
-                          "hidden": false
-                        },
-                        "selected": false
-                      },
-                      {
                         "fieldType": "EXPRESSION",
                         "ballerinaType": "error:StackFrame[]?",
                         "selected": false
@@ -359,24 +341,6 @@
               "description": "The error stack trace to be logged"
             },
             "types": [
-              {
-                "fieldType": "REPEATABLE_LIST",
-                "ballerinaType": "error:StackFrame[]",
-                "template": {
-                  "types": [
-                    {
-                      "fieldType": "EXPRESSION",
-                      "ballerinaType": "error:StackFrame",
-                      "selected": false
-                    }
-                  ],
-                  "optional": false,
-                  "editable": false,
-                  "advanced": false,
-                  "hidden": false
-                },
-                "selected": false
-              },
               {
                 "fieldType": "EXPRESSION",
                 "ballerinaType": "error:StackFrame[]?",
@@ -634,6 +598,23 @@
             },
             "defaultValue": "()"
           },
+          "checkError": {
+            "metadata": {
+              "label": "Check Error",
+              "description": "Trigger error flow"
+            },
+            "types": [
+              {
+                "fieldType": "FLAG",
+                "selected": true
+              }
+            ],
+            "value": false,
+            "optional": false,
+            "editable": true,
+            "advanced": true,
+            "hidden": true
+          },
           "variable": {
             "metadata": {
               "label": "Result",
@@ -675,7 +656,7 @@
                 "selected": true
               }
             ],
-            "value": "json",
+            "value": "json|error",
             "placeholder": "var",
             "optional": false,
             "editable": false,
@@ -836,24 +817,6 @@
                       "description": "The error stack trace to be logged"
                     },
                     "types": [
-                      {
-                        "fieldType": "REPEATABLE_LIST",
-                        "ballerinaType": "error:StackFrame[]",
-                        "template": {
-                          "types": [
-                            {
-                              "fieldType": "EXPRESSION",
-                              "ballerinaType": "error:StackFrame",
-                              "selected": false
-                            }
-                          ],
-                          "optional": false,
-                          "editable": false,
-                          "advanced": false,
-                          "hidden": false
-                        },
-                        "selected": false
-                      },
                       {
                         "fieldType": "EXPRESSION",
                         "ballerinaType": "error:StackFrame[]?",
@@ -1018,24 +981,6 @@
                       "description": "The error stack trace to be logged"
                     },
                     "types": [
-                      {
-                        "fieldType": "REPEATABLE_LIST",
-                        "ballerinaType": "error:StackFrame[]",
-                        "template": {
-                          "types": [
-                            {
-                              "fieldType": "EXPRESSION",
-                              "ballerinaType": "error:StackFrame",
-                              "selected": false
-                            }
-                          ],
-                          "optional": false,
-                          "editable": false,
-                          "advanced": false,
-                          "hidden": false
-                        },
-                        "selected": false
-                      },
                       {
                         "fieldType": "EXPRESSION",
                         "ballerinaType": "error:StackFrame[]?",

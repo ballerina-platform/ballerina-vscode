@@ -24,6 +24,7 @@ import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
 import io.ballerina.compiler.api.symbols.ClassFieldSymbol;
 import io.ballerina.compiler.api.symbols.ClassSymbol;
+import io.ballerina.compiler.api.symbols.ConstantSymbol;
 import io.ballerina.compiler.api.symbols.Documentation;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
 import io.ballerina.compiler.api.symbols.FunctionTypeSymbol;
@@ -125,6 +126,7 @@ import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.compiler.syntax.tree.TransactionStatementNode;
 import io.ballerina.compiler.syntax.tree.TupleTypeDescriptorNode;
 import io.ballerina.compiler.syntax.tree.TypedBindingPatternNode;
+import io.ballerina.compiler.syntax.tree.UnionTypeDescriptorNode;
 import io.ballerina.compiler.syntax.tree.VariableDeclarationNode;
 import io.ballerina.compiler.syntax.tree.WaitActionNode;
 import io.ballerina.compiler.syntax.tree.WaitFieldsListNode;
@@ -159,6 +161,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentDataResultBui
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterEventBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentResultBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentStartBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentUpdateBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.EmbeddingProviderBuilder;
@@ -189,6 +192,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.WaitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WaitDataBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WorkflowContextFunctionBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WorkflowRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.WorkflowRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.XmlPayloadBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.builtin.BuiltinActivityStrategy;
 import io.ballerina.flowmodelgenerator.core.model.node.builtin.EmailActivityStrategy;
@@ -326,6 +330,7 @@ public class CodeAnalyzer extends NodeVisitor {
     public static final String MCP_TOOL_KIT = "McpToolKit";
     public static final String MCP_SERVER = "MCP Server";
     public static final String AGENT_TOOL_TYPE = "Agent";
+    public static final String A2A_AGENT = "A2A Agent";
     private static final String RUN_METHOD = "run";
     public static final String NAME = "name";
 
@@ -341,6 +346,9 @@ public class CodeAnalyzer extends NodeVisitor {
     private static final String IS_SERVICE_FUNCTION_KEY = "isServiceFunction";
     private static final String ACCESSOR_KEY = "accessor";
 
+    // DurableAgent.runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
+    private static final int AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX = 3;
+
     // Lazily gathered once per analysis; see workflowOptions().
     private List<Option> workflowOptions;
     private boolean connectionSummaries;
@@ -348,7 +356,7 @@ public class CodeAnalyzer extends NodeVisitor {
     private static final Set<NodeKind> SUMMARIZABLE_KINDS = Set.of(
             NodeKind.NEW_CONNECTION, NodeKind.MODEL_PROVIDER, NodeKind.EMBEDDING_PROVIDER, NodeKind.KNOWLEDGE_BASE,
             NodeKind.VECTOR_STORE, NodeKind.DATA_LOADER, NodeKind.CHUNKER, NodeKind.CLASS_INIT,
-            NodeKind.MCP_TOOL_KIT, NodeKind.MEMORY, NodeKind.SHORT_TERM_MEMORY_STORE);
+            NodeKind.MCP_TOOL_KIT, NodeKind.A2A_TOOL_KIT, NodeKind.MEMORY, NodeKind.SHORT_TERM_MEMORY_STORE);
     // Data mapper checks resolved once per analysis, keyed by the function's module and name
     private final Map<String, Boolean> dataMapperFunctions = new HashMap<>();
 
@@ -510,7 +518,8 @@ public class CodeAnalyzer extends NodeVisitor {
         NodeBuilder builder = startNode(NodeKind.RETURN, returnStatementNode);
         optExpr.ifPresent(expr -> builder
                 .metadata().description(String.format(ReturnBuilder.DESCRIPTION, expr)).stepOut()
-                .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true));
+                .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true,
+                        ReturnBuilder.enclosingReturnType(returnStatementNode).orElse(null)));
         nodeBuilder.returning();
         endNode(returnStatementNode);
     }
@@ -656,6 +665,14 @@ public class CodeAnalyzer extends NodeVisitor {
         dropInferredTypeParameter(props);
         WorkflowUtil.reorderProperties(props, ChildWorkflowRunBuilder.WORKFLOW_NAME_KEY,
                 ChildWorkflowRunBuilder.INPUT_KEY, Property.TYPE_KEY, Property.VARIABLE_KEY, WorkflowUtil.STEP_ID_KEY);
+        markUncheckedStep(callNode);
+    }
+
+    // The templates check a workflow step, so one read without check carries an explicit false.
+    private void markUncheckedStep(NonTerminalNode callNode) {
+        if (!isCheckedCall(callNode)) {
+            nodeBuilder.properties().checkError(false, Property.CHECK_ERROR_DOC, false);
+        }
     }
 
     /**
@@ -671,6 +688,7 @@ public class CodeAnalyzer extends NodeVisitor {
             // waitForChildWorkflow infers its result type; the template offers the field, so the
             // re-read form does too.
             dropInferredTypeParameter(props);
+            markUncheckedStep(callNode);
             return;
         }
         String handle = argumentExpression(callNode.arguments(), 0, ChildWorkflowSendDataBuilder.CHILD_WORKFLOW_ID_KEY)
@@ -698,13 +716,7 @@ public class CodeAnalyzer extends NodeVisitor {
     // The workflow dropdown every form that picks a workflow carries, with the package's workflow
     // functions as its options. Re-adding at an existing key keeps that key's position.
     private void addWorkflowSelectProperty(String key, String label, String doc, String value) {
-        addWorkflowSelectProperty(key, label, doc, value, null);
-    }
-
-    // As above, for a dropdown that stands in for a signature parameter: originalName keeps that parameter's name.
-    private void addWorkflowSelectProperty(String key, String label, String doc, String value, String originalName) {
-        WorkflowUtil.addWorkflowSelectProperty(nodeBuilder.properties(), key, label, doc, workflowOptions(), value,
-                originalName);
+        WorkflowUtil.addWorkflowSelectProperty(nodeBuilder.properties(), key, label, doc, workflowOptions(), value);
     }
 
     // Walking every module's symbols is not free and a diagram holds many of these nodes, so the
@@ -955,6 +967,10 @@ public class CodeAnalyzer extends NodeVisitor {
                                 false, mcpClassName.get(), mcpToolKitLabel(toolKitType)));
                         continue;
                     }
+                    if (isA2aToolKit(fieldAccess)) {
+                        toolsData.add(new ToolData(toolName, "", "", A2A_AGENT, false, null, null));
+                        continue;
+                    }
                     MethodSymbol method = resolveToolMethod(fieldAccess, toolName).orElse(null);
                     String icon = method == null ? "" : AiUtils.getToolDisplayIcon(method);
                     String type = method != null && isAgentDelegationTool(method) ? AGENT_TOOL_TYPE : null;
@@ -972,6 +988,8 @@ public class CodeAnalyzer extends NodeVisitor {
                         Optional<TypeSymbol> toolKitType = mcpToolKitType(nameRef);
                         toolsData.add(new ToolData(toolName, mcpToolKitIcon(toolKitType), getToolDescription(""),
                                 MCP_SERVER, false, mcpClassName.get(), mcpToolKitLabel(toolKitType)));
+                    } else if (isA2aToolKit(nameRef)) {
+                        toolsData.add(new ToolData(toolName, "", "", A2A_AGENT, false, null, null));
                     } else {
                         String type = symbol instanceof FunctionSymbol function && isAgentDelegationTool(function)
                                 ? AGENT_TOOL_TYPE : null;
@@ -1289,6 +1307,89 @@ public class CodeAnalyzer extends NodeVisitor {
         nodeBuilder.properties().checkError(isCheckedAgentCall(callNode));
     }
 
+    // Object-model durable agent: builds the node for `<agentVar>.runWithId(...)`. The properties
+    // are keyed as DurableAgentRunWithIdBuilder keys them, so an existing statement opens its form
+    // with its own agent, id, query, input and policies, and a save writes them back unchanged.
+    private void populateDurableAgentObjectRunWithId(MethodCallExpressionNode callNode, ExpressionNode agentRef,
+                                                     FunctionSymbol functionSymbol) {
+        String agentVarName = agentRef.toSourceCode().trim();
+        nodeBuilder
+                .symbolInfo(functionSymbol)
+                .metadata()
+                    .label(Constants.Workflow.AGENT_RUN_WITH_ID_LABEL)
+                    .description(Constants.Workflow.AGENT_RUN_WITH_ID_DESCRIPTION)
+                    .stepOut()
+                .codedata()
+                    .node(NodeKind.DURABLE_AGENT_RUN_WITH_ID)
+                    .org(WORKFLOW_ORG)
+                    .module(WORKFLOW_MODULE)
+                    .object(Constants.Workflow.DURABLE_AGENT_OBJECT_CLASS_NAME)
+                    .parentSymbol(agentVarName)
+                    .symbol(Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME);
+        // Drawn as the same agent box a `run` call is, with the same agent details and the same way to
+        // open the agent. The agent's own fields stay out of this node's properties: its form is the
+        // call's arguments.
+        nodeBuilder.metadata().addData("agentName", agentVarName);
+        nodeBuilder.metadata().addData("agentBox", true);
+        agentVariableNode(agentRef).ifPresent(varNode -> populateAgentDeclarationMetadata(varNode, false));
+
+        SeparatedNodeList<FunctionArgumentNode> arguments = callNode.arguments();
+        addAgentCallProperty(DurableAgentStartBuilder.AGENT_KEY, DurableAgentStartBuilder.AGENT_LABEL,
+                DurableAgentStartBuilder.AGENT_DOC, agentVarName);
+        addAgentCallProperty(DurableAgentRunWithIdBuilder.INSTANCE_ID_KEY,
+                DurableAgentRunWithIdBuilder.INSTANCE_ID_LABEL, DurableAgentRunWithIdBuilder.INSTANCE_ID_DOC,
+                agentArgumentSource(arguments, 0, AGENT_INSTANCE_ID_PARAM));
+        addAgentCallProperty(DurableAgentStartBuilder.QUERY_KEY, DurableAgentStartBuilder.QUERY_LABEL,
+                DurableAgentStartBuilder.QUERY_DOC, agentArgumentSource(arguments, 1, AGENT_RUN_QUERY_PARAM));
+        addAgentCallProperty(DurableAgentStartBuilder.INPUT_KEY, DurableAgentStartBuilder.INPUT_LABEL,
+                DurableAgentStartBuilder.INPUT_DOC, agentArgumentSource(arguments, 2, AGENT_RUN_INPUT_PARAM));
+        // The policies follow the input, positionally or by name. Their dropdowns list the policies
+        // as string literals, so a policy written as the module's constant (`workflow:USE_EXISTING`)
+        // is read as the literal it stands for, or the dropdown would not find it among its options.
+        List<String> policies = DurableAgentRunWithIdBuilder.POLICY_KEYS;
+        for (int i = 0; i < policies.size(); i++) {
+            String policy = policies.get(i);
+            argumentExpression(arguments, AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX + i, policy)
+                    .map(this::policyLiteral)
+                    .ifPresent(value -> addAgentCallProperty(policy, policyLabel(policy), policyDoc(policy), value));
+        }
+        Map<String, Property> properties = nodeBuilder.properties().build();
+        for (String policy : policies) {
+            Property property = properties.get(policy);
+            if (property != null) {
+                properties.put(policy, Property.Builder.copyFrom(property).advanced(true).build());
+            }
+        }
+
+        nodeBuilder.properties().checkError(isCheckedAgentCall(callNode));
+    }
+
+    private static String policyLabel(String policy) {
+        return DurableAgentRunWithIdBuilder.IF_RUNNING_KEY.equals(policy)
+                ? DurableAgentRunWithIdBuilder.IF_RUNNING_LABEL : DurableAgentRunWithIdBuilder.IF_CLOSED_LABEL;
+    }
+
+    private static String policyDoc(String policy) {
+        return DurableAgentRunWithIdBuilder.IF_RUNNING_KEY.equals(policy)
+                ? DurableAgentRunWithIdBuilder.IF_RUNNING_DOC : DurableAgentRunWithIdBuilder.IF_CLOSED_DOC;
+    }
+
+    // A policy argument as the string literal its dropdown offers, when it names one of the
+    // module's string constants; otherwise its own source.
+    private String policyLiteral(ExpressionNode expression) {
+        Optional<Symbol> symbol = semanticModel.symbol(expression);
+        if (symbol.isPresent() && symbol.get() instanceof ConstantSymbol constant) {
+            Object value = constant.constValue();
+            if (value instanceof ConstantValue constantValue) {
+                value = constantValue.value();
+            }
+            if (value instanceof String text) {
+                return "\"" + text + "\"";
+            }
+        }
+        return expression.toSourceCode().trim();
+    }
+
     /**
      * Titles a child workflow statement after what it does, with the target workflow as its second
      * line. Does nothing for any other remote call.
@@ -1365,6 +1466,15 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private void addAgentCallProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, null);
+    }
+
+    // A declared configuration field keeps the template's type, so a value is checked against it.
+    private void addAgentConfigProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, DurableAgentRunBuilder.CONFIGURATION_TYPES.get(key));
+    }
+
+    private void addAgentCallProperty(String key, String label, String doc, String value, String ballerinaType) {
         if (value == null || value.isEmpty()) {
             return;
         }
@@ -1373,7 +1483,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     .label(label)
                     .description(doc)
                     .stepOut()
-                .type(Property.ValueType.EXPRESSION)
+                .type(Property.ValueType.EXPRESSION, ballerinaType)
                 .value(value)
                 .editable(true)
                 .stepOut()
@@ -1647,25 +1757,27 @@ public class CodeAnalyzer extends NodeVisitor {
     // Parses the agent variable's `check new ({...})` config literal and attaches the agent-box
     // metadata: agent role/instructions, model, and the capability lists.
     private void populateAgentDeclarationMetadata(ExpressionNode agentVarRef) {
+        agentVariableNode(agentVarRef).ifPresent(varNode -> populateAgentDeclarationMetadata(varNode, true));
+    }
+
+    // The node the agent variable is declared by, wherever in the project that is.
+    private Optional<NonTerminalNode> agentVariableNode(ExpressionNode agentVarRef) {
         Optional<Symbol> symbol = semanticModel.symbol(agentVarRef);
         if (symbol.isEmpty() || !(symbol.get() instanceof VariableSymbol variableSymbol)
                 || variableSymbol.getLocation().isEmpty()) {
-            return;
+            return Optional.empty();
         }
         Document document = CommonUtils.getDocument(project, variableSymbol.getLocation().get());
         if (document == null) {
-            return;
+            return Optional.empty();
         }
-        Optional<NonTerminalNode> varNodeOpt = CommonUtil.findNode(variableSymbol, document.syntaxTree());
-        if (varNodeOpt.isEmpty()) {
-            return;
-        }
-        populateAgentDeclarationMetadata(varNodeOpt.get());
+        return CommonUtil.findNode(variableSymbol, document.syntaxTree());
     }
 
     // Variant taking the declaration node directly (used when the declaration itself is the
-    // diagram canvas).
-    private void populateAgentDeclarationMetadata(NonTerminalNode varNode) {
+    // diagram canvas). Without form properties, only the box's display data is attached: a node whose
+    // form is not the declaration's must not carry the declaration's fields.
+    private void populateAgentDeclarationMetadata(NonTerminalNode varNode, boolean withFormProperties) {
         ExpressionNode initializer = getInitializerFromVariableNode(varNode);
         if (initializer == null) {
             return;
@@ -1687,6 +1799,9 @@ public class CodeAnalyzer extends NodeVisitor {
             }
             String fieldName = specificField.fieldName().toSourceCode().trim();
             ExpressionNode valueExpr = specificField.valueExpr().get();
+            if (!withFormProperties && AGENT_FORM_ONLY_FIELDS.contains(fieldName)) {
+                continue;
+            }
             switch (fieldName) {
                 case "systemPrompt" -> {
                     if (valueExpr.kind() == SyntaxKind.MAPPING_CONSTRUCTOR) {
@@ -1706,13 +1821,18 @@ public class CodeAnalyzer extends NodeVisitor {
                         nodeBuilder.metadata().addData("agent", agentData);
                         // The box's edit form exposes the declaration identity: Role/Instructions
                         // prompt fields, saved back into the declaration's systemPrompt.
-                        DurableAgentRunBuilder.applyAgentFormShape(nodeBuilder, promptValues);
+                        if (withFormProperties) {
+                            DurableAgentRunBuilder.applyAgentFormShape(nodeBuilder, promptValues);
+                        }
                     }
                 }
                 case "model" -> {
                     ModelData modelData = getModelIconUrl(valueExpr);
                     nodeBuilder.metadata().addData("model", modelData != null ? modelData
                             : new ModelData(valueExpr.toSourceCode().trim(), null, ""));
+                    if (!withFormProperties) {
+                        break;
+                    }
                     nodeBuilder.properties().custom()
                             .metadata()
                                 .label("Model")
@@ -1728,19 +1848,19 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
                 // Each declared configuration field travels to the form, so it opens on the declared
                 // value rather than blank.
-                case "resultType" -> addAgentCallProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
+                case "resultType" -> addAgentConfigProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
                         DurableAgentRunBuilder.RESULT_TYPE_LABEL, DurableAgentRunBuilder.RESULT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "inputType" -> addAgentCallProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
+                case "inputType" -> addAgentConfigProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
                         DurableAgentRunBuilder.INPUT_TYPE_LABEL, DurableAgentRunBuilder.INPUT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "eventTimeout" -> addAgentCallProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
+                case "eventTimeout" -> addAgentConfigProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
                         DurableAgentRunBuilder.EVENT_TIMEOUT_LABEL, DurableAgentRunBuilder.EVENT_TIMEOUT_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxEventWaits" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
+                case "maxEventWaits" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
                         DurableAgentRunBuilder.MAX_EVENT_WAITS_LABEL, DurableAgentRunBuilder.MAX_EVENT_WAITS_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxIter" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
+                case "maxIter" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
                         DurableAgentRunBuilder.MAX_ITER_LABEL, DurableAgentRunBuilder.MAX_ITER_DOC,
                         valueExpr.toSourceCode().trim());
                 // approvalPolicy is composite: collectCapabilityFields explodes it into the gate flag
@@ -1776,7 +1896,11 @@ public class CodeAnalyzer extends NodeVisitor {
         nodeBuilder.metadata().addData("tools", agentTools);
         nodeBuilder.metadata().addData("events", updateEvents);
         nodeBuilder.metadata().addData("peers", peers);
-        // The declaration's own range lets a run-site box navigate to the agent's model.
+        addAgentDeclarationRange(varNode);
+    }
+
+    // The declaration's own range lets a run-site box navigate to the agent's model.
+    private void addAgentDeclarationRange(NonTerminalNode varNode) {
         NonTerminalNode declarationNode = varNode;
         while (declarationNode != null && declarationNode.kind() != SyntaxKind.MODULE_VAR_DECL) {
             declarationNode = declarationNode.parent();
@@ -1949,6 +2073,10 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private static final Set<String> ROLE_FIELDS = Set.of("roles", "userRoles");
+    // Declaration fields that only become form properties of an agent box: a box whose form is not
+    // the declaration's skips them.
+    private static final Set<String> AGENT_FORM_ONLY_FIELDS =
+            Set.of("resultType", "inputType", "eventTimeout", "maxEventWaits", "maxIter");
 
     // The policy decomposes into the approval dropdown's selection plus its review fields, the way
     // retryPolicy does; a policy the form cannot read is carried under the expression option.
@@ -3040,6 +3168,19 @@ public class CodeAnalyzer extends NodeVisitor {
         builder.stepOut().addProperty(key);
     }
 
+    // An unchecked wait declares `T|error`; the event is a future of `T`, which the builder widens again.
+    private static Node withoutErrorMember(Node typeDesc) {
+        if (typeDesc instanceof UnionTypeDescriptorNode union) {
+            if (union.rightTypeDesc().kind() == SyntaxKind.ERROR_TYPE_DESC) {
+                return union.leftTypeDesc();
+            }
+            if (union.leftTypeDesc().kind() == SyntaxKind.ERROR_TYPE_DESC) {
+                return union.rightTypeDesc();
+            }
+        }
+        return typeDesc;
+    }
+
     /**
      * Populates DATA_WAITS_KEY property for a simple wait expression (check wait data.dataName).
      */
@@ -3056,6 +3197,9 @@ public class CodeAnalyzer extends NodeVisitor {
             Node typeDesc = typedBindingPatternNode.typeDescriptor();
             boolean isNilable = typeDesc.kind() == SyntaxKind.OPTIONAL_TYPE_DESC;
             Node bareTypeDesc = isNilable ? ((OptionalTypeDescriptorNode) typeDesc).typeDescriptor() : typeDesc;
+            if (!isCheckedCall(waitActionNode)) {
+                bareTypeDesc = withoutErrorMember(bareTypeDesc);
+            }
             String dataType = bareTypeDesc.toSourceCode().strip();
             LineRange dataTypeRange = bareTypeDesc.lineRange();
             buildDataWaitsProperty(List.of(new DataWaitEntry(variableName, dataType, dataName, dataTypeRange)));
@@ -3590,7 +3734,9 @@ public class CodeAnalyzer extends NodeVisitor {
                 switch (argument.kind()) {
                     case NAMED_ARG -> {
                         NamedArgumentNode namedArgument = (NamedArgumentNode) argument;
-                        namedArgValueMap.put(namedArgument.argumentName().name().text(),
+                        // The compiler names a quoted parameter with or without its quote, so match without it.
+                        namedArgValueMap.put(
+                                ParamUtils.removeLeadingSingleQuote(namedArgument.argumentName().name().text()),
                                 namedArgument.expression());
                     }
                     case POSITIONAL_ARG -> positionalArgs.add(((PositionalArgumentNode) argument).expression());
@@ -3613,7 +3759,8 @@ public class CodeAnalyzer extends NodeVisitor {
                     || !(specificField.fieldName() instanceof Token)) {
                 return;
             }
-            fields.put(fieldNameText(specificField), specificField.valueExpr().get());
+            fields.put(ParamUtils.removeLeadingSingleQuote(fieldNameText(specificField)),
+                    specificField.valueExpr().get());
         }
         positionalArgs.clear();
         namedArgValueMap.putAll(fields);
@@ -3719,7 +3866,7 @@ public class CodeAnalyzer extends NodeVisitor {
                         continue;
                     }
                     Node paramValue = i < argCount ? positionalArgs.poll()
-                            : namedArgValueMap.get(paramResult.name());
+                            : namedArgValueMap.get(ParamUtils.removeLeadingSingleQuote(paramResult.name()));
 
                     funcParamMap.remove(escapedParamName);
                     Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
@@ -3816,19 +3963,20 @@ public class CodeAnalyzer extends NodeVisitor {
                     }
                 }
                 ParameterData paramResult = funcParamMap.get(escapedParamName);
+                String paramName = ParamUtils.removeLeadingSingleQuote(paramResult.name());
                 Node paramValue;
                 if (i < argCount) {
                     paramValue = positionalArgs.poll();
                 } else {
-                    paramValue = namedArgValueMap.get(paramResult.name());
-                    namedArgValueMap.remove(paramResult.name());
+                    paramValue = namedArgValueMap.remove(paramName);
                 }
                 if (paramResult.kind() == ParameterData.Kind.INCLUDED_RECORD) {
                     if (argumentNodes.size() > i && argumentNodes.get(i).kind() == SyntaxKind.NAMED_ARG) {
                         FunctionArgumentNode argNode = argumentNodes.get(i);
                         NamedArgumentNode namedArgumentNode = (NamedArgumentNode) argNode;
-                        String argName = namedArgumentNode.argumentName().name().text();
-                        if (argName.equals(paramResult.name())) {  // foo("a", b = {})
+                        String argName =
+                                ParamUtils.removeLeadingSingleQuote(namedArgumentNode.argumentName().name().text());
+                        if (argName.equals(paramName)) {  // foo("a", b = {})
                             paramResult = funcParamMap.get(escapedParamName);
 
                             Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
@@ -3858,14 +4006,13 @@ public class CodeAnalyzer extends NodeVisitor {
                             nodeBuilderFormBuilder.addProperty(FlowNodeUtil.getPropertyKey(unescapedParamName));
                             hasIncludedParamAsNamedArg = true;
                         } else {
-                            if (funcParamMap.containsKey(argName)) { // included record attribute
-                                paramResult = funcParamMap.get(argName);
-                                funcParamMap.remove(argName);
+                            String fieldKey = paramKey(funcParamMap, argName);
+                            if (funcParamMap.containsKey(fieldKey)) { // included record attribute
+                                paramResult = funcParamMap.remove(fieldKey);
                                 Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
                                         nodeBuilder.properties().custom();
                                 if (paramValue == null) {
-                                    paramValue = namedArgValueMap.get(argName);
-                                    namedArgValueMap.remove(argName);
+                                    paramValue = namedArgValueMap.remove(argName);
                                 }
                                 String value = paramValue != null ? paramValue.toSourceCode().strip() : null;
                                 String unescapedParamName = ParamUtils.removeLeadingSingleQuote(paramResult.name());
@@ -3970,10 +4117,14 @@ public class CodeAnalyzer extends NodeVisitor {
         }
     }
 
+    private static String paramKey(Map<String, ParameterData> funcParamMap, String name) {
+        return funcParamMap.containsKey(name) ? name : CommonUtil.escapeReservedKeyword(name);
+    }
+
     private void handleRemaningNamedArgs(Map<String, ParameterData> funcParamMap, Map<String, Node> namedArgValueMap,
                                          List<LinkedHashMap<String, Node>> includedRecordRestArgs) {
         for (Map.Entry<String, Node> entry : namedArgValueMap.entrySet()) {
-            String escapedParamName = CommonUtil.escapeReservedKeyword(entry.getKey());
+            String escapedParamName = paramKey(funcParamMap, entry.getKey());
             if (!funcParamMap.containsKey(escapedParamName)) {
                 LinkedHashMap<String, Node> map = new LinkedHashMap<>();
                 map.put(entry.getKey(), entry.getValue());
@@ -4044,14 +4195,14 @@ public class CodeAnalyzer extends NodeVisitor {
         SyntaxKind parentKind = node.parent().kind();
         if (parentKind == SyntaxKind.CHECK_ACTION || parentKind == SyntaxKind.CHECK_EXPRESSION) {
             nodeBuilder.properties().checkError(true);
-        } else {
-            functionTypeSymbol.returnTypeDescriptor()
-                    .ifPresent(typeSymbol -> {
-                        if (CommonUtils.subTypeOf(typeSymbol, semanticModel.types().ERROR)
-                                && CommonUtils.withinDoClause(node)) {
-                            nodeBuilder.properties().checkError(false);
-                        }
-                    });
+            return;
+        }
+        // A form fills a missing checkError from the template, which checks every call that can fail.
+        boolean canFail = functionTypeSymbol.returnTypeDescriptor()
+                .map(typeSymbol -> CommonUtils.subTypeOf(typeSymbol, semanticModel.types().ERROR))
+                .orElse(false);
+        if (canFail) {
+            nodeBuilder.properties().checkError(false);
         }
     }
 
@@ -4247,7 +4398,7 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
             }
         }
-        if (kind == NodeKind.MCP_TOOL_KIT) {
+        if (kind == NodeKind.MCP_TOOL_KIT || kind == NodeKind.A2A_TOOL_KIT) {
             AiUtils.setOptionalPropertiesAdvanced(nodeBuilder);
         }
 
@@ -4261,7 +4412,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     .stepOut()
                 .properties()
                 .scope(connectionScope)
-                .checkError(true, NewConnectionBuilder.CHECK_ERROR_DOC, false);
+                .checkError(isCheckedCall(newExpressionNode), NewConnectionBuilder.CHECK_ERROR_DOC, false);
 
         if (kind == NodeKind.AGENT) {
             AgentBuilder.hideAgentConfigProperties(nodeBuilder);
@@ -4375,6 +4526,9 @@ public class CodeAnalyzer extends NodeVisitor {
         }
         if (classSymbol.nameEquals(MCP_TOOL_KIT) || isAiMcpBaseToolKit(classSymbol)) {
             return NodeKind.MCP_TOOL_KIT;
+        }
+        if (CommonUtils.isAiA2aToolKit(classSymbol)) {
+            return NodeKind.A2A_TOOL_KIT;
         }
         if (isAiMemory(classSymbol)) {
             return NodeKind.MEMORY;
@@ -4641,7 +4795,7 @@ public class CodeAnalyzer extends NodeVisitor {
         // Marks the synthetic agent-only view: an in-chain `agent.run(...)` statement carries the
         // agentBox marker too, but is a real statement whose diagram edges stay editable.
         nodeBuilder.metadata().addData("agentDeclarationCanvas", true);
-        populateAgentDeclarationMetadata(varDecl);
+        populateAgentDeclarationMetadata(varDecl, true);
         endNode();
         return true;
     }
@@ -4811,6 +4965,13 @@ public class CodeAnalyzer extends NodeVisitor {
                 populateDurableAgentObjectRun(methodCallExpressionNode, expressionNode, functionSymbol, functionName);
                 return;
             }
+            // A start under a chosen id is its own node: it takes the id and the policies the
+            // agent box's form has no place for.
+            if (Constants.Workflow.AGENT_RUN_WITH_ID_METHOD_NAME.equals(functionName)) {
+                startNode(NodeKind.DURABLE_AGENT_RUN_WITH_ID, methodCallExpressionNode.parent());
+                populateDurableAgentObjectRunWithId(methodCallExpressionNode, expressionNode, functionSymbol);
+                return;
+            }
             // The agent's other driving methods have their own node kinds, and the palette
             // already writes them — without mapping the calls back, reading the file renders
             // them as plain `workflow : sendData` method calls instead of the send/wait nodes
@@ -4909,6 +5070,8 @@ public class CodeAnalyzer extends NodeVisitor {
             startNode(NodeKind.NP_FUNCTION_CALL, functionCallExpressionNode.parent());
         } else if (isWorkflowOperation(functionSymbol, RUN_METHOD_NAME)) {
             startNode(NodeKind.WORKFLOW_RUN, functionCallExpressionNode.parent());
+        } else if (isWorkflowOperation(functionSymbol, RUN_WITH_ID_METHOD_NAME)) {
+            startNode(NodeKind.WORKFLOW_RUN_WITH_ID, functionCallExpressionNode.parent());
         } else if (isWorkflowOperation(functionSymbol, SEND_DATA_METHOD_NAME)) {
             startNode(NodeKind.SEND_DATA, functionCallExpressionNode.parent());
         } else {
@@ -4947,7 +5110,8 @@ public class CodeAnalyzer extends NodeVisitor {
                             .stepOut()
                         .properties()
                             .scope(connectionScope)
-                            .checkError(true, NewConnectionBuilder.CHECK_ERROR_DOC, false);
+                            .checkError(isCheckedCall(functionCallExpressionNode),
+                                    NewConnectionBuilder.CHECK_ERROR_DOC, false);
                 return;
             }
             NodeKind nodeKind = AiUtils.isEvalTemplateFunction(functionSymbol)
@@ -5034,48 +5198,55 @@ public class CodeAnalyzer extends NodeVisitor {
                                               FunctionSymbol functionSymbol) {
         if (isWorkflowOperation(functionSymbol, RUN_METHOD_NAME)) {
             overrideSymbolFromFirstArg(functionCallExpressionNode.arguments(), RUN_PROCESS_FUNCTION_PARAM);
-            populateWorkflowRunProperties(functionCallExpressionNode);
+            populateWorkflowRunProperties(functionCallExpressionNode, 1, WorkflowRunBuilder.WORKFLOW_NAME_KEY,
+                    WorkflowRunBuilder.INPUT_KEY, Property.VARIABLE_KEY);
+        } else if (isWorkflowOperation(functionSymbol, RUN_WITH_ID_METHOD_NAME)) {
+            overrideSymbolFromFirstArg(functionCallExpressionNode.arguments(), RUN_PROCESS_FUNCTION_PARAM);
+            populateWorkflowRunProperties(functionCallExpressionNode, 2, WorkflowRunBuilder.WORKFLOW_NAME_KEY,
+                    WorkflowRunWithIdBuilder.INSTANCE_ID_KEY, WorkflowRunBuilder.INPUT_KEY,
+                    WorkflowRunWithIdBuilder.IF_RUNNING_KEY, WorkflowRunWithIdBuilder.IF_CLOSED_KEY,
+                    Property.VARIABLE_KEY);
+            // The policies are rarely set, so the form keeps them in the advanced section as the template does.
+            Map<String, Property> properties = nodeBuilder.properties().build();
+            for (String policy : WorkflowRunWithIdBuilder.POLICY_KEYS) {
+                Property property = properties.get(policy);
+                if (property != null) {
+                    properties.put(policy, Property.Builder.copyFrom(property).advanced(true).build());
+                }
+            }
         } else if (isWorkflowOperation(functionSymbol, SEND_DATA_METHOD_NAME)) {
             // The signature types the workflow as a bare function; the template offers a dropdown.
             String workflow = argumentExpression(functionCallExpressionNode.arguments(), 0,
                     SendDataBuilder.WORKFLOW_NAME_KEY).map(expression -> expression.toSourceCode().trim()).orElse("");
             addWorkflowSelectProperty(SendDataBuilder.WORKFLOW_NAME_KEY, SendDataBuilder.WORKFLOW_NAME_LABEL,
                     SendDataBuilder.WORKFLOW_NAME_DOC, workflow);
-        } else if (isWorkflowOperation(functionSymbol, RUN_WITH_ID_METHOD_NAME)) {
-            // Stays a generic function call (no dedicated node); only its workflow argument, the first parameter,
-            // becomes the dropdown. Keyed by the parameter's own name, as the generic path keyed it.
-            // TODO: Drop this special case once function-typed parameters offer the project's matching
-            //  functions in general (wso2/product-integrator#2717).
-            Optional<String> paramName = functionSymbol.typeDescriptor().params()
-                    .filter(params -> !params.isEmpty())
-                    .flatMap(params -> params.getFirst().getName());
-            if (paramName.isEmpty()) {
-                return;
-            }
-            String workflow = argumentExpression(functionCallExpressionNode.arguments(), 0, paramName.get())
-                    .map(expression -> expression.toSourceCode().trim()).orElse("");
-            addWorkflowSelectProperty(ParamUtils.removeLeadingSingleQuote(paramName.get()),
-                    WorkflowRunBuilder.WORKFLOW_NAME_LABEL, WorkflowRunBuilder.WORKFLOW_NAME_DOC, workflow,
-                    paramName.get());
         }
     }
 
     /**
-     * Fixes properties after {@code processFunctionSymbol} runs on a {@code workflow:run(...)} call.
-     * The generic path types the {@code input} property from the library signature of
-     * {@code workflow:run} ({@code anydata input}), which loses the specific input type of the
-     * target workflow function. This re-derives the {@code input} property type from the workflow
-     * function's declared input parameter (the first parameter that is a subtype of {@code anydata};
+     * Fixes properties after {@code processFunctionSymbol} runs on a {@code workflow:run(...)} or
+     * {@code workflow:runWithId(...)} call. The generic path types the {@code input} property from the
+     * library signature ({@code anydata input}), which loses the specific input type of the target
+     * workflow function. This re-derives the {@code input} property type from the workflow function's
+     * declared input parameter (the first parameter that is a subtype of {@code anydata};
      * {@code workflow:Context} and the events record are not anydata), matching the template path in
      * {@link WorkflowRunBuilder}. The raw {@code processFunction} property is dropped because the
      * function reference is carried in {@code codedata.symbol}.
      *
-     * @param callNode the {@code workflow:run(...)} call node
+     * @param callNode    the call node
+     * @param inputIndex  the position of the input argument in the call
+     * @param keysInOrder the keys the form leads with, in the template's order
      */
-    private void populateWorkflowRunProperties(FunctionCallExpressionNode callNode) {
+    private void populateWorkflowRunProperties(FunctionCallExpressionNode callNode, int inputIndex,
+                                               String... keysInOrder) {
         SeparatedNodeList<FunctionArgumentNode> args = callNode.arguments();
         Map<String, Property> currentProps = nodeBuilder.properties().build();
         currentProps.remove(RUN_PROCESS_FUNCTION_PARAM);
+        // The generic path leaves checkError out for an unchecked call outside a do clause, but the workflow
+        // writer reads a missing checkError as the template's `check`, so state "not checked" explicitly.
+        if (!currentProps.containsKey(Property.CHECK_ERROR_KEY)) {
+            nodeBuilder.properties().checkError(false);
+        }
 
         // The anchor may arrive positionally or as `processFunction = ...`; a positional-only read
         // left the named form typed from the library signature (anydata) instead of the target
@@ -5089,11 +5260,10 @@ public class CodeAnalyzer extends NodeVisitor {
                 WorkflowRunBuilder.WORKFLOW_NAME_DOC, processFunctionExpr.get().toSourceCode().trim());
         Optional<Symbol> resolvedSymbol = semanticModel.symbol(processFunctionExpr.get());
         if (resolvedSymbol.isPresent() && resolvedSymbol.get() instanceof FunctionSymbol workflowFuncSymbol) {
-            retypeWorkflowInput(workflowFuncSymbol, args, 1, RUN_INPUT_PARAM, WorkflowRunBuilder.INPUT_KEY,
+            retypeWorkflowInput(workflowFuncSymbol, args, inputIndex, RUN_INPUT_PARAM, WorkflowRunBuilder.INPUT_KEY,
                     WorkflowRunBuilder.INPUT_LABEL, WorkflowRunBuilder.INPUT_DOC, WorkflowRunBuilder.WORKFLOW_NAME_KEY);
         }
-        WorkflowUtil.reorderProperties(currentProps, WorkflowRunBuilder.WORKFLOW_NAME_KEY, WorkflowRunBuilder.INPUT_KEY,
-                Property.VARIABLE_KEY);
+        WorkflowUtil.reorderProperties(currentProps, keysInOrder);
     }
 
     /**
@@ -5188,7 +5358,7 @@ public class CodeAnalyzer extends NodeVisitor {
             String inferredTypeName;
             TypeSymbol targetVarType = null;
             // Check if the value exists in the named arg map
-            Node node = namedArgValueMap.get(key);
+            Node node = namedArgValueMap.get(ParamUtils.removeLeadingSingleQuote(key));
             if (node != null) {
                 inferredTypeName = node.toSourceCode();
             } else if (typedBindingPatternNode == null) {
@@ -5463,6 +5633,7 @@ public class CodeAnalyzer extends NodeVisitor {
             if (isWorkflowWaitData(waitActionNode)) {
                 startNode(NodeKind.WAIT_DATA, waitActionNode.parent());
                 populateSimpleWaitDataProperties(waitActionNode);
+                markUncheckedStep(waitActionNode);
             } else {
                 startNode(NodeKind.EXPRESSION, waitActionNode)
                         .properties().statement(waitActionNode);
@@ -5811,6 +5982,11 @@ public class CodeAnalyzer extends NodeVisitor {
             return fromSymbol;
         }
         return semanticModel.typeOf(expressionNode).flatMap(AiUtils::mcpToolKitClassName);
+    }
+
+    // ai:A2aToolKit connects the agent to a remote A2A agent, shown to the user as an "A2A Agent" tool.
+    private boolean isA2aToolKit(ExpressionNode expressionNode) {
+        return mcpToolKitType(expressionNode).map(CommonUtils::isAiA2aToolKit).orElse(false);
     }
 
     private Optional<TypeSymbol> mcpToolKitType(ExpressionNode expressionNode) {

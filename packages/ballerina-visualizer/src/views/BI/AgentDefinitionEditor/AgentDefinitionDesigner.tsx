@@ -38,6 +38,7 @@ import { AIAgentSidePanel, ExtendedAgentToolRequest } from "../AIChatAgent/AIAge
 import { ADD_TOOL_TITLE, AddTool, addToolTitle } from "../AIChatAgent/AddTool";
 import { NewToolSelectionMode } from "../AIChatAgent/NewTool";
 import { AddMcpServer } from "../AIChatAgent/AddMcpServer";
+import { AgentPart, AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
 import { AgentInfoCard } from "../AIChatAgent/AddAgentPopup/AgentInfoCard";
 import AddAgentPopup from "../AIChatAgent/AddAgentPopup";
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react";
@@ -52,6 +53,19 @@ import { cloneDeep, debounce } from "lodash";
 const CLASS_MEMBER_FIELD_OVERRIDES: Record<string, Partial<FormField>> = { variable: { sourceFormName: true } };
 
 type ToolPanel = "NONE" | "MENU" | "CUSTOM" | "CONNECTION" | "FUNCTION" | "MCP";
+type PanelKind = "config" | "agent" | "tool" | "variable" | "connection" | "outputType";
+
+const TOOL_PARTS: Record<ToolPanel, AgentPart | "NONE"> = {
+    NONE: "NONE", MENU: "ADD_TOOL", CUSTOM: "NEW_TOOL_CUSTOM", CONNECTION: "NEW_TOOL_CONNECTION", FUNCTION: "NEW_TOOL_FUNCTION", MCP: "ADD_MCP",
+};
+
+// What the open panel edits, as the agent page's Copilot names it.
+function panelPart(panel: PanelKind, toolPanel: ToolPanel, editingMcp: boolean): AgentPart | "NONE" {
+    if (panel === "tool") {
+        return toolPanel === "MCP" && editingMcp ? "EDIT_MCP" : TOOL_PARTS[toolPanel];
+    }
+    return panel === "variable" || panel === "connection" ? "NESTED" : "AGENT";
+}
 
 const ServiceContainer = styled.div`
     display: flex;
@@ -105,6 +119,7 @@ const Row = styled.div<{ clickable?: boolean }>`
     justify-content: space-between;
     padding: 10px 15px;
     margin-top: 10px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: var(--vscode-editorHoverWidget-statusBarBackground);
     cursor: ${(p: { clickable?: boolean }) => (p.clickable ? "pointer" : "default")};
     &:hover {
@@ -136,7 +151,7 @@ const TypeBadge = styled.span`
     font-size: 11px;
     color: ${ThemeColors.ON_SURFACE_VARIANT};
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 3px;
+    border-radius: var(--vscode-cornerRadius-small, 4px);
     padding: 1px 6px;
 `;
 
@@ -168,7 +183,7 @@ const ConfigCard = styled.div<{ clickable?: boolean }>`
     margin-top: 10px;
     padding: 14px 15px;
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: ${ThemeColors.SURFACE_DIM};
     cursor: ${(p: { clickable?: boolean }) => (p.clickable ? "pointer" : "default")};
     transition: border-color 0.1s ease;
@@ -268,7 +283,7 @@ const AdvancedCard = styled.div`
     display: flex;
     flex-direction: column;
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: 4px;
+    border-radius: var(--vscode-cornerRadius-large, 8px);
     background-color: ${ThemeColors.SURFACE_DIM};
     overflow: hidden;
 `;
@@ -529,7 +544,7 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
     const [agentClassModel, setAgentClassModel] = useState<ServiceClassModel>();
     const [agentNode, setAgentNode] = useState<FlowNode>(undefined);
     const [agentTools, setAgentTools] = useState<ToolData[]>([]);
-    const [panelKind, setPanelKind] = useState<"config" | "agent" | "tool" | "variable" | "connection" | "outputType" | null>(null);
+    const [panelKind, setPanelKind] = useState<PanelKind | null>(null);
     const [panelOpen, setPanelOpen] = useState<boolean>(false);
     const [panelSeq, setPanelSeq] = useState<number>(0);
     const [editingVariable, setEditingVariable] = useState<FieldType>(undefined);
@@ -1213,7 +1228,6 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                     <ScrollableSection>
                         <Section style={{ margin: "4px 0 0" }}>
                             <AgentInfoCard
-                                borderRadius={4}
                                 label={agentClassModel.name}
                                 description={agentClassModel.documentation?.value}
                                 onClick={() => openPanelUnlessSelecting("config")}
@@ -1448,6 +1462,7 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                         }
                         width={400}
                     >
+                        <AgentScopeProvider value={scopeOf(agentNode, panelPart(panelKind, toolPanel, !!editingMcpNode), handleClosePanel)}>
                         {panelKind === "config" && agentClassModel && configFields.length > 0 && (
                             <ArtifactForm
                                 fileName={fileName}
@@ -1571,9 +1586,11 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                                 hideInfoBanner
                             />
                         )}
+                        </AgentScopeProvider>
                     </PanelContainer>
                 )}
                 {agentToolPopupOpen && agentClassModel && (
+                    <AgentScopeProvider value={scopeOf(agentNode, "NEW_TOOL_AGENT_FORM", () => setAgentToolPopupOpen(false))}>
                     <AgentDefinitionAgentToolForm
                         filePath={fileName}
                         reservedNames={connectionDependencyReservedNames}
@@ -1583,6 +1600,7 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                         onSave={completeToolSave}
                         onCancel={() => setAgentToolPopupOpen(false)}
                     />
+                    </AgentScopeProvider>
                 )}
                 {panelOpen && <Overlay onClose={handleClosePanel} sx={{ background: "rgba(0, 0, 0, 0.2)" }} />}
             </ServiceContainer>

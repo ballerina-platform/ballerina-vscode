@@ -18,12 +18,14 @@
 
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { FunctionNode, LineRange, NodeKind, NodeMetadata, NodeProperties, NodePropertyKey, DIRECTORY_MAP, EVENT_TYPE, getPrimaryInputType, isTemplateType, RecordTypeField } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, ThemeColors, Typography, View, ViewContent } from "@wso2/ui-toolkit";
+import { BrowserViewContent } from "../DataBrowser";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { FormField, FormImports, FormValues, Parameter } from "@wso2/ballerina-side-panel";
 import ArtifactForm from "../Forms/ArtifactForm";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { FormHeader } from "../../../components/FormHeader";
 import { DownloadIcon } from "../../../components/DownloadIcon";
@@ -73,15 +75,15 @@ function FunctionFormShell({ embedded, isPopup, projectPath, title, subtitle, ch
         return <>{children}</>;
     }
     return (
-        <View>
+        <AssistView>
             {!isPopup &&
                 <>
                     <TopNavigationBar projectPath={projectPath} />
                     <TitleBar title={title} subtitle={subtitle} />
                 </>
             }
-            <ViewContent padding>{children}</ViewContent>
-        </View>
+            <BrowserViewContent padding>{children}</BrowserViewContent>
+        </AssistView>
     );
 }
 
@@ -111,6 +113,7 @@ interface FunctionFormProps {
 
 export function FunctionForm(props: FunctionFormProps) {
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const { projectPath, functionName, filePath, isDataMapper, isNpFunction, isWorkflow, isDurableAgent, isActivity, isAutomation, isPopup, embedded } = props;
 
     const [functionFields, setFunctionFields] = useState<FormField[]>([]);
@@ -173,7 +176,6 @@ export function FunctionForm(props: FunctionFormProps) {
             nodeKind = 'AUTOMATION';
             formType.current = "Automation";
             setTitleSubtitle('An automation that can be invoked periodically or manually');
-            setFormSubtitle('Periodic invocation should be scheduled in an external system such as cronjob, k8s, or Choreo Cloud');
         } else if (isDataMapper) {
             nodeKind = 'DATA_MAPPER_DEFINITION';
             formType.current = 'Data Mapper';
@@ -801,7 +803,8 @@ export function FunctionForm(props: FunctionFormProps) {
                 )}
                 <FormHeader
                     title={embedded ? undefined : `${functionName ? 'Edit' : 'Create New'} ${formType.current}`}
-                    subtitle={formSubtitle}
+                    // Built here, not kept in state: the cloud's name may arrive after the form has loaded.
+                    subtitle={isAutomation || functionName === "main" ? `Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}` : formSubtitle}
                 />
                 {(isLoading || (saving && !functionName)) && (
                     <LoadingContainer>
@@ -861,6 +864,7 @@ export function FunctionForm(props: FunctionFormProps) {
                             preserveFieldOrder={true}
                             checkTypeDiagnostics={true}
                             onCreateNode={handleCreateNode}
+                            assistSubject={functionName ? { name: `the ${functionName} function`, range: functionNode?.codedata?.lineRange } : undefined}
                         />
                     }
                 </FormContainer>

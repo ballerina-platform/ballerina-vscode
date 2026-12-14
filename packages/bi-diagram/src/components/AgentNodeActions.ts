@@ -26,6 +26,7 @@ export interface AgentNodeActions {
     onAddMcpServer?: (node: FlowNode) => void;
     onSelectTool?: (tool: ToolData, node: FlowNode) => void;
     onSelectMcpToolkit?: (tool: ToolData, node: FlowNode) => void;
+    onSelectA2aToolkit?: (tool: ToolData, node: FlowNode) => void;
     onDeleteTool?: (tool: ToolData, node: FlowNode) => void;
     goToTool?: (tool: ToolData, node: FlowNode) => void;
     canOpenTool?: (tool: ToolData) => boolean;
@@ -36,6 +37,7 @@ export interface AgentNodeActions {
     onAddTrigger?: (node: FlowNode) => void;
     onAddEventTrigger?: (node: FlowNode, event: ToolData) => void;
     onDeleteTrigger?: (usage: AgentUsage, node: FlowNode) => void;
+    onEditTrigger?: (usage: AgentUsage, node: FlowNode) => void;
     onTryTrigger?: (usage: AgentUsage, node: FlowNode) => void;
     onAddActivity?: (node: FlowNode) => void;
     onAddHumanTask?: (node: FlowNode) => void;

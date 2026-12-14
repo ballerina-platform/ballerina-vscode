@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DEVANT_DEPLOY_WORDS, devantPartlyDeployedWords } from "../Connection/DevantLegacyConnections/deploy-words";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { EditableTitle } from "../../../components/EditableTitle";
 import {
@@ -25,6 +26,7 @@ import {
     BuildMode,
     WorkspaceDevantMetadata
 } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { useQuery } from "@tanstack/react-query";
 import { IOpenInConsoleCmdParams, WICommandIds } from "@wso2/wso2-platform-core";
@@ -36,7 +38,7 @@ import { Markdown } from "../../../components/Markdown";
 import { AlertBoxWithClose } from "../../AIPanel/AlertBoxWithClose";
 import { PackageListView } from "./PackageListView";
 import { getWorkspaceDeploymentState, validateWorkspaceTitle, useProjectContentRefresh } from "../PackageOverview/utils";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import { DeploymentOptionContainer, DeploymentHeader, DeploymentBody, DeploymentOption } from "../../../components/DeploymentControl";
 import { IcpAction, useWorkspaceIcp } from "../../../hooks/useDeploymentControl";
 
@@ -396,6 +398,44 @@ function DeploymentOptions({
         disabledTooltip = hasDeployableIntegration ? "" : "No deployable integration(s) found";
     }
 
+    // Devant's words: creating an integration there deploys it.
+    const isDevant = platformExtState?.platform === DEVANT_PLATFORM;
+    if (isDevant) {
+        const devantRefresh = isRefreshing ? refreshButton : (
+            <Button appearance="icon" tooltip={DEVANT_DEPLOY_WORDS.refreshTooltip} onClick={handleRefreshDeploymentStatus}>
+                <Codicon name="refresh" />
+            </Button>
+        );
+        if (hasDeployedProjects && !hasUndeployedProjects) {
+            title = <DeploymentTitleWrap><span>{DEVANT_DEPLOY_WORDS.deployedTitle}</span>{devantRefresh}</DeploymentTitleWrap>;
+            description = DEVANT_DEPLOY_WORDS.workspaceDeployed;
+            if (secondaryAction) {
+                secondaryAction = { ...secondaryAction, description: DEVANT_DEPLOY_WORDS.redeploy };
+            }
+        } else if (hasDeployedProjects && hasUndeployedProjects) {
+            title = <DeploymentTitleWrap><span>{DEVANT_DEPLOY_WORDS.partlyDeployedTitle}</span>{devantRefresh}</DeploymentTitleWrap>;
+            const deployable = undeployedProjects.filter((p) => deployableProjectPaths.has(p.projectPath));
+            const nonDeployable = undeployedProjects.filter((p) => !deployableProjectPaths.has(p.projectPath));
+            const words = devantPartlyDeployedWords({
+                deployableCount: deployable.length,
+                deployableNames: deployable.map((p) => p.projectName).filter(Boolean).join(", "),
+                nonDeployableCount: nonDeployable.length,
+                nonDeployableNames: nonDeployable.map((p) => p.projectName).filter(Boolean).join(", "),
+                canDeployRemaining: hasUndeployedIntegrations,
+                changed: deployedWithChanges,
+            });
+            description = words.description;
+            buttonText = DEVANT_DEPLOY_WORDS.deployRemaining;
+            if (secondaryAction && words.changedDescription) {
+                secondaryAction = { ...secondaryAction, description: words.changedDescription };
+            }
+        } else {
+            title = DEVANT_DEPLOY_WORDS.notDeployedTitle;
+            description = DEVANT_DEPLOY_WORDS.workspaceNotDeployed;
+            buttonText = DEVANT_DEPLOY_WORDS.deployButton;
+        }
+    }
+
     return (
         <>
             <div>
@@ -411,7 +451,7 @@ function DeploymentOptions({
                         onDeploy={primaryAction}
                         learnMoreLink={"https://choreolabs.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
                         hasDeployableIntegration={!isDeploymentDisabled && !isRefreshing}
-                        disabledTooltip={isRefreshing ? "Refreshing the Choreo Cloud status…" : disabledTooltip}
+                        disabledTooltip={isRefreshing ? (isDevant ? DEVANT_DEPLOY_WORDS.refreshingTooltip : "Refreshing the Choreo Cloud status…") : disabledTooltip}
                         secondaryAction={secondaryAction}
                     />
                 )}
@@ -449,19 +489,20 @@ function WorkspaceDevantDashboard({
     hasDeployableIntegration: boolean;
     hasUndeployedIntegrations: boolean;
 }) {
+    const cloud = useCloudName();
     return (
         <React.Fragment>
-            <Title variant="h3">Create in Choreo Cloud</Title>
+            <Title variant="h3">Create in {cloud}</Title>
             {!hasDeployableIntegration ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can create your integration in Choreo Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can create your integration in {cloud}, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
                         {hasUndeployedIntegrations
-                            ? "Create your integrations in Choreo Cloud."
-                            : "All integrations are in Choreo Cloud."}
+                            ? `Create your integrations in ${cloud}.`
+                            : `All integrations are in ${cloud}.`}
                     </Typography>
                     <Button
                         appearance="primary"

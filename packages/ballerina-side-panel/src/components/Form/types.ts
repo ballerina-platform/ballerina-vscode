@@ -16,12 +16,14 @@
  * under the License.
  */
 
-import { RefObject } from "react";
-import { DiagnosticMessage, FormDiagnostics, TextEdit, PropertyModel, LinePosition, LineRange, ExpressionProperty, Metadata, RecordTypeField, Imports, ConfigProperties, ELineRange } from "@wso2/ballerina-core";
+import { ReactNode, RefObject } from "react";
+import { DiagnosticMessage, FormDiagnostics, TextEdit, PropertyModel, LinePosition, LineRange, ExpressionProperty, Metadata, RecordTypeField, Imports, ConfigProperties, ELineRange, ExpressionAssistRequest, ExpressionAssistResponse } from "@wso2/ballerina-core";
 import { ParamConfig } from "../ParamManager/ParamManager";
 import { CompletionItem, FormExpressionEditorRef, HelperPaneHeight, HelperPaneOrigin, OptionProps } from "@wso2/ui-toolkit";
 import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { InputType } from "@wso2/ballerina-core/lib/interfaces/bi";
+import { FieldAssistInput, RunAssistActions } from "../editors/FieldAssist/FieldAssist";
+import type { RunFormAssist } from "../editors/FieldAssist/FormAssist";
 
 
 export type FormValues = {
@@ -72,6 +74,15 @@ export type ApprovalFieldConfig = {
     } | null>;
 };
 
+/** A part the form shows among its fields, e.g. a custom toggle. */
+export interface InjectedComponent {
+    component: ReactNode;
+    index: number;
+    advanced?: boolean;
+    // The form Copilot parts it holds, so a closed Advanced section shows their changes.
+    assistKeys?: string[];
+}
+
 export type FormField = {
     key: string;
     label: string;
@@ -109,6 +120,10 @@ export type FormField = {
     lineRange?: LineRange;
     metadata?: Metadata;
     isContextTypeSupported?: boolean;
+    /** TYPE only: keep the undefined-type error when the form checks the type (`checkTypeDiagnostics`). Off by
+     * default: most type fields offer to create a type that does not exist yet, and would otherwise flag the name
+     * being typed for it. */
+    validateType?: boolean;
     codedata?: { [key: string]: any };
     /**
      * An IDENTIFIER field whose name is written to the source as given: it is shown as written and must already be
@@ -136,6 +151,12 @@ export type FormField = {
         valueFormatter?: (value: number) => string;
     };
 };
+
+/**
+ * Draws something under a field's editor, such as a control a host adds for that field. It's given the field, the
+ * mode its editor is in, and its current value; it returns nothing for a field it doesn't decorate.
+ */
+export type FieldFooterRenderer = (field: FormField, inputMode: InputMode, value: any) => ReactNode;
 
 export type FieldGroup = {
     id: string;
@@ -175,6 +196,8 @@ export type HelperPaneCompletionCategory = {
 export type HelperpaneOnChangeOptions = {
     closeHelperPane?: boolean;
     replaceFullText?: boolean;
+    // Separates the value from an identifier or literal it would otherwise run into.
+    padToNeighbours?: boolean;
 }
 
 export type HelperPaneVariableInfo = {
@@ -304,7 +327,16 @@ type FormExpressionEditorBaseProps = {
     onSave?: (value: string) => void | Promise<void>;
     onRemove?: () => void;
     onSaveConfigurables?: (values: any) => void;
-    onOpenRecordConfigPage?: (fieldKey: string, currentValue: string, recordTypeField: any, onChange: (value: string) => void) => void;
+    onOpenRecordConfigPage?: (fieldKey: string, currentValue: string, recordTypeField: any, onChange: (value: string, isUserEdit?: boolean, imports?: Imports) => void) => void;
+    // In-field AI helper; fields show it only when the host form provides this.
+    assistExpression?: (input: FieldAssistInput & { key: string; property: ExpressionProperty; variableType?: string; form?: ExpressionAssistRequest["form"]; variables?: ExpressionAssistRequest["variables"]; formParts?: string[]; canChangeFlow?: boolean }) => Promise<ExpressionAssistResponse>;
+    abortExpressionAssist?: (requestId: string) => void;
+    // Whole-form Copilot for a form with no node schema; the form fills it from its fields' own helpers.
+    assistForm?: RunFormAssist;
+    // Hands a change the form cannot hold to the main Copilot, with the form's values as plain lines.
+    continueFormInChat?: (request: string, values: string[], context?: string) => void;
+    // Carries out what an accepted suggestion needs outside the field, e.g. declaring a configurable.
+    runAssistActions?: RunAssistActions;
 }
 
 type ExpressionEditorRPCManager = {

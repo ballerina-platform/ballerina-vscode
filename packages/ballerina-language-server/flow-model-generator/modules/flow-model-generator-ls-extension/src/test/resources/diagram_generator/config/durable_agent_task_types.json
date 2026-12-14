@@ -217,6 +217,7 @@
             "types": [
               {
                 "fieldType": "EXPRESSION",
+                "ballerinaType": "typedesc<json>",
                 "selected": false
               }
             ],
@@ -234,6 +235,7 @@
             "types": [
               {
                 "fieldType": "EXPRESSION",
+                "ballerinaType": "typedesc<anydata>",
                 "selected": false
               }
             ],

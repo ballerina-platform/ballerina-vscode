@@ -22,8 +22,7 @@ import {
     AgentNodeInfo, GenerateEvaluationQueriesRequest, GenerateEvaluationQueriesResponse, NodeMetadata,
     unwrapBallerinaString
 } from "@wso2/ballerina-core";
-import { ANTHROPIC_HAIKU, getAnthropicClient } from "../../utils/ai-client";
-import { toAIRequestError } from "../prompt-enhancement/promptEnhancement";
+import { ANTHROPIC_HAIKU, getAnthropicClient, toAIRequestError } from "../../utils/ai-client";
 import { StateMachine } from "../../../../stateMachine";
 
 const QUERY_COUNT = 5;

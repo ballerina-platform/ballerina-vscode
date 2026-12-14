@@ -16,8 +16,9 @@
  * under the License.
  */
 
-import React, { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import styled from "@emotion/styled";
+import ReactMarkdown from "react-markdown";
 
 const COLLAPSED_LINES = 2;
 // The description has no background to mask with, so an inline toggle has to reserve its width on
@@ -75,13 +76,14 @@ const Toggle = styled.button<{ inline: boolean; lineBox: number }>`
 `;
 
 type CollapsibleDescriptionProps = {
-    children: ReactNode;
+    // Markdown; the clamp is measured again when it changes.
+    text: string;
     id?: string;
 };
 
 /** Field descriptions run to several lines of prose; show two and let the reader ask for the rest. */
 export const CollapsibleDescription = (props: CollapsibleDescriptionProps) => {
-    const { children, id } = props;
+    const { text, id } = props;
     const containerRef = useRef<HTMLDivElement>(null);
     const clampRef = useRef<HTMLDivElement>(null);
     const [collapsed, setCollapsed] = useState(true);
@@ -112,7 +114,7 @@ export const CollapsibleDescription = (props: CollapsibleDescriptionProps) => {
             observer.observe(containerRef.current);
         }
         return () => observer.disconnect();
-    }, [measure, children]);
+    }, [measure, text]);
 
     // The gutter only keeps the clamped last line clear of the toggle; expanded text needs neither.
     const inline = collapsed && overflows && fitsInline;
@@ -120,7 +122,7 @@ export const CollapsibleDescription = (props: CollapsibleDescriptionProps) => {
     return (
         <Container id={id} ref={containerRef} reserveGutter={inline}>
             <Clamp ref={clampRef} collapsed={collapsed}>
-                {children}
+                <ReactMarkdown>{text}</ReactMarkdown>
             </Clamp>
             {overflows && (
                 <Toggle

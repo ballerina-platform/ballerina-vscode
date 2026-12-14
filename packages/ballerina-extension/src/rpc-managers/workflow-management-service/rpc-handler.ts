@@ -20,10 +20,12 @@ import {
     isWorkflowManagementEnabled,
     addWorkflowManagement,
     disableWorkflowManagement,
+    setWorkflowManagementLocalAccess,
     getWorkflowRuntimeStatus,
     useInMemoryWorkflowRuntime,
     useLocalWorkflowRuntime,
     WorkflowManagementRequest,
+    WorkflowManagementLocalAccessRequest,
 } from "@wso2/ballerina-core";
 import { Messenger } from "vscode-messenger";
 import { WorkflowManagementServiceRpcManager } from "./rpc-manager";
@@ -36,6 +38,8 @@ export function registerWorkflowManagementServiceRpcHandlers(messenger: Messenge
         (args: WorkflowManagementRequest) => rpcManger.addWorkflowManagement(args));
     messenger.onRequest(disableWorkflowManagement,
         (args: WorkflowManagementRequest) => rpcManger.disableWorkflowManagement(args));
+    messenger.onRequest(setWorkflowManagementLocalAccess,
+        (args: WorkflowManagementLocalAccessRequest) => rpcManger.setWorkflowManagementLocalAccess(args));
     messenger.onRequest(getWorkflowRuntimeStatus,
         (args: WorkflowManagementRequest) => rpcManger.getWorkflowRuntimeStatus(args));
     messenger.onRequest(useInMemoryWorkflowRuntime,

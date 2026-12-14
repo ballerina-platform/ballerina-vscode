@@ -323,6 +323,7 @@
             "types": [
               {
                 "fieldType": "EXPRESSION",
+                "ballerinaType": "typedesc<json>",
                 "selected": false
               }
             ],

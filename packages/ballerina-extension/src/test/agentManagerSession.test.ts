@@ -49,6 +49,7 @@ jest.mock("../utils/cloud-auth", () => ({
     onDidChangeCloudSessions: () => ({ dispose: () => undefined }),
     connectPlatformAPI: async () => mockCloud.signedIn ? {
         signIn: async () => undefined,
+        isLoggedIn: () => true,
         getAuthState: () => ({ status: "signed-in", session: { org: { handle: "acme", name: "Acme Inc" }, user: {} } }),
         request: async (request: { service: string; method: string; path: string }) => {
             mockCloud.requests.push(request);
@@ -61,7 +62,7 @@ jest.mock("../utils/cloud-auth", () => ({
 }));
 jest.mock("../features/ai/agent/mcp/oauth", () => ({ __esModule: true, waitForAuthCode: jest.fn() }));
 
-import { AgentManagerApiError, cloudRequest, getSession, isCloudSession, onCloudAgentManager, signIn } from "../features/agent-manager/auth";
+import { AgentManagerApiError, cloudRequest, fetchJson, getSession, isCloudSession, onCloudAgentManager, signIn } from "../features/agent-manager/auth";
 
 const SESSION_KEY = "ballerina.agentManager.session";
 const selfHosted = { instanceUrl: "https://am.example.com/api", consoleUrl: "https://am.example.com", org: "default", accessToken: "t", expiresAt: Date.now() + 3_600_000 };
@@ -131,4 +132,24 @@ describe("Agent Manager session", () => {
         await expect(cloudRequest("GET", "/orgs/acme-org/projects")).rejects.toMatchObject({ status: 403 });
         await expect(cloudRequest("GET", "/orgs/acme-org/projects")).rejects.toBeInstanceOf(AgentManagerApiError);
     });
+});
+
+describe("Agent Manager network errors", () => {
+    const failingWith = async (rejection: unknown, run: () => Promise<void>) => {
+        const realFetch = global.fetch;
+        global.fetch = jest.fn(() => Promise.reject(rejection)) as unknown as typeof fetch;
+        try {
+            await run();
+        } finally {
+            global.fetch = realFetch;
+        }
+    };
+
+    it("names the host a request couldn't reach", () => failingWith(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }), async () => {
+        await expect(fetchJson("http://console.amp.localhost:8080/config.js")).rejects.toMatchObject({ host: "console.amp.localhost:8080" });
+    }));
+
+    it("passes on a rejection that isn't an error object unchanged", () => failingWith(undefined, async () => {
+        await expect(fetchJson("http://console.amp.localhost:8080/config.js")).rejects.toBeUndefined();
+    }));
 });

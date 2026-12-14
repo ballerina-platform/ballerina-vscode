@@ -21,18 +21,22 @@
 // No editor, no network.
 
 import { ENVIRONMENTS, PLATFORM_EXTENSION_API_VERSION, UnauthenticatedError } from "@wso2/wso2-cloud-client";
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { authentication, extensions } from "./__mocks__/vscode";
 import {
     cloudAccessOf,
     cloudSessionScopes,
     connectPlatformAPI,
+    currentCloudName,
     describeCloudAccess,
     getCloudApiKey,
     getCloudEnvName,
+    getCloudPlatform,
     getCopilotUrl,
     isApiKeyInvalid,
     isCompatiblePlatformGate,
     knownCopilotUrls,
+    onDidChangeCloudSignIn,
     readCloudAccess,
     requestCloudAccess,
     withPlatformAPI,
@@ -108,6 +112,39 @@ describe("cloud-auth", () => {
         expect(cloudSessionScopes("dev")).toEqual(["env:dev"]);
         expect(cloudSessionScopes("prod")).toEqual(["env:prod"]);
         expect(cloudSessionScopes("prod-eu")).toEqual(["env:prod-eu"]);
+        expect(cloudSessionScopes("prod", "devant")).toEqual(["env:prod", "platform:devant"]);
+    });
+
+    it("asks for the session of the platform WSO2 Integrator reports, and names none for WSO2 Cloud", async () => {
+        const key = { value: "k" };
+        const config: { name: string; platform?: unknown } = { name: "prod" };
+        const gate = { ...fakeGate(key).gate, getPlatformConfig: () => config };
+        install(gate);
+        const asked: unknown[] = [];
+        authentication.getSession = async (_provider, scopes) => {
+            asked.push(scopes);
+            return { accessToken: key.value };
+        };
+
+        expect(getCloudPlatform(gate as never)).toBeUndefined();
+        await getCloudApiKey();
+        // The cloud is named as the people on the platform know it.
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
+        expect(describeCloudAccess("signed-out")).toBe("Not signed in to Choreo Cloud. Sign in to continue.");
+        config.platform = "devant";
+        expect(getCloudPlatform(gate as never)).toBe("devant");
+        await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("WSO2 Cloud");
+        expect(describeCloudAccess("signed-out")).toBe("Not signed in to WSO2 Cloud. Sign in to continue.");
+        // Anything but a name is Choreo Cloud.
+        config.platform = "";
+        await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
+        config.platform = 7;
+        await getCloudApiKey();
+        expect(currentCloudName(gate as never)).toBe("Choreo Cloud");
+
+        expect(asked).toEqual([["env:prod"], ["env:prod", "platform:devant"], ["env:prod"], ["env:prod"]]);
     });
 
     it("follows the environment WSO2 Integrator works in, which a production region switch changes", () => {
@@ -288,5 +325,117 @@ describe("cloud-auth", () => {
         authentication.getSession = async () => ({ accessToken: reads.shift() ?? "new" });
         expect(await readCloudAccess()).toBe("connected");
         expect(describeCloudAccess("connected")).not.toBe("");
+    });
+
+    /** Lets the reads a change started settle. */
+    const settled = () => new Promise((resolve) => setImmediate(resolve));
+    const originalGetAccounts = authentication.getAccounts;
+    const account = [{ id: "u", label: "u@example.com" }];
+
+    /** Where things stand: whether the provider holds a session, and what WSO2 Integrator's own state says. */
+    interface SignInState {
+        session: boolean;
+        integrator: boolean;
+    }
+
+    interface SignInFixture {
+        description: string;
+        /** False where the editor cannot list the provider's accounts. */
+        accountsListed?: boolean;
+        start: SignInState;
+        changes: SignInState[];
+        expected: boolean[];
+    }
+
+    const signInFixtures = loadFixtures<SignInFixture>(__dirname, "fixtures", "cloud-sign-in");
+
+    describe("onDidChangeCloudSignIn — fixtures", () => {
+        afterEach(() => {
+            authentication.getAccounts = originalGetAccounts;
+        });
+
+        it("has fixtures to run", () => {
+            expect(signInFixtures.length).toBeGreaterThan(0);
+        });
+
+        // The invariant: each sign-in and sign-out is reported once, in order, by whether the provider holds a
+        // session, or by WSO2 Integrator's state where the accounts cannot be listed.
+        it.each(signInFixtures.map((f) => [f.name, f.data] as [string, SignInFixture]))("%s", async (_name, fx) => {
+            let state = fx.start;
+            const gate = { ...fakeGate({ value: "k" }).gate, isLoggedIn: () => state.integrator };
+            if (fx.accountsListed !== false) {
+                authentication.getAccounts = async () => (state.session ? account : []);
+            }
+            const signedIn = (at: SignInState) => (fx.accountsListed === false ? at.integrator : at.session);
+            const transitions: boolean[] = [];
+            fx.changes.reduce((before, at) => {
+                if (signedIn(at) !== before) {
+                    transitions.push(signedIn(at));
+                }
+                return signedIn(at);
+            }, signedIn(fx.start));
+            expect(fx.expected).toEqual(transitions);
+
+            const seen: boolean[] = [];
+            const watch = onDidChangeCloudSignIn(gate as never, (now) => seen.push(now));
+            await settled();
+            for (const change of fx.changes) {
+                state = change;
+                authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+                await settled();
+            }
+            watch.dispose();
+            expect(seen).toEqual(fx.expected);
+        });
+    });
+
+    it("answers only the latest session change, and none once disposed", async () => {
+        const { gate } = fakeGate({ value: "k" }, false);
+        const reads: ((accounts: typeof account) => void)[] = [];
+        authentication.getAccounts = () => new Promise((resolve) => reads.push(resolve));
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        reads[0]([]);
+        await settled();
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        // The earlier read answers last: it is not the state now.
+        reads[2]([]);
+        reads[1](account);
+        await settled();
+        expect(seen).toEqual([]);
+
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        watch.dispose();
+        reads[3](account);
+        await settled();
+        expect(seen).toEqual([]);
+        authentication.getAccounts = originalGetAccounts;
+    });
+
+    it("reports a change that comes before the first read has answered", async () => {
+        const { gate } = fakeGate({ value: "k" }, false);
+        const reads: ((accounts: typeof account) => void)[] = [];
+        authentication.getAccounts = () => new Promise((resolve) => reads.push(resolve));
+        const seen: boolean[] = [];
+        const watch = onDidChangeCloudSignIn(gate as never, (signedIn) => seen.push(signedIn));
+        authentication.fireSessionsChange(WSO2_CLOUD_AUTH_PROVIDER_ID);
+        // The first read may have seen the state before or after the change: it is not what is compared with.
+        reads[0](account);
+        reads[1](account);
+        await settled();
+        expect(seen).toEqual([true]);
+        watch.dispose();
+        authentication.getAccounts = originalGetAccounts;
+    });
+
+    it("asks for access to a session WSO2 Integrator's state has not caught up with", async () => {
+        const key = { value: "k" };
+        install(fakeGate(key, false).gate);
+        authentication.getAccounts = async () => account;
+        const calls = sessions(key, false);
+        expect(await getCloudApiKey({ askAccess: true })).toBeUndefined();
+        expect(calls).toEqual([{ silent: true }, { createIfNone: true }]);
+        authentication.getAccounts = originalGetAccounts;
     });
 });

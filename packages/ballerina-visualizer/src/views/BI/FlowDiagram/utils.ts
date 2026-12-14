@@ -17,6 +17,7 @@
  */
 
 import { Category, AvailableNode, BallerinaProjectComponents, FlowNode, NodeMetadata } from "@wso2/ballerina-core";
+import { matchesWithinGroups } from "@wso2/ballerina-side-panel";
 import type { Category as PanelCategory, Item as PanelItem } from "@wso2/ballerina-side-panel";
 import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { URI, Utils } from "vscode-uri";
@@ -74,29 +75,47 @@ export const transformCategories = (categories: Category[]): Category[] => {
     return filteredCategories;
 };
 
+// The node kind of a connection's resource operation, which the palette names by its description. Declared
+// here, not imported from "../../../constants", which loads @wso2/ballerina-core and with it the RPC stack.
+const RESOURCE_ACTION_CALL = "RESOURCE_ACTION_CALL";
+
+// Shown names carry no markup, so a tag in a description is not something to search for.
+const stripHtmlTags = (text: string): string => text.replace(/<[^>]*>/g, "");
+
 // Filters cached categories client-side, recursing into nested items so a matching child keeps its parent group.
+// The query is matched word by word, so "variable declare" or "http get" find what "declare variable" and the
+// "get" action of an "httpClient" connection would: the words need not be adjacent, in order, or in one term.
 export const filterCategoriesLocally = (categories: any[], searchText: string): any[] => {
     if (!searchText.trim()) return categories;
 
-    const lowerSearchText = searchText.toLowerCase();
-
     // A node is found by its label, the method it stands for, or a search-only keyword such as
     // the name it used to have. Descriptions stay out: nearly every one contains "workflow".
-    const itemMatchesSearch = (item: any): boolean => {
-        const terms: string[] = [item.title || item.label, item.method, ...(item.keywords ?? [])];
-        return terms.some((term) => typeof term === "string" && term.toLowerCase().includes(lowerSearchText));
-    };
+    // A resource operation of a connection is the exception. The palette shows its description
+    // ("Send a message") as its name, and its label is only the method and path ("post /messages").
+    const searchTermsOf = (item: any): string[] =>
+        [
+            item.title || item.label,
+            item.method,
+            ...(item.keywords ?? []),
+            item.id === RESOURCE_ACTION_CALL && typeof item.description === "string"
+                ? stripHtmlTags(item.description)
+                : undefined,
+        ].filter((term): term is string => typeof term === "string");
 
-    const filterItemsRecursively = (items: any[]): any[] => {
+    // Every word has to be found, and at least one of them on the item itself: the rest may name the groups
+    // the item sits in. Top-level category titles are left out, as they were before, so "workflow" does not
+    // list everything under Workflow.
+    const filterItemsRecursively = (items: any[], groupTerms: string[]): any[] => {
         if (!items) return [];
 
         return items.map((item: any) => {
-            if (itemMatchesSearch(item)) {
+            const ownTerms = searchTermsOf(item);
+            if (matchesWithinGroups(searchText, ownTerms, groupTerms)) {
                 return item;
             }
             // If this item has nested items (subcategory), recursively filter them
             if (item.items && Array.isArray(item.items)) {
-                const filteredSubItems = filterItemsRecursively(item.items);
+                const filteredSubItems = filterItemsRecursively(item.items, [...groupTerms, ...ownTerms]);
 
                 // Include this subcategory if it matches OR has matching nested items
                 if (filteredSubItems.length > 0) {
@@ -113,7 +132,7 @@ export const filterCategoriesLocally = (categories: any[], searchText: string): 
 
     return categories.map(category => ({
         ...category,
-        items: filterItemsRecursively(category.items || [])
+        items: filterItemsRecursively(category.items || [], [])
     })).filter(category => category.items && category.items.length > 0);
 };
 
@@ -224,6 +243,24 @@ export async function deleteMcpToolkit(rpcClient: BallerinaRpcClient, name: stri
     const referenced = await agentManager.getReferencedAgentManagerConfigurables({ projectPath }).catch((): string[] => []);
     await deleteMcpToolkitSource(rpcClient, name);
     await agentManager.removeUnusedAgentManagerConfigurables({ projectPath, referenced }).catch((): undefined => undefined);
+}
+
+/**
+ * Deletes a remote agent's toolkit variable. The configurables it reads are left alone: the A2A Agent form never
+ * creates any, so each one was written by the user and may be read elsewhere.
+ */
+export async function deleteA2aToolkit(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const moduleNodes = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
+    const variable = moduleNodes.flowModel?.variables?.find(
+        (candidate) => candidate.codedata?.node === "A2A_TOOL_KIT" && candidate.properties.variable?.value === name
+    );
+    if (!variable) {
+        return;
+    }
+    const filePath = (await rpcClient.getVisualizerRpcClient().joinProjectPath({
+        segments: [variable.codedata.lineRange.fileName],
+    })).filePath;
+    await rpcClient.getBIDiagramRpcClient().deleteFlowNode({ filePath, flowNode: variable });
 }
 
 async function deleteMcpToolkitSource(rpcClient: BallerinaRpcClient, name: string): Promise<void> {

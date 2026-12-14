@@ -18,9 +18,14 @@
 
 import React, { useState } from 'react';
 import styled from '@emotion/styled';
-import { ActionButtons, CheckBox, Divider, ProgressIndicator, SidePanelBody } from '@wso2/ui-toolkit';
+import { ActionButtons, CheckBox, Divider, ProgressIndicator } from '@wso2/ui-toolkit';
+import { PanelBody } from '../../styles';
 import { FunctionModel, ParameterModel } from '@wso2/ballerina-core';
+import { useAssistSource } from '@wso2/ballerina-side-panel';
 import { ResourcePath } from '../ResourceForm/ResourcePath/ResourcePath';
+import { describeParams, paramPath } from '../TriggerHandlerForm/annotationAssist';
+import { AssistedField, PartsFormAssist, useEndOfFileLocation } from '../../../Forms/form-assist/PartsFormAssist';
+import { flagValue } from '../../../Forms/form-assist/slots';
 
 /**
  * The request headers option of a chat agent's `chat` or `decision` resource: an optional,
@@ -38,8 +43,11 @@ const ResourcePathContainer = styled.div`
     margin-bottom: 16px;
 `;
 
+const HEADERS = "headers";
+
 export interface AiResourceFormProps {
     model: FunctionModel;
+    filePath: string;
     isSaving?: boolean;
     onSave: (model: FunctionModel) => void;
     onClose: () => void;
@@ -50,9 +58,15 @@ export interface AiResourceFormProps {
  * by the agent runtime, so the only setting is whether the resource takes the request headers.
  */
 export function AiResourceForm(props: AiResourceFormProps) {
-    const { model, isSaving, onSave, onClose } = props;
+    const { model, filePath, isSaving, onSave, onClose } = props;
     const option = findHeadersOption(model);
     const [enabled, setEnabled] = useState<boolean>(option?.enabled ?? false);
+    const assistLocation = useEndOfFileLocation(filePath);
+
+    useAssistSource({
+        describe: () => ({ slots: option ? describeParams([[HEADERS, { ...option, enabled }]]) : [], groups: [] }),
+        apply: ({ values = {} }) => setEnabled(flagValue(values[paramPath(HEADERS)]) ?? enabled),
+    });
 
     const handleSave = () => {
         onSave({
@@ -64,7 +78,9 @@ export function AiResourceForm(props: AiResourceFormProps) {
     return (
         <>
             {isSaving && <ProgressIndicator id="resource-loading-bar" />}
-            <SidePanelBody>
+            <PanelBody>
+                <PartsFormAssist location={assistLocation} node={`the ${model.accessor.value} /${model.name.value} resource of a chat agent service`}
+                    subjectRange={model.codedata?.lineRange} />
                 {/* Read-only, the way the HTTP form shows a resource that can't be edited. */}
                 <ResourcePathContainer>
                     <ResourcePath method={model.accessor} path={model.name} onChange={() => {}} onError={() => {}}
@@ -72,12 +88,14 @@ export function AiResourceForm(props: AiResourceFormProps) {
                 </ResourcePathContainer>
                 <Divider />
                 {option && (
-                    <CheckBox
-                        label={option.metadata?.label ?? "Headers"}
-                        checked={enabled}
-                        onChange={setEnabled}
-                        sx={{ description: option.metadata?.description }}
-                    />
+                    <AssistedField path={paramPath(HEADERS)}>
+                        <CheckBox
+                            label={option.metadata?.label ?? "Headers"}
+                            checked={enabled}
+                            onChange={setEnabled}
+                            sx={{ description: option.metadata?.description }}
+                        />
+                    </AssistedField>
                 )}
                 <ActionButtons
                     primaryButton={{
@@ -90,7 +108,7 @@ export function AiResourceForm(props: AiResourceFormProps) {
                     secondaryButton={{ text: "Cancel", onClick: onClose, tooltip: "Cancel", disabled: isSaving }}
                     sx={{ justifyContent: "flex-end", marginTop: 16 }}
                 />
-            </SidePanelBody>
+            </PanelBody>
         </>
     );
 }

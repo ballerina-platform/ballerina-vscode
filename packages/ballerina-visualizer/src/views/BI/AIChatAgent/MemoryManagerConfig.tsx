@@ -31,6 +31,9 @@ import { ConnectionSelectionList } from "../../../components/ConnectionSelector/
 import { ConnectionCreator } from "../../../components/ConnectionSelector/ConnectionCreator";
 import { getNodeTemplateForConnection } from "../FlowDiagram/utils";
 import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
+import { AssistedChoice } from "../Forms/form-assist/AssistedChoice";
+
+const MEMORY_TYPE_SLOT = "memoryType";
 
 const Container = styled.div`
     padding: 24px 16px 0;
@@ -248,6 +251,8 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
             setIsLoading(false);
         }
     };
+
+    const memoryOptions = availableMemory.map((memory) => ({ value: memory.object, label: memory.object.replace(/([A-Z])/g, ' $1').trim() }));
 
     const handleMemoryChange = async (memoryType: string): Promise<void> => {
         const memoryCodeData = availableMemory.find(
@@ -476,22 +481,23 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
         <>
             {availableMemory.length > 0 && (
                 <Container>
-                    <Row>
-                        <Dropdown
-                            isRequired
-                            errorMsg=""
-                            id="agent-memory-dropdown"
-                            items={availableMemory.map((memory) => ({
-                                value: memory.object,
-                                content: memory.object.replace(/([A-Z])/g, ' $1').trim(), // Convert camel case to words
-                            }))}
-                            label="Select Memory"
-                            description="Available Memory"
-                            onValueChange={handleMemoryChange}
-                            value={selectedMemoryType}
-                            containerSx={{ width: "100%" }}
-                        />
-                    </Row>
+                    <AssistedChoice path={MEMORY_TYPE_SLOT} label="Memory" options={memoryOptions} value={selectedMemoryType}
+                        description="The kind of memory; a change loads that memory's own fields, set in a later request."
+                        onChange={handleMemoryChange}>
+                        <Row>
+                            <Dropdown
+                                isRequired
+                                errorMsg=""
+                                id="agent-memory-dropdown"
+                                items={memoryOptions.map(({ value, label }) => ({ value, content: label }))}
+                                label="Select Memory"
+                                description="Available Memory"
+                                onValueChange={handleMemoryChange}
+                                value={selectedMemoryType}
+                                containerSx={{ width: "100%" }}
+                            />
+                        </Row>
+                    </AssistedChoice>
                     {selectedMemoryType === "MessageWindowChatMemory" && availableMemory.length > 1 && (
                         <WarningMessage>
                             <Codicon name="warning" />

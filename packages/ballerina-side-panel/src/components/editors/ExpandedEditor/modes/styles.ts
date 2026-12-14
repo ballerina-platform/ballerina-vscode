@@ -27,6 +27,25 @@ export const ExpressionContainer = styled.div`
     box-sizing: border-box;
 `;
 
+// The toolkit text area sizes itself by rows; here it fills the modal instead, so its bottom edge stays inside.
+export const FillTextArea = styled.div`
+    flex: 1;
+    min-height: 0;
+    display: flex;
+
+    vscode-text-area {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+
+    vscode-text-area::part(control) {
+        flex: 1;
+        height: 100%;
+        box-sizing: border-box;
+    }
+`;
+
 export const FlexExpressionContainer = styled.div`
     width: 100%;
     flex: 1;
@@ -74,7 +93,7 @@ export const AIEnhancedEditorContainer = styled.div`
     }
 `;
 
-export const ConditionalEditorContainer = styled.div<{ isEnhanced?: boolean }>`
+export const ConditionalEditorContainer = styled.div`
     width: 100%;
     flex: 1;
     display: flex;
@@ -82,34 +101,4 @@ export const ConditionalEditorContainer = styled.div<{ isEnhanced?: boolean }>`
     box-sizing: border-box;
     overflow: hidden;
     position: relative;
-
-    ${props => props.isEnhanced && `
-        padding: 2px;
-        background: linear-gradient(
-            90deg,
-            color-mix(in srgb, var(--vscode-button-background) 90%, var(--vscode-button-background) 10%) 0%,
-            color-mix(in srgb, var(--vscode-button-background) 80%, var(--vscode-button-background) 30%) 25%,
-            color-mix(in srgb, var(--vscode-button-background) 60%, var(--vscode-button-background) 20%) 50%,
-            color-mix(in srgb, var(--vscode-button-background) 40%, var(--vscode-button-background) 15%) 75%,
-            color-mix(in srgb, var(--vscode-button-background) 30%, var(--vscode-button-background) 10%) 100%
-        );
-        background-size: 300% 300%;
-        border-radius: ${FIELD_RADIUS};
-
-        &::before {
-            content: '';
-            position: absolute;
-            inset: 1px;
-            z-index: 0;
-        }
-
-        .ProseMirror, .cm-editor {
-            background: color-mix(in srgb, var(--vscode-button-background) 3%, var(--vscode-editor-background));
-        }
-
-        > * {
-            position: relative;
-            z-index: 1;
-        }
-    `}
 `;

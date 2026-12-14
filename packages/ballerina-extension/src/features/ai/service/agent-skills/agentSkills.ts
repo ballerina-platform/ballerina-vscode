@@ -19,8 +19,7 @@ import { z } from "zod";
 import {
     AgentNodeInfo, GenerateAgentSkillsRequest, GenerateAgentSkillsResponse, ToolData, unwrapBallerinaString
 } from "@wso2/ballerina-core";
-import { ANTHROPIC_SONNET, getAnthropicClient, getProviderModelOptions } from "../../utils/ai-client";
-import { toAIRequestError } from "../prompt-enhancement/promptEnhancement";
+import { ANTHROPIC_SONNET, getAnthropicClient, getProviderModelOptions, toAIRequestError } from "../../utils/ai-client";
 import { getAgentInfo } from "../evaluation-queries/evaluationQueries";
 
 const MAX_SKILLS = 5;

@@ -170,7 +170,7 @@ function applyExpressionToggle(
     formField.type = expressionMode ? "EXPRESSION" : "ACTION_EXPRESSION";
     formField.types = [
         { fieldType: "ACTION_EXPRESSION", ballerinaType, selected: !expressionMode },
-        { fieldType: "EXPRESSION", selected: expressionMode },
+        { fieldType: "EXPRESSION", ballerinaType, selected: expressionMode },
     ] as InputType[];
     formField.codedata = {
         ...(formField.codedata || {}),

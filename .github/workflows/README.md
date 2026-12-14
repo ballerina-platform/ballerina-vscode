@@ -238,6 +238,13 @@ Ballerina distribution version to what the nightly LS actually shipped with, not
 `gradle.properties` on the current checkout — otherwise a version bump on the default branch
 between nightly builds would fail the whole suite in a way indistinguishable from flakiness.
 
+**Stale nightly VSIX.** The `nightly` tag stays on the last good build, so when `schedule.yml`
+fails night after night, every scheduled run keeps installing that old VSIX while its tests
+come from the current default branch. A test written for a feature merged after that build then
+fails in every run, and the failure looks like flakiness. The `Prepare` job warns when the
+`nightly` release is more than 36 hours old (one missed nightly plus margin), and reports how
+many commits the VSIX is behind the tested commit. It only warns: the run still goes ahead.
+
 **Runs on Linux and Windows.** The `E2E` matrix is platform × group, so a run executes 8 legs.
 `run-e2e-group` lowercases `runner.os` into a platform label and puts it in every artifact name
 (`Ballerina-e2e-test-results-windows-group1-1`), and skips the Linux-only setup on Windows: no
@@ -251,10 +258,12 @@ as an output so the matrix and `Report`'s download/aggregation loops read the sa
 Windows-only aggregation failure into a warning, so `needs.E2E.result` stays `success` and the chat
 notification does not fire on a Windows failure. Windows results still reach the step summary and the
 `e2e-metrics` history — `aggregate-e2e-results.js` runs once per platform, and every history row now
-carries an `os` field (absent on rows written before this). It is not a gate yet because parts of
-the suite are still Linux-only — a `zip` shell-out for failure snapshots, a `bal` invocation that
-does not resolve `bal.bat`, a hard-coded `/tmp` path in one spec, and `SIGKILL` teardown that leaves
-Windows file locks behind. Those are tracked separately.
+carries an `os` field (absent on rows written before this). It is not a gate yet because Windows hosted
+runners still lose their connection mid-run, for a reason not yet known. A lost leg uploads nothing, so
+as a gate it would fail `Report` and fire the notification with no test at fault. GitHub keeps no log
+for a lost job either. Tests that cannot pass on Windows yet are skipped there with
+`test.skip(process.platform === 'win32', …)` and a comment giving the reason; remove the skip with the
+fix.
 
 There are three places that let Windows through, and making it a gate means reverting all three: the
 `continue-on-error` expression on the `E2E` job, the `windows` branch in `Report`'s download loop, and
@@ -262,26 +271,19 @@ the `windows` branch in `Report`'s aggregation loop. (`run-e2e-group`'s re-run s
 `Surface first-attempt failure` guard are no longer Windows-specific — see below — so they don't need
 reverting to gate on Windows specifically.)
 
-**The Windows legs run with `BI_E2E_RETRIES: 0`.** `playwright.config.js` otherwise retries a failed
-test twice, and the suite is serial (`workers: 1`) with a 20-minute per-test timeout — so while the
-blockers above are still open, retries burn the 60-minute job budget re-running tests that fail for a
-platform reason rather than a flaky one. A leg killed by that timeout uploads no artifact, and the
-run records nothing. Zero retries reaches more distinct tests per run, which is the pass rate this
-phase exists to measure; the cost is that Windows flakiness is not distinguishable from Windows
-failure until retries are turned back on. `maxFailures: 10` is deliberately left alone: it truncates
-a badly-failing group early, which is what keeps a leg inside the job timeout and producing an
-artifact at all.
-
-One thing follows from zero retries specifically: `trace: 'on-first-retry'` captures nothing when
-nothing is retried, so the Windows legs set `BI_E2E_TRACE: retain-on-first-failure`; the trace is the
-only one of the three diagnostics that depends on a retry, since the screenshots and video are the
-suite's own.
+**The Windows legs retry like Linux.** `playwright.config.js` retries a failed test twice on both
+platforms. With no retries, a test that failed once on the slower Windows runner failed the leg, and the
+set of failing tests changed from run to run; with them, a test that fails and then passes is reported
+as flaky, as on Linux. The suite is serial (`workers: 1`) and each Windows test starts a new VS Code
+(about 2 minutes), so a retry, which re-runs the whole serial block, costs more there: the Windows legs
+have a 90-minute job timeout instead of 60. A leg killed by the timeout uploads no artifact.
+`maxFailures: 10` still ends a badly failing group early.
 
 `run-e2e-group`'s re-run step (replaying any failing `test.describe.serial()` block — see
 `extract-failed-serial-groups.js`) is a second whole invocation that is *not* run automatically on
-either platform, independent of the retry count: a failing block already spent 3 tries on Linux
-(`playwright.config.js` `retries: 2`) and 1 on Windows (`BI_E2E_RETRIES: 0`) inside the first attempt,
-so an automatic re-run would spend what's left of the 60-minute budget re-covering ground retries
+either platform, independent of the retry count: a failing block already spent 3 tries on both platforms
+(`playwright.config.js` `retries: 2`) inside the first attempt, so an automatic re-run would spend
+what's left of the job budget re-covering ground retries
 already covered, for up to ten failing blocks under `maxFailures: 10`. It only runs on a manual
 "Re-run failed jobs" (`check-results` success), the resume path it exists for and where there is no
 in-run retry history to lean on instead. The `Surface first-attempt failure` step just above it exists
@@ -442,6 +444,21 @@ line in the PR comment. Components need explicit paths, so a package that gets a
 - **Carried forward.** When a build runs but skips the fast tests, Codecov reuses the base
   commit's `typescript` report instead of reporting 0%. When `pull-request.yml` skips the
   whole build, no upload reaches the commit and Codecov posts no TypeScript number.
+
+## Integration tests
+
+The `integration-tests` job in `reusable-build.yml` runs the L3 suite
+(`packages/ballerina-extension`, `jest.integration.config.js`) and the capture drift
+checks (`bi-diagram` `jest.realdata.config.js`, `record-creator`
+`jest.headless-view.config.js`) against the LS jar `Build_Stage` packed, passed as
+`BAL_LS_JAR`. The tests fail when the jar, distribution or JDK is missing. It runs every suite, then fails if any
+failed.
+
+- **Nightly:** `schedule.yml` sets `runIntegrationTests` on `devBuild.yml` (unless
+  `skipLSTests` is set). The `Tag` job needs `Build`, so a failure stops the `nightly` tag.
+- **Release:** `release-pre-release.yml` always sets it. `Release` needs `Build`, so a
+  failure blocks the release.
+- **PR:** the `Checks/Run Integration Tests` label sets it.
 
 ## Required GitHub secrets for publishing and notifications
 

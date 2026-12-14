@@ -18,6 +18,7 @@
 import {
     WorkflowManagementServiceAPI,
     WorkflowManagementRequest,
+    WorkflowManagementLocalAccessRequest,
     WorkflowManagementResponse,
     WorkflowRuntimeStatusResponse,
 } from "@wso2/ballerina-core";
@@ -27,6 +28,8 @@ import { updateSourceCode } from "../../utils/source-utils";
 import {
     disableWorkflowManagementConfig,
     enableWorkflowManagementConfig,
+    readWorkflowManagementAuth,
+    setWorkflowManagementLocalAccess,
     setWorkflowRuntimeMode,
 } from "../../utils/workflow-config-toml";
 import { getWorkflowRuntimeStatus } from "../../utils/workflow-runtime";
@@ -37,46 +40,64 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
         const context = StateMachine.context();
         try {
             const projectPath: string = params.projectPath || context.projectPath;
-            const res = await context.langClient.isWorkflowManagementEnabled({ projectPath });
-            return res as WorkflowManagementResponse;
+            const res = await context.langClient.isWorkflowManagementEnabled({ projectPath }) as WorkflowManagementResponse;
+            return { ...res, ...readWorkflowManagementAuth(projectPath) };
         } catch (error) {
             console.log(error);
-            return { enabled: false };
+            return { errorMsg: `The status could not be read: ${error instanceof Error ? error.message : error}` };
         }
     }
 
     async addWorkflowManagement(params: WorkflowManagementRequest): Promise<WorkflowManagementResponse> {
         const context = StateMachine.context();
+        const projectPath: string = params.projectPath || context.projectPath;
         try {
-            const projectPath: string = params.projectPath || context.projectPath;
             const res: any = await context.langClient.addWorkflowManagement({ projectPath });
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Enable Workflow Management' });
             }
-            enableWorkflowManagementConfig(projectPath);
-            const result = await context.langClient.isWorkflowManagementEnabled({ projectPath });
-            return result as WorkflowManagementResponse;
+            return this.withRefusal(projectPath, enableWorkflowManagementConfig(projectPath));
         } catch (error) {
-            console.log(error);
-            return { enabled: false };
+            return this.failed(projectPath, error);
         }
     }
 
     async disableWorkflowManagement(params: WorkflowManagementRequest): Promise<WorkflowManagementResponse> {
         const context = StateMachine.context();
+        const projectPath: string = params.projectPath || context.projectPath;
         try {
-            const projectPath: string = params.projectPath || context.projectPath;
             const res: any = await context.langClient.disableWorkflowManagement({ projectPath });
             if (res?.textEdits && Object.keys(res.textEdits).length > 0) {
                 await updateSourceCode({ textEdits: res.textEdits, description: 'Disable Workflow Management' });
             }
-            disableWorkflowManagementConfig(projectPath);
-            const result = await context.langClient.isWorkflowManagementEnabled({ projectPath });
-            return result as WorkflowManagementResponse;
+            return this.withRefusal(projectPath, disableWorkflowManagementConfig(projectPath));
         } catch (error) {
-            console.log(error);
-            return { enabled: false };
+            return this.failed(projectPath, error);
         }
+    }
+
+    async setWorkflowManagementLocalAccess(params: WorkflowManagementLocalAccessRequest): Promise<WorkflowManagementResponse> {
+        const projectPath: string = params.projectPath || StateMachine.context().projectPath;
+        try {
+            return this.withRefusal(projectPath, setWorkflowManagementLocalAccess(projectPath, params.localAccess));
+        } catch (error) {
+            return this.failed(projectPath, error);
+        }
+    }
+
+    private async withRefusal(projectPath: string, refused: string | undefined): Promise<WorkflowManagementResponse> {
+        const status = await this.isWorkflowManagementEnabled({ projectPath });
+        if (!refused) {
+            return status;
+        }
+        return status.errorMsg ? { ...status, errorMsg: refused } : { ...status, warning: refused };
+    }
+
+    // The status as it now stands, with the reason the change did not apply.
+    private async failed(projectPath: string, error: unknown): Promise<WorkflowManagementResponse> {
+        console.log(error);
+        return this.withRefusal(projectPath,
+            `The change was not applied: ${error instanceof Error ? error.message : error}`);
     }
 
     async getWorkflowRuntimeStatus(params: WorkflowManagementRequest): Promise<WorkflowRuntimeStatusResponse> {
@@ -95,7 +116,14 @@ export class WorkflowManagementServiceRpcManager implements WorkflowManagementSe
     // The switch edits Config.toml without opening it, so a notice says what changed.
     private async switchWorkflowRuntime(params: WorkflowManagementRequest, mode: string): Promise<WorkflowRuntimeStatusResponse> {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
-        const errorMsg = setWorkflowRuntimeMode(projectPath, mode);
+        let errorMsg: string | undefined;
+        try {
+            errorMsg = setWorkflowRuntimeMode(projectPath, mode);
+        } catch (error) {
+            // A read or write failure answers the RPC like any other refused update.
+            errorMsg = `Could not update Config.toml: ${error instanceof Error ? error.message : String(error)}`;
+            window.showWarningMessage(errorMsg);
+        }
         const status = await getWorkflowRuntimeStatus(projectPath);
         if (errorMsg) {
             return { ...status, errorMsg };

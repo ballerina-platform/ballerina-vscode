@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DataBrowserScope, takesExpressions, takesPrompts } from "../../DataBrowser";
 import { ReactNode, RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
     EVENT_TYPE,
@@ -53,7 +54,8 @@ import {
     HelperpaneOnChangeOptions,
     InputMode,
     getTypeCompletionSearchText,
-    isNodeTypeField
+    isNodeTypeField,
+    InjectedComponent
 } from "@wso2/ballerina-side-panel";
 import { isTypedescField } from "../../../../utils/type-constraint";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -72,7 +74,7 @@ import {
     updateLineRange
 } from "../../../../utils/bi";
 import { debounce } from "lodash";
-import { debouncePerKey } from "../../../../utils/debouncePerKey";
+import { debounceByKey } from "../../../../utils/debounceByKey";
 import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
 import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../constants";
@@ -84,8 +86,10 @@ import { BreadcrumbContainer, BreadcrumbItem, BreadcrumbSeparator } from "../Flo
 import { EditorContext, StackItem } from "@wso2/type-editor";
 import DynamicModal, { MODAL_BACKDROP } from "../../../../components/Modal";
 import { useModalStack } from "../../../../Context";
-import { deserializeForDiagnosticsAPI } from "../form-utils";
+import { assistExpressionInForm, assistFormInForm, continueInChat, deserializeForDiagnosticsAPI, formValuesNote, runAssistActions } from "../form-utils";
+import { useAssistTarget } from "../../AIChatAgent/agentScope";
 import { FormHostCapabilitiesContext } from "../formHostCapabilities";
+import { createRequestGate } from "../../../../utils/request-gate";
 
 interface ArtifactTypeEditorState {
     isOpen: boolean;
@@ -123,13 +127,9 @@ interface ArtifactFormProps {
     hideInfoBanner?: boolean;
     preserveFieldOrder?: boolean;
     bottomFields?: string[];
-    injectedComponents?: {
-        component: ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     changeOptionalFieldTitle?: string;
-    onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
+    onChange?: (fieldKey: string, value: any, allValues: FormValues, formImports: FormImports) => void;
     hideSaveButton?: boolean;
     // Optional extra primary action next to the submit button (e.g. a "Next" that submits and
     // continues to a following step). Validated through the same path as submit.
@@ -146,9 +146,25 @@ interface ArtifactFormProps {
     serverValidationErrors?: ValidationResult[];
     footerActionButton?: boolean;
     footerCancelButton?: boolean;
+    // The node the fields configure, so field checks can resolve its module's types.
+    nodeCodedata?: CodeData;
+    // What the form's Copilot is told about the thing the form edits, where the form's own location is only where values are checked.
+    assistSubject?: AssistSubject;
 }
 
-export function ArtifactForm(props: ArtifactFormProps) {
+export interface AssistSubject {
+    // e.g. "the POST /tickets resource of an HTTP service"
+    name: string;
+    // Where it sits in the source, so its code can be read.
+    range?: LineRange;
+    // What the form shows besides its fields, read-only to its Copilot.
+    shown?: () => string[];
+}
+
+// What the form configures, e.g. "ModelProvider from ai.openai", so its Copilot never takes it for another connector.
+const connectorOf = (codedata?: CodeData) => codedata?.module && `${codedata.object ?? codedata.node} from ${codedata.module}`;
+
+function ArtifactFormContent(props: ArtifactFormProps) {
     const {
         fileName,
         fields,
@@ -191,11 +207,14 @@ export function ArtifactForm(props: ArtifactFormProps) {
         secondarySubmitText,
         onSecondarySubmit,
         serverValidationErrors,
+        assistSubject,
         footerActionButton,
-        footerCancelButton
+        footerCancelButton,
+        nodeCodedata
     } = props;
 
     const { rpcClient } = useRpcContext();
+    const target = useAssistTarget(rpcClient);
     // Hosts (e.g. the pre-project Add Integration wizard) can restrict what forms
     // mounted beneath them may offer; unrestricted when no provider is present.
     const hostCapabilities = useContext(FormHostCapabilitiesContext);
@@ -211,6 +230,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related state and ref variables */
     const prevCompletionFetchText = useRef<string>("");
+    // completionNow is not cancelled by a newer request, so only the newest response may publish.
+    const completionsGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const typesCache = useRef<Map<string, CompletionItem[]>>(new Map());
@@ -235,7 +256,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
         fieldKey?: string;
         currentValue?: string;
         recordTypeField?: RecordTypeField;
-        onChangeCallback?: (value: string) => void;
+        onChangeCallback?: (value: string, isUserEdit?: boolean, imports?: Imports) => void;
     }>({
         isOpen: false
     });
@@ -426,7 +447,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
     const handleFieldChange = (fieldKey: string, value: any, allValues: FormValues) => {
         const updated = fieldsValues.map(f => f.key === fieldKey ? { ...f, value: String(value) } : f);
         fieldsValuesRef.current = updated;
-        onChange?.(fieldKey, value, allValues);
+        onChange?.(fieldKey, value, allValues, formImportsRef.current);
     };
 
     const defaultType = (typeName?: string): Type => {
@@ -553,6 +574,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
             offset: number,
             triggerCharacter?: string
         ) => {
+            const request = completionsGate.begin();
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
                 .slice(0, offset)
@@ -590,7 +612,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
                 let completions: ExpressionCompletionsResponse;
                 if (!isDataMapperEditor) {
-                    completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions(completionRequest);
+                    completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow(completionRequest);
                 } else {
                     completions = await rpcClient.getBIDiagramRpcClient().getDataMapperCompletions(completionRequest);
                 }
@@ -604,6 +626,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
+                if (!completionsGate.isCurrent(request)) {
+                    return convertedCompletions;
+                }
                 setCompletions(convertedCompletions);
 
                 if (triggerCharacter) {
@@ -627,7 +652,11 @@ export function ArtifactForm(props: ArtifactFormProps) {
         [rpcClient, completions, fileName, targetLineRange]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        // The first keystroke fetches at once; keystrokes after it are coalesced.
+        () => debounce(fetchCompletions, 250, { leading: true }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(async (
         value: string,
@@ -756,7 +785,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
     // Debounced per field: with one shared debounce, a check for another field replaced a pending check, and
     // its caller never heard back (the type editor then kept Save disabled as still validating).
     const handleExpressionFormDiagnostics = useCallback(
-        debouncePerKey(
+        debounceByKey(
             async (
                 showDiagnostics: boolean,
                 expression: string,
@@ -772,7 +801,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 }
 
                 try {
-                    const field = fieldsRef.current.find(f => f.key === key);
+                    // A record's member is checked under its record field's key, e.g. `config__name`.
+                    const field = fieldsRef.current.find(f => f.key === key || key.startsWith(`${f.key}__`));
                     if (field) {
                         const propertyPrimaryFieldType = getPrimaryInputType(property.types);
                         if (property.types.length > 1 && propertyPrimaryFieldType.fieldType !== "REPEATABLE_LIST" && propertyPrimaryFieldType.fieldType !== "REPEATABLE_MAP") {
@@ -796,14 +826,18 @@ export function ArtifactForm(props: ArtifactFormProps) {
                                 startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
                                 lineOffset: 0,
                                 offset: 0,
-                                codedata: field.codedata,
+                                codedata: nodeCodedata ?? field.codedata,
                                 property: updatedProperty,
+                                fieldKey: key,
                             },
                         });
 
                         let uniqueDiagnostics = removeDuplicateDiagnostics(response.diagnostics);
-                        // HACK: filter unknown module and undefined type diagnostics for local connections
-                        uniqueDiagnostics = filterUnsupportedDiagnostics(uniqueDiagnostics);
+                        // HACK: filter unknown module and undefined type diagnostics for local connections.
+                        // A field that asks for type validation needs the undefined-type error, so it is kept.
+                        if (!field.validateType) {
+                            uniqueDiagnostics = filterUnsupportedDiagnostics(uniqueDiagnostics);
+                        }
                         // Apply custom diagnostic filter if provided
                         if (customDiagnosticFilter) {
                             uniqueDiagnostics = customDiagnosticFilter(uniqueDiagnostics);
@@ -821,8 +855,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 }
 
             },
-            250,
-            (_showDiagnostics, _expression, key) => key
+            (_showDiagnostics: boolean, _expression: string, key: string, _property: ExpressionProperty, _setDiagnosticsInfo: (diagnostics: FormDiagnostics) => void) => key,
+            250
         ),
         [rpcClient, fileName, targetLineRange, customDiagnosticFilter]
     );
@@ -1072,7 +1106,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
         })
     }
 
-    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string) => void) => {
+    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string, isUserEdit?: boolean, imports?: Imports) => void) => {
         setRecordConfigPageState({
             isOpen: true,
             fieldKey,
@@ -1104,6 +1138,31 @@ export function ArtifactForm(props: ArtifactFormProps) {
             getTypeHelper: handleGetTypeHelper,
             getExpressionFormDiagnostics: handleExpressionFormDiagnostics,
             checkTypeDiagnostics,
+            assistExpression: (input) => assistExpressionInForm(rpcClient, {
+                fileName,
+                startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
+                // As the diagnostics do: the node's codedata brings its module, e.g. ai.anthropic for a model provider.
+                codedata: nodeCodedata ?? fieldsRef.current.find((field) => field.key === input.key)?.codedata,
+                imports: formImportsRef.current[input.key],
+            }, input, target.agent),
+            abortExpressionAssist: (requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId }),
+            assistForm: (instruction, description, requestId, context) => assistFormInForm(rpcClient, {
+                fileName,
+                startLine: getAdjustedStartLine(targetLineRange, expressionOffsetRef.current),
+                codedata: nodeCodedata,
+            }, {
+                requestId,
+                instruction,
+                node: assistSubject?.name ?? ([selectedNode, connectorOf(nodeCodedata), target.subject].filter(Boolean).join(", ") || "this form"),
+                agent: target.agent,
+                subjectRange: assistSubject?.range,
+                shown: assistSubject?.shown?.(),
+                ...context,
+                ...description,
+            }),
+            runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
+            continueFormInChat: target.close && (async (request, values, context) =>
+                continueInChat(rpcClient, request, [...await target.handoffContext(), formValuesNote(values), context], target.close)),
             onCompletionItemSelect: handleCompletionItemSelect,
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,
@@ -1126,6 +1185,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
         openRecordConfigPage,
         types,
         checkTypeDiagnostics,
+        nodeCodedata,
+        selectedNode,
     ]);
 
     const handleSubmit = (values: FormValues) => {
@@ -1174,6 +1235,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
                     changeOptionalFieldTitle={changeOptionalFieldTitle}
                     serverValidationErrors={serverValidationErrors}
                     onChange={handleFieldChange}
+                    updateImports={handleUpdateImports}
                     hideSaveButton={hideSaveButton}
                     groups={groups}
                     opensPrefilled={opensPrefilled}
@@ -1263,8 +1325,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         <ConfigureRecordPage
                             fileName={fileName}
                             targetLineRange={targetLineRange ? updateLineRange(targetLineRange, expressionOffsetRef.current) : undefined}
-                            onChange={(value: string, isRecordConfigureChange: boolean) => {
-                                recordConfigPageState.onChangeCallback!(value);
+                            onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
+                                recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
                             }}
                             currentValue={recordConfigPageState.currentValue || ""}
                             recordTypeField={recordConfigPageState.recordTypeField}
@@ -1283,6 +1345,19 @@ export function ArtifactForm(props: ArtifactFormProps) {
                     </DynamicModal>
                 )}
         </EditorContext.Provider>
+    );
+}
+
+export function ArtifactForm(props: ArtifactFormProps) {
+    return (
+        <DataBrowserScope
+            fileName={props.fileName}
+            targetLineRange={props.targetLineRange}
+            enabled={takesExpressions(props.fields ?? [])}
+            takesPrompts={takesPrompts(props.fields ?? [])}
+        >
+            <ArtifactFormContent {...props} />
+        </DataBrowserScope>
     );
 }
 

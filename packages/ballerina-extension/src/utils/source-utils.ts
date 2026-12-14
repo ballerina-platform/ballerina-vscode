@@ -76,6 +76,15 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
         }
         const modificationRequests: Record<string, { filePath: string; modifications: STModification[] }> = {};
         const unchangedFiles: string[] = [];
+        // A .toml edit is applied only once the source edits are, so a failed source edit leaves the .toml as it was.
+        const tomlEdits: { fileUri: Uri; edits: typeof updateSourceCodeRequest.textEdits[string] }[] = [];
+        const applyTomlEdits = async () => {
+            for (const { fileUri, edits } of tomlEdits) {
+                for (const edit of edits) {
+                    await applyBallerinaTomlEdit(fileUri, edit);
+                }
+            }
+        };
         for (const [key, value] of Object.entries(updateSourceCodeRequest.textEdits)) {
             const fileUri = key.startsWith("file:") ? Uri.parse(key) : Uri.file(key);
             const fileUriString = fileUri.toString();
@@ -101,9 +110,7 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
             // Hack to handle .toml file edits. Planned to be removed once the updateSource method refactored to work on workspace edits
             if (fileUriString.endsWith(".toml")) {
                 tomlFilesUpdated = true;
-                for (const edit of edits) {
-                    await applyBallerinaTomlEdit(fileUri, edit);
-                }
+                tomlEdits.push({ fileUri, edits });
                 continue;
             }
 
@@ -145,13 +152,6 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
                     modificationRequests[fileUriString] = { filePath: fileUri.fsPath, modifications: modificationList };
                 }
             }
-            if (edits.length === 0) {
-                if (!skipUndoRedoStack) {
-                    batchManager?.cancelBatchOperation();
-                }
-                StateMachine.setReadyMode();
-                return [];
-            }
         }
 
         // If modificationRequests is empty, return empty array
@@ -159,6 +159,7 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
             if (!skipUndoRedoStack) {
                 batchManager?.cancelBatchOperation();
             }
+            await applyTomlEdits();
             StateMachine.setReadyMode();
             // A save that changed nothing still succeeded; callers look up the saved artifact in the result.
             return artifactsInFiles(unchangedFiles);
@@ -232,7 +233,10 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
             }
 
             // Apply all changes at once
-            await workspace.applyEdit(workspaceEdit);
+            if (!(await workspace.applyEdit(workspaceEdit))) {
+                throw new Error("Could not apply the source edits.");
+            }
+            await applyTomlEdits();
             // The edit's didChange reaches the LS first: the client sends pending full-sync changes before any request.
             await StateMachine.langClient().flushArtifacts(Object.keys(modificationRequests)).catch(() => undefined);
 

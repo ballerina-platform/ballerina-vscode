@@ -23,6 +23,8 @@ import { BI_INTEGRATOR_LABEL, domClick } from '../utils/helpers';
 /** How many times replaceLastFieldValue() re-enters a value that did not settle. */
 const REPLACE_VALUE_ATTEMPTS = 4;
 
+export const TYPE_INPUT_CLICK = { x: 8, y: 8 };
+
 /**
  * Utility class for type editor test operations
  */
@@ -50,9 +52,10 @@ export class TypeEditorUtils {
      * Fill a type field (double-click and type)
      */
     async fillTypeField(index: number = 0, value: string, title?: string): Promise<void> {
-        const field = this.webView.locator('[data-testid="type-field"]').nth(index);
+        // Near the input's left edge: on hover the {} record toggle takes the field's centre.
+        const field = this.webView.locator('[data-testid="type-field"]').nth(index).locator('input');
         await this.waitForElement(field);
-        await field.dblclick();
+        await field.dblclick({ position: TYPE_INPUT_CLICK });
         await field.type(value);
         let iframe;
         try {
@@ -212,6 +215,11 @@ export class TypeEditorUtils {
                 `original error: ${(error as Error).message}`
             );
         }
+        // The new type's node can appear before its save finishes, and the save closes the type
+        // panel when it does, including a panel this click had just opened. Wait for the saved form to close.
+        // By test id: while the save runs the button reads "Saving...", which a name match would miss.
+        await this.webView.getByTestId('type-create-save').first()
+            .waitFor({ state: 'hidden', timeout: 60000 });
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on this button.
         await addTypeButton.click({ force: true });
@@ -514,11 +522,13 @@ export class TypeEditorUtils {
         await typeField.click();
         await typeField.fill(type);
         await this.page.waitForTimeout(1000);
-        await this.webView.getByText(type, { exact: true }).click();
+        await this.webView.getByTestId(`type-helper-item-${type}`).click();
         await this.handleTypeCompletion(typeField);
 
         const saveButton = await this.waitForButton('Save');
         await saveButton.click();
+        // Wait for the saved variable's card, as a user would, before opening another form.
+        await this.webView.getByTestId(`delete-variable-button-${name}`).waitFor({ state: 'visible', timeout: 30000 });
     }
 
     /**
@@ -714,7 +724,7 @@ export class TypeEditorUtils {
 
         let settled = '';
         for (let attempt = 1; attempt <= REPLACE_VALUE_ATTEMPTS; attempt++) {
-            await field.dblclick();
+            await input.dblclick({ position: TYPE_INPUT_CLICK });
             await input.fill(value);
             if (testId === 'type-field') {
                 // The type helper panel opens on focus and covers the form.

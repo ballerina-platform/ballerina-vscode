@@ -262,6 +262,8 @@ export default function createTests() {
             // No token binding: the compiler plugin rejects one on a one-way channel.
             await expect.poll(mainSource, { timeout: 90000 })
                 .toMatch(/_ = check supportAgent\.sendData\(workflowId, "bill", payload\);/);
+            // The source changes before the panel closes; a click on the + meanwhile lands on the panel's overlay.
+            await panel.waitFor({ state: 'hidden', timeout: 30000 });
 
             logStep('Send on chat, which declares a response: the token is bound');
             // Below Start again: the saved node's label wraps in its box, so its text is not matched whole,
@@ -325,6 +327,7 @@ export default function createTests() {
             await saveForm(panel, webview);
             // File Url is a text field, so the typed name is written as a literal; the call is what matters here.
             await expect.poll(mainSource, { timeout: 90000 }).toMatch(/receiptId = check fetchReceiptId\("fileUrl"\);/);
+            await panel.waitFor({ state: 'hidden', timeout: 30000 });
 
             logStep('Right after, add Generate below the call, with BillDetails as the expected type');
             sidePanel = await openPaletteBelow(webview, 'Start');

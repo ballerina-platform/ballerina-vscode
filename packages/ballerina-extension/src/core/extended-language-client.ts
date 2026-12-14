@@ -98,6 +98,10 @@ import {
     BIFlowModelResponse,
     BISourceCodeRequest,
     BISourceCodeResponse,
+    ConnectionConfigurablesRequest,
+    ConnectionConfigurablesResponse,
+    ConfigurableRenameEditsRequest,
+    ConfigurableRenameEditsResponse,
     ConnectorRequest,
     ConnectorResponse,
     BISuggestedFlowModelRequest,
@@ -322,6 +326,8 @@ import {
     IntrospectCredentialsResponse,
     GetSimpleTypeOfExpressionResponse,
     GetSimpleTypeOfExpressionRequest,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     AIGetPackageVersionRequest,
     AIGetPackageVersionResponse
 } from "@wso2/ballerina-core";
@@ -390,6 +396,8 @@ enum EXTENDED_APIS {
     BI_SUGGESTED_FLOW_MODEL = 'flowDesignService/getSuggestedFlowModel',
     BI_COPILOT_CONTEXT = 'flowDesignService/getCopilotContext',
     BI_SOURCE_CODE = 'flowDesignService/getSourceCode',
+    BI_CONNECTION_CONFIGURABLES = 'flowDesignService/getConnectionConfigurables',
+    BI_CONFIGURABLE_RENAME_EDITS = 'flowDesignService/getConfigurableRenameEdits',
     BI_DELETE_NODE = 'flowDesignService/deleteFlowNode',
     BI_DELETE_BY_COMPONENT_INFO = 'flowDesignService/deleteComponent',
     BI_VERIFY_TYPE_DELETE = 'typesManager/verifyTypeDelete',
@@ -409,8 +417,10 @@ enum EXTENDED_APIS {
     BI_GEN_ERROR_HANDLER = 'flowDesignService/addErrorHandler',
     BI_GET_ENCLOSED_FUNCTION = 'flowDesignService/getEnclosedFunctionDef',
     BI_EXPRESSION_COMPLETIONS = 'expressionEditor/completion',
+    BI_EXPRESSION_COMPLETIONS_NOW = 'expressionEditor/completionNow',
     BI_DATA_MAPPER_COMPLETIONS = 'expressionEditor/dataMapperCompletion',
     VISIBLE_VARIABLE_TYPES = 'expressionEditor/visibleVariableTypes',
+    TYPE_SHAPE = 'expressionEditor/typeShape',
     DATA_MAPPER_MAPPINGS = 'dataMapper/mappings',
     DATA_MAPPER_GET_SOURCE = 'dataMapper/getSource',
     DATA_MAPPER_VISUALIZABLE = 'dataMapper/visualizable',
@@ -441,10 +451,13 @@ enum EXTENDED_APIS {
     RUNNER_MAIN_FUNCTION_PARAMS = 'ballerinaRunner/mainFunctionParams',
     BI_GET_COMPONENTS_FROM_CONTENT = 'flowDesignService/getSuggestedComponents',
     BI_SIGNATURE_HELP = 'expressionEditor/signatureHelp',
+    BI_SIGNATURE_HELP_NOW = 'expressionEditor/signatureHelpNow',
     BI_VISIBLE_TYPES = 'expressionEditor/types',
     REFERENCES = 'textDocument/references',
     BI_FORM_DIAGNOSTICS = 'flowDesignService/diagnostics',
     BI_EXPRESSION_DIAGNOSTICS = 'expressionEditor/diagnostics',
+    BI_EXPRESSION_CHECK = 'expressionEditor/checkExpression',
+    BI_EXPRESSION_EXPECTED_TYPE = 'expressionEditor/expectedType',
     BI_TRIGGER_MODELS = 'triggerDesignService/getTriggerModels',
     BI_TRIGGER_MODEL = 'triggerDesignService/getTriggerModel',
     BI_TRIGGER_SOURCE_CODE = 'triggerDesignService/getSourceCode',
@@ -931,6 +944,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
         return this.sendRequest<VisibleVariableTypes>(EXTENDED_APIS.VISIBLE_VARIABLE_TYPES, params);
     }
 
+    async getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return this.sendRequest<BIGetTypeShapeResponse>(EXTENDED_APIS.TYPE_SHAPE, params);
+    }
+
     async getDataMapperMappings(params: DataMapperModelRequest): Promise<DataMapperModelResponse | NOT_SUPPORTED_TYPE> {
         return this.sendRequest<DataMapperModelResponse>(EXTENDED_APIS.DATA_MAPPER_MAPPINGS, params);
     }
@@ -1237,6 +1254,14 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
         return this.sendRequest<BISourceCodeResponse>(EXTENDED_APIS.BI_SOURCE_CODE, params);
     }
 
+    async getConnectionConfigurables(params: ConnectionConfigurablesRequest): Promise<ConnectionConfigurablesResponse> {
+        return this.sendRequest<ConnectionConfigurablesResponse>(EXTENDED_APIS.BI_CONNECTION_CONFIGURABLES, params);
+    }
+
+    async getConfigurableRenameEdits(params: ConfigurableRenameEditsRequest): Promise<ConfigurableRenameEditsResponse> {
+        return this.sendRequest<ConfigurableRenameEditsResponse>(EXTENDED_APIS.BI_CONFIGURABLE_RENAME_EDITS, params);
+    }
+
     async getAvailableNodes(params: BIAvailableNodesRequest): Promise<BIAvailableNodesResponse> {
         return this.sendRequest<BIAvailableNodesResponse>(EXTENDED_APIS.BI_AVAILABLE_NODES, params);
     }
@@ -1338,6 +1363,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
         return this.sendRequest<ExpressionCompletionsResponse>(EXTENDED_APIS.BI_EXPRESSION_COMPLETIONS, params);
     }
 
+    async getExpressionCompletionsNow(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
+        return this.sendRequest<ExpressionCompletionsResponse>(EXTENDED_APIS.BI_EXPRESSION_COMPLETIONS_NOW, params);
+    }
+
     async getDataMapperCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
         return this.sendRequest<ExpressionCompletionsResponse>(EXTENDED_APIS.BI_DATA_MAPPER_COMPLETIONS, params);
     }
@@ -1352,6 +1381,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
 
     async getSignatureHelp(params: SignatureHelpRequest): Promise<SignatureHelpResponse> {
         return this.sendRequest(EXTENDED_APIS.BI_SIGNATURE_HELP, params);
+    }
+
+    async getSignatureHelpNow(params: SignatureHelpRequest): Promise<SignatureHelpResponse> {
+        return this.sendRequest(EXTENDED_APIS.BI_SIGNATURE_HELP_NOW, params);
     }
 
     async getVisibleTypes(params: VisibleTypesRequest): Promise<VisibleTypesResponse> {
@@ -1372,6 +1405,14 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
 
     async getExpressionDiagnostics(params: ExpressionDiagnosticsRequest): Promise<ExpressionDiagnosticsResponse> {
         return this.sendRequest<ExpressionDiagnosticsResponse>(EXTENDED_APIS.BI_EXPRESSION_DIAGNOSTICS, params);
+    }
+
+    async checkExpression(params: ExpressionDiagnosticsRequest): Promise<ExpressionDiagnosticsResponse> {
+        return this.sendRequest<ExpressionDiagnosticsResponse>(EXTENDED_APIS.BI_EXPRESSION_CHECK, params);
+    }
+
+    async getExpectedType(params: ExpressionDiagnosticsRequest): Promise<{ type?: string }> {
+        return this.sendRequest<{ type?: string }>(EXTENDED_APIS.BI_EXPRESSION_EXPECTED_TYPE, params);
     }
 
     async getTriggerModels(params: TriggerModelsRequest): Promise<TriggerModelsResponse> {

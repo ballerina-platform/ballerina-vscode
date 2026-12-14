@@ -198,6 +198,7 @@ export type AgentUsage = {
     position: NodePosition;
     trigger?: AgentUsageTrigger;
     tryIt?: AgentUsageTryIt;
+    editLabel?: string;
     parentAgent?: boolean;
     // A parent agent's role and the tools it runs this agent with, matched against a traced call
     agentRole?: string;
@@ -762,6 +763,7 @@ export type NodeKind =
     | "CHUNKER"
     | "CHUNKERS"
     | "MCP_TOOL_KIT"
+    | "A2A_TOOL_KIT"
     | "NEW_CONNECTION"
     | "NEW_DATA"
     | "NP_FUNCTION"
@@ -788,6 +790,7 @@ export type NodeKind =
     | "WHILE"
     | "WORKFLOW"
     | "WORKFLOW_RUN"
+    | "WORKFLOW_RUN_WITH_ID"
     | "CHILD_WORKFLOW_RUN"
     | "CHILD_WORKFLOW_CALL"
     | "CHILD_WORKFLOW_WAIT"
@@ -807,6 +810,7 @@ export type NodeKind =
     | "DURABLE_AGENT_RUN"
     | "DURABLE_AGENT_UPDATE"
     | "DURABLE_AGENT_START"
+    | "DURABLE_AGENT_RUN_WITH_ID"
     | "DURABLE_AGENT_RESULT"
     | "DURABLE_AGENT_DATA_RESULT"
     | "WORKER"

@@ -152,7 +152,7 @@ export function Diagram(props: DiagramProps) {
     const [diagramModel, setDiagramModel] = useState<DiagramModel | null>(null);
     const [showComponentPanel, setShowComponentPanel] = useState(false);
     const [expandedErrorHandler, setExpandedErrorHandler] = useState<string | undefined>(undefined);
-    const { canvasVisible, fitToContainer, positionAndFit } = useAgentFocusFit(diagramEngine, isAgentFocusView, embedded);
+    const { canvasVisible, fitToContainer, positionAndFit } = useAgentFocusFit(diagramEngine, isAgentFocusView, embedded, diagramModel);
 
     useEffect(() => {
         if (diagramEngine) {
@@ -276,6 +276,7 @@ export function Diagram(props: DiagramProps) {
     };
 
     const drawDiagram = (nodes: NodeModel[], links: NodeLinkModel[]) => {
+        const previousModel = diagramEngine.getModel();
         const newDiagramModel = new DiagramModel();
         newDiagramModel.addLayer(new OverlayLayerModel());
         // add nodes and links to the diagram
@@ -302,11 +303,17 @@ export function Diagram(props: DiagramProps) {
             diagramEngine.getModel().removeLayer(overlayLayer);
         }
 
-        // Fit only on first render per file; preserve zoom/pan on later updates.
-        if (!hasDiagramZoomAndPosition(model.fileName)) {
-            resetDiagramZoomAndPosition(model.fileName);
+        if (isAgentFocusView && previousModel) {
+            // Every webview of the extension shares the stored keys, so another one can overwrite them.
+            newDiagramModel.setZoomLevel(previousModel.getZoomLevel());
+            newDiagramModel.setOffset(previousModel.getOffsetX(), previousModel.getOffsetY());
+        } else {
+            // Fit only on first render per file; preserve zoom/pan on later updates.
+            if (!hasDiagramZoomAndPosition(model.fileName)) {
+                resetDiagramZoomAndPosition(model.fileName);
+            }
+            loadDiagramZoomAndPosition(diagramEngine);
         }
-        loadDiagramZoomAndPosition(diagramEngine);
 
         positionAndFit(nodes);
 
@@ -403,7 +410,8 @@ export function Diagram(props: DiagramProps) {
             />
             {diagramEngine && diagramModel && (
                 <DiagramContextProvider value={context}>
-                    {overlay?.visible && <PopupOverlay onClose={overlay.onClickOverlay} />}
+                    {/* An open form's overlay covers the canvas controls and the Copilot orb (1800), under the side panel (1900+). */}
+                    {overlay && <PopupOverlay visible={!!overlay.visible} onClose={overlay.onClickOverlay} zIndex={1850} />}
                     <DiagramCanvas>
                         <NavigationWrapperCanvasWidget
                             diagramEngine={diagramEngine}

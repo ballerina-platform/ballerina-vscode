@@ -1,4 +1,4 @@
 [package]
 org = "wso2"
-name = "durable_agent_topology_project"
+name = "run_with_id_project"
 version = "0.1.0"

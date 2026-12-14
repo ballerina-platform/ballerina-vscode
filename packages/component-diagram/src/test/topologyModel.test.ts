@@ -501,7 +501,7 @@ describe("buildTopology", () => {
             memory: { symbol: "chatMemory", type: "MessageWindowChatMemory" },
             dependentFunctions: ["lookupOrder", "initiateReturn", "shippingRatesAgentTool"],
             delegatesTo: ["ship"],
-            agentTools: { shippingRatesAgentTool: "ship" },
+            agentTools: { shippingRatesAgentTool: ["ship"] },
         });
         const inline = agentConnection("b", "inlineAgent", AGENTS_BAL, 7, { memory: { type: "MessageWindowChatMemory" }, typeName: "Agent" });
         const typed = agentConnection("c", "calendar", AGENTS_BAL, 11, { typeName: "CalendarAssistant" });
@@ -549,6 +549,22 @@ describe("buildTopology", () => {
         const onSubAgent = focusAround(graph, agentId(AGENTS_BAL, 9));
         expect([...onSubAgent.nodes].sort()).toEqual([agentId(AGENTS_BAL, 9), agentId(AGENTS_BAL, 1), triggerId, handlerId].sort());
         expect(onSubAgent.nodes.has(agentId(AGENTS_BAL, 5))).toBe(false);
+    });
+
+    it("wires a scheduled service's execute to the agent it runs, titled by its listener", () => {
+        const agent = agentConnection("s", "newsAgent", AGENTS_BAL, 1);
+        const svc: CDService = {
+            ...service(SERVICES_BAL, 1, "task:Service", "", ["s"], []),
+            uuid: "schedule-service",
+            functions: [{ name: "execute", location: { filePath: SERVICES_BAL, ...range(2) }, connections: ["s"],
+                agentCalls: [{ connection: "s", line: 3 }] }],
+        };
+        const model = { ...modelOf([agent], [svc]), listeners: [{ symbol: "newsAgentSchedule", uuid: "l",
+            attachedServices: ["schedule-service"], location: { filePath: SERVICES_BAL, ...range(0) } }] } as unknown as CDModel;
+        const graph = buildTopology({ model, agents: [artifact("newsAgent", AGENTS_BAL, 1)] });
+
+        expect(graph.entries[0]).toMatchObject({ title: "newsAgentSchedule", subtitle: "Schedule", glyphType: "task" });
+        expect(graph.agents[0].orphan).toBe(false);
     });
 
     it("marks an agent reachable from nothing as orphan", () => {
@@ -670,7 +686,7 @@ describe("buildTopology", () => {
         });
 
         expect(graph.handlers).toHaveLength(1);
-        expect(graph.entries[0]).toMatchObject({ kind: "automation", glyphType: "automation", title: "main", subtitle: "automation" });
+        expect(graph.entries[0]).toMatchObject({ kind: "automation", glyphType: "automation", title: "Automation", subtitle: "" });
         // An automation has no rows to draw, so its edge leaves the card's own port.
         expect(graph.edges[0].sourceId).toBe(graph.entries[0].id);
     });
@@ -737,7 +753,7 @@ describe("buildTopology", () => {
         const orderAgent = durableWorkflow("order", "orderAgent", AGENTS_BAL, 3, {
             events: [{ name: "shipping", type: "ShippingUpdate", attachedServices: [], attachedFunctions: [] }],
             tools: ["askStock"],
-            agentTools: { askStock: "stock" },
+            agentTools: { askStock: ["stock"] },
             delegatesTo: ["pay", "stock"],
             peers: [{ name: "pay", agentUuid: "pay", requiresApproval: true, userRoles: ["FINANCE"] }],
         });
@@ -811,7 +827,7 @@ describe("buildTopology", () => {
 
         const graph = buildTopology({ model: modelOf([agent], [wired, idle], automation), agents: [artifact("helpAgent", AGENTS_BAL, 1)] });
 
-        expect(graph.entries.map((entry) => [entry.title, entry.handlers.some((handler) => handler.wired)])).toEqual([["main", false], ["/help", true], ["/ops", false]]);
+        expect(graph.entries.map((entry) => [entry.title, entry.handlers.some((handler) => handler.wired)])).toEqual([["Automation", false], ["/help", true], ["/ops", false]]);
         expect(graph.edges).toHaveLength(1);
         expect(graph.wiredNothing).toBe(false);
     });

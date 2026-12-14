@@ -45,28 +45,12 @@ export class Diagram {
     public async clickHoverAddButtonByIndex(index: number): Promise<void> {
         const link = (await this.getDiagramContainer()).getByTestId(`diagram-link-${index}`);
         await link.waitFor();
-        await link.hover();
-
         const addButton = link.getByTestId(`link-add-button-${index}`);
-
-        // Wait for the add button to become visible and stable
-        await addButton.waitFor({
-            state: 'visible',
-            timeout: 5000
-        });
-
-        // Try clicking with retries if needed, to handle instability
-        for (let attempt = 0; attempt < 5; attempt++) {
-            try {
-                await addButton.click({ trial: false, force: true, timeout: 2000 });
-                return;
-            } catch (err) {
-                // Wait a bit and retry as element may not be stable/visible yet
-                await this._page.waitForTimeout(500);
-            }
-        }
-        // Last attempt: throw for diagnostic
-        await addButton.click({ trial: false, force: true, timeout: 2000 });
+        // A link draws no add button while the diagram is read-only, so hover again on each try.
+        await this.clickUntilSidePanelOpens(async () => {
+            await link.hover({ timeout: 2000 });
+            await addButton.click({ force: true, timeout: 2000 });
+        }, `the + on link ${index}`);
     }
 
     /**
@@ -75,13 +59,51 @@ export class Diagram {
      */
     public async clickAddButtonByIndex(index: number): Promise<void> {
         const addButton = (await this.getDiagramContainer()).getByTestId(`empty-node-add-button-${index}`);
-        await addButton.click({ trial: false, force: true, timeout: 2000 });
+        await this.clickUntilSidePanelOpens(
+            () => addButton.click({ force: true, timeout: 2000 }),
+            `the + at empty node ${index}`,
+        );
+    }
+
+    /**
+     * After a save the diagram fetches the flow model again at 0, 1.5, 4 and 8 s, and is read-only
+     * while each fetch runs: a + clicked then does nothing. Clicks until the side panel opens.
+     * A panel counts only after a click that went through: one showing after a failed click was already open.
+     * `force` clicks go through even under an open panel, so first wait up to 15 s for a panel still open, such as
+     * a form closing after its Save, to close; otherwise it would count as opened by the click.
+     * Each click gets 5 s for its panel to open, so a slow panel is not clicked again while it opens.
+     */
+    private async clickUntilSidePanelOpens(click: () => Promise<unknown>, what: string): Promise<void> {
+        await this.frame().getByTestId('side-panel').filter({ visible: true }).first()
+            .waitFor({ state: 'hidden', timeout: 15000 })
+            .catch(() => console.log(`  ⚠️ A side panel was still open before clicking ${what}; it may be counted as opened by the click`));
+        const deadline = Date.now() + 60000;
+        while (Date.now() < deadline) {
+            const clicked = await click().then(() => true, () => false);
+            if (clicked && await this.sidePanelOpens(5000)) {
+                return;
+            }
+            if (!clicked) {
+                await this._page.waitForTimeout(500);
+            }
+        }
+        throw new Error(`${what} did not open the side panel`);
     }
 
     /**
      * Clicks the + below a node found by its text: on the edge leaving it, or on the empty node drawn under it.
      * @param nth - Picks among several outgoing edges, left to right.
      */
+    // An open side panel can list the same name (the Activities panel's cards); the node is on the canvas.
+    private async canvasNode(matches: Locator): Promise<Locator> {
+        for (const candidate of (await matches.all()).reverse()) {
+            if (await candidate.evaluate((e) => !e.closest('[data-testid="side-panel"]')).catch(() => false)) {
+                return candidate;
+            }
+        }
+        return matches.last();
+    }
+
     public async clickAddButtonBelow(nodeText: string | RegExp, nth = 0): Promise<void> {
         const frame = this.frame();
         // Only the canvas: the breadcrumb names the open diagram too, before that diagram has drawn.
@@ -89,15 +111,14 @@ export class Diagram {
         const matches = (typeof nodeText === 'string' ? canvas.getByText(nodeText, { exact: true }) : canvas.getByText(nodeText))
             .filter({ visible: true });
         await matches.last().waitFor({ state: 'visible', timeout: 60000 });
-        // An open side panel can list the same name (the Activities panel's cards); the node is on the canvas.
-        let node = matches.last();
-        for (const candidate of (await matches.all()).reverse()) {
-            if (await candidate.evaluate((e) => !e.closest('[data-testid="side-panel"]')).catch(() => false)) {
-                node = candidate;
-                break;
+        // The canvas redraws after a save, so a node found a moment ago can have no box yet.
+        let nodeBox: Awaited<ReturnType<Locator['boundingBox']>> = null;
+        for (let attempt = 0; !nodeBox && attempt < 20; attempt++) {
+            if (attempt) {
+                await this._page.waitForTimeout(250);
             }
+            nodeBox = await (await this.canvasNode(matches)).boundingBox({ timeout: 2000 }).catch(() => null);
         }
-        const nodeBox = await node.boundingBox();
         if (!nodeBox) {
             throw new Error(`node '${nodeText}' has no position`);
         }

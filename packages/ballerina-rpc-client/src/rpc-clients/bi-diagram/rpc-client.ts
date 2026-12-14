@@ -44,6 +44,8 @@ import {
     BIFlowModelResponse,
     BIGetEnclosedFunctionRequest,
     BIGetEnclosedFunctionResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     BILibraryActionsRequest,
@@ -130,6 +132,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     ServiceClassModelResponse,
     ServiceClassSourceRequest,
     SignatureHelpRequest,
@@ -209,6 +212,7 @@ import {
     getEnclosedFunction,
     getEndOfFile,
     getExpressionCompletions,
+    getExpressionCompletionsNow,
     getExpressionDiagnostics,
     getExpressionTokens,
     getFlowModel,
@@ -231,10 +235,14 @@ import {
     getSignatureHelp,
     getSimpleTypeOfExpression,
     getSourceCode,
+    getConnectionConfigurables,
+    ConnectionConfigurablesRequest,
+    ConnectionConfigurablesResponse,
     getType,
     getTypeFromJson,
     getTypes,
     getVisibleTypes,
+    getTypeShape,
     getVisibleVariableTypes,
     getWorkspaces,
     handleReadmeContent,
@@ -278,6 +286,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     getSourceCode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
         return this._messenger.sendRequest(getSourceCode, HOST_EXTENSION, params);
+    }
+
+    getConnectionConfigurables(params: ConnectionConfigurablesRequest): Promise<ConnectionConfigurablesResponse> {
+        return this._messenger.sendRequest(getConnectionConfigurables, HOST_EXTENSION, params);
     }
 
     deleteFlowNode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
@@ -380,8 +392,16 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendRequest(getVisibleVariableTypes, HOST_EXTENSION, params);
     }
 
+    getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return this._messenger.sendRequest(getTypeShape, HOST_EXTENSION, params);
+    }
+
     getExpressionCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
         return this._messenger.sendRequest(getExpressionCompletions, HOST_EXTENSION, params);
+    }
+
+    getExpressionCompletionsNow(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
+        return this._messenger.sendRequest(getExpressionCompletionsNow, HOST_EXTENSION, params);
     }
 
     getDataMapperCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
@@ -420,7 +440,7 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendNotification(openReadme, HOST_EXTENSION, params);
     }
 
-    renameIdentifier(params: RenameIdentifierRequest): Promise<boolean> {
+    renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
         return this._messenger.sendRequest(renameIdentifier, HOST_EXTENSION, params);
     }
 

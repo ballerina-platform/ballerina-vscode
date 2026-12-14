@@ -113,6 +113,7 @@ const PopupPanel = (props: PopupPanelProps) => {
                                 agentOrgName={machineState.artifactInfo?.agentOrgName}
                                 agentKind={machineState.artifactInfo?.agentKind}
                                 agentEvent={machineState.artifactInfo?.agentEvent}
+                                editTrigger={machineState.artifactInfo?.editTrigger}
                                 projectPath={location.projectPath}
                                 onClose={onClose}
                             />
@@ -176,6 +177,8 @@ const PopupPanel = (props: PopupPanelProps) => {
                         setViewComponent(
                             <>
                                 <EditConnectionPopup
+                                    // Another connection starts over: what was chosen for one belongs to it.
+                                    key={machineState?.identifier}
                                     connectionName={machineState?.identifier}
                                     onClose={onClose}
                                 />

@@ -24,8 +24,13 @@ import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.compiler.api.symbols.SymbolKind;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.VariableSymbol;
+import io.ballerina.compiler.syntax.tree.MethodCallExpressionNode;
+import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.Node;
+import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.flowmodelgenerator.core.AiUtils;
 import io.ballerina.flowmodelgenerator.core.Constants;
+import io.ballerina.flowmodelgenerator.core.UserFacingException;
 import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Option;
@@ -33,10 +38,18 @@ import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
 import io.ballerina.flowmodelgenerator.core.utils.TypeUtils;
 import io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil;
+import io.ballerina.modelgenerator.commons.FileSystemUtils;
 import io.ballerina.modelgenerator.commons.FunctionData;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.modelgenerator.commons.ParameterData;
+import io.ballerina.projects.Document;
 import io.ballerina.projects.Package;
+import io.ballerina.tools.text.LinePosition;
+import io.ballerina.tools.text.LineRange;
+import io.ballerina.tools.text.TextDocument;
+import io.ballerina.tools.text.TextRange;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
 
 import java.nio.file.Path;
@@ -88,6 +101,10 @@ public class DurableAgentRunBuilder extends CallBuilder {
     public static final String MAX_EVENT_WAITS_LABEL = "Maximum Event Waits";
     public static final String MAX_EVENT_WAITS_DOC = "How many events a run may wait for before it fails (default 50)";
     public static final String VERBOSE_KEY = "verbose";
+    // The declaration's configuration fields and their types, for the template and for a declaration read back.
+    public static final Map<String, String> CONFIGURATION_TYPES = Map.of(INPUT_TYPE_KEY, "typedesc<json>",
+            RESULT_TYPE_KEY, "typedesc<anydata>", MAX_ITER_KEY, "int", EVENT_TIMEOUT_KEY, "workflow:Duration",
+            MAX_EVENT_WAITS_KEY, "int");
 
     public static final String ROLE_LABEL = "Role";
     public static final String ROLE_DOC = "Define the agent's primary function";
@@ -182,11 +199,15 @@ public class DurableAgentRunBuilder extends CallBuilder {
     private void setConfigurationProperties() {
         addCustomProperty(MODEL_KEY, "Model", "The model provider used for the agent's LLM calls",
                 MODEL_TYPE, true, "");
-        addCustomProperty(INPUT_TYPE_KEY, INPUT_TYPE_LABEL, INPUT_TYPE_DOC, "typedesc<json>", false, "");
-        addCustomProperty(RESULT_TYPE_KEY, RESULT_TYPE_LABEL, RESULT_TYPE_DOC, "typedesc<anydata>", false, "");
-        addCustomProperty(MAX_ITER_KEY, MAX_ITER_LABEL, MAX_ITER_DOC, "int", false, "");
-        addCustomProperty(EVENT_TIMEOUT_KEY, EVENT_TIMEOUT_LABEL, EVENT_TIMEOUT_DOC, "workflow:Duration", false, "");
-        addCustomProperty(MAX_EVENT_WAITS_KEY, MAX_EVENT_WAITS_LABEL, MAX_EVENT_WAITS_DOC, "int", false, "");
+        addCustomProperty(INPUT_TYPE_KEY, INPUT_TYPE_LABEL, INPUT_TYPE_DOC, CONFIGURATION_TYPES.get(INPUT_TYPE_KEY),
+                false, "");
+        addCustomProperty(RESULT_TYPE_KEY, RESULT_TYPE_LABEL, RESULT_TYPE_DOC, CONFIGURATION_TYPES.get(RESULT_TYPE_KEY),
+                false, "");
+        addCustomProperty(MAX_ITER_KEY, MAX_ITER_LABEL, MAX_ITER_DOC, CONFIGURATION_TYPES.get(MAX_ITER_KEY), false, "");
+        addCustomProperty(EVENT_TIMEOUT_KEY, EVENT_TIMEOUT_LABEL, EVENT_TIMEOUT_DOC,
+                CONFIGURATION_TYPES.get(EVENT_TIMEOUT_KEY), false, "");
+        addCustomProperty(MAX_EVENT_WAITS_KEY, MAX_EVENT_WAITS_LABEL, MAX_EVENT_WAITS_DOC,
+                CONFIGURATION_TYPES.get(MAX_EVENT_WAITS_KEY), false, "");
     }
 
     private void addCustomProperty(String key, String label, String doc, String ballerinaType, boolean required,
@@ -342,10 +363,15 @@ public class DurableAgentRunBuilder extends CallBuilder {
     @Override
     public Map<Path, List<TextEdit>> toSource(SourceBuilder sourceBuilder) {
         // Object model: the box's form edits the agent DECLARATION — the systemPrompt
-        // (role/instructions) and model fields of the config literal. The run statement
-        // itself is not rewritten here.
+        // (role/instructions) and model fields of the config literal.
         WorkflowUtil.requireDurableAgentObjectTarget(sourceBuilder);
         String agentVarName = sourceBuilder.flowNode.codedata().parentSymbol();
+        // From a resource's flow the box stands for the run call, and its form is the call's own. Only that
+        // form has a query: the definition's form has none, and a save keeps only its form's fields. So a query
+        // means the edits belong to the call, not the declaration, whatever else the node was read with.
+        if (sourceBuilder.getProperty(DurableAgentStartBuilder.QUERY_KEY).isPresent()) {
+            return updateRunCallArguments(sourceBuilder, agentVarName);
+        }
         Property role = sourceBuilder.getProperty(ROLE_KEY).orElse(null);
         Property instructions = sourceBuilder.getProperty(INSTRUCTIONS_KEY).orElse(null);
         String modelValue = sourceBuilder.getProperty(MODEL_KEY)
@@ -379,6 +405,86 @@ public class DurableAgentRunBuilder extends CallBuilder {
             }
             return WorkflowUtil.setAgentConfigFields(sourceBuilder, agentVarName, fields);
         }
+
+    /**
+     * Writes the query and input the call's form holds into the {@code <agent>.run(...)} call the
+     * box was read from. Only the arguments are replaced, so the statement around the call (a
+     * declaration, a {@code return}, a {@code check}) stays as it was written.
+     *
+     * @param sourceBuilder the source builder carrying the edited node
+     * @param agentVarName  the agent the call is made on
+     * @return the text edit for the call's arguments, keyed by file path
+     */
+    private static Map<Path, List<TextEdit>> updateRunCallArguments(SourceBuilder sourceBuilder,
+                                                                    String agentVarName) {
+        String query = DurableAgentStartBuilder.requireValue(sourceBuilder, DurableAgentStartBuilder.QUERY_KEY,
+                "The query is required");
+        Optional<String> input = sourceBuilder.getProperty(DurableAgentStartBuilder.INPUT_KEY)
+                .filter(property -> property.value() != null && !property.value().toString().isBlank())
+                .map(Property::toSourceCode);
+        return replaceCallArguments(sourceBuilder, agentVarName, Constants.Workflow.AGENT_OBJECT_RUN_METHOD_NAME,
+                query + input.map(value -> ", " + value).orElse(""));
+    }
+
+    /**
+     * Replaces the arguments of the {@code <agent>.<method>(...)} call inside the statement the node was read from,
+     * keeping the statement around the call (a declaration, an assignment, a {@code return}, a {@code check}) as
+     * it was written.
+     *
+     * @param sourceBuilder the source builder carrying the edited node
+     * @param agentVarName  the agent the call is made on
+     * @param methodName    the method called on the agent
+     * @param arguments     the arguments to write between the call's parentheses
+     * @return the text edits for the call's arguments and the imports they need, keyed by file path
+     */
+    static Map<Path, List<TextEdit>> replaceCallArguments(SourceBuilder sourceBuilder, String agentVarName,
+                                                          String methodName, String arguments) {
+        MethodCallExpressionNode call = findAgentCall(sourceBuilder, agentVarName, methodName);
+        if (call == null) {
+            throw new UserFacingException("Cannot locate the " + agentVarName + "." + methodName
+                    + "(...) call to update");
+        }
+        LinePosition start = call.openParenToken().lineRange().endLine();
+        LinePosition end = call.closeParenToken().lineRange().startLine();
+        TextEdit edit = new TextEdit(new Range(new Position(start.line(), start.offset()),
+                new Position(end.line(), end.offset())), arguments);
+        // Built through the source builder so the imports the arguments were picked with are written too.
+        sourceBuilder.addTextEdit(sourceBuilder.filePath, edit);
+        return sourceBuilder.build();
+    }
+
+    // The `<agent>.<method>(...)` call inside the statement the node was read from.
+    private static MethodCallExpressionNode findAgentCall(SourceBuilder sourceBuilder, String agentVarName,
+                                                          String methodName) {
+        LineRange lineRange = sourceBuilder.flowNode.codedata().lineRange();
+        Document document = FileSystemUtils.getDocument(sourceBuilder.workspaceManager, sourceBuilder.filePath);
+        if (lineRange == null || document == null) {
+            return null;
+        }
+        TextDocument textDocument = document.textDocument();
+        int startPos = textDocument.textPositionFrom(lineRange.startLine());
+        int endPos = textDocument.textPositionFrom(lineRange.endLine());
+        ModulePartNode root = document.syntaxTree().rootNode();
+        NonTerminalNode statement = root.findNode(TextRange.from(startPos, endPos - startPos));
+        return statement == null ? null : findAgentCall(statement, agentVarName, methodName);
+    }
+
+    private static MethodCallExpressionNode findAgentCall(Node node, String agentVarName, String methodName) {
+        if (node instanceof MethodCallExpressionNode call
+                && methodName.equals(call.methodName().toSourceCode().trim())
+                && agentVarName.equals(call.expression().toSourceCode().trim())) {
+            return call;
+        }
+        if (node instanceof NonTerminalNode nonTerminal) {
+            for (Node child : nonTerminal.children()) {
+                MethodCallExpressionNode found = findAgentCall(child, agentVarName, methodName);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
 
     /**
      * Renders a Role/Instructions field as the expression to write into the declaration's

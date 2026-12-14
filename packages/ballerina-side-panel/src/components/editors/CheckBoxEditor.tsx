@@ -18,13 +18,14 @@
 
 import React, { useEffect } from "react";
 import { FormField } from "../Form/types";
-import { CheckBoxGroup, FormCheckBox } from "@wso2/ui-toolkit";
-import { useFormContext } from "../../context";
+import { CheckBoxGroup, ErrorBanner, FormCheckBox } from "@wso2/ui-toolkit";
+import { untouched, useFormContext } from "../../context";
 import styled from "@emotion/styled";
 import { FieldFactory } from "./FieldFactory";
 import { withHeldValue } from "./utils";
 import { indentedFieldStyles } from "../Form/styles";
 import { FieldTypeChip } from "./FieldTypeChip";
+import { FieldDescription as Description, FieldLabel as Label } from "./CheckBoxField";
 
 const Container = styled.div`
     display: grid;
@@ -39,17 +40,6 @@ const StateFields = styled.div`
     ${indentedFieldStyles}
 `;
 
-const Label = styled.div`
-    font-family: var(--font-family);
-    color: var(--vscode-editor-foreground);
-    text-align: left;
-    text-transform: capitalize;
-`;
-const Description = styled.div`
-    font-family: var(--font-family);
-    color: var(--vscode-list-deemphasizedForeground);
-    text-align: left;
-`;
 const LabelGroup = styled.div`
     display: flex;
     flex-direction: column;
@@ -70,9 +60,14 @@ interface TextEditorProps {
 export function CheckBoxEditor(props: TextEditorProps) {
     const { field } = props;
     const { form } = useFormContext();
-    const { register, control, setValue, watch } = form;
+    const { register, control, setValue, watch, clearErrors, formState: { errors } } = form;
+    const errorMsg = errors[field.key]?.message;
 
     useEffect(() => {
+        // A value Copilot set while the box was not on screen stays.
+        if (!untouched(form, field.key)) {
+            return;
+        }
         if (getBooleanValue(field.value)) {
             setValue(field.key, true);
         } else {
@@ -89,6 +84,7 @@ export function CheckBoxEditor(props: TextEditorProps) {
 
     const handleChange = (e: any) => {
         const checked = e.target.value;
+        clearErrors(field.key);
         setValue(field.key, checked);
         field.onValueChange?.(checked);
     };
@@ -130,6 +126,7 @@ export function CheckBoxEditor(props: TextEditorProps) {
                             <FieldTypeChip types={field.types} />
                         </Label>
                         <Description>{field.documentation}</Description>
+                        {errorMsg && <ErrorBanner errorMsg={String(errorMsg)} />}
                     </LabelGroup>
                 </BoxGroup>
             </CheckBoxGroup>

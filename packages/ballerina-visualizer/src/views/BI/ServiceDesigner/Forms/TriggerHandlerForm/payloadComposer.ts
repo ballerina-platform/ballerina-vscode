@@ -39,7 +39,6 @@ export const CODEDATA_PAYLOAD_TYPE_INCLUDED_RECORD = "PAYLOAD_TYPE_INCLUDED_RECO
 export const CODEDATA_PAYLOAD_MODIFIER = "PAYLOAD_MODIFIER";
 export const CODEDATA_METADATA_FLAG = "METADATA_FLAG";
 export const CODEDATA_COMPLEX_ANNOTATION = "COMPLEX_FUNCTION_ANNOTATION";
-export const CODEDATA_FIELD_VALUE_CHOICE = "FIELD_VALUE_CHOICE";
 // A connector-synthesized handler annotation with no granular per-field authoring -- a single
 // RECORD_MAP_EXPRESSION the user edits as one expression, unlike CODEDATA_COMPLEX_ANNOTATION's
 // MAPPING_FIELD tree. Rendered by the same AnnotationConfigSection, just as one expression field.

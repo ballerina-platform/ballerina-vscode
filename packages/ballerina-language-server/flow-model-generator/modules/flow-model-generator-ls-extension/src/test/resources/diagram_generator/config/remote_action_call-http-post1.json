@@ -151,24 +151,6 @@
             },
             "types": [
               {
-                "fieldType": "REPEATABLE_LIST",
-                "ballerinaType": "mime:Entity[]",
-                "template": {
-                  "types": [
-                    {
-                      "fieldType": "EXPRESSION",
-                      "ballerinaType": "mime:Entity",
-                      "selected": false
-                    }
-                  ],
-                  "optional": false,
-                  "editable": false,
-                  "advanced": false,
-                  "hidden": false
-                },
-                "selected": false
-              },
-              {
                 "fieldType": "EXPRESSION",
                 "ballerinaType": "http:RequestMessage",
                 "selected": false
@@ -282,6 +264,23 @@
             },
             "defaultValue": "()"
           },
+          "checkError": {
+            "metadata": {
+              "label": "Check Error",
+              "description": "Trigger error flow"
+            },
+            "types": [
+              {
+                "fieldType": "FLAG",
+                "selected": true
+              }
+            ],
+            "value": false,
+            "optional": false,
+            "editable": true,
+            "advanced": true,
+            "hidden": true
+          },
           "variable": {
             "metadata": {
               "label": "Result",
@@ -323,7 +322,7 @@
                 "selected": true
               }
             ],
-            "value": "json",
+            "value": "json|error",
             "placeholder": "var",
             "optional": false,
             "editable": false,
@@ -466,24 +465,6 @@
               "description": "An HTTP outbound request or any allowed payload"
             },
             "types": [
-              {
-                "fieldType": "REPEATABLE_LIST",
-                "ballerinaType": "mime:Entity[]",
-                "template": {
-                  "types": [
-                    {
-                      "fieldType": "EXPRESSION",
-                      "ballerinaType": "mime:Entity",
-                      "selected": false
-                    }
-                  ],
-                  "optional": false,
-                  "editable": false,
-                  "advanced": false,
-                  "hidden": false
-                },
-                "selected": false
-              },
               {
                 "fieldType": "EXPRESSION",
                 "ballerinaType": "http:RequestMessage",
@@ -682,6 +663,23 @@
               "originalName": "Additional Values"
             }
           },
+          "checkError": {
+            "metadata": {
+              "label": "Check Error",
+              "description": "Trigger error flow"
+            },
+            "types": [
+              {
+                "fieldType": "FLAG",
+                "selected": true
+              }
+            ],
+            "value": false,
+            "optional": false,
+            "editable": true,
+            "advanced": true,
+            "hidden": true
+          },
           "type": {
             "metadata": {
               "label": "Result Type",
@@ -693,7 +691,7 @@
                 "selected": true
               }
             ],
-            "value": "json",
+            "value": "json|http:ClientError",
             "placeholder": "var",
             "optional": false,
             "editable": false,

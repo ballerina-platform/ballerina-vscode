@@ -16,7 +16,8 @@
  * under the License.
  */
 import {
-    WorkflowManagementResponse, WorkflowManagementRequest, WorkflowRuntimeStatusResponse,
+    WorkflowManagementResponse, WorkflowManagementRequest, WorkflowManagementLocalAccessRequest, WorkflowRuntimeStatusResponse,
+    setWorkflowManagementLocalAccess,
     addWorkflowManagement, disableWorkflowManagement, isWorkflowManagementEnabled, WorkflowManagementServiceAPI,
     getWorkflowRuntimeStatus, useInMemoryWorkflowRuntime, useLocalWorkflowRuntime
 } from "@wso2/ballerina-core";
@@ -40,6 +41,10 @@ export class WorkflowManagementServiceRpcClient implements WorkflowManagementSer
 
     disableWorkflowManagement(params: WorkflowManagementRequest): Promise<WorkflowManagementResponse> {
         return this._messenger.sendRequest(disableWorkflowManagement, HOST_EXTENSION, params);
+    }
+
+    setWorkflowManagementLocalAccess(params: WorkflowManagementLocalAccessRequest): Promise<WorkflowManagementResponse> {
+        return this._messenger.sendRequest(setWorkflowManagementLocalAccess, HOST_EXTENSION, params);
     }
 
     getWorkflowRuntimeStatus(params: WorkflowManagementRequest): Promise<WorkflowRuntimeStatusResponse> {

@@ -19,8 +19,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Codicon, ProgressRing, SearchBox, SidePanelBody, ThemeColors } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
-import { BackIcon, CloseIcon, LogIcon } from "../../resources";
+import { CloseIcon, LogIcon } from "../../resources";
+import { PanelHeader } from "../Panel";
 import { Category, Item, Node } from "../NodeList/types";
+import { matchesWithinGroups } from "../../utils/searchWords";
 import { cloneDeep, debounce } from "lodash";
 
 namespace S {
@@ -501,14 +503,6 @@ namespace S {
         width: 100%;
     `;
 
-    export const LeftAlignRow = styled(Row)`
-        justify-content: flex-start;
-    `;
-
-    export const BackButton = styled(Button)`
-        border-radius: 5px;
-    `;
-
     export const CloseButton = styled(Button)`
         position: absolute;
         right: 10px;
@@ -542,6 +536,7 @@ namespace S {
 }
 
 export interface CardListProps {
+    titleIcon?: React.ReactNode;
     categories: Category[];
     title?: string;
     searchPlaceholder?: string;
@@ -647,7 +642,7 @@ export const getCountLabel = (category: Category) => {
 };
 
 function CardList(props: CardListProps) {
-    const { categories, title, searchPlaceholder, onSelect, onSearch, onBack, onClose,
+    const { categories, title, titleIcon, searchPlaceholder, onSelect, onSearch, onBack, onClose,
         expandedGroupId: controlledExpandedGroupId, onExpandedGroupChange, extraSection, leadingSection,
         fillContainerHeight } = props;
 
@@ -730,7 +725,7 @@ function CardList(props: CardListProps) {
     }, [expandedGroupId]);
 
     // Filter items based on search text (only if no onSearch prop - local filtering)
-    const filterItems = (items: Item[]): Item[] => {
+    const filterItems = (items: Item[], groupTexts: (string | undefined)[] = []): Item[] => {
         if (!items || onSearch) return items || []; // If onSearch is provided, don't filter locally
 
         return items
@@ -738,10 +733,10 @@ function CardList(props: CardListProps) {
             .map((item) => {
                 if (isCategory(item)) {
                     // This is a Category
-                    const filteredItems = filterItems(item.items);
-                    const categoryMatches =
-                        item.title.toLowerCase().includes(searchText.toLowerCase()) ||
-                        (item.description?.toLowerCase() || "").includes(searchText.toLowerCase());
+                    // A word of the search may also name a group the item sits in, whether the item is a node
+                    // or a group itself, so "bedrock anthropic" finds the Anthropic group under Bedrock.
+                    const filteredItems = filterItems(item.items, [...groupTexts, item.title, item.description]);
+                    const categoryMatches = matchesWithinGroups(searchText, [item.title, item.description], groupTexts);
 
                     if (categoryMatches || filteredItems.length > 0) {
                         return {
@@ -752,14 +747,7 @@ function CardList(props: CardListProps) {
                     return null;
                 } else if ("id" in item && "label" in item) {
                     // This is a Node
-                    const lowerCaseTitle = item.label.toLowerCase();
-                    const lowerCaseDescription = item.description?.toLowerCase() || "";
-                    const lowerCaseSearchText = searchText.toLowerCase();
-
-                    if (
-                        lowerCaseTitle.includes(lowerCaseSearchText) ||
-                        lowerCaseDescription.includes(lowerCaseSearchText)
-                    ) {
+                    if (matchesWithinGroups(searchText, [item.label, item.description], groupTexts)) {
                         return item;
                     }
                     return null;
@@ -973,25 +961,16 @@ function CardList(props: CardListProps) {
     const drill = searchText ? null : resolveDrillPath(filteredCategories, expandedGroupId);
     const headerTitle = title;
     const canGoBack = Boolean(onBack);
-    const shouldShowHeaderActions = (canGoBack && headerTitle) || onClose;
+    const hasPageHeader = canGoBack && Boolean(headerTitle);
     return (
         <S.Container ref={containerRef} fillContainerHeight={fillContainerHeight}>
+            {hasPageHeader && <PanelHeader title={headerTitle} titleIcon={titleIcon} onBack={onBack} onClose={onClose} />}
             <S.HeaderContainer>
-                {shouldShowHeaderActions && (
+                {!hasPageHeader && onClose && (
                     <S.Row>
-                        {canGoBack && headerTitle && (
-                            <S.LeftAlignRow>
-                                <S.BackButton appearance="icon" onClick={() => onBack?.()}>
-                                    <BackIcon />
-                                </S.BackButton>
-                                {headerTitle}
-                            </S.LeftAlignRow>
-                        )}
-                        {onClose && (
-                            <S.CloseButton appearance="icon" onClick={onClose}>
-                                <CloseIcon />
-                            </S.CloseButton>
-                        )}
+                        <S.CloseButton appearance="icon" onClick={onClose}>
+                            <CloseIcon />
+                        </S.CloseButton>
                     </S.Row>
                 )}
                 <S.Row>

@@ -26,6 +26,7 @@ import io.ballerina.flowmodelgenerator.core.DiagnosticHandler;
 import io.ballerina.flowmodelgenerator.core.model.node.A2aHandlerCallBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.A2aTaskStoreBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.A2aTaskUpdateBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.A2aToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityCallBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityCreationBuilder;
@@ -62,6 +63,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterEvent
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterToolBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentResultBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentStartBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentUpdateBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.EmbeddingProviderBuilder;
@@ -112,6 +114,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.WhileBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WorkflowBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WorkflowContextFunctionBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.WorkflowRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.WorkflowRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.XmlPayloadBuilder;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
@@ -215,6 +218,7 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.DATA_LOADER, DataLoaderBuilder::new);
         put(NodeKind.CHUNKER, ChunkerBuilder::new);
         put(NodeKind.MCP_TOOL_KIT, McpToolKitBuilder::new);
+        put(NodeKind.A2A_TOOL_KIT, A2aToolKitBuilder::new);
         put(NodeKind.AGENT_ID_AUTH_CONFIG, AgentIdAuthConfigBuilder::new);
         put(NodeKind.WORKFLOW, WorkflowBuilder::new);
         put(NodeKind.ACTIVITY, ActivityBuilder::new);
@@ -225,6 +229,7 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.WAIT_DATA, WaitDataBuilder::new);
         put(NodeKind.SEND_DATA, SendDataBuilder::new);
         put(NodeKind.WORKFLOW_RUN, WorkflowRunBuilder::new);
+        put(NodeKind.WORKFLOW_RUN_WITH_ID, WorkflowRunWithIdBuilder::new);
         put(NodeKind.HUMAN_TASK, HumanTaskBuilder::new);
         put(NodeKind.SLEEP, SleepBuilder::new);
         put(NodeKind.CHILD_WORKFLOW_RUN, ChildWorkflowRunBuilder::new);
@@ -247,6 +252,7 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.DURABLE_AGENT_RUN, DurableAgentRunBuilder::new);
         put(NodeKind.DURABLE_AGENT_UPDATE, DurableAgentUpdateBuilder::new);
         put(NodeKind.DURABLE_AGENT_START, DurableAgentStartBuilder::new);
+        put(NodeKind.DURABLE_AGENT_RUN_WITH_ID, DurableAgentRunWithIdBuilder::new);
         put(NodeKind.DURABLE_AGENT_RESULT, DurableAgentResultBuilder::new);
         put(NodeKind.DURABLE_AGENT_DATA_RESULT, DurableAgentDataResultBuilder::new);
     }};

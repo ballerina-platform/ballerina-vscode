@@ -22,6 +22,10 @@ import type { FormField } from "../Form/types";
 // Defaults that state no value worth presenting: nil, and the empty object a client defaults to.
 const UNSTATED_DEFAULTS = ["()", "object {}"];
 
+// Literal defaults the LS sends as placeholders read as entered values, not hints.
+const LITERAL_PLACEHOLDERS = ["{}", "()", "[]", '""', "object {}", "new ()", "new()", "true", "false"];
+const ZERO_NUMBER_PLACEHOLDER = /^0(\.0+)?[dfDF]?$/;
+
 /**
  * The text of the "(Default: …)" hint of a field, or none when there is no default to state.
  *
@@ -36,12 +40,28 @@ export function getDefaultHint(field: FormField): string | undefined {
     if (!defaultValue || UNSTATED_DEFAULTS.includes(defaultValue)) {
         return undefined;
     }
+    const option = findPlaceholderOption(field);
+    return option ? option.label : defaultValue;
+}
+
+/** The dropdown option whose value the placeholder holds, i.e. the one the field defaults to. */
+export function findPlaceholderOption(field: FormField) {
     // Every dropdown of the field is looked through, not just the first, as the one presenting the default may be
     // any of them.
-    const option = field.placeholder
+    return field.placeholder
         ? field.types?.filter(isDropDownType)
             .flatMap(type => type.options ?? [])
             .find(item => item.value === field.placeholder)
         : undefined;
-    return option ? option.label : defaultValue;
+}
+
+/** The placeholder an expression field shows: "Default" for an empty record, none for another literal default. */
+export function displayPlaceholder(field: FormField): string | undefined {
+    const placeholder = field.placeholder?.trim() ?? "";
+    const isLiteral = LITERAL_PLACEHOLDERS.includes(placeholder) || ZERO_NUMBER_PLACEHOLDER.test(placeholder);
+    // A dropdown reads its default option from the placeholder.
+    if (!isLiteral || findPlaceholderOption(field)) {
+        return field.placeholder;
+    }
+    return placeholder === "{}" ? "Default" : "";
 }
