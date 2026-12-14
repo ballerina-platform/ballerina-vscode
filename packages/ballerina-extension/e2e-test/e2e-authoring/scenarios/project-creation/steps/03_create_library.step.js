@@ -34,6 +34,7 @@
   const libraryDir = path.join(projectDir, 'strings');
   const deadline = Date.now() + 180000;
   while (Date.now() < deadline && !fs.existsSync(path.join(libraryDir, 'lib.bal'))) await window.waitForTimeout(1000);
+  if (!fs.existsSync(path.join(libraryDir, 'lib.bal'))) throw new Error('lib.bal did not appear within 180 s');
   // The workspace Ballerina.toml is written first and lists the library a moment later.
   const listedBy = Date.now() + 30000;
   while (Date.now() < listedBy && !/packages = \["strings"\]/.test(fs.readFileSync(workspaceTomlPath, 'utf8'))) await window.waitForTimeout(500);
