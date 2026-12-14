@@ -106,8 +106,9 @@ async function waitForFile(file: string, timeout: number) {
 
 export default function createTests() {
     // One window for both tests: each create reopens the window on its new project, and a second
-    // initTest would reload that window onto a folder its wipe had just deleted.
-    test.describe('Project Creation', () => {
+    // initTest would reload that window onto a folder its wipe had just deleted. Serial because the
+    // library test runs on the window the integration test left on Shop.
+    test.describe.serial('Project Creation', () => {
         initTest(false);
 
         test('Create a project with an integration from the WSO2 Integrator welcome', async () => {
