@@ -16,11 +16,12 @@
  * under the License.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { TextField, Button, Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { Type, Member } from "@wso2/ballerina-core";
 import { IdentifierField } from "./IdentifierField";
+import { duplicateNameMessage, findDuplicateNames } from "./TypeUtil";
 
 namespace S {
     export const Container = styled.div`
@@ -115,7 +116,6 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
         // Update the validation state
         setNotEnoughMembers(updatedMembers.length < 1);
-        validateAllErrors(updatedMembers.length < 1);
 
         // Only update the type if we made changes
         if (shouldUpdateType) {
@@ -128,25 +128,26 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
     // Validate that there is at least one member
     const validateMemberCount = (count: number) => {
-        const notEnough = count < 1;
-        setNotEnoughMembers(notEnough);
-        validateAllErrors(notEnough);
+        setNotEnoughMembers(count < 1);
     };
 
     const onFieldValidation = (key: string | number, hasError: boolean) => {
-        setFieldValidationErrors(prev => {
-            const newErrors = { ...prev, [key]: hasError };
-            onValidationError?.(Object.values(newErrors).some(error => error) || notEnoughMembers);
-            return newErrors;
-        });
+        setFieldValidationErrors(prev => (prev[key] === hasError ? prev : { ...prev, [key]: hasError }));
     };
 
-    // Combine all validation errors and notify parent
-    const validateAllErrors = (notEnoughMembersError: boolean) => {
+    // Two members with one name do not compile. Worked out from the members on every change, so it holds as soon as
+    // a name is typed and after a member is deleted.
+    const duplicateMemberIndexes = useMemo(
+        () => findDuplicateNames((type.members ?? []).map((member) => member.name)),
+        [type.members]
+    );
+    const hasDuplicateMembers = duplicateMemberIndexes.size > 0;
+
+    // Combine all validation errors and notify parent, from one place so no error is reported from stale state
+    useEffect(() => {
         const hasFieldErrors = Object.values(fieldValidationErrors).some(error => error);
-        const hasAnyError = notEnoughMembersError || hasFieldErrors;
-        onValidationError?.(hasAnyError);
-    };
+        onValidationError?.(notEnoughMembers || hasFieldErrors || hasDuplicateMembers);
+    }, [fieldValidationErrors, notEnoughMembers, hasDuplicateMembers, onValidationError]);
 
     const toggleFunctionExpand = (index: number) => {
         setExpandedFunctions(prev =>
@@ -237,6 +238,9 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
                                 rootType={type}
                                 autoFocus={true}
                                 onValidationError={(hasError) => onFieldValidation(index, hasError)}
+                                errorMsg={duplicateMemberIndexes.has(index)
+                                    ? duplicateNameMessage("Member", member.name, "enum")
+                                    : undefined}
                             />
                         </div>
                         <Button

@@ -16,13 +16,13 @@
  * under the License.
  */
 
-import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
 import { Member, Type } from '@wso2/ballerina-core';
 import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
 import { FieldEditor } from '../FieldEditor';
-import { nextAvailableName } from '../TypeUtil';
+import { duplicateNameMessage, findDuplicateNames, nextAvailableName } from '../TypeUtil';
 
 
 const Header = styled.div`
@@ -85,12 +85,20 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
         setHasRecordError(hasError);
     };
 
+    // Worked out from the fields on every change, not reported by each row, so it holds as soon as a name is typed,
+    // after a field is deleted, and for a type that already has a repeated field when it is opened.
+    const duplicateFieldIndexes = useMemo(
+        () => findDuplicateNames(type.members.map((member) => member.name)),
+        [type.members]
+    );
+    const hasDuplicateFields = duplicateFieldIndexes.size > 0;
+
     useEffect(() => {
-        // Check if any field has validation errors OR if there's a nested record error
+        // Check if any field has validation errors, repeats a sibling's name, or has a nested record error
         const hasAnyFieldError = validationErrors.some(error => error && (error.identifier || error.type));
-        const hasAnyError = hasAnyFieldError || hasRecordError;
+        const hasAnyError = hasAnyFieldError || hasDuplicateFields || hasRecordError;
         onValidationError?.(hasAnyError);
-    }, [validationErrors, hasRecordError, onValidationError]);
+    }, [validationErrors, hasDuplicateFields, hasRecordError, onValidationError]);
 
     const addMember = () => {
         const newMemberName = nextAvailableName(type.members.map((member) => member.name));
@@ -141,6 +149,9 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
                         onValidationError={onValidationError}
                         onFieldValidation={(isIdentifier, hasError) => handleFieldValidation(index, isIdentifier, hasError)}
                         onRecordValidation={handleNestedRecordError}
+                        nameError={duplicateFieldIndexes.has(index)
+                            ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record")
+                            : undefined}
                     />
                 </>
             ))}

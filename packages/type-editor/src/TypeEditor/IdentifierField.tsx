@@ -35,6 +35,11 @@ interface IdentifierFieldProps {
     isGraphql?: boolean;
     /** Shown at the end of the field, e.g. toggles for the syntax written after the name. */
     endAdornment?: React.ReactNode;
+    /**
+     * An error the parent finds, such as a name a sibling already has. It is shown ahead of the language server's
+     * error; the parent counts it in its own validation, as it is not reported through onValidationError.
+     */
+    errorMsg?: string;
 }
 
 export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps>((props, ref) => {
@@ -47,7 +52,8 @@ export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps
         onValidationError,
         autoFocus,
         isGraphql,
-        endAdornment
+        endAdornment,
+        errorMsg
     } = props;
 
     const [internalErrorMsg, setInternalErrorMsg] = useState<string>("");
@@ -150,7 +156,7 @@ export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps
             onBlur={handleOnBlur}
             onFocus={handleOnFocus}
             placeholder={placeholder}
-            errorMsg={internalErrorMsg}
+            errorMsg={errorMsg || internalErrorMsg}
             label={label}
             autoFocus={autoFocus}
             inputProps={endAdornment ? { endAdornment } : undefined}

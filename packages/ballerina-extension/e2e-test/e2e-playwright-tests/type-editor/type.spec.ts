@@ -323,5 +323,54 @@ export default function createTests() {
             await verifyRecordFields('types.bal', recordName, ['name3', 'name4', 'name5']);
         });
 
+        /**
+         * Regression coverage for product-integrator#3139. A field renamed to a
+         * name another field already has was accepted: the name check only asked
+         * the language server whether the name is a valid identifier, so Save
+         * stayed enabled and the type was written with a duplicate field
+         * ($CompilationError$). The editor now flags every field with a repeated
+         * name and keeps Save disabled until the clash is fixed.
+         */
+        test('Repeated Field Name Is Flagged and Blocks Save', async ({ }, testInfo) => {
+            const testAttempt = testInfo.retry + 1;
+            logStep(`Repeated field name — attempt ${testAttempt}`);
+
+            const artifactWebView = await getWebview(BI_INTEGRATOR_LABEL, page);
+            const typeUtils = new TypeEditorUtils(page.page, artifactWebView);
+
+            logStep('Opening the Add Type panel on the Create from scratch tab');
+            await typeUtils.clickAddType();
+            const panel = await typeUtils.openCreateFromScratchTab();
+            const recordName = `RepeatedName${testAttempt}`;
+            const form = await typeUtils.createType(recordName, 'Record');
+
+            logStep('Adding two fields with their default names');
+            await typeUtils.addEmptyRecordField();
+            await typeUtils.addEmptyRecordField();
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name1', 'name2']);
+
+            logStep('Renaming the second field to name1');
+            await typeUtils.setLastFieldName('name1');
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name1', 'name1']);
+
+            logStep('Verifying the repeated name is flagged and Save is disabled');
+            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.");
+            await typeUtils.verifySaveEnabled(panel, false);
+
+            logStep('Renaming the second field back to name2');
+            await typeUtils.setLastFieldName('name2');
+            await typeUtils.verifyNoFieldDiagnostic(panel);
+            await typeUtils.verifySaveEnabled(panel, true);
+
+            logStep(`Saving ${recordName}`);
+            await typeUtils.saveAndWait(form);
+            await typeUtils.verifyTypeNodeExists(recordName);
+            await expect(artifactWebView.locator(`[data-testid="type-node-${recordName}"]`))
+                .not.toContainText('$CompilationError$');
+
+            logStep('Verifying generated record fields in types.bal');
+            await verifyRecordFields('types.bal', recordName, ['name1', 'name2']);
+        });
+
     });
 }

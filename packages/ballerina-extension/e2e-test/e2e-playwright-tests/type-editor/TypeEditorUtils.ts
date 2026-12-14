@@ -865,6 +865,19 @@ export class TypeEditorUtils {
     }
 
     /**
+     * Wait until the panel's Save button is enabled or disabled. The bottom
+     * Save is the type's own; a second one shows only while the type name is
+     * being edited. It is a `vscode-button`, which carries `disabled` as an
+     * attribute, so the attribute is read as well as the accessible state.
+     */
+    async verifySaveEnabled(panel: Locator, enabled: boolean, timeout: number = 10000): Promise<void> {
+        const save = panel.getByRole('button', { name: 'Save', exact: true }).last();
+        await this.waitForElement(save);
+        await expect.poll(async () => !(await save.isDisabled().catch(() => true))
+            && (await save.getAttribute('disabled').catch(() => null)) === null, { timeout }).toBe(enabled);
+    }
+
+    /**
      * Close the type editor side panel, discarding whatever is in the form.
      */
     async closePanel(): Promise<void> {

@@ -13,7 +13,7 @@
  * 
  */
 
-import { Member, Type } from '@wso2/ballerina-core';
+import { Member, toDisplayName, Type, TypeFunctionModel } from '@wso2/ballerina-core';
 
 //@ts-ignore
 export const parseType = (type: string): string | Type => {
@@ -269,3 +269,50 @@ export const nextAvailableName = (existingNames: (string | undefined)[]): string
     }, 0);
     return `name${Math.max(existingNames.length, highestSuffix) + 1}`;
 };
+
+/**
+ * A name as Ballerina compares it: `'type` and `type`, `issue\-number` and `issue-number` are the same identifier.
+ * Names are case-sensitive. An empty name gives an empty key.
+ */
+export const identifierKey = (name: string | undefined): string => toDisplayName((name ?? "").trim());
+
+/**
+ * The positions of the items whose key another item also has; every item of a clash is included, not only the later
+ * ones. An item with an empty key never clashes, as a missing name is the field's own error.
+ */
+export const findDuplicateIndexes = <T>(items: T[], keyOf: (item: T) => string | undefined): Set<number> => {
+    const positionsByKey = new Map<string, number[]>();
+    items.forEach((item, index) => {
+        const key = keyOf(item);
+        if (key) {
+            positionsByKey.set(key, [...(positionsByKey.get(key) ?? []), index]);
+        }
+    });
+    const duplicates = new Set<number>();
+    positionsByKey.forEach((positions) => {
+        if (positions.length > 1) {
+            positions.forEach((position) => duplicates.add(position));
+        }
+    });
+    return duplicates;
+};
+
+/** The positions of the names another name in the list repeats, compared as Ballerina compares identifiers. */
+export const findDuplicateNames = (names: (string | undefined)[]): Set<number> =>
+    findDuplicateIndexes(names, identifierKey);
+
+/**
+ * The key two methods of a class clash on. Resource methods are told apart by accessor and path (`get users` and
+ * `post users` can both exist); remote and plain methods share one namespace, by name.
+ */
+export const functionKey = (fn: TypeFunctionModel): string => {
+    const name = identifierKey(fn.name);
+    if (!name) {
+        return "";
+    }
+    return fn.kind === "RESOURCE" ? `resource ${fn.accessor ?? ""} ${name}` : `method ${name}`;
+};
+
+/** The error for a name a sibling already has, e.g. `Field 'name1' is already used in this record.` */
+export const duplicateNameMessage = (what: string, name: string | undefined, where: string): string =>
+    `${what} '${identifierKey(name)}' is already used in this ${where}.`;
