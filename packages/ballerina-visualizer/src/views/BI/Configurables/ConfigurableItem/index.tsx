@@ -490,6 +490,9 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                             padding: 5px !important;
                             min-height: 20px !important;
                         }
+                        vscode-text-area[data-testid^="config-value-"]::part(label) {
+                            display: none;
+                        }
                     `}</style>
                     <AutoResizeTextArea
                         name={`${String(variable?.properties?.variable?.value)}-config-value`}
