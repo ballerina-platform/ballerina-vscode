@@ -65,8 +65,8 @@ export function AddConnectionPopupContent(props: Props) {
     // The query the shown list answers. A failed repeat of that query keeps the list; a failed different
     // query (typed text or another filter) clears it, so earlier results aren't shown as its matches.
     const loadedQueryRef = useRef<string | undefined>(undefined);
-    // Counts connector searches across both paths. Only the newest one may set the list or the error,
-    // so an older answer arriving late can't overwrite a newer one.
+    // Counts connector searches across both paths. Only the newest one may set the list, the error or
+    // the loading flags, so an older answer arriving late can't overwrite a newer one.
     const latestRequestRef = useRef(0);
 
     const handleSearchFailure = useCallback((query: string) => {
@@ -119,8 +119,10 @@ export function AddConnectionPopupContent(props: Props) {
                 }
             })
             .finally(() => {
-                setIsSearching(false);
-                setFetchingInfo(false);
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
     }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
@@ -194,7 +196,11 @@ export function AddConnectionPopupContent(props: Props) {
                 }
             })
             .finally(() => {
-                setIsSearching(false);
+                // This search may have replaced a fetch that set fetchingInfo, so clear both.
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
     }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 

@@ -203,6 +203,28 @@ describe("AddConnectionPopupContent", () => {
             .toEqual({ failed: true, empty: false });
     });
 
+    it("INVARIANT: an older search finishing does not end the loading of a newer one", async () => {
+        // The initial fetch answers only after the delayed empty search (the newest) is sent and still pending.
+        let answerInitialFetch: (response: unknown) => void;
+        const initialFetch = new Promise((resolve) => (answerInitialFetch = resolve));
+        let answerNewestSearch: (response: unknown) => void;
+        const newestSearch = new Promise((resolve) => (answerNewestSearch = resolve));
+        await shownFor((request) => (request?.queryMap?.q === undefined ? initialFetch : newestSearch));
+        await act(async () => {
+            answerInitialFetch({ categories: [] });
+            await initialFetch;
+        });
+        expect({ loading: container.textContent.includes("loading"), empty: container.textContent.includes("No connectors found.") })
+            .toEqual({ loading: true, empty: false });
+
+        await act(async () => {
+            answerNewestSearch({ categories: [httpCategory] });
+            await newestSearch;
+        });
+        expect({ loading: container.textContent.includes("loading"), listed: container.textContent.includes("HTTP") })
+            .toEqual({ loading: false, listed: true });
+    });
+
     it("INVARIANT: a failed typed search shows the load error, not the earlier connectors as its matches", async () => {
         // Only the typed search fails; the initial fetch and the delayed empty search load the list.
         await shownFor((request) =>
