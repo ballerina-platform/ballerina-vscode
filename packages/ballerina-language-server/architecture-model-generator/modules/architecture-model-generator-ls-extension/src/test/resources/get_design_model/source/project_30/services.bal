@@ -18,6 +18,10 @@ service /agent on new http:Listener(8080) {
         return claimAgent.sendData(conversationId, "chat", string `[case-submitted] ${caseId}`);
     }
 
+    resource function post claims/[string claimId](@http:Payload string claim) returns string|error {
+        return claimAgent.runWithId(claimId, string `claim=${claim}`);
+    }
+
     resource function get conversations/[string id]/state() returns string|error {
         return claimAgent.getResult(id);
     }

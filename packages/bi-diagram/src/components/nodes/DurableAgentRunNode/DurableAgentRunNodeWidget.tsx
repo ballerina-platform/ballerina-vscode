@@ -34,6 +34,7 @@ import {
     LABEL_HEIGHT,
     LABEL_WIDTH,
     LINK_COLOR,
+    CANVAS_BG_COLOR,
     NODE_BG_COLOR,
     NODE_BG_HOVER_COLOR,
     NODE_HOVER_GLOW,
@@ -1461,6 +1462,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                                         fontSize={hasSenders ? "12px" : "14px"}
                                         fontFamily="GilmerRegular"
                                         dominantBaseline="middle"
+                                        style={hasSenders ? { paintOrder: "stroke", stroke: CANVAS_BG_COLOR, strokeWidth: 6, strokeLinejoin: "round" } : undefined}
                                     >
                                         {itemName.length > 20 ? `${itemName.slice(0, 20)}...` : itemName}
                                         <title>{itemName}</title>
