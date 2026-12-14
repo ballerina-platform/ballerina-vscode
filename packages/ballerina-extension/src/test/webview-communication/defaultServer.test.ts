@@ -28,6 +28,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { createWebviewTransportAdapter } from '@wso2/webview-giga-bridge';
+import { WebSocket } from 'ws';
 
 jest.mock('../../BalExtensionContext', () => ({
     extension: { ballerinaExtInstance: { onDownloadProgress: () => ({ dispose: jest.fn() }) } },
@@ -80,9 +81,8 @@ import { DefaultServer } from '../../webview-communication/DefaultServer';
 import { getWizardCapabilities, getWorkspaceSupport } from '../../features/bi/integration-wizard';
 
 type BridgeRequest = { action: string; params?: unknown };
-/** Node's built-in WebSocket client (Node 22+); the test typings do not declare the global. */
-type RawSocket = { onopen: (() => void) | null; onerror: (() => void) | null; close(): void };
-const RawWebSocket: new (url: string) => RawSocket = (globalThis as any).WebSocket;
+/** The `ws` client, not Node's global WebSocket, which Node 20 only has behind a flag. */
+const WebSocketImpl = WebSocket as unknown as typeof globalThis.WebSocket;
 type BridgeResponse = { type: string; action: string; success: boolean; result?: unknown; error?: string } | null;
 
 /**
@@ -160,7 +160,7 @@ describe('DefaultServer websocket bridge', () => {
         ['no token', ''],
     ])('refuses a connection with %s', async (_case, query) => {
         const opened = await new Promise<boolean>((resolve) => {
-            const socket = new RawWebSocket(`ws://${bridge.host}:${bridge.port}/${query}`);
+            const socket = new WebSocket(`ws://${bridge.host}:${bridge.port}/${query}`);
             socket.onopen = () => { socket.close(); resolve(true); };
             socket.onerror = () => resolve(false);
         });
@@ -169,7 +169,7 @@ describe('DefaultServer websocket bridge', () => {
 
     it('accepts the session token', async () => {
         const opened = await new Promise<boolean>((resolve) => {
-            const socket = new RawWebSocket(`ws://${bridge.host}:${bridge.port}/?token=${encodeURIComponent(bridge.token)}`);
+            const socket = new WebSocket(`ws://${bridge.host}:${bridge.port}/?token=${encodeURIComponent(bridge.token)}`);
             socket.onopen = () => { socket.close(); resolve(true); };
             socket.onerror = () => resolve(false);
         });
@@ -182,7 +182,7 @@ describe('DefaultServer websocket bridge', () => {
 
     async function request(message: BridgeRequest): Promise<BridgeResponse> {
         const transport = createWebviewTransportAdapter<BridgeRequest, BridgeResponse>({
-            mode: 'websocket', server: bridge.host, port: bridge.port, token: bridge.token, acquireVsCodeApi: () => undefined,
+            mode: 'websocket', server: bridge.host, port: bridge.port, token: bridge.token, acquireVsCodeApi: () => undefined, WebSocketImpl,
         });
         let timer: NodeJS.Timeout | undefined;
         try {

@@ -38,6 +38,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createWebviewTransportAdapter } from '@wso2/webview-giga-bridge';
+import { WebSocket } from 'ws';
 
 // EXTENSION_BUNDLE points the suite at another build, such as dist/extension.js from a downloaded VSIX.
 const BUNDLE = path.resolve(process.env.EXTENSION_BUNDLE ?? path.join(__dirname, '../../../dist/extension.js'));
@@ -124,6 +125,8 @@ describeBundle('extension bundle: websocket bridge', () => {
             port: bridge.port,
             token: bridge.token,
             acquireVsCodeApi: () => undefined,
+            // The `ws` client, not Node's global WebSocket, which Node 20 only has behind a flag.
+            WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket,
         });
         let timer: NodeJS.Timeout | undefined;
         const timeout = new Promise<never>((_, reject) => {
