@@ -190,6 +190,11 @@ export interface VisualizerLocation {
     serviceType?: string;
     type?: Type;
     addType?: boolean;
+    /**
+     * Identifies one request to open the type creator. A new value is sent with each request, so that a repeated
+     * request reopens the creator on a Types view that is already showing, where `addType` stays `true`.
+     */
+    addTypeRequestId?: number;
     isGraphql?: boolean;
     rootDiagramId?: string;
     metadata?: VisualizerMetadata;

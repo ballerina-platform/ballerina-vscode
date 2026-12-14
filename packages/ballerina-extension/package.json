@@ -1610,7 +1610,7 @@
         "node-fetch": "3.3.2",
         "node-schedule": "2.1.1",
         "portfinder": "1.0.32",
-        "protobufjs": "7.6.5",
+        "protobufjs": "7.6.6",
         "source-map-support": "0.5.21",
         "unzipper": "0.12.5",
         "uuid": "14.0.0",

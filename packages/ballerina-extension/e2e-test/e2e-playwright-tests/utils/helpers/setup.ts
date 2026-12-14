@@ -20,6 +20,7 @@ import { downloadExtensionFromMarketplace, ExtendedPage, Form, startVSCode, swit
 import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
+import * as unzipper from 'unzipper';
 import { execFileSync, execSync } from 'child_process';
 import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
 import { getWebview } from './webview';
@@ -187,12 +188,41 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
+// unzipper reads the zip's central directory, which a download cut short does not have in full.
+// tailSize covers the 22-byte end record plus the longest zip comment (65535 bytes); the default
+// 80 bytes rejects a complete zip whose comment is longer than 58 bytes.
+async function isCompleteZip(file: string): Promise<boolean> {
+    try {
+        await unzipper.Open.file(file, { tailSize: 65557 });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
+// in the folder, so a file left by an interrupted download would otherwise be reused by every later test.
+async function removeIncompleteVsixFiles(folder: string): Promise<void> {
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.vsix'))) {
+        const fullPath = path.join(folder, file);
+        if (!(await isCompleteZip(fullPath))) {
+            console.warn(`Removing incomplete VSIX ${fullPath}`);
+            fs.rmSync(fullPath, { force: true });
+        }
+    }
+}
+
 async function prepareExtensionsForLaunch(profileName: string): Promise<string> {
     fs.mkdirSync(extensionsWorkRoot, { recursive: true });
     fs.mkdirSync(marketplaceExtensionsFolder, { recursive: true });
 
     // Ensure marketplace prerequisite VSIX is available locally.
-    await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    try {
+        await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    } finally {
+        await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    }
 
     const launchExtensionsFolder = path.join(extensionsWorkRoot, profileName);
     if (fs.existsSync(launchExtensionsFolder)) {

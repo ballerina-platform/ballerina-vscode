@@ -338,13 +338,11 @@ jobs:
           name: VSIX
           path: ./
 
-      # shell: bash — the default shell on a Windows runner is pwsh.
       - name: Place VSIX
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p packages/ballerina-extension/vsix
-          unzip -o VSIX.zip -d packages/ballerina-extension/vsix
-          rm VSIX.zip
+          Expand-Archive -Path VSIX.zip -DestinationPath packages/ballerina-extension/vsix -Force
+          Remove-Item VSIX.zip
 
       - name: Setup Rush
         uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
