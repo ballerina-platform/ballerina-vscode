@@ -77,7 +77,8 @@ export class TypeEditorUtils {
             throw error;
         }
         if (title) {
-            await iframe.getByText(title).click();
+            // Exact, so that a tooltip mentioning the title, e.g. "…its own fields.", is not matched too.
+            await iframe.getByText(title, { exact: true }).click();
         }
     }
 
@@ -211,6 +212,11 @@ export class TypeEditorUtils {
                 `original error: ${(error as Error).message}`
             );
         }
+        // The new type's node can appear before its save finishes, and the save closes the type
+        // panel when it does, including a panel this click had just opened. Wait for the saved form to close.
+        // By test id: while the save runs the button reads "Saving...", which a name match would miss.
+        await this.webView.getByTestId('type-create-save').first()
+            .waitFor({ state: 'hidden', timeout: 60000 });
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on this button.
         await addTypeButton.click({ force: true });
@@ -518,6 +524,8 @@ export class TypeEditorUtils {
 
         const saveButton = await this.waitForButton('Save');
         await saveButton.click();
+        // Wait for the saved variable's card, as a user would, before opening another form.
+        await this.webView.getByTestId(`delete-variable-button-${name}`).waitFor({ state: 'visible', timeout: 30000 });
     }
 
     /**

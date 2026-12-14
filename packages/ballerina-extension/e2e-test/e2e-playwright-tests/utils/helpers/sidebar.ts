@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { Page } from "@playwright/test";
 import { ExtendedPage } from "@wso2/playwright-vscode-tester";
 import { BI_INTEGRATOR_LABEL, BI_SIDEBAR_VIEW_ID } from "./constants";
 
@@ -59,4 +60,17 @@ export async function waitForBISidebarTreeView(page: ExtendedPage, timeout: numb
     }
 
     throw new Error(`BI sidebar tree view not found for id '${BI_SIDEBAR_VIEW_ID}'`);
+}
+
+/**
+ * Hovers a project explorer row and clicks one of its inline actions, found by the start of the action's
+ * title (its aria-label), so adding or reordering the row's actions cannot make it click another one.
+ */
+export async function clickTreeItemAction(page: Page, itemName: RegExp, actionTitle: string): Promise<void> {
+    const row = page.getByRole('treeitem', { name: itemName }).first();
+    await row.waitFor({ state: 'visible', timeout: 15000 });
+    await row.hover();
+    const action = row.locator(`a.action-label[aria-label^="${actionTitle}"]`).first();
+    await action.waitFor({ state: 'visible', timeout: 10000 });
+    await action.click();
 }

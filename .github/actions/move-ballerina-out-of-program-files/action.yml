@@ -1,0 +1,20 @@
+name: Move Ballerina out of Program Files
+description: >-
+  Windows only. The MSI installs Ballerina to C:\Program Files\Ballerina, and Run Integration cannot
+  start bal from a path with a space in PowerShell, the default task shell (wso2/product-integrator#2767).
+  The VS Code extension and the Integrator IDE install Ballerina to a path without one, so this moves it
+  to C:\Ballerina, a folder the extension searches, and points PATH and BALLERINA_HOME there. Nothing is
+  left under Program Files to be found. Used by the E2E jobs of e2e-scheduled.yml and reusable-build.yml,
+  after setup-ballerina; the LS tests keep the MSI location.
+runs:
+  using: composite
+  steps:
+    - name: Move Ballerina out of Program Files
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        Move-Item -Path 'C:\Program Files\Ballerina' -Destination 'C:\Ballerina'
+        'C:\Ballerina\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        'BALLERINA_HOME=C:\Ballerina\' | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        & 'C:\Ballerina\bin\bal.bat' version
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

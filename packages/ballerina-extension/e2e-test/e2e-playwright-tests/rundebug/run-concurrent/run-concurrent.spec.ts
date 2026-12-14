@@ -184,7 +184,9 @@ export default function createTests() {
             logStep('Switching to alpha terminal to verify intact output');
             // Switching back to the first run shows its output untouched —
             // starting the second integration did not kill or steal it.
-            await alphaTab.click();
+            // Click the tab's left edge (its terminal icon), not its centre: in a narrow tab list, such as the
+            // 1024x720 Windows runner's, the centre is the inline Rerun Task button, which restarts the run.
+            await alphaTab.click({ position: { x: 10, y: 10 } });
             await terminalWithText(`${ALPHA} started`).waitFor({ timeout: 10000 });
             logStep('Both integrations confirmed alive in dedicated terminals');
         });

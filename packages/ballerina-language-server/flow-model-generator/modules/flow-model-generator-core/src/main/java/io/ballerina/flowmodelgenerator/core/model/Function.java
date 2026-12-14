@@ -21,6 +21,7 @@ package io.ballerina.flowmodelgenerator.core.model;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.flowmodelgenerator.core.DiagnosticHandler;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
+import io.ballerina.tools.text.LineRange;
 
 import java.util.List;
 import java.util.Map;
@@ -36,10 +37,17 @@ import java.util.Map;
  * @param name          Resource path of the function.
  * @param description   Description of the function.
  * @param returnType    Return type of the function.
+ * @param returnTypeName Type signature of the return type of the function.
  * @param isGraphqlId   Whether the return type is a GraphQL ID.
  * @param refs          Type references associated with the return type of the function.
  * @param properties    Properties of the function.
  * @param imports       Imports of the member.
+ * @param graphqlType   GraphQL type of the field the function exposes in SDL notation, set only for the GraphQL
+ *                      type model.
+ * @param graphqlReturnsError Whether the resolver behind that GraphQL field can return an error, which the SDL type
+ *                      cannot show. Set only for the GraphQL type model, and only when true, so it is left out
+ *                      otherwise.
+ * @param codedata      Source location of the function definition, when known.
  * @since 1.0.0
  */
 public record Function(
@@ -51,10 +59,14 @@ public record Function(
         String name,    // TODO: Need a structured schema for resource path
         String description,
         Object returnType,
+        String returnTypeName,
         boolean isGraphqlId,
         List<String> refs,
         Map<String, Property> properties,
-        Map<String, String> imports
+        Map<String, String> imports,
+        String graphqlType,
+        Boolean graphqlReturnsError,
+        Codedata codedata
 ) {
     public enum FunctionKind {
         FUNCTION,
@@ -71,13 +83,17 @@ public record Function(
         private String name;
         private String docs;
         private Object returnType;
+        private String returnTypeName;
         private boolean isGraphqlId;
+        private String graphqlType;
+        private Boolean graphqlReturnsError;
         private List<String> refs;
         private FormBuilder<FunctionBuilder> formBuilder;
         private ModuleInfo moduleInfo;
         private SemanticModel semanticModel;
         private DiagnosticHandler diagnosticHandler;
         Map<String, String> imports;
+        private LineRange lineRange;
 
         public FunctionBuilder() {
         }
@@ -137,8 +153,23 @@ public record Function(
             return this;
         }
 
+        public FunctionBuilder returnTypeName(String returnTypeName) {
+            this.returnTypeName = returnTypeName;
+            return this;
+        }
+
         public FunctionBuilder isGraphqlId(boolean isGraphqlId) {
             this.isGraphqlId = isGraphqlId;
+            return this;
+        }
+
+        public FunctionBuilder graphqlType(String graphqlType) {
+            this.graphqlType = graphqlType;
+            return this;
+        }
+
+        public FunctionBuilder graphqlReturnsError(boolean graphqlReturnsError) {
+            this.graphqlReturnsError = graphqlReturnsError ? Boolean.TRUE : null;
             return this;
         }
 
@@ -152,6 +183,11 @@ public record Function(
             return this;
         }
 
+        public FunctionBuilder lineRange(LineRange lineRange) {
+            this.lineRange = lineRange;
+            return this;
+        }
+
         public FormBuilder<FunctionBuilder> properties() {
             if (this.formBuilder == null) {
                 this.formBuilder = new FormBuilder<>(semanticModel, diagnosticHandler, moduleInfo, this);
@@ -161,9 +197,13 @@ public record Function(
 
         public Function build() {
             return new Function(
-                    accessor, qualifiers, parameters, restParameter, kind, name, docs, returnType, isGraphqlId, refs,
+                    accessor, qualifiers, parameters, restParameter, kind, name, docs, returnType, returnTypeName,
+                    isGraphqlId, refs,
                     formBuilder == null ? null : formBuilder.build(),
-                    imports != null ? Map.copyOf(imports) : null
+                    imports != null ? Map.copyOf(imports) : null,
+                    graphqlType,
+                    graphqlReturnsError,
+                    lineRange == null ? null : new Codedata.Builder<>(null).lineRange(lineRange).build()
             );
         }
     }

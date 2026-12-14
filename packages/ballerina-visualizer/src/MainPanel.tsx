@@ -449,6 +449,7 @@ const MainPanel = () => {
                                     key={remountKey}
                                     selectedTypeId={value?.identifier}
                                     addType={value?.addType}
+                                    addTypeRequestId={value?.addTypeRequestId}
                                     projectPath={value?.projectPath}
                                 />
                             );
@@ -654,6 +655,7 @@ const MainPanel = () => {
                                     fileName={value?.documentUri}
                                     position={value?.position}
                                     isGraphql={value?.isGraphql}
+                                    artifactType={value?.artifactType}
                                 />
                             );
                             break;
@@ -917,6 +919,7 @@ const MainPanel = () => {
                                     isAgentDefinitionConstructor={
                                         value?.artifactType === DIRECTORY_MAP.AGENT_DEFINITION && value?.identifier === "init"
                                     }
+                                    artifactType={value?.artifactType}
                                 />
                             );
                             break;

@@ -65,32 +65,22 @@ jobs:
   E2E:
     name: Run Ballerina e2e Test (${{ matrix.os }} ${{ matrix.group }})
     needs: Prepare
-    timeout-minutes: 60
+    # Windows gets 90: it retries failed tests like Linux, each test there starts a new VS Code
+    # (about 2 minutes), and a retry re-runs the whole serial block. A leg killed by the timeout
+    # uploads no artifact.
+    timeout-minutes: ${{ matrix.os == 'windows' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJson(needs.Prepare.outputs.platforms) }}
         group: ${{ fromJson(needs.Prepare.outputs.groups) }}
-    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    # Playwright cannot install Chromium on ubuntu-latest (26.04) yet, so the Linux leg stays on 24.04.
+    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
     # Windows is observed, not enforced: its legs report into the step summary and the
     # e2e-metrics history but never fail the run or fire the chat notification, so a suite
     # whose Windows pass rate is still unknown cannot redden every scheduled run. Flip this
     # to a plain `false` (or delete it) once that pass rate justifies gating on it.
     continue-on-error: ${{ matrix.os == 'windows' }}
-    env:
-      # Windows only: playwright.config.js retries a failed test twice by default, and the
-      # suite is serial (workers: 1) with a 20-minute per-test timeout. Until the known
-      # Windows blockers are fixed, those retries spend the 60-minute job budget re-running
-      # tests that are failing for a platform reason rather than a flaky one, and a leg
-      # killed by the timeout uploads no artifact at all — so the rollout collects nothing.
-      # Zero retries covers more distinct tests per run, which is the pass rate this phase
-      # is here to measure. Empty on Linux, which leaves the config default of 2 in place.
-      BI_E2E_RETRIES: ${{ matrix.os == 'windows' && '0' || '' }}
-      # playwright.config.js defaults to 'on-first-retry', which captures nothing once
-      # retries are 0. The suite writes its own failure screenshots and session video on
-      # both platforms, but the trace is the one artifact that depends on a retry, so
-      # Windows needs a mode that does not. Empty on Linux, keeping 'on-first-retry'.
-      BI_E2E_TRACE: ${{ matrix.os == 'windows' && 'retain-on-first-failure' || '' }}
     steps:
       # Only affects git's own file operations — here, the recursive submodule checkout,
       # whose nested paths run past the 260-character legacy limit.
@@ -140,6 +130,9 @@ jobs:
         uses: ./.github/actions/setup-ballerina
         with:
           gradlePropertiesRef: nightly
+
+      - name: Move Ballerina out of Program Files
+        uses: ./.github/actions/move-ballerina-out-of-program-files
 
       - name: Run e2e test group
         uses: ./.github/actions/run-e2e-group
@@ -271,7 +264,9 @@ jobs:
 
       - name: Persist run stats
         id: persist
-        if: ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' }}
+        # main only: a manual run on a feature branch must not write to the shared
+        # history or notify the team chat (same condition on Notify on failure below).
+        if: ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -332,7 +327,7 @@ jobs:
           fi
 
       - name: Notify on failure
-        if: ${{ always() && (steps.aggregate.outcome == 'failure' || steps.persist.outcome == 'failure' || needs.E2E.result != 'success' || job.status == 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
+        if: ${{ always() && (steps.aggregate.outcome == 'failure' || steps.persist.outcome == 'failure' || needs.E2E.result != 'success' || job.status == 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' && github.ref == 'refs/heads/main' }}
         uses: ./.github/actions/failure-notification
         with:
           title: "Scheduled E2E Tests Failed"

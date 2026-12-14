@@ -60,6 +60,8 @@ export interface ServiceModel {
     properties?: ConfigProperties;
     functions?: FunctionModel[];
     schemaFunctions?: FunctionModel[];
+    /** TCP only: the service class `onConnect` returns, which holds the connection handlers (onBytes, ...). */
+    connectionServiceClass?: ServiceClassModel;
     codedata?: CodeData;
 }
 
@@ -260,6 +262,12 @@ interface AnnotationCodeDataHints {
     field?: string;
     optional?: boolean;
     value?: string;
+    // On an @ai:AgentTool annotation: whether it gates the tool for approval
+    requiresApproval?: boolean;
+    // On an @ai:AgentTool annotation: the local function its requiresApproval field names
+    approvalFunction?: string;
+    // On an @ai:AgentTool annotation: its requiresApproval value as written
+    requiresApprovalSource?: string;
 }
 
 /**

@@ -24,6 +24,7 @@ import {
     ComponentModel,
     ComponentModelDeprecated,
     Member,
+    Type,
     TypeFunctionModel
 } from '@wso2/ballerina-core';
 import { EntityFactory, EntityLinkFactory, EntityPortFactory } from '../components/entity-relationship';
@@ -230,20 +231,42 @@ export function focusToNode(node: NodeModel, currentZoomLevel: number, diagramEn
 
 export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
 
+    // An optional field (`T name?`) can be left out of its record, which says nothing of its type: the field's name
+    // shows that, not its type.
     const type = 'returnType' in attr ? attr.returnType : (attr as Member).type;
-    const isOptional = 'optional' in attr && attr.optional;
 
-    if (typeof type === 'string') {
-        return isOptional ? `${type}|()` : type;
+    // Prefer the type signature the LS computed. The labels below are only derived for an older LS that does not
+    // send it.
+    const typeName = 'returnType' in attr ? attr.returnTypeName : (attr as Member).typeName;
+    if (typeName) {
+        return typeName;
     }
 
-    const formatUnionType = (types: string[]): string => types.join('|');
+    if (!type) {
+        return '';
+    }
+
+    if (typeof type === 'string') {
+        return type;
+    }
+
+    // A union with nil is shown as written, `T?`, rather than as `T|()`. The `?` is grouped with what it decorates
+    // when it would otherwise bind to a part of it: a member of a union or an intersection, or a function's return.
+    const formatUnionType = (types: string[]): string => {
+        const values = types.filter((t) => t !== '()');
+        if (values.length === 0 || values.length === types.length) {
+            return types.join('|');
+        }
+        const value = values.join('|');
+        const isCompound = /[|&]/.test(value) || /^((isolated|transactional)\s+)*function\b/.test(value);
+        return isCompound ? `(${value})?` : `${value}?`;
+    };
 
     // Get base type representation based on node kind
     const getTypeString = (members: Member[]): string => {
         const memberTypes = members.map(member => {
             if (typeof member.type === 'string') {
-                return member.optional ? `${member.type}|()` : member.type;
+                return member.type;
             }
             return getAttributeType(member);
         });
@@ -253,9 +276,10 @@ export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
             case 'ARRAY':
                 const elementType = memberTypes[0];
                 const elementMember = members[0];
-                // Check if the immediate child is a union type
+                // A union element is grouped, unless its nil made it a `T?`, to which the `[]` already binds as a whole
                 const isUnionType = typeof elementMember.type === 'object' && elementMember.type.codedata.node === 'UNION';
-                baseType = isUnionType ? `(${elementType})[]` : `${elementType}[]`;
+                const isNilable = isUnionType && (elementMember.type as Type).members.some((m) => m.type === '()');
+                baseType = isUnionType && !isNilable ? `(${elementType})[]` : `${elementType}[]`;
                 break;
             case 'UNION':
                 baseType = formatUnionType(memberTypes);
@@ -272,7 +296,8 @@ export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
                     : `table<${tableType}>`;
                 break;
             case 'STREAM':
-                baseType = `stream<${[...members].reverse().join(',')}>`;
+                // The language server lists the value type, then the completion type if one is declared.
+                baseType = `stream<${memberTypes.join(', ')}>`;
                 break;
             case 'FUTURE':
                 baseType = `future<${memberTypes[0] || ''}>`;
@@ -281,13 +306,13 @@ export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
                 baseType = `typedesc<${memberTypes[0] || ''}>`;
                 break;
             case 'TUPLE':
-                baseType = `[${[...members].reverse().join(',')}]`;
+                // The language server lists tuple members in declaration order.
+                baseType = `[${memberTypes.join(', ')}]`;
                 break;
             case 'RECORD':
-                const recordMembers = [...members].reverse().map(member => {
-                    const memberType = typeof member.type === 'string' ? member.type : getAttributeType(member);
-                    return `${memberType} ${member.name}`;
-                });
+                const recordMembers = members.map((member, i) =>
+                    `${memberTypes[i]} ${member.name}${member.optional ? '?' : ''}`
+                );
                 baseType = `record {${recordMembers.join(', ')}}`;// TODO: Verify anonymous records representation
                 break;
             case 'ERROR':
@@ -297,8 +322,162 @@ export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
                 baseType = type.name || 'unknown';
         }
 
-        return isOptional ? `${baseType}|()` : baseType;
+        return baseType;
     };
 
     return getTypeString(type.members);
+};
+
+// The text a type label shows in place of an inline record's fields.
+const INLINE_RECORD_LABEL = 'record {…}';
+
+const IDENTIFIER_CHAR = /[\w']/;
+
+/** Returns the index just past the string literal opening at `start`, or `start` if none opens there. */
+const skipStringLiteral = (text: string, start: number): number => {
+    if (text[start] !== '"') {
+        return start;
+    }
+    let i = start + 1;
+    while (i < text.length && text[i] !== '"') {
+        i += text[i] === '\\' ? 2 : 1;
+    }
+    return i + 1;
+};
+
+/** Returns the index of the `{` of an inline record whose `record` keyword starts at `start`, or -1. */
+const recordBraceAt = (text: string, start: number): number => {
+    if (!text.startsWith('record', start) || (start > 0 && IDENTIFIER_CHAR.test(text[start - 1]))) {
+        return -1;
+    }
+    let i = start + 'record'.length;
+    while (i < text.length && /\s/.test(text[i])) {
+        i++;
+    }
+    return text[i] === '{' ? i : -1;
+};
+
+/** Returns the index of the `}` that closes the `{` at `open`, or the end of the text if it is never closed. */
+const closingBrace = (text: string, open: number): number => {
+    let depth = 0;
+    let i = open;
+    while (i < text.length) {
+        if (text[i] === '"') {
+            i = skipStringLiteral(text, i);
+            continue;
+        }
+        if (text[i] === '{') {
+            depth++;
+        } else if (text[i] === '}' && --depth === 0) {
+            return i;
+        }
+        i++;
+    }
+    return text.length - 1;
+};
+
+/**
+ * Whether a type label holds an inline (anonymous) record, such as `record {|string id;|}[]`. A record named by a
+ * type definition is referred to by its name and does not count.
+ */
+export const hasInlineRecord = (typeLabel: string): boolean => {
+    for (let i = 0; i < typeLabel.length; i++) {
+        if (typeLabel[i] === '"') {
+            i = skipStringLiteral(typeLabel, i) - 1;
+        } else if (recordBraceAt(typeLabel, i) !== -1) {
+            return true;
+        }
+    }
+    return false;
+};
+
+/**
+ * Shortens each inline record in a type label to `record {…}`, keeping what is written around it, so that
+ * `record {|string id; record {|int n;|} data;|}[]` reads `record {…}[]`. The full type goes in a tooltip.
+ */
+export const abbreviateInlineRecords = (typeLabel: string): string => {
+    let result = '';
+    let i = 0;
+    while (i < typeLabel.length) {
+        if (typeLabel[i] === '"') {
+            const end = skipStringLiteral(typeLabel, i);
+            result += typeLabel.slice(i, end);
+            i = end;
+            continue;
+        }
+        const open = recordBraceAt(typeLabel, i);
+        if (open !== -1) {
+            result += INLINE_RECORD_LABEL;
+            i = closingBrace(typeLabel, open) + 1;
+            continue;
+        }
+        result += typeLabel[i];
+        i++;
+    }
+    return result;
+};
+
+/**
+ * Lays out a type label over several lines, one field of each inline record per line, indented by how deeply the
+ * record is nested. Separators inside other brackets, such as those of a `map<…>` or a tuple, stay on their line.
+ */
+export const formatInlineRecords = (typeLabel: string, indent = '    '): string => {
+    // An open bracket of each kind still unclosed, innermost last: `record` for an inline record's brace.
+    const brackets: ('record' | 'other')[] = [];
+    let depth = 0;
+    let result = '';
+    const newLine = () => {
+        result = result.trimEnd() + '\n' + indent.repeat(depth);
+    };
+    const skipSpaces = (from: number): number => {
+        let i = from;
+        while (i < typeLabel.length && /\s/.test(typeLabel[i])) {
+            i++;
+        }
+        return i;
+    };
+
+    let i = 0;
+    while (i < typeLabel.length) {
+        const char = typeLabel[i];
+        const inRecord = brackets[brackets.length - 1] === 'record';
+        if (char === '"') {
+            const end = skipStringLiteral(typeLabel, i);
+            result += typeLabel.slice(i, end);
+            i = end;
+            continue;
+        }
+        const open = recordBraceAt(typeLabel, i);
+        if (open !== -1) {
+            const sealed = typeLabel[open + 1] === '|';
+            result += sealed ? 'record {|' : 'record {';
+            brackets.push('record');
+            depth++;
+            newLine();
+            i = skipSpaces(open + (sealed ? 2 : 1));
+            continue;
+        }
+        if (inRecord && (char === '}' || (char === '|' && typeLabel[i + 1] === '}'))) {
+            brackets.pop();
+            depth--;
+            newLine();
+            result += char === '|' ? '|}' : '}';
+            i += char === '|' ? 2 : 1;
+            continue;
+        }
+        if (inRecord && (char === ';' || char === ',')) {
+            result += char;
+            newLine();
+            i = skipSpaces(i + 1);
+            continue;
+        }
+        if ('{<[('.includes(char)) {
+            brackets.push('other');
+        } else if ('}>])'.includes(char)) {
+            brackets.pop();
+        }
+        result += char;
+        i++;
+    }
+    return result.trimEnd();
 };

@@ -122,6 +122,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     ServiceClassModelResponse,
     ServiceClassSourceRequest,
     SignatureHelpRequest,
@@ -215,6 +216,9 @@ import {
     getSignatureHelp,
     getSimpleTypeOfExpression,
     getSourceCode,
+    getConnectionConfigurables,
+    ConnectionConfigurablesRequest,
+    ConnectionConfigurablesResponse,
     getType,
     getTypeFromJson,
     getTypes,
@@ -262,6 +266,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     getSourceCode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
         return this._messenger.sendRequest(getSourceCode, HOST_EXTENSION, params);
+    }
+
+    getConnectionConfigurables(params: ConnectionConfigurablesRequest): Promise<ConnectionConfigurablesResponse> {
+        return this._messenger.sendRequest(getConnectionConfigurables, HOST_EXTENSION, params);
     }
 
     deleteFlowNode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
@@ -400,7 +408,7 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendNotification(openReadme, HOST_EXTENSION, params);
     }
 
-    renameIdentifier(params: RenameIdentifierRequest): Promise<void> {
+    renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
         return this._messenger.sendRequest(renameIdentifier, HOST_EXTENSION, params);
     }
 

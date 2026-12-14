@@ -19,7 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { debounce } from "lodash";
 import { DIAGRAM_REFRESH_DEBOUNCE_MS } from "../BI/diagramRefreshDebounce";
-import { VisualizerLocation, NodePosition, Type, EVENT_TYPE, MACHINE_VIEW, TypeNodeKind, Member } from "@wso2/ballerina-core";
+import { VisualizerLocation, NodePosition, Type, EVENT_TYPE, MACHINE_VIEW, TypeNodeKind, Member, TypeFunctionModel } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { TypeDiagram as TypeDesignDiagram } from "@wso2/type-diagram";
 import { Button, Codicon, ProgressRing, ThemeColors, View, ViewContent } from "@wso2/ui-toolkit";
@@ -40,6 +40,7 @@ export const Title: React.FC<any> = styled.div`
 interface TypeDiagramProps {
     selectedTypeId?: string;
     addType?: boolean;
+    addTypeRequestId?: number;
     projectPath?: string;
 }
 
@@ -53,7 +54,7 @@ interface TypeEditorState {
 const MAX_TYPES_FOR_FULL_VIEW = 80;
 
 export function TypeDiagram(props: TypeDiagramProps) {
-    const { selectedTypeId, addType, projectPath } = props;
+    const { selectedTypeId, addType, addTypeRequestId, projectPath } = props;
     const { rpcClient } = useRpcContext();
     const commonRpcClient = rpcClient.getCommonRpcClient();
     const [visualizerLocation, setVisualizerLocation] = React.useState<VisualizerLocation>();
@@ -68,8 +69,8 @@ export function TypeDiagram(props: TypeDiagramProps) {
         editingType: undefined,
     });
 
-    const createNewType = (): Type => ({
-        name: "",
+    const createNewType = (name?: string): Type => ({
+        name: name || "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -171,14 +172,43 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
+    // Bumped for each fresh New Type form, so that a form already open as New Type remounts and drops its draft
+    const [newTypeFormId, setNewTypeFormId] = useState(0);
+
+    // Shows a fresh New Type form: replaces a type being edited or a New Type draft, and drops nested inline type forms.
+    const openNewTypeForm = () => {
+        setNewTypeFormId((prev) => prev + 1);
+        setTypeEditorState((prevState) => ({
+            ...prevState,
+            editingTypeId: undefined,
+            editingType: undefined,
+            isTypeCreatorOpen: true,
+        }));
+        setStack([{
+            isDirty: false,
+            type: undefined
+        }]);
+        setRefetchStates([false]);
+    };
+
+    // Request ids this view has acted on. Back can return to an earlier entry of this view with an older request id,
+    // and a re-render can carry the request already handled; neither should open the creator again.
+    const handledAddTypeRequestIds = useRef(new Set<number>());
+
+    // A request opens the New Type form, as the Add Type button does. Closing the creator leaves `addType` set, so a
+    // repeated request on this view only differs by its request id.
     useEffect(() => {
-        if (addType) {
-            setTypeEditorState((prevState) => ({
-                ...prevState,
-                isTypeCreatorOpen: true,
-            }));
+        if (!addType) {
+            return;
         }
-    }, [addType]);
+        if (addTypeRequestId !== undefined) {
+            if (handledAddTypeRequestIds.current.has(addTypeRequestId)) {
+                return;
+            }
+            handledAddTypeRequestIds.current.add(addTypeRequestId);
+        }
+        openNewTypeForm();
+    }, [addType, addTypeRequestId]);
 
     useEffect(() => {
         if (rpcClient) {
@@ -286,7 +316,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
             replaceTop(currentTop);
         }
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });
@@ -355,12 +385,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
     };
 
     const addNewType = async () => {
-        setTypeEditorState((prevState) => ({
-            ...prevState,
-            editingTypeId: undefined,
-            editingType: undefined,
-            isTypeCreatorOpen: true,
-        }));
+        openNewTypeForm();
     };
 
     const handleOnGoToSource = (node: Type) => {
@@ -375,6 +400,51 @@ export function TypeDiagram(props: TypeDiagramProps) {
         };
 
         rpcClient.getCommonRpcClient().goToSource({ position: targetPosition, fileName: node.codedata.lineRange?.fileName });
+    };
+
+    // A class method opens its flow diagram. The type model carries no source ranges, so the method is looked up in
+    // the class model, the one the class designer opens methods from.
+    const handleOpenFunction = async (node: Type, func: TypeFunctionModel) => {
+        const lineRange = node.codedata?.lineRange;
+        if (!rpcClient || !lineRange) {
+            return;
+        }
+        try {
+            const filePath = (await rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: [lineRange.fileName] })).filePath;
+            const { model, errorMsg } = await rpcClient.getBIDiagramRpcClient().getServiceClassModel({
+                filePath,
+                codedata: { lineRange: { startLine: lineRange.startLine, endLine: lineRange.endLine } },
+                context: "TYPE_DIAGRAM",
+            });
+            if (errorMsg) {
+                console.error(`Failed to load class ${node.name} (${filePath}) to open ${func.name}: ${errorMsg}`);
+                return;
+            }
+            const method = model?.functions?.find((candidate) => candidate.name?.value === func.name);
+            const methodRange = method?.codedata?.lineRange;
+            if (!methodRange) {
+                // Unresolved (e.g. the source moved on since the diagram was drawn): the class itself still opens.
+                await onTypeEdit(node.name);
+                return;
+            }
+            const { startLine, endLine } = methodRange;
+            await rpcClient.getVisualizerRpcClient().openView({
+                type: EVENT_TYPE.OPEN_VIEW,
+                location: {
+                    position: {
+                        startLine: startLine.line,
+                        startColumn: startLine.offset,
+                        endLine: endLine.line,
+                        endColumn: endLine.offset,
+                    },
+                    type: node,
+                    identifier: method.name.value,
+                    documentUri: filePath,
+                },
+            });
+        } catch (error) {
+            console.error(`Failed to open ${func.name} of class ${node.name} (${lineRange.fileName}):`, error);
+        }
     };
 
     const onTypeEdit = async (typeId: string) => {
@@ -561,6 +631,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                     updateFocusedNodeId={onFocusedNodeIdChange}
                     showProblemPanel={showProblemPanel}
                     goToSource={handleOnGoToSource}
+                    onFunctionOpen={handleOpenFunction}
                     onTypeEdit={onTypeEdit}
                     onTypeDelete={onTypeDelete}
                     verifyTypeDelete={verifyTypeDelete}
@@ -616,7 +687,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                     onClose={onTypeEditorClosed}
                 >
                     <FormTypeEditor
-                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? 'new-type'}
+                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? `new-type-${newTypeFormId}`}
                         type={findSelectedType(typeEditorState.editingTypeId)}
                         newType={typeEditorState.editingTypeId ? false : true}
                         onTypeChange={onTypeChange}
