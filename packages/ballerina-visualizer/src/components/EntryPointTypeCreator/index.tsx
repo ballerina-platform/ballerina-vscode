@@ -204,7 +204,6 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         });
     }
 
-    // A type created from a field that names it starts with that name.
     const createNewType = (name?: string): Type => ({
         name: name || "NewType",
         members: [] as Member[],

@@ -69,7 +69,6 @@ export function TypeDiagram(props: TypeDiagramProps) {
         editingType: undefined,
     });
 
-    // A type created from a field that names it starts with that name.
     const createNewType = (name?: string): Type => ({
         name: name || "",
         members: [] as Member[],
