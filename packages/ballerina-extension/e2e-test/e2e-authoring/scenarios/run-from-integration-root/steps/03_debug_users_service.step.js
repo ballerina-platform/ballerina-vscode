@@ -3,7 +3,7 @@
   // own overview.
   await window.locator('.debug-toolbar a[aria-label^="Stop"], .debug-toolbar a[aria-label^="Disconnect"]').first().click({ timeout: 3000 }).catch(() => {});
   await palette('Terminal: Kill All Terminals');
-  console.log(`RESULT stopped=${await waitForDown('http://localhost:9097/users')}`);
+  console.log(`RESULT stopped=${await waitForDown('http://127.0.0.1:9097/users')}`);
 
   await openIntegrationOverview('users_service');
   const debugButton = window.locator('ul.actions-container[role="toolbar"] li.action-item a[role="button"][aria-label="Debug Integration"]').first();
@@ -16,6 +16,6 @@
     await window.waitForTimeout(500);
     await window.keyboard.press('Enter');
   }
-  const res = await waitForEndpoint('http://localhost:9097/users', 180000);
+  const res = await waitForEndpoint('http://127.0.0.1:9097/users', 180000);
   console.log(`RESULT status=${res.status} body=${String(res.body).slice(0, 300)}`);
 }

@@ -30,7 +30,8 @@ const RUN_BUTTON_SELECTOR = 'ul.actions-container[role="toolbar"] li.action-item
 // workspace root (product-integrator#2491).
 const WORKSPACE_TEMPLATE = path.join(__dirname, '..', '..', 'data', 'run_from_integration_root_workspace');
 const USERS_SERVICE = 'users_service';
-const USERS_URL = 'http://localhost:9097/users';
+// 127.0.0.1, not localhost: localhost can resolve to ::1 while the listener binds IPv4.
+const USERS_URL = 'http://127.0.0.1:9097/users';
 
 interface Response { status: number; body: string }
 
@@ -40,9 +41,15 @@ function get(url: string): Promise<Response | undefined> {
             let body = '';
             res.on('data', (chunk) => body += chunk);
             res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+            // A response cut off by the timeout below emits error or aborted, not end.
+            res.on('error', () => resolve(undefined));
+            res.on('aborted', () => resolve(undefined));
         });
         req.on('error', () => resolve(undefined));
-        req.setTimeout(3000, () => req.destroy());
+        req.setTimeout(3000, () => {
+            req.destroy();
+            resolve(undefined);
+        });
     });
 }
 
@@ -102,7 +109,10 @@ async function openIntegrationOverview(name: string) {
 
 async function openWorkspaceOverview() {
     logStep('Opening the workspace overview');
-    await page.page.locator('a.action-label[aria-label="Open Overview"]').first().click({ force: true });
+    // Integration rows have their own "Open Overview" inline action, present in the DOM even
+    // when hidden, so skip anything inside a tree row to get the view title bar's action.
+    await page.page.locator('xpath=//a[contains(@class, "action-label") and @aria-label="Open Overview"'
+        + ' and not(ancestor::*[contains(@class, "monaco-list-row")])]').first().click({ force: true });
     await page.page.waitForTimeout(2500);
 }
 
@@ -149,6 +159,8 @@ export default function createTests() {
             await toggleNotifications(false);
             await waitForWorkspaceTree();
             await openIntegrationOverview(USERS_SERVICE);
+            // A users_service left running by an earlier attempt would answer /users by itself.
+            await waitForStopped(USERS_URL, 30000);
             await runUsersService(false);
             await expectFileReadFromIntegrationRoot();
         });

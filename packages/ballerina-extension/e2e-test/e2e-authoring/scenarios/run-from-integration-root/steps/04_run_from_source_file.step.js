@@ -3,7 +3,7 @@
   // with VS Code's Run Without Debugging, which uses the workspace launch.json.
   await window.locator('.debug-toolbar a[aria-label^="Stop"], .debug-toolbar a[aria-label^="Disconnect"]').first().click({ timeout: 3000 }).catch(() => {});
   await palette('Terminal: Kill All Terminals');
-  console.log(`RESULT stopped=${await waitForDown('http://localhost:9097/users')}`);
+  console.log(`RESULT stopped=${await waitForDown('http://127.0.0.1:9097/users')}`);
 
   await window.keyboard.press('Meta+P');
   const input = window.locator('.quick-input-widget input').first();
@@ -19,7 +19,7 @@
     console.log(`RESULT picker rows=${JSON.stringify(rows)}`);
     await window.keyboard.press('Enter');
   }
-  const res = await waitForEndpoint('http://localhost:9097/users', 180000);
+  const res = await waitForEndpoint('http://127.0.0.1:9097/users', 180000);
   console.log(`RESULT status=${res.status} body=${String(res.body).slice(0, 300)}`);
   const term = await window.locator('.terminal-wrapper .xterm-rows').last().innerText().catch(() => '');
   console.log(`RESULT terminal=${term.replace(/\s+/g, ' ').slice(0, 400)}`);

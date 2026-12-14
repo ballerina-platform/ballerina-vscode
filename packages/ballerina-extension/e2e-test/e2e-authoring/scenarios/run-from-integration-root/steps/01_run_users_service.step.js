@@ -28,6 +28,6 @@
     await window.waitForTimeout(500);
     await window.keyboard.press('Enter');
   }
-  const res = await waitForEndpoint('http://localhost:9097/users', 120000);
+  const res = await waitForEndpoint('http://127.0.0.1:9097/users', 120000);
   console.log(`RESULT status=${res.status} body=${String(res.body).slice(0, 300)}`);
 }

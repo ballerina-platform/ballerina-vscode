@@ -19,7 +19,7 @@
     return false;
   };
   await palette('Terminal: Kill All Terminals');
-  console.log(`RESULT stopped=${await waitForDown('http://localhost:9097/users')}`);
+  console.log(`RESULT stopped=${await waitForDown('http://127.0.0.1:9097/users')}`);
 
   // The view's title action opens the workspace overview.
   await window.locator('a.action-label[aria-label="Open Overview"]').first().click({ force: true });
@@ -38,6 +38,6 @@
   } else {
     console.log('RESULT no picker');
   }
-  const res = await waitForEndpoint('http://localhost:9097/users', 120000);
+  const res = await waitForEndpoint('http://127.0.0.1:9097/users', 120000);
   console.log(`RESULT status=${res.status} body=${String(res.body).slice(0, 300)}`);
 }
