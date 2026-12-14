@@ -327,6 +327,15 @@ async function closeVSCodeBeforeWipe(): Promise<void> {
         });
     if (!closed && electronPid) {
         killProcessTree(electronPid, descendants(electronPid));
+        // killProcessTree takes the root itself only on Windows, and the handles are cleared below,
+        // so the global teardown can no longer kill it.
+        if (process.platform !== 'win32') {
+            try {
+                process.kill(electronPid, 'SIGKILL');
+            } catch {
+                // already gone
+            }
+        }
     }
     reapAllProcessesSeenUnderVSCode();
     vscode = undefined;
