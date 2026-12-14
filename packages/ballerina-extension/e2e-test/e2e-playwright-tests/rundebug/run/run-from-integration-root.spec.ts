@@ -19,7 +19,7 @@ import { expect, test } from '@playwright/test';
 import * as http from 'http';
 import * as path from 'path';
 import { initTest, logStep, page, stopAllRunningIntegrations, toggleNotifications } from '../../utils/helpers';
-import { waitForBISidebarTreeView } from '../../utils/helpers/sidebar';
+import { waitForWorkspaceTree } from '../../utils/helpers/sidebar';
 import { ProjectExplorer } from '../../utils/pages';
 
 const RUN_BUTTON_SELECTOR = 'ul.actions-container[role="toolbar"] li.action-item a[role="button"][aria-label="Run Integration"]';
@@ -77,19 +77,6 @@ async function waitForStopped(url: string, timeoutMs: number) {
     }
 }
 
-async function waitForWorkspaceTree() {
-    logStep('Waiting for the BI sidebar and workspace tree');
-    await page.page.keyboard.press('Escape').catch(() => undefined);
-    const gitPrompt = page.page.locator('.notification-toast-container', { hasText: 'git repository was found' });
-    if (await gitPrompt.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await gitPrompt.getByRole('button', { name: 'Never' }).click().catch(() => undefined);
-    }
-    await waitForBISidebarTreeView(page, 60000);
-    const projectExplorer = new ProjectExplorer(page.page);
-    await projectExplorer.init().catch(() => undefined);
-    await page.page.locator(ProjectExplorer.treeItemSelector(USERS_SERVICE)).first().waitFor({ timeout: 90000 });
-}
-
 // Opens the integration's own overview through its row's "Show Visualizer"
 // action, so Run targets that integration.
 async function openIntegrationOverview(name: string) {
@@ -140,7 +127,7 @@ async function expectFileReadFromIntegrationRoot() {
     const res = await waitForResponse(USERS_URL, 120000);
     expect(res, 'users_service did not start').toBeDefined();
     // 500 means resources/data/users.json was resolved against another folder.
-    expect(res!.status).toBe(200);
+    expect(res!.status, res!.body).toBe(200);
     expect(JSON.parse(res!.body)).toEqual([{ id: 1, name: 'Alice' }, { id: 2, name: 'Bob' }]);
 }
 
@@ -157,7 +144,7 @@ export default function createTests() {
 
         test('Run from the integration overview starts in the integration folder', async () => {
             await toggleNotifications(false);
-            await waitForWorkspaceTree();
+            await waitForWorkspaceTree(page, USERS_SERVICE);
             await openIntegrationOverview(USERS_SERVICE);
             // A users_service left running by an earlier attempt would answer /users by itself.
             await waitForStopped(USERS_URL, 30000);

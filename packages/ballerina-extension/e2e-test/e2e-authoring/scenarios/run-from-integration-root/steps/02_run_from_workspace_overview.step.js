@@ -21,8 +21,10 @@
   await palette('Terminal: Kill All Terminals');
   console.log(`RESULT stopped=${await waitForDown('http://127.0.0.1:9097/users')}`);
 
-  // The view's title action opens the workspace overview.
-  await window.locator('a.action-label[aria-label="Open Overview"]').first().click({ force: true });
+  // The view's title action opens the workspace overview. Integration rows have their own
+  // "Open Overview" inline action, present in the DOM even when hidden, so skip tree rows.
+  await window.locator('xpath=//a[contains(@class, "action-label") and @aria-label="Open Overview"'
+    + ' and not(ancestor::*[contains(@class, "monaco-list-row")])]').first().click({ force: true });
   await window.waitForTimeout(3000);
 
   const runButton = window.locator('ul.actions-container[role="toolbar"] li.action-item a[role="button"][aria-label="Run Integration"]').first();
