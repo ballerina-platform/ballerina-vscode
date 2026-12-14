@@ -24,7 +24,6 @@
 
 const fs = require('fs');
 const Module = require('module');
-const os = require('os');
 const path = require('path');
 
 const bundle = path.resolve(process.argv[2]);
@@ -68,7 +67,8 @@ process.on('uncaughtException', (error) => {
     process.exit(1);
 });
 
-const storage = { fsPath: os.tmpdir() };
+// The test points HOME at a throwaway directory; keep activation's storage in it too.
+const storage = { fsPath: process.env.HOME };
 const context = new Proxy({
     subscriptions: [],
     extensionPath: path.dirname(path.dirname(bundle)),
