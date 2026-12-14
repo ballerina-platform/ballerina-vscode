@@ -38,13 +38,6 @@ const VALUE = /^([ \t]*[\w.]+[ \t]*=[ \t]*)("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^
 
 const LOG = '[WorkflowManagement]';
 
-// The language server has already written the import into main.bal by the time this runs, so a
-// Config.toml this editor leaves alone is a half-applied change: say so rather than letting the
-// checkbox flip back with the reason in a console nobody is looking at.
-function reportUnchanged(reason: string, assignment: string): void {
-    reportManualEdit('Workflow management', reason, assignment, TABLE);
-}
-
 function reportManualEdit(subject: string, reason: string, assignment: string, table: string): string {
     const message = `${subject}: ${reason}. Set ${assignment} under [${table}] in Config.toml by hand.`;
     console.error(`${LOG} ${message}`);
@@ -145,7 +138,8 @@ type Toml = Record<string, any>;
 function withRestKey(original: string, key: string, value: boolean | undefined, assignment: string): string {
     const before = parseToml(original);
     if (before === undefined) {
-        reportUnchanged('Config.toml could not be parsed, so it was left unchanged', assignment);
+        reportManualEdit('Workflow management', 'Config.toml could not be parsed, so it was left unchanged',
+            assignment, TABLE);
         return original;
     }
 
@@ -177,7 +171,8 @@ function withRestKey(original: string, key: string, value: boolean | undefined, 
         expected = false;
     }
     if (!expected) {
-        reportUnchanged(`Config.toml declares ${TABLE} in a form this editor does not rewrite`, assignment);
+        reportManualEdit('Workflow management', `Config.toml declares ${TABLE} in a form this editor does not rewrite`,
+            assignment, TABLE);
         return original;
     }
     return updated;

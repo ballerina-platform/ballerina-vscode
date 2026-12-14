@@ -46,6 +46,7 @@ import io.ballerina.tools.text.LineRange;
 import org.eclipse.lsp4j.TextEdit;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -407,6 +408,7 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
     // Each resource with the signature it is matched on in an existing service.
     private static List<DurableHttpResources.Resource> resources(AgentTriggerContext context) {
         Function shaped = context.initForm().getResource();
+        DurableHttpResources.requestIdVariable(context).ifPresent(variable -> dropPathParameter(shaped, variable));
         if (context.isDurable() && !context.isEventTrigger()) {
             String prompt = durablePrompt(context, shaped);
             return durableResources(context, shaped).stream()
@@ -486,7 +488,7 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
                 + "|error " : shapedHeader(context, shaped);
         DurableHttpResources.Instance resolved = DurableHttpResources.instance(context, shaped,
                 DurableHttpResources.PATH_PARAMETER, shaped == null ? EVENT_PATH_PARAMETERS : pathParameters(shaped));
-        header = withAddedParameter(header, resolved.addedParameter());
+        header = DurableHttpResources.withParameter(header, resolved.addedParameter());
         String instance = resolved.expression();
         String sendData = "%s.sendData(%s, \"%s\", %s)".formatted(context.agentVarName(), instance,
                 context.eventChannel(), dataExpression(shaped));
@@ -506,19 +508,8 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
                 .replace("{{sendData}}", sendData);
     }
 
-    private static String withAddedParameter(String header, String added) {
-        if (added == null) {
-            return header;
-        }
-        int open = header.indexOf('(');
-        int close = parametersEnd(header);
-        return header.substring(0, open)
-                + DurableHttpResources.withParameter(header.substring(open, close + 1), added)
-                + header.substring(close + 1);
-    }
-
     // The closing parenthesis of a signature's parameter list.
-    private static int parametersEnd(String signature) {
+    static int parametersEnd(String signature) {
         int returns = signature.lastIndexOf(") returns ");
         return returns < 0 ? signature.lastIndexOf(')') : returns;
     }
@@ -698,6 +689,22 @@ public class HttpAgentTriggerChannel implements AgentTriggerChannel {
             parameters.add(new HandlerParameter(type, name, true));
         }
         return parameters;
+    }
+
+    // The ID now comes from a query or header of the same name, so a path parameter would declare it twice.
+    private static void dropPathParameter(Function shaped, String variable) {
+        if (shaped == null || shaped.getName() == null) {
+            return;
+        }
+        String kept = Arrays.stream(resourcePath(shaped).split("/"))
+                .filter(segment -> !isPathParameterNamed(segment, variable))
+                .collect(Collectors.joining("/"));
+        shaped.getName().setValue(kept.isEmpty() ? "." : kept);
+    }
+
+    private static boolean isPathParameterNamed(String segment, String variable) {
+        Matcher matcher = PATH_PARAM.matcher(segment.strip());
+        return matcher.matches() && matcher.group(2).equals(variable);
     }
 
     static List<HandlerParameter> pathParameters(Function shaped) {

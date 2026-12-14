@@ -214,18 +214,20 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
     }
 
     public static Optional<TextEdit> chatEventEdit(ModulePartNode root, String agentVarName) {
-        return root.members().stream()
-                .filter(ModuleVariableDeclarationNode.class::isInstance)
-                .map(ModuleVariableDeclarationNode.class::cast)
-                .filter(decl -> declares(decl, agentVarName))
-                .findFirst()
-                .flatMap(ModuleVariableDeclarationNode::initializer)
-                .flatMap(AgentTriggerServiceBuilder::agentConfig)
-                .flatMap(AgentTriggerServiceBuilder::declareChatEvent);
+        return agentConfigOf(List.of(root), agentVarName).flatMap(AgentTriggerServiceBuilder::declareChatEvent);
     }
 
     /** The {@code inputType} the agent's declaration sets, as source text. */
     static Optional<String> declaredInputType(List<ModulePartNode> roots, String agentVarName) {
+        return agentConfigOf(roots, agentVarName)
+                .flatMap(config -> field(config, INPUT_TYPE_FIELD))
+                .flatMap(SpecificFieldNode::valueExpr)
+                .map(value -> value.toSourceCode().strip())
+                .filter(type -> !type.isEmpty() && !"json".equals(type));
+    }
+
+    private static Optional<MappingConstructorExpressionNode> agentConfigOf(List<ModulePartNode> roots,
+                                                                         String agentVarName) {
         return roots.stream()
                 .flatMap(root -> root.members().stream())
                 .filter(ModuleVariableDeclarationNode.class::isInstance)
@@ -233,11 +235,7 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
                 .filter(decl -> declares(decl, agentVarName))
                 .findFirst()
                 .flatMap(ModuleVariableDeclarationNode::initializer)
-                .flatMap(AgentTriggerServiceBuilder::agentConfig)
-                .flatMap(config -> field(config, INPUT_TYPE_FIELD))
-                .flatMap(SpecificFieldNode::valueExpr)
-                .map(value -> value.toSourceCode().strip())
-                .filter(type -> !type.isEmpty() && !"json".equals(type));
+                .flatMap(AgentTriggerServiceBuilder::agentConfig);
     }
 
     private static boolean declares(ModuleVariableDeclarationNode decl, String varName) {

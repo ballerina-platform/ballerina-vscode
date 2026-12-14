@@ -2409,6 +2409,46 @@ public class AgentTriggerGenerationTest {
     }
 
     @Test
+    public void testEventTriggerDropsThePathParameterAQueryIdReplaces() {
+        String src = generateEventWithSource("[string instanceId]/bill", "Query Parameter", "instanceId");
+        String other = generateEventWithSource("[string orderId]/bill", "Query Parameter", "instanceId");
+
+        Assert.assertTrue(src.contains("resource function post bill(@http:Payload string payload, string instanceId)"),
+                src);
+        Assert.assertTrue(src.contains("claimAgent.sendData(instanceId, \"bill\", payload);"), src);
+        Assert.assertTrue(other.contains("post [string orderId]/bill(@http:Payload string payload, "
+                + "string instanceId)"), other);
+    }
+
+    @Test
+    public void testEventTriggerDropsThePathParameterAHeaderIdReplaces() {
+        String src = generateEventWithSource("[string instanceId]/bill", "Header", "instanceId");
+
+        Assert.assertTrue(src.contains("resource function post bill(@http:Payload string payload, "
+                + "@http:Header {name: \"instanceId\"} string instanceId)"), src);
+    }
+
+    @Test
+    public void testDurableStartDropsThePathParameterAQueryIdReplaces() {
+        String src = generateFromRequest("[string instanceId]", List.of(param("PAYLOAD", "string", "payload")),
+                "Query Parameter", "instanceId", "\n");
+
+        Assert.assertTrue(src.contains("resource function post .(@http:Payload string payload, string instanceId)"),
+                src);
+        Assert.assertTrue(src.contains("resource function get [string instanceId]()"), src);
+        Assert.assertTrue(src.contains("resource function delete [string instanceId]()"), src);
+    }
+
+    private String generateEventWithSource(String path, String source, String name) {
+        ServiceInitModel form = eventForm("bill", null, eventEndpoint(path,
+                List.of(param("PAYLOAD", "string", "payload")), "202", ""));
+        form.getProperties().get("instanceIdSource").setValue(source);
+        form.getProperties().get("instanceIdName").setValue(name);
+        return render(AgentTriggerServiceBuilder.buildEdits(form, null, channel("ballerina", "http"),
+                rootOf("\n"), "main.bal"));
+    }
+
+    @Test
     public void testDurableStartTakesTheIdNameAsTheFormQuotesIt() {
         String src = generateDurableStart(durableStartForm(startEndpoint(".",
                 List.of(param("PAYLOAD", "string", "payload"))), 1, 0,

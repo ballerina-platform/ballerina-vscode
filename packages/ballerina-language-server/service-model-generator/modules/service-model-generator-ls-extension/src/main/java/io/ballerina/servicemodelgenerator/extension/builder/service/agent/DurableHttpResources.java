@@ -298,18 +298,37 @@ public final class DurableHttpResources {
     }
 
     private static Instance queryInstance(Function shaped, String queryName) {
-        String variable = IdentifierUtil.toSourceIdentifier(queryName);
-        return parameterNamed(shaped, HTTP_PARAM_TYPE_QUERY, variable)
-                .map(found -> idOf(variable, HttpAgentTriggerChannel.valueOf(found.getType())))
-                .orElseGet(() -> new Instance(variable, "string " + variable));
+        String variable = variable(QUERY_PARAMETER, queryName);
+        return parameterInstance(shaped, HTTP_PARAM_TYPE_QUERY, variable, "string " + variable);
     }
 
     private static Instance headerInstance(Function shaped, String headerName) {
-        String variable = IdentifierUtil.escapeIdentifierIfNeeded(identifier(headerName));
-        return parameterNamed(shaped, HTTP_PARAM_TYPE_HEADER, variable)
+        String variable = variable(HEADER, headerName);
+        return parameterInstance(shaped, HTTP_PARAM_TYPE_HEADER, variable,
+                "@http:Header {name: \"" + headerName + "\"} string " + variable);
+    }
+
+    /** The variable a query or header instance ID is read into. */
+    static Optional<String> requestIdVariable(AgentTriggerContext context) {
+        if (!context.formValues().containsKey(INSTANCE_ID_SOURCE)) {
+            return Optional.empty();
+        }
+        String source = source(context, PATH_PARAMETER);
+        String name = unquote(context.formValue(INSTANCE_ID_NAME));
+        return QUERY_PARAMETER.equals(source) || HEADER.equals(source)
+                ? Optional.of(variable(source, name.isEmpty() ? INSTANCE_ID : name)) : Optional.empty();
+    }
+
+    private static String variable(String source, String name) {
+        return HEADER.equals(source) ? IdentifierUtil.escapeIdentifierIfNeeded(identifier(name))
+                : IdentifierUtil.toSourceIdentifier(name);
+    }
+
+    private static Instance parameterInstance(Function shaped, String httpParamType, String variable,
+                                              String declaration) {
+        return parameterNamed(shaped, httpParamType, variable)
                 .map(found -> idOf(variable, HttpAgentTriggerChannel.valueOf(found.getType())))
-                .orElseGet(() -> new Instance(variable,
-                        "@http:Header {name: \"" + headerName + "\"} string " + variable));
+                .orElseGet(() -> new Instance(variable, declaration));
     }
 
     private static Instance payloadFieldInstance(AgentTriggerContext context, Function shaped, String field) {
@@ -432,13 +451,15 @@ public final class DurableHttpResources {
                 ? text.substring(1, text.length() - 1).strip() : text;
     }
 
-    static String withParameter(String parameters, String added) {
+    static String withParameter(String signature, String added) {
         if (added == null) {
-            return parameters;
+            return signature;
         }
-        int close = parameters.lastIndexOf(')');
-        String inner = parameters.substring(1, close).strip();
-        return "(" + (inner.isEmpty() ? added : inner + ", " + added) + ")";
+        int open = signature.indexOf('(');
+        int close = HttpAgentTriggerChannel.parametersEnd(signature);
+        String inner = signature.substring(open + 1, close).strip();
+        return signature.substring(0, open + 1) + (inner.isEmpty() ? added : inner + ", " + added)
+                + signature.substring(close);
     }
 
     private static String timeout(AgentTriggerContext context) {
@@ -478,47 +499,33 @@ public final class DurableHttpResources {
     }
 
     private static Value select(String label, String description, List<String> items, String selected) {
-        return new Value.ValueBuilder()
-                .metadata(label, description)
-                .types(List.of(PropertyType.types(Value.FieldType.SINGLE_SELECT)))
-                .enabled(true)
-                .editable(true)
-                .optional(false)
-                .value(selected)
+        return leaf(label, description, Value.FieldType.SINGLE_SELECT, null, false, selected)
                 .setItems(new ArrayList<>(items))
                 .build();
     }
 
     private static Value text(String label, String description, String value) {
-        return new Value.ValueBuilder()
-                .metadata(label, description)
-                .types(List.of(PropertyType.types(Value.FieldType.TEXT, "string")))
-                .enabled(true)
-                .editable(true)
-                .optional(false)
-                .value(value)
-                .build();
+        return leaf(label, description, Value.FieldType.TEXT, STRING_TYPE, false, value).build();
     }
 
     private static Value number(String label, String description, String value) {
-        return new Value.ValueBuilder()
-                .metadata(label, description)
-                .types(List.of(PropertyType.types(Value.FieldType.NUMBER, "int")))
-                .enabled(true)
-                .editable(true)
-                .optional(false)
-                .value(value)
-                .build();
+        return leaf(label, description, Value.FieldType.NUMBER, "int", false, value).build();
     }
 
     private static Value flag(String label, String description, boolean on) {
+        return leaf(label, description, Value.FieldType.FLAG, "boolean", true, String.valueOf(on)).build();
+    }
+
+    private static Value.ValueBuilder leaf(String label, String description, Value.FieldType type, String ballerinaType,
+                                           boolean optional, String value) {
+        PropertyType fieldType = ballerinaType == null ? PropertyType.types(type)
+                : PropertyType.types(type, ballerinaType);
         return new Value.ValueBuilder()
                 .metadata(label, description)
-                .types(List.of(PropertyType.types(Value.FieldType.FLAG, "boolean")))
+                .types(List.of(fieldType))
                 .enabled(true)
                 .editable(true)
-                .optional(true)
-                .value(String.valueOf(on))
-                .build();
+                .optional(optional)
+                .value(value);
     }
 }
