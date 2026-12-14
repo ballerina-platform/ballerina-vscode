@@ -28,8 +28,6 @@ const getValidationTypeNames = (type: string) => getValidationTypeName(type)
     .split('|')
     .map(getValidationTypeName);
 
-export const isTomlStringType = (type: string) => getValidationTypeNames(type).includes('string');
-
 // A string type with no other member but nil (string? or string|()), which Config.toml can't hold anyway.
 // Only these are edited as plain text: in a union such as string|int the typed text alone can't say which
 // member is meant ("12" may be the int or the string), so unions keep showing and storing the raw TOML
