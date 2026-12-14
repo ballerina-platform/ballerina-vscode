@@ -189,9 +189,11 @@ function resolveBallerinaVsixPath(): string {
 }
 
 // unzipper reads the zip's central directory, which a download cut short does not have in full.
+// tailSize covers the 22-byte end record plus the longest zip comment (65535 bytes); the default
+// 80 bytes rejects a complete zip whose comment is longer than 58 bytes.
 async function isCompleteZip(file: string): Promise<boolean> {
     try {
-        await unzipper.Open.file(file);
+        await unzipper.Open.file(file, { tailSize: 65557 });
         return true;
     } catch {
         return false;
