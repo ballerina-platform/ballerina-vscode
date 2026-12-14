@@ -230,8 +230,9 @@ interface DeployedStateProps {
     on: Record<"deployBuild" | "commitAndPush" | "sourceControl" | "tryIt" | "copyEndpoint" | "console" | "configure", () => void> & { rebuild?: () => void };
 }
 
-// An agent's missing values are its running deployment's, which Agent Manager reports active though the agent can't start: Try It can't work.
-const deploymentLacksValues = (status: DeployStatus, isAgent: boolean) => isAgent && !!status.unsetConfigs && (!!status.pendingChanges || !status.built);
+// The names come from the local source, so they are the running deployment's only when it runs that source; then Try It can't work.
+const deploymentLacksValues = (status: DeployStatus, isAgent: boolean) =>
+    isAgent && !!status.unsetConfigs && !status.pendingChanges && !status.built && !undeployedCommit(status);
 
 function DeployedState({ status, deployed, isAgent, busy, on }: DeployedStateProps) {
     const newBuild = !status.pendingChanges && status.built;
