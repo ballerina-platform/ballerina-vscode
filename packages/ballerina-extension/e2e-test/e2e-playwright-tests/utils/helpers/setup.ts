@@ -357,10 +357,30 @@ async function closeVSCodeBeforeWipe(): Promise<void> {
         });
     if (!closed && electronPid) {
         killProcessTree(electronPid, descendants(electronPid));
+        // killProcessTree takes the root itself only on Windows, and the handles are cleared below,
+        // so the global teardown can no longer kill it.
+        if (process.platform !== 'win32') {
+            try {
+                process.kill(electronPid, 'SIGKILL');
+            } catch {
+                // already gone
+            }
+        }
     }
     reapAllProcessesSeenUnderVSCode();
     vscode = undefined;
     page = undefined as unknown as ExtendedPage;
+}
+
+/**
+ * Closes VS Code so the next initTest launches a fresh window. For a spec that leaves the window
+ * on a folder of its own under dataFolder: the next initTest wipes dataFolder, and its Reload
+ * Window would then reopen a folder that no longer exists.
+ */
+export async function closeVSCodeForNextSpec(): Promise<void> {
+    if (vscode) {
+        await closeVSCodeBeforeWipe();
+    }
 }
 
 async function reloadWindow(): Promise<void> {
