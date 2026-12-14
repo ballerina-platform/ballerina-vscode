@@ -254,3 +254,18 @@ export const isGraphQLScalarType = (type: string | Type): boolean => {
 
     return isScalarOrArrayOfScalar(cleanType);
 };
+
+/**
+ * The default name for a new field or function: `name<n>`, starting from the number of existing names + 1 and
+ * skipping any name a sibling already has (a leading `'` is ignored). Counting alone repeats a name once a field
+ * is deleted.
+ */
+export const nextAvailableName = (existingNames: (string | undefined)[]): string => {
+    // In Ballerina, 'name2 and name2 are the same identifier.
+    const taken = new Set(existingNames.map((name) => (name ?? "").replace(/^'/, "")));
+    let index = existingNames.length + 1;
+    while (taken.has(`name${index}`)) {
+        index++;
+    }
+    return `name${index}`;
+};
