@@ -1167,17 +1167,24 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         }) as ConfigVariableResponse;
     }
 
+    // Always settles, with errorMsg on failure: the Configurable Variables view waits on it before it
+    // re-enables Save Changes, so a call that never returned would leave the whole view disabled.
     async updateConfigVariablesV2(params: UpdateConfigVariableRequestV2): Promise<UpdateConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: UpdateConfigVariableRequestV2 = params;
+        try {
             if (!fs.existsSync(params.configFilePath)) {
                 // Create config.bal if it doesn't exist
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
-            const response = await StateMachine.langClient().updateConfigVariablesV2(req) as UpdateConfigVariableResponseV2;
-            await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
-            resolve(response);
-        });
+            const response = await StateMachine.langClient().updateConfigVariablesV2(params) as UpdateConfigVariableResponseV2;
+            // The language server sends no edits with an error; there is nothing to apply then.
+            if (response?.textEdits) {
+                await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
+            }
+            return response;
+        } catch (error) {
+            console.error(">>> Error updating config variable", error);
+            return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
+        }
     }
 
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {
