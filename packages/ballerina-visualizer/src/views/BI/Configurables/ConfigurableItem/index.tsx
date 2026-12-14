@@ -201,8 +201,8 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
 
     const handleTextAreaChange = (text: string) => {
         const value = toConfigValue(text, String(configVariable.properties?.type?.value || ''));
-        // The text area reports both input and change events, and the change on blur repeats a value already
-        // handled; going on would save it a second time.
+        // The ui-toolkit TextArea calls onTextChange for both input and change events (see TextArea.handleChange),
+        // and the change on blur repeats a value already handled; going on would save it a second time.
         if (value === configVariable.properties?.[activeValueKey]?.value) {
             return;
         }
