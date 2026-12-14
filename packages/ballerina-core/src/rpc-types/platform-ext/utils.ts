@@ -17,57 +17,40 @@
  */
 
 import { DevantScopes } from "@wso2/wso2-platform-core";
-import { IntegrationKind, isIntegrationKind } from "../../utils/identifier-utils";
-
-const INTEGRATION_API_MODULES: ReadonlySet<string> = new Set(["http", "graphql", "tcp"]);
-const EVENT_INTEGRATION_MODULES: ReadonlySet<string> = new Set([
-    "kafka", "rabbitmq", "salesforce", "trigger.github", "mqtt", "asb", "mssql", "mysql", "postgresql",
-    "trigger.hubspot", "trigger.shopify", "trigger.twilio",
-]);
-const FILE_INTEGRATION_MODULES: ReadonlySet<string> = new Set(["ftp", "file"]);
-const AI_AGENT_MODULE = "ai";
-const MCP_MODULE = "mcp";
-
-export function findDevantScopeByModule(moduleName: string): DevantScopes | undefined {
-    if (AI_AGENT_MODULE === moduleName) {
-        return DevantScopes.AI_AGENT;
-    } else if (MCP_MODULE === moduleName) {
-        return DevantScopes.MCP;
-    } else if (INTEGRATION_API_MODULES.has(moduleName)) {
-        return DevantScopes.INTEGRATION_AS_API;
-    } else if (EVENT_INTEGRATION_MODULES.has(moduleName)) {
-        return DevantScopes.EVENT_INTEGRATION;
-    } else if (FILE_INTEGRATION_MODULES.has(moduleName)) {
-        return DevantScopes.FILE_INTEGRATION;
-    }
-}
+import { SCOPE } from "../../interfaces/shared-types";
+import { findScope, findScopeByModule, findServiceScope } from "../../utils/identifier-utils";
 
 /**
- * Connector-declared semantic `triggerKind` -> Devant scope (mirrors {@link findDevantScopeByModule}).
- * Keyed by the shared {@link IntegrationKind} union so this table is kept in lockstep with
- * `KIND_TO_SCOPE` in `utils/identifier-utils.ts` at compile time.
+ * Project scope -> Devant scope. The Devant lookups below are derived from the project ones in
+ * `utils/identifier-utils.ts` through this table, so the desktop and the Devant deploy always give a
+ * service the same type; a new {@link SCOPE} fails this table to compile until it is mapped.
  */
-const KIND_TO_DEVANT_SCOPE: Record<IntegrationKind, DevantScopes> = {
-    event: DevantScopes.EVENT_INTEGRATION,
-    file: DevantScopes.FILE_INTEGRATION,
-    http: DevantScopes.INTEGRATION_AS_API,
-    graphql: DevantScopes.INTEGRATION_AS_API,
-    ai: DevantScopes.AI_AGENT,
-    mcp: DevantScopes.MCP,
+const SCOPE_TO_DEVANT_SCOPE: Record<SCOPE, DevantScopes> = {
+    [SCOPE.AUTOMATION]: DevantScopes.AUTOMATION,
+    [SCOPE.INTEGRATION_AS_API]: DevantScopes.INTEGRATION_AS_API,
+    [SCOPE.EVENT_INTEGRATION]: DevantScopes.EVENT_INTEGRATION,
+    [SCOPE.FILE_INTEGRATION]: DevantScopes.FILE_INTEGRATION,
+    [SCOPE.AI_AGENT]: DevantScopes.AI_AGENT,
+    [SCOPE.MCP]: DevantScopes.MCP,
+    [SCOPE.WORKFLOW]: DevantScopes.WORKFLOW,
+    [SCOPE.LIBRARY]: DevantScopes.LIBRARY,
+    [SCOPE.ANY]: DevantScopes.ANY,
 };
 
-/**
- * Resolves a Devant scope, preferring the connector-declared `triggerKind` and falling back to the
- * legacy module allow-lists for connectors that ship no semantic kind.
- */
-export function findDevantScope(triggerKind: string | undefined, moduleName: string): DevantScopes | undefined {
-    if (triggerKind && isIntegrationKind(triggerKind)) {
-        return KIND_TO_DEVANT_SCOPE[triggerKind];
-    }
-    return findDevantScopeByModule(moduleName);
+const toDevantScope = (scope: SCOPE | undefined): DevantScopes | undefined =>
+    scope ? SCOPE_TO_DEVANT_SCOPE[scope] : undefined;
+
+/** The Devant counterpart of {@link findScopeByModule}. */
+export function findDevantScopeByModule(moduleName: string): DevantScopes | undefined {
+    return toDevantScope(findScopeByModule(moduleName));
 }
 
-/** {@link findDevantScope}, else Event Integration: the Devant counterpart of `findServiceScope`. */
+/** The Devant counterpart of {@link findScope}. */
+export function findDevantScope(triggerKind: string | undefined, moduleName: string): DevantScopes | undefined {
+    return toDevantScope(findScope(triggerKind, moduleName));
+}
+
+/** The Devant counterpart of {@link findServiceScope}. */
 export function findServiceDevantScope(triggerKind: string | undefined, moduleName: string): DevantScopes {
-    return findDevantScope(triggerKind, moduleName) ?? DevantScopes.EVENT_INTEGRATION;
+    return SCOPE_TO_DEVANT_SCOPE[findServiceScope(triggerKind, moduleName)];
 }

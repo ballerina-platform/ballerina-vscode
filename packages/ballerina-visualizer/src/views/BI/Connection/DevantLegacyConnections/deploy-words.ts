@@ -34,7 +34,7 @@ export const DEVANT_DEPLOY_WORDS = {
 
 /** The deploy-to-cloud guide every deploy card's "Learn more" opens. */
 export const DEPLOY_TO_CLOUD_DOCS_URL =
-    "https://choreolabs.com/integration-platform/docs/integrator/deploy-and-run/deploy-to-wso2-cloud";
+    "https://wso2.com/integration-platform/docs/integrator/deploy-and-run/deploy-to-wso2-cloud";
 
 /** Why a deploy button is disabled, shown under it rather than only on hover. */
 export const DEPLOY_DISABLED_WORDS = {
