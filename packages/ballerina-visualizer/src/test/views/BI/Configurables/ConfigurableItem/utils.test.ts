@@ -145,10 +145,10 @@ describe("string literal codec", () => {
 
 describe("isSingleLineTomlType", () => {
     it("is true only for scalar non-string types", () => {
-        for (const type of ["int", "byte", "float", "decimal", "boolean", "int?", "int|float"]) {
+        for (const type of ["int", "byte", "float", "decimal", "boolean", "int?", "int|()", "int|float|()"]) {
             expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: true });
         }
-        for (const type of ["string", "string?", "string|int", "int[]", "map<string>", "json", ""]) {
+        for (const type of ["string", "string?", "string|int", "string|()", "()", "int[]", "map<string>", "json", ""]) {
             expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: false });
         }
     });

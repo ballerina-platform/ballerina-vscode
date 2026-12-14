@@ -201,10 +201,12 @@ export const validateTomlValue = (value: string, type: string): string => {
 
 const SINGLE_LINE_TYPE_NAMES = new Set(['int', 'byte', 'float', 'decimal', 'boolean']);
 
-// Scalar types whose value can never span lines, so Enter must not insert a newline.
+// Scalar types whose value can never span lines, so Enter must not insert a newline. Nil may sit beside them
+// (int|() like int?), but a type of nil alone is not counted.
 export const isSingleLineTomlType = (type: string) => {
     const typeNames = getValidationTypeNames(type);
-    return typeNames.length > 0 && typeNames.every(typeName => SINGLE_LINE_TYPE_NAMES.has(typeName));
+    return typeNames.some(typeName => SINGLE_LINE_TYPE_NAMES.has(typeName))
+        && typeNames.every(typeName => SINGLE_LINE_TYPE_NAMES.has(typeName) || typeName === '()');
 };
 
 const toUnicodeEscape = (char: string) => `\\u${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
