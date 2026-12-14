@@ -326,9 +326,9 @@ land on the suite's last test with nothing left to run) AND at least one test wi
 for one skipped by a failed `beforeAll`/`beforeEach` hook). Requiring both rules out a suite that
 legitimately finished on its Nth failure and a hook failure that coincidentally also reaches the
 cap. Any of these fails `Report` (exit 1). A test failure alone exits 3, which `Report` does not
-treat as a failure: the failing `E2E` leg already fails the run and fires the notification. Each
-NDJSON row also carries a `skipCause` (`'involuntary'`/`'intentional'`/`null`) using the same annotation check, so a
-history reader can tell a test that never ran due to the cap apart from one skipped on purpose,
+treat as a failure: the failing Linux `E2E` leg already fails the run and fires the notification.
+Each NDJSON row also carries a `skipCause` (`'involuntary'`/`'intentional'`/`null`) using the
+same annotation check, so a history reader can tell a test that never ran due to the cap apart from one skipped on purpose,
 even though both show `finalStatus: 'skipped'` — this is per-test detail the group-level
 truncation warning above doesn't carry.
 

@@ -20,6 +20,7 @@ import { downloadExtensionFromMarketplace, ExtendedPage, Form, startVSCode, swit
 import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
+import * as unzipper from 'unzipper';
 import { execFileSync, execSync } from 'child_process';
 import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
 import { getWebview } from './webview';
@@ -187,33 +188,22 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
-// A zip ends with a 22-byte end-of-central-directory record (signature PK\x05\x06) whose last two bytes
-// give the length of the comment that follows it, at most 65535 bytes. The file is complete only if such a
-// record and its full comment end exactly at the end of the file.
-function isCompleteZip(file: string): boolean {
-    const size = fs.statSync(file).size;
-    const length = Math.min(size, 65557);
-    const tail = Buffer.alloc(length);
-    const fd = fs.openSync(file, 'r');
+// unzipper reads the zip's central directory, which a download cut short does not have in full.
+async function isCompleteZip(file: string): Promise<boolean> {
     try {
-        fs.readSync(fd, tail, 0, length, size - length);
-    } finally {
-        fs.closeSync(fd);
+        await unzipper.Open.file(file);
+        return true;
+    } catch {
+        return false;
     }
-    for (let offset = length - 22; offset >= 0; offset--) {
-        if (tail.readUInt32LE(offset) === 0x06054b50 && offset + 22 + tail.readUInt16LE(offset + 20) === length) {
-            return true;
-        }
-    }
-    return false;
 }
 
 // downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
 // in the folder, so a file left by an interrupted download would otherwise be reused by every later test.
-function removeIncompleteVsixFiles(folder: string): void {
+async function removeIncompleteVsixFiles(folder: string): Promise<void> {
     for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.vsix'))) {
         const fullPath = path.join(folder, file);
-        if (!isCompleteZip(fullPath)) {
+        if (!(await isCompleteZip(fullPath))) {
             console.warn(`Removing incomplete VSIX ${fullPath}`);
             fs.rmSync(fullPath, { force: true });
         }
@@ -225,11 +215,11 @@ async function prepareExtensionsForLaunch(profileName: string): Promise<string> 
     fs.mkdirSync(marketplaceExtensionsFolder, { recursive: true });
 
     // Ensure marketplace prerequisite VSIX is available locally.
-    removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
     try {
         await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
     } finally {
-        removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+        await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
     }
 
     const launchExtensionsFolder = path.join(extensionsWorkRoot, profileName);
