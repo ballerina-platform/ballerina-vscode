@@ -60,13 +60,24 @@ export function ViewportPopup({ anchor, style, onMouseDown, children }: Viewport
     useLayoutEffect(() => {
         const el = ref.current;
         if (!el) return;
-        setPos(
-            placePopup(
-                anchor,
-                { width: el.offsetWidth, height: el.offsetHeight },
-                { width: window.innerWidth, height: window.innerHeight }
-            )
-        );
+        const place = () => {
+            // Measured at left 0: a fixed box without a set width shrinks to the space on its right,
+            // so at the anchor's left it would wrap and read narrower and taller than it is.
+            const left = el.style.left;
+            el.style.left = "0px";
+            const size = { width: el.offsetWidth, height: el.offsetHeight };
+            el.style.left = left;
+            setPos(placePopup(anchor, size, { width: window.innerWidth, height: window.innerHeight }));
+        };
+        place();
+        // Placed again when the content changes size (e.g. more diagnostics) or the window is resized.
+        const observer = new ResizeObserver(place);
+        observer.observe(el);
+        window.addEventListener("resize", place);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", place);
+        };
     }, [anchor.top, anchor.bottom, anchor.left]);
 
     return (

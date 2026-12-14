@@ -17,7 +17,7 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { placePopup, PopupAnchor, ViewportPopup } from "../components/ViewportPopup";
 
 const VIEWPORT = { width: 1024, height: 720 };
@@ -112,5 +112,29 @@ describe("ViewportPopup", () => {
         const popup = renderAt(anchor);
         expect(popup.style.top).toBe(`${anchor.top - POPUP.height}px`);
         expect(screen.getByText("Add Breakpoint")).toBeInTheDocument();
+    });
+
+    it("measures its natural width, not the width it shrinks to near the right edge", () => {
+        const natural = 280;
+        // Like a fixed box with no set width: it shrinks to the space right of its left edge.
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+            configurable: true,
+            get(this: HTMLElement) {
+                return Math.min(natural, VIEWPORT.width - (parseFloat(this.style.left) || 0));
+            },
+        });
+        const popup = renderAt(anchorAt(100, VIEWPORT.width - 200));
+        expect(parseFloat(popup.style.left) + natural).toBeLessThanOrEqual(VIEWPORT.width);
+    });
+
+    it("is placed again when the window gets shorter", () => {
+        const anchor = anchorAt(100);
+        const popup = renderAt(anchor);
+        expect(popup.style.top).toBe(`${anchor.bottom}px`);
+        act(() => {
+            Object.assign(window, { innerHeight: 250 });
+            window.dispatchEvent(new Event("resize"));
+        });
+        expect(parseFloat(popup.style.top) + POPUP.height).toBeLessThanOrEqual(250);
     });
 });
