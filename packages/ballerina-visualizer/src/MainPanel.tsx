@@ -449,6 +449,7 @@ const MainPanel = () => {
                                     key={remountKey}
                                     selectedTypeId={value?.identifier}
                                     addType={value?.addType}
+                                    addTypeRequestId={value?.addTypeRequestId}
                                     projectPath={value?.projectPath}
                                 />
                             );

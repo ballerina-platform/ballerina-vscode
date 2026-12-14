@@ -327,3 +327,157 @@ export const getAttributeType = (attr: Member | TypeFunctionModel): string => {
 
     return getTypeString(type.members);
 };
+
+// The text a type label shows in place of an inline record's fields.
+const INLINE_RECORD_LABEL = 'record {…}';
+
+const IDENTIFIER_CHAR = /[\w']/;
+
+/** Returns the index just past the string literal opening at `start`, or `start` if none opens there. */
+const skipStringLiteral = (text: string, start: number): number => {
+    if (text[start] !== '"') {
+        return start;
+    }
+    let i = start + 1;
+    while (i < text.length && text[i] !== '"') {
+        i += text[i] === '\\' ? 2 : 1;
+    }
+    return i + 1;
+};
+
+/** Returns the index of the `{` of an inline record whose `record` keyword starts at `start`, or -1. */
+const recordBraceAt = (text: string, start: number): number => {
+    if (!text.startsWith('record', start) || (start > 0 && IDENTIFIER_CHAR.test(text[start - 1]))) {
+        return -1;
+    }
+    let i = start + 'record'.length;
+    while (i < text.length && /\s/.test(text[i])) {
+        i++;
+    }
+    return text[i] === '{' ? i : -1;
+};
+
+/** Returns the index of the `}` that closes the `{` at `open`, or the end of the text if it is never closed. */
+const closingBrace = (text: string, open: number): number => {
+    let depth = 0;
+    let i = open;
+    while (i < text.length) {
+        if (text[i] === '"') {
+            i = skipStringLiteral(text, i);
+            continue;
+        }
+        if (text[i] === '{') {
+            depth++;
+        } else if (text[i] === '}' && --depth === 0) {
+            return i;
+        }
+        i++;
+    }
+    return text.length - 1;
+};
+
+/**
+ * Whether a type label holds an inline (anonymous) record, such as `record {|string id;|}[]`. A record named by a
+ * type definition is referred to by its name and does not count.
+ */
+export const hasInlineRecord = (typeLabel: string): boolean => {
+    for (let i = 0; i < typeLabel.length; i++) {
+        if (typeLabel[i] === '"') {
+            i = skipStringLiteral(typeLabel, i) - 1;
+        } else if (recordBraceAt(typeLabel, i) !== -1) {
+            return true;
+        }
+    }
+    return false;
+};
+
+/**
+ * Shortens each inline record in a type label to `record {…}`, keeping what is written around it, so that
+ * `record {|string id; record {|int n;|} data;|}[]` reads `record {…}[]`. The full type goes in a tooltip.
+ */
+export const abbreviateInlineRecords = (typeLabel: string): string => {
+    let result = '';
+    let i = 0;
+    while (i < typeLabel.length) {
+        if (typeLabel[i] === '"') {
+            const end = skipStringLiteral(typeLabel, i);
+            result += typeLabel.slice(i, end);
+            i = end;
+            continue;
+        }
+        const open = recordBraceAt(typeLabel, i);
+        if (open !== -1) {
+            result += INLINE_RECORD_LABEL;
+            i = closingBrace(typeLabel, open) + 1;
+            continue;
+        }
+        result += typeLabel[i];
+        i++;
+    }
+    return result;
+};
+
+/**
+ * Lays out a type label over several lines, one field of each inline record per line, indented by how deeply the
+ * record is nested. Separators inside other brackets, such as those of a `map<…>` or a tuple, stay on their line.
+ */
+export const formatInlineRecords = (typeLabel: string, indent = '    '): string => {
+    // An open bracket of each kind still unclosed, innermost last: `record` for an inline record's brace.
+    const brackets: ('record' | 'other')[] = [];
+    let depth = 0;
+    let result = '';
+    const newLine = () => {
+        result = result.trimEnd() + '\n' + indent.repeat(depth);
+    };
+    const skipSpaces = (from: number): number => {
+        let i = from;
+        while (i < typeLabel.length && /\s/.test(typeLabel[i])) {
+            i++;
+        }
+        return i;
+    };
+
+    let i = 0;
+    while (i < typeLabel.length) {
+        const char = typeLabel[i];
+        const inRecord = brackets[brackets.length - 1] === 'record';
+        if (char === '"') {
+            const end = skipStringLiteral(typeLabel, i);
+            result += typeLabel.slice(i, end);
+            i = end;
+            continue;
+        }
+        const open = recordBraceAt(typeLabel, i);
+        if (open !== -1) {
+            const sealed = typeLabel[open + 1] === '|';
+            result += sealed ? 'record {|' : 'record {';
+            brackets.push('record');
+            depth++;
+            newLine();
+            i = skipSpaces(open + (sealed ? 2 : 1));
+            continue;
+        }
+        if (inRecord && (char === '}' || (char === '|' && typeLabel[i + 1] === '}'))) {
+            brackets.pop();
+            depth--;
+            newLine();
+            result += char === '|' ? '|}' : '}';
+            i += char === '|' ? 2 : 1;
+            continue;
+        }
+        if (inRecord && (char === ';' || char === ',')) {
+            result += char;
+            newLine();
+            i = skipSpaces(i + 1);
+            continue;
+        }
+        if ('{<[('.includes(char)) {
+            brackets.push('other');
+        } else if ('}>])'.includes(char)) {
+            brackets.pop();
+        }
+        result += char;
+        i++;
+    }
+    return result.trimEnd();
+};
