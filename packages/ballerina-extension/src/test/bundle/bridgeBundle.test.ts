@@ -92,8 +92,12 @@ describeBundle('extension bundle: websocket bridge', () => {
     it('runs where the optional ws add-ons are absent, as in an installed VSIX', () => {
         // With bufferutil installed next to the bundle, ws never takes the fallback that 6.0.2
         // broke, and the rest of this suite would pass on a broken bundle.
-        for (const addon of ['bufferutil', 'utf-8-validate']) {
-            expect(() => require.resolve(addon, { paths: [path.dirname(BUNDLE)] })).toThrow();
+        const resolvable = ['bufferutil', 'utf-8-validate'].filter((addon) => {
+            try { require.resolve(addon, { paths: [path.dirname(BUNDLE)] }); return true; } catch { return false; }
+        });
+        if (resolvable.length > 0) {
+            throw new Error(`${resolvable.join(' and ')} resolvable next to ${BUNDLE}. This checks the machine, not the bundle: `
+                + 'ws uses the add-on instead of the fallback, so the other tests in this suite cannot be trusted here.');
         }
     });
 
