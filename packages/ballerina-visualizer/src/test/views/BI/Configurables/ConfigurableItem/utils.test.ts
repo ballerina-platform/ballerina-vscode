@@ -31,8 +31,7 @@ import {
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
 const STRING_TYPES = ["string", "string?", "string|()", "() | string"];
-// Unions edit the raw TOML value: the typed text alone can't say whether "12" is the int or the string.
-const UNION_TYPES = ["string|int", "int|string", "string|boolean?"];
+const UNION_TYPES = ["string|int", "int|string", "string|boolean?", "string|int|()"];
 const NON_STRING_TYPES = ["int", "float", "boolean", "int[]", "map<string>"];
 
 const TEXTS = [
@@ -77,7 +76,7 @@ describe("configurable value text <-> stored value", () => {
     });
 
     it("INVARIANT: retyping the shown text stores the same value (no growth per keystroke)", () => {
-        for (const type of STRING_TYPES) {
+        for (const type of [...STRING_TYPES, ...UNION_TYPES]) {
             for (const text of TEXTS) {
                 const stored = toConfigValue(text, type);
                 expect(toConfigValue(toConfigValueText(stored, type), type)).toBe(stored);
@@ -99,15 +98,19 @@ describe("configurable value text <-> stored value", () => {
         }
     });
 
-    it("keeps the member type of a union value: a string and an int stay apart", () => {
+    it("quotes union text that is no other member's value, and keeps another member's value as typed", () => {
+        for (const type of UNION_TYPES) {
+            expect({ type, stored: toConfigValue("hello", type) }).toEqual({ type, stored: '"hello"' });
+            expect({ type, shown: toConfigValueText('"hello"', type) }).toEqual({ type, shown: "hello" });
+        }
         expect(toConfigValue("12", "string|int")).toBe("12");
-        expect(toConfigValue('"12"', "string|int")).toBe('"12"');
-        expect(toConfigValueText('"12"', "string|int")).toBe('"12"');
-        expect(toConfigValue('"123"', "string|int")).toBe('"123"');
+        expect(toConfigValue("12", "string|int|()")).toBe("12");
+        expect(toConfigValue("true", "string|boolean?")).toBe("true");
+        expect(toConfigValue("12a", "string|int")).toBe('"12a"');
     });
 
-    it("leaves non-string and union values untouched", () => {
-        for (const type of [...UNION_TYPES, ...NON_STRING_TYPES]) {
+    it("leaves non-string values untouched", () => {
+        for (const type of NON_STRING_TYPES) {
             expect(toConfigValue('"x"\n', type)).toBe('"x"\n');
             expect(toConfigValueText('"x"', type)).toBe('"x"');
         }

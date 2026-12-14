@@ -29,12 +29,17 @@ const getValidationTypeNames = (type: string) => getValidationTypeName(type)
     .map(getValidationTypeName);
 
 // A string type with no other member but nil (string? or string|()), which Config.toml can't hold anyway.
-// Only these are edited as plain text: in a union such as string|int the typed text alone can't say which
-// member is meant ("12" may be the int or the string), so unions keep showing and storing the raw TOML
-// value, quotes included.
 const isPlainTomlStringType = (type: string) => {
     const typeNames = getValidationTypeNames(type);
     return typeNames.includes('string') && typeNames.every(typeName => typeName === 'string' || typeName === '()');
+};
+
+// The members of a union with string, other than string and nil.
+const getOtherMemberTypeNames = (type: string) => {
+    const typeNames = getValidationTypeNames(type);
+    return typeNames.includes('string')
+        ? typeNames.filter(typeName => typeName && typeName !== 'string' && typeName !== '()')
+        : [];
 };
 
 export const getTomlPlaceholder = (type: string, defaultValue?: unknown): string => {
@@ -271,20 +276,33 @@ export const fromTomlStringLiteral = (literal: string): string | undefined => {
     return text;
 };
 
-// The text the value box shows for a stored value: for a string type, the text the string literal holds.
+// The text the value box shows for a stored value: for a string type, or a union with string, the text the
+// string literal holds.
 export const toConfigValueText = (storedValue: string, type: string): string => {
-    if (!isPlainTomlStringType(type)) {
+    if (!isPlainTomlStringType(type) && getOtherMemberTypeNames(type).length === 0) {
         return storedValue;
     }
     return fromTomlStringLiteral(storedValue) ?? storedValue;
 };
 
-// The value to store for what the user typed. For a string type it is the typed text, quoted and escaped;
-// any other type, unions with string included, stores the text as typed.
+// The value to store for what the user typed. For a string type it is the typed text, quoted and escaped.
+// For a union with string, text that is already a valid value of another member is stored as typed and any
+// other text is quoted, so "12" for string|int is the int. Editing a stored string "12" therefore stores the
+// int (https://github.com/wso2/product-integrator/issues/3140). Any other type stores the text as typed.
 // Invariant: toConfigValueText(toConfigValue(text, type), type) === text, so the box never rewrites the
 // user's input under the cursor.
 export const toConfigValue = (text: string, type: string): string => {
-    if (!isPlainTomlStringType(type)) {
+    if (isPlainTomlStringType(type)) {
+        return toTomlStringLiteral(text);
+    }
+    const otherMemberTypeNames = getOtherMemberTypeNames(type);
+    if (otherMemberTypeNames.length === 0) {
+        return text;
+    }
+    const trimmedText = text.trim();
+    const isOtherMemberValue = otherMemberTypeNames
+        .some(typeName => validateTomlValue(trimmedText, typeName) === '');
+    if (isOtherMemberValue && fromTomlStringLiteral(text) === undefined) {
         return text;
     }
     return toTomlStringLiteral(text);
