@@ -16,10 +16,9 @@
  * under the License.
  */
 
-import React, { ReactNode, useState, useEffect, useRef, useCallback } from "react";
+import React, { ReactNode, useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { ConfigVariable, getPrimaryInputType } from "@wso2/ballerina-core";
-import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -77,15 +76,6 @@ const ValueInputWrapper = styled.div`
     max-width: 600px;
 `;
 
-const SavingIndicator = styled.span`
-    position: absolute;
-    right: 8px;
-    top: 7px;
-    display: flex;
-    align-items: center;
-    pointer-events: none;
-`;
-
 // Grows from one line with the text (newlines and wrapping), then scrolls.
 const VALUE_GROW_RANGE = { start: 1, offset: 7 };
 
@@ -122,9 +112,16 @@ interface ConfigurableItemProps {
     index: number;
     fileName: string;
     isTestsContext?: boolean;
+    /** The edited, not yet saved value; undefined when the stored value is shown. */
+    pendingValue?: string;
+    /** True while the view writes pending edits to Config.toml. */
+    isSaving?: boolean;
+    /** Bumped when pending edits are discarded, so the record editor reloads the stored value. */
+    resetToken?: number;
+    /** Reports an edit: undefined value once it is back to the stored one; error is its validation message. */
+    onValueChange: (variable: ConfigVariable, value: string | undefined, error: string) => void;
     onDeleteConfigVariable?: (index: number) => void;
     onFormSubmit: () => void;
-    updateErrorMessage: (message: string) => void;
 }
 
 export function ConfigurableItem(props: ConfigurableItemProps) {
@@ -135,202 +132,70 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         moduleName,
         index,
         fileName,
+        pendingValue,
+        isSaving,
+        resetToken,
+        onValueChange,
         onDeleteConfigVariable,
-        onFormSubmit,
-        updateErrorMessage
+        onFormSubmit
     } = props;
-    const { rpcClient } = useRpcContext();
-    const [configVariable, setConfigVariable] = useState<ConfigVariable>(variable);
     const [isEditConfigVariableFormOpen, setEditConfigVariableFormOpen] = useState<boolean>(false);
-    const [isUpdating, setIsUpdating] = useState<boolean>(false);
-    const [validationError, setValidationError] = useState<string>('');
-    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const activeValueKey = props.isTestsContext ? 'testConfigValue' : 'configValue';
-
-    // Refs used to keep the typing UX glitch-free when the parent re-fetches
-    // config variables while the user is still editing:
-    // - configVariableRef: always holds the freshest local snapshot so the
-    //   debounced RPC sends the latest typed value (not a stale closure).
-    // - latestValueRef: the most recent value the user typed (already wrapped
-    //   in quotes for strings). Used to decide when dirty can be cleared.
-    // - isDirtyRef: true while there are local edits not yet acknowledged by
-    //   the server. While dirty, we ignore prop updates so external refetches
-    //   cannot overwrite in-progress keystrokes.
-    // - requestIdRef: monotonic counter to ignore out-of-order RPC responses.
-    const configVariableRef = useRef<ConfigVariable>(variable);
-    const latestValueRef = useRef<string | null>(null);
-    const isDirtyRef = useRef<boolean>(false);
-    const requestIdRef = useRef<number>(0);
-
-    useEffect(() => {
-        configVariableRef.current = configVariable;
-    }, [configVariable]);
-
-    useEffect(() => {
-        // Skip syncing from props while the user has pending local edits.
-        // Otherwise an external refetch (e.g. triggered by our own RPC writing
-        // the Config.toml and firing onProjectContentUpdated) would overwrite
-        // newer keystrokes and cause the visible "revert to old value" glitch.
-        if (isDirtyRef.current) {
-            return;
-        }
-        setConfigVariable(variable);
-        const type = String(variable?.properties?.type?.value || '');
-        const storedValue = variable?.properties?.[activeValueKey]?.value
-            ? String(variable.properties[activeValueKey].value)
-            : '';
-        setValidationError(validateStoredTomlValue(storedValue, type));
-    }, [variable, activeValueKey]);
-
-    useEffect(() => {
-        return () => {
-            if (debounceTimerRef.current) {
-                clearTimeout(debounceTimerRef.current);
+    const type = String(variable?.properties?.type?.value || '');
+    const rawStoredValue = variable?.properties?.[activeValueKey]?.value;
+    const storedValue = rawStoredValue ? String(rawStoredValue) : '';
+    const isDirty = pendingValue !== undefined;
+    // The value on screen: the edit while one is pending, else what Config.toml holds.
+    const currentValue = isDirty ? pendingValue : storedValue;
+    // The edited variable, as the header, the record editor and the edit form see it.
+    const configVariable: ConfigVariable = isDirty
+        ? {
+            ...variable,
+            properties: {
+                ...variable.properties,
+                [activeValueKey]: { ...variable.properties?.[activeValueKey], value: pendingValue }
             }
-        };
-    }, []);
+        }
+        : variable;
+
+    const validationError = useMemo(
+        () => isDirty ? validateTomlValue(currentValue, type) : validateStoredTomlValue(currentValue, type),
+        [isDirty, currentValue, type]
+    );
 
     const handleEditConfigVariableFormOpen = () => {
         setEditConfigVariableFormOpen(true);
     };
 
-    const getValidationError = (value: string) => {
-        return validateTomlValue(value, String(configVariable.properties?.type?.value || ''));
-    }
+    const stageValue = (value: string) => {
+        if (value === currentValue) {
+            return;
+        }
+        // Typing back the stored value leaves nothing to save.
+        onValueChange(variable, value === storedValue ? undefined : value, validateTomlValue(value, type));
+    };
 
     const handleTextAreaChange = (text: string) => {
-        const value = toConfigValue(text, String(configVariable.properties?.type?.value || ''));
-        // The ui-toolkit TextArea calls onTextChange for both input and change events (see TextArea.handleChange),
-        // and the change on blur repeats a value already handled; going on would save it a second time.
-        if (value === configVariable.properties?.[activeValueKey]?.value) {
-            return;
-        }
-
-        const currentValidationError = getValidationError(value);
-        setValidationError(currentValidationError);
-        latestValueRef.current = value;
-        isDirtyRef.current = true;
-
-        setConfigVariable(prevState => ({
-            ...prevState,
-            properties: {
-                ...prevState.properties,
-                [activeValueKey]: {
-                    ...prevState.properties[activeValueKey],
-                    value: value
-                }
-            }
-        }));
-
-        if (debounceTimerRef.current) {
-            clearTimeout(debounceTimerRef.current);
-        }
-        if (currentValidationError) {
-            return;
-        }
-        debounceTimerRef.current = setTimeout(() => {
-            debounceTimerRef.current = null;
-            // Always send the latest typed value via ref, not the stale
-            // closure value, so fast/slow typing or quick edits converge
-            // to the correct final value on the backend.
-            if (latestValueRef.current !== null) {
-                sendConfigUpdate(latestValueRef.current);
-            }
-        }, 1000);
-    }
-
-    const handleTextAreaBlur = () => {
-        // On blur, flush any pending debounced update immediately so the
-        // backend converges without waiting for the debounce window.
-        if (debounceTimerRef.current) {
-            clearTimeout(debounceTimerRef.current);
-            debounceTimerRef.current = null;
-            if (latestValueRef.current !== null) {
-                const currentValidationError = getValidationError(latestValueRef.current);
-                setValidationError(currentValidationError);
-                if (currentValidationError) {
-                    return;
-                }
-                sendConfigUpdate(latestValueRef.current);
-            }
-        }
-    }
+        // The ui-toolkit TextArea calls onTextChange for both input and change events (see TextArea.handleChange);
+        // stageValue drops the repeat because it matches the value already on screen.
+        stageValue(toConfigValue(text, type));
+    };
 
     const handleTextAreaKeyDown = (e: React.KeyboardEvent) => {
         // A newline is never part of a valid scalar value; keep Enter from inserting one.
-        if (e.key === 'Enter' && isSingleLineTomlType(String(configVariable.properties?.type?.value || ''))) {
+        if (e.key === 'Enter' && isSingleLineTomlType(type)) {
             e.preventDefault();
         }
-    }
+    };
 
-    const sendConfigUpdate = useCallback(async (newValue: string) => {
-        const requestId = ++requestIdRef.current;
-        const prevNode = configVariableRef.current;
-        setIsUpdating(true);
-        try {
-            const newConfigVarNode: ConfigVariable = {
-                ...prevNode,
-                properties: {
-                    ...prevNode.properties,
-                    [activeValueKey]: {
-                        ...prevNode.properties[activeValueKey],
-                        value: newValue,
-                        modified: true
-                    }
-                }
-            };
-
-            const response = await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
-                configFilePath: fileName,
-                configVariable: newConfigVarNode,
-                packageName: packageName,
-                moduleName: moduleName,
-            });
-
-            // Ignore stale responses: if a newer request was issued while this
-            // one was in-flight, that newer one is the source of truth.
-            if (requestId !== requestIdRef.current) {
-                return;
-            }
-
-            updateErrorMessage(response?.errorMsg || '');
-            const isUpdateSuccessful = !response?.errorMsg;
-
-            // Only clear the dirty flag if nothing newer was typed AND no
-            // further debounced update is scheduled. Otherwise we must stay
-            // dirty so incoming prop updates don't clobber local state.
-            if (
-                isUpdateSuccessful &&
-                debounceTimerRef.current === null &&
-                latestValueRef.current === newValue
-            ) {
-                isDirtyRef.current = false;
-                latestValueRef.current = null;
-            }
-        } finally {
-            if (requestId === requestIdRef.current) {
-                setIsUpdating(false);
-            }
+    // The record editor checks its own fields and only reports values it could generate.
+    const handleRecordValueChange = (value: string) => {
+        if (value === currentValue) {
+            return;
         }
-    }, [activeValueKey, fileName, packageName, moduleName, rpcClient, updateErrorMessage]);
-
-    const handleUpdateConfigValue = async (newValue: string) => {
-        latestValueRef.current = newValue;
-        isDirtyRef.current = true;
-        setConfigVariable(prevState => ({
-            ...prevState,
-            properties: {
-                ...prevState.properties,
-                [activeValueKey]: {
-                    ...prevState.properties[activeValueKey],
-                    value: newValue
-                }
-            }
-        }));
-
-        await sendConfigUpdate(newValue);
-    }
+        onValueChange(variable, value === storedValue ? undefined : value, '');
+    };
 
     const handleFormClose = () => {
         setEditConfigVariableFormOpen(false);
@@ -479,10 +344,12 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
             }
             <ConfigValueField>
                 {isRecordType() && <ConfigObjectEditor
+                    key={resetToken}
                     fileName={fileName}
                     configValue={sanitizeConfigValue()}
                     typeValue={configVariable?.properties?.type}
-                    onChange={(newValue: string) => handleUpdateConfigValue(newValue)}
+                    onChange={handleRecordValueChange}
+                    disabled={isSaving}
                 />}
                 {!isRecordType() && <ValueInputWrapper>
                     <style>{`
@@ -500,12 +367,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                         data-testid={`config-value-${String(variable?.properties?.variable?.value)}`}
                         growRange={VALUE_GROW_RANGE}
                         resize="none"
-                        value={configVariable?.properties?.[activeValueKey]?.value
-                            ? toConfigValueText(
-                                String(configVariable?.properties?.[activeValueKey]?.value),
-                                String(configVariable?.properties?.type?.value || '')
-                            )
-                            : ''}
+                        value={currentValue ? toConfigValueText(currentValue, type) : ''}
                         placeholder={getTomlPlaceholder(
                             String(configVariable?.properties?.type?.value || ''),
                             configVariable?.properties?.defaultValue?.value
@@ -513,11 +375,11 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                         sx={{ width: '100%' }}
                         style={{
                             width: '100%',
-                            opacity: isUpdating ? 0.6 : 1
+                            opacity: isSaving ? 0.6 : 1
                         }}
+                        disabled={isSaving}
                         onTextChange={handleTextAreaChange}
                         onKeyDown={handleTextAreaKeyDown}
-                        onBlur={handleTextAreaBlur}
                     />
                     {validationError && (
                         <div style={{
@@ -528,14 +390,6 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                         }}>
                             {validationError}
                         </div>
-                    )}
-                    {isUpdating && (
-                        <SavingIndicator aria-label="Saving">
-                            <span
-                                className="codicon codicon-loading codicon-modifier-spin"
-                                style={{ fontSize: '14px', color: 'var(--vscode-descriptionForeground)' }}
-                            />
-                        </SavingIndicator>
                     )}
                 </ValueInputWrapper>}
             </ConfigValueField>

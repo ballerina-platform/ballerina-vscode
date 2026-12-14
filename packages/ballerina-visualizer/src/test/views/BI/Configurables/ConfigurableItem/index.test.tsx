@@ -16,9 +16,9 @@
  * under the License.
  */
 
-// L2: the configurable value box saves each edit once. The ui-toolkit text area reports both the input and
-// the change event through onTextChange, so leaving the box repeats the last value; that repeat must not
-// write Config.toml a second time.
+// L2: the configurable value box only stages edits; the view writes them to Config.toml on Save
+// (product-integrator#2011). The ui-toolkit text area reports both the input and the change event
+// through onTextChange, so leaving the box repeats the last value; that repeat must not be staged again.
 
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -69,14 +69,10 @@ describe("ConfigurableItem value box", () => {
     let container: HTMLDivElement;
     let root: Root;
     let updateConfigVariablesV2: jest.Mock;
+    let onValueChange: jest.Mock;
 
-    beforeEach(async () => {
-        jest.useFakeTimers();
-        updateConfigVariablesV2 = jest.fn().mockResolvedValue({});
+    const render = async (props: Record<string, unknown> = {}) => {
         const rpcClient = { getBIDiagramRpcClient: () => ({ updateConfigVariablesV2 }) };
-        container = document.createElement("div");
-        document.body.appendChild(container);
-        root = createRoot(container);
         await act(async () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient }}>
@@ -87,12 +83,23 @@ describe("ConfigurableItem value box", () => {
                         moduleName=""
                         index={0}
                         fileName="config.bal"
+                        onValueChange={onValueChange}
                         onFormSubmit={() => undefined}
-                        updateErrorMessage={() => undefined}
+                        {...props}
                     />
                 </TestRpcContext.Provider>
             );
         });
+    };
+
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        updateConfigVariablesV2 = jest.fn().mockResolvedValue({});
+        onValueChange = jest.fn();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await render();
     });
 
     afterEach(() => {
@@ -101,33 +108,37 @@ describe("ConfigurableItem value box", () => {
         jest.useRealTimers();
     });
 
-    const sentValues = () => updateConfigVariablesV2.mock.calls.map(([request]) => request.configVariable.properties.configValue.value);
+    const stagedValues = () => onValueChange.mock.calls.map(([, value]) => value);
 
-    it("saves an edit once when the box loses focus after the debounced save", async () => {
+    it("never writes Config.toml itself, however long the user waits", async () => {
         await act(async () => textArea.onTextChange("hello"));
-        await act(async () => { jest.advanceTimersByTime(1000); });
-        expect(sentValues()).toEqual(['"hello"']);
-
-        // Leaving the box: the change event repeats the value, then blur.
-        await act(async () => textArea.onTextChange("hello"));
-        await act(async () => textArea.onBlur());
-        await act(async () => { jest.advanceTimersByTime(1000); });
-        expect(sentValues()).toEqual(['"hello"']);
+        await act(async () => textArea.onBlur?.());
+        await act(async () => { jest.advanceTimersByTime(5000); });
+        expect(updateConfigVariablesV2).not.toHaveBeenCalled();
+        expect(stagedValues()).toEqual(['"hello"']);
     });
 
-    it("saves an edit once when the box loses focus before the debounced save", async () => {
+    it("stages an edit once when the box repeats it on leaving", async () => {
+        await render({ pendingValue: '"hello"' });
         await act(async () => textArea.onTextChange("hello"));
-        await act(async () => textArea.onTextChange("hello"));
-        await act(async () => textArea.onBlur());
-        await act(async () => { jest.advanceTimersByTime(1000); });
-        expect(sentValues()).toEqual(['"hello"']);
+        expect(onValueChange).not.toHaveBeenCalled();
     });
 
-    it("still saves a new edit", async () => {
-        await act(async () => textArea.onTextChange("hello"));
-        await act(async () => { jest.advanceTimersByTime(1000); });
-        await act(async () => textArea.onTextChange("hello world"));
-        await act(async () => { jest.advanceTimersByTime(1000); });
-        expect(sentValues()).toEqual(['"hello"', '"hello world"']);
+    it("shows the pending edit over the stored value", async () => {
+        await render({ pendingValue: '"hello"' });
+        expect(container.querySelector("textarea").value).toBe("hello");
+    });
+
+    it("clears the edit when the stored value is typed back", async () => {
+        const stored = { properties: { ...variable.properties, configValue: { value: '"hi"' } } };
+        await render({ variable: stored, pendingValue: '"hello"' });
+        await act(async () => textArea.onTextChange("hi"));
+        expect(stagedValues()).toEqual([undefined]);
+    });
+
+    it("reports the validation error with the edit", async () => {
+        await render({ variable: { properties: { ...variable.properties, type: { value: "int" } } } });
+        await act(async () => textArea.onTextChange("abc"));
+        expect(onValueChange.mock.calls[0][2]).not.toBe("");
     });
 });

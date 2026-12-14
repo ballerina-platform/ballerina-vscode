@@ -42,7 +42,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
     TreeView: jest.requireActual("@wso2/ui-toolkit/src/components/TreeView/TreeView").TreeView,
     TreeViewItem: jest.requireActual("@wso2/ui-toolkit/src/components/TreeView/TreeViewItem").TreeViewItem,
     Typography: ({ children, sx }: any) => <p style={sx}>{children}</p>,
-    Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+    Button: ({ children, onClick, disabled, id }: any) => <button id={id} disabled={disabled} onClick={onClick}>{children}</button>,
     Codicon: ({ name }: any) => <i data-codicon={name} />,
     Dropdown: ({ onValueChange }: any) => <button data-testid="to-tests" onClick={() => onValueChange("Test")} />,
     ErrorBanner: (): null => null,
@@ -60,9 +60,14 @@ jest.mock("../../../../../components/TopNavigationBar", () => ({ __esModule: tru
 jest.mock("../../../../../components/TitleBar", () => ({ __esModule: true, TitleBar: ({ actions }: any) => <div>{actions}</div> }));
 jest.mock("../../../../../components/RelativeLoader", () => ({ __esModule: true, RelativeLoader: (): null => null }));
 jest.mock("../../../../../views/BI/Configurables/AddConfigurableVariables", () => ({ __esModule: true, AddForm: (): null => null }));
+// Each item's latest props, by variable name, so a test can edit a value the way the real item reports it.
+const items: Record<string, any> = {};
 jest.mock("../../../../../views/BI/Configurables/ConfigurableItem", () => ({
     __esModule: true,
-    default: ({ variable }: any) => <div data-testid="config-item">{variable.properties.variable.value}</div>,
+    default: (props: any) => {
+        items[props.variable.properties.variable.value] = props;
+        return <div data-testid="config-item">{props.variable.properties.variable.value}</div>;
+    },
 }));
 
 import { TestRpcContext } from "../../../../rpcHarness";
@@ -268,5 +273,178 @@ describe("ViewConfigurableVariables project package name", () => {
         });
         expect(heading()).toBe("Tests : LibTest");
         expect(container.textContent).not.toContain("Integration");
+    });
+});
+
+// L2: the Save Changes flow. Edits are written to Config.toml only on Save, and a navigation that would
+// leave edits behind asks first (product-integrator#2011).
+describe("ViewConfigurableVariables save changes", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    let updateConfigVariablesV2: jest.Mock;
+
+    const mount = async () => {
+        const client = {
+            ...rpcClient,
+            getBIDiagramRpcClient: () => ({ ...rpcClient.getBIDiagramRpcClient(), updateConfigVariablesV2 }),
+            OpenConfigTomlRequest: jest.fn(),
+        };
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient: client }}>
+                    <ViewConfigurableVariables projectPath={PROJECT_PATH} fileName="config.bal" org="wso2"
+                        testsConfigTomlPath={`${PROJECT_PATH}/tests/Config.toml`} />
+                </TestRpcContext.Provider>
+            );
+        });
+    };
+
+    beforeEach(async () => {
+        updateConfigVariablesV2 = jest.fn().mockResolvedValue({});
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await mount();
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    const saveButton = () => container.querySelector("#save-changes-btn") as HTMLButtonElement;
+    const button = (text: string) => Array.from(container.querySelectorAll("button"))
+        .find(el => el.textContent === text) as HTMLButtonElement;
+    const prompt = () => container.querySelector("[data-testid='unsaved-config-changes']");
+    const heading = () => container.querySelector("#TitleDiv p")?.textContent;
+    const click = async (el: Element) => {
+        await act(async () => {
+            el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        });
+    };
+    const edit = async (name: string, value: string | undefined, error = "") => {
+        await act(async () => items[name].onValueChange(items[name].variable, value, error));
+    };
+    const libraryRow = (text: string) => Array.from(container.querySelectorAll("#package-treeview p"))
+        .find(el => el.textContent === text) as HTMLElement;
+    const savedValues = () => updateConfigVariablesV2.mock.calls.map(([request]) => request.configVariable.properties.configValue);
+
+    it("writes nothing until Save, and offers Save only while there is an edit", async () => {
+        expect(saveButton().disabled).toBe(true);
+
+        await edit("apiKey", '"secret"');
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+        expect(saveButton().disabled).toBe(false);
+        expect(updateConfigVariablesV2).not.toHaveBeenCalled();
+
+        // Typing back the stored value leaves nothing to save.
+        await edit("apiKey", undefined);
+        expect(saveButton().disabled).toBe(true);
+    });
+
+    it("saves each edit once on Save, then clears it", async () => {
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"', modified: true })]);
+        expect(updateConfigVariablesV2.mock.calls[0][0]).toEqual(expect.objectContaining({
+            configFilePath: "config.bal", packageName: INTEGRATION, moduleName: "",
+        }));
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(saveButton().disabled).toBe(true);
+    });
+
+    it("confirms a save on the button for a moment, then goes back to Save Changes", async () => {
+        jest.useFakeTimers();
+        try {
+            await edit("apiKey", '"secret"');
+            await click(saveButton());
+            expect(saveButton().textContent).toBe("Saved");
+            expect(saveButton().querySelector("[data-codicon='check']")).not.toBeNull();
+            expect(container.querySelector("[data-testid='save-status']").textContent).toBe("Changes saved");
+
+            await act(async () => { jest.advanceTimersByTime(2000); });
+            expect(saveButton().textContent).toBe("Save Changes");
+            expect(container.querySelector("[data-testid='save-status']").textContent).toBe("");
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("drops the confirmation as soon as there is a new edit", async () => {
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+        await edit("apiKey", '"other"');
+        expect(saveButton().textContent).toBe("Save Changes");
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("does not confirm a save the language server refused", async () => {
+        updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+        expect(saveButton().textContent).toBe("Save Changes");
+    });
+
+    it("keeps Save off while an edit is invalid", async () => {
+        await edit("apiKey", "1x", "Not a valid value");
+        expect(saveButton().disabled).toBe(true);
+    });
+
+    it("keeps an edit that the language server refused", async () => {
+        updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("switches module freely when nothing is edited", async () => {
+        await click(libraryRow("ballerina/log"));
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("ballerina/log");
+    });
+
+    it("asks before leaving an edit behind, and stays on Cancel", async () => {
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        expect(prompt()).not.toBeNull();
+
+        await click(button("Cancel"));
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("sample");
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+    });
+
+    it("drops the edit and moves on Discard", async () => {
+        await edit("apiKey", '"secret"');
+        const resetToken = items.apiKey.resetToken;
+        await click(libraryRow("ballerina/log"));
+        await click(button("Discard"));
+
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("ballerina/log");
+        expect(updateConfigVariablesV2).not.toHaveBeenCalled();
+        expect(saveButton().disabled).toBe(true);
+        await click(libraryRow("sample"));
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(items.apiKey.resetToken).not.toBe(resetToken); // record editors reload the stored value
+    });
+
+    it("saves the edit and moves on Save", async () => {
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        await click(button("Save"));
+
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("ballerina/log");
+    });
+
+    it("asks before switching environment with an edit", async () => {
+        await edit("apiKey", '"secret"');
+        await click(container.querySelector("[data-testid='to-tests']"));
+        expect(prompt()).not.toBeNull();
+        expect(heading()).toBe("sample");
     });
 });

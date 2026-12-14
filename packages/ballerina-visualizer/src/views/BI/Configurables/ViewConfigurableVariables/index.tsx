@@ -26,6 +26,7 @@ import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
+import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
 const Container = styled.div`
     width: 100%;
@@ -101,6 +102,23 @@ interface PackageModuleState {
     module: string;
 }
 
+// How long the Save Changes button confirms a successful save before going back to its idle label.
+const SAVED_CONFIRMATION_MS = 2000;
+
+/** A value edited in the view and not yet written to Config.toml. */
+interface PendingEdit {
+    category: string;
+    module: string;
+    name: string;
+    value: string;
+    /** Validation message for the value; a pending edit with one blocks Save. */
+    error: string;
+}
+
+const variableName = (variable: ConfigVariable) => String(variable?.properties?.variable?.value ?? '');
+
+const pendingEditKey = (category: string, module: string, name: string) => JSON.stringify([category, module, name]);
+
 const Overlay = styled.div`
     position: fixed;
     width: 100vw;
@@ -137,6 +155,42 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const selectedModuleRef = useRef<PackageModuleState>(null);
     const [testConfigVariables, setTestConfigVariables] = useState<ConfigVariablesState>({});
     const [testCategoriesWithModules, setTestCategoriesWithModules] = useState<CategoryWithModules[]>([]);
+    // Edits are kept here, not in each item, so they survive a search hiding the item or a module switch.
+    const [pendingEdits, setPendingEdits] = useState<Record<string, PendingEdit>>({});
+    const [isSaving, setIsSaving] = useState<boolean>(false);
+    // Bumped on discard so record editors reload the stored value they had replaced with the edit.
+    const [resetToken, setResetToken] = useState<number>(0);
+    // The navigation waiting on the unsaved-changes prompt.
+    const [pendingNavigation, setPendingNavigation] = useState<{ run: () => void } | null>(null);
+    // True for a moment after a save that wrote every edit, so the button confirms it instead of only going grey.
+    const [justSaved, setJustSaved] = useState<boolean>(false);
+    const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearSavedConfirmation = () => {
+        if (savedTimerRef.current) {
+            clearTimeout(savedTimerRef.current);
+            savedTimerRef.current = null;
+        }
+        setJustSaved(false);
+    };
+
+    const showSavedConfirmation = () => {
+        clearSavedConfirmation();
+        setJustSaved(true);
+        savedTimerRef.current = setTimeout(() => {
+            savedTimerRef.current = null;
+            setJustSaved(false);
+        }, SAVED_CONFIRMATION_MS);
+    };
+
+    useEffect(() => () => {
+        if (savedTimerRef.current) {
+            clearTimeout(savedTimerRef.current);
+        }
+    }, []);
+
+    const hasPendingEdits = Object.keys(pendingEdits).length > 0;
+    const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error);
 
     useEffect(() => {
         rpcClient
@@ -271,8 +325,119 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setSearchValue(e);
     }
 
+    // Runs a navigation that would leave pending edits behind only once the user saved or discarded them.
+    const runAfterUnsavedCheck = (run: () => void) => {
+        if (hasPendingEdits) {
+            setPendingNavigation({ run });
+        } else {
+            run();
+        }
+    };
+
     const handleModuleSelect = (category: string, module: string) => {
-        setSelectedModule({ category, module });
+        if (selectedModule?.category === category && selectedModule?.module === module) {
+            return;
+        }
+        runAfterUnsavedCheck(() => setSelectedModule({ category, module }));
+    };
+
+    const handleValueChange = (category: string, module: string, variable: ConfigVariable, value: string | undefined, error: string) => {
+        const name = variableName(variable);
+        const key = pendingEditKey(category, module, name);
+        // A new edit makes the last confirmation stale.
+        clearSavedConfirmation();
+        setPendingEdits(prev => {
+            const next = { ...prev };
+            if (value === undefined) {
+                delete next[key];
+            } else {
+                next[key] = { category, module, name, value, error };
+            }
+            return next;
+        });
+    };
+
+    const discardPendingEdits = () => {
+        setPendingEdits({});
+        setResetToken(token => token + 1);
+    };
+
+    // Writes every pending edit to Config.toml, one at a time since each call rewrites the file.
+    // Resolves to true when all of them were saved.
+    const savePendingEdits = async (): Promise<boolean> => {
+        const edits = Object.entries(pendingEdits);
+        if (edits.length === 0 || hasInvalidEdits) {
+            return edits.length === 0;
+        }
+        const activeVariables = isTestsContext ? testConfigVariables : configVariables;
+        const valueKey = isTestsContext ? 'testConfigValue' : 'configValue';
+        const savedKeys: string[] = [];
+        const errors: string[] = [];
+        setIsSaving(true);
+        try {
+            for (const [key, edit] of edits) {
+                const variable = activeVariables[edit.category]?.[edit.module]?.find(v => variableName(v) === edit.name);
+                if (!variable) {
+                    // Deleted or renamed meanwhile: there is nothing left to write the value to.
+                    savedKeys.push(key);
+                    continue;
+                }
+                try {
+                    const response = await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
+                        configFilePath: props.fileName,
+                        configVariable: {
+                            ...variable,
+                            properties: {
+                                ...variable.properties,
+                                [valueKey]: { ...variable.properties[valueKey], value: edit.value, modified: true }
+                            }
+                        },
+                        packageName: edit.category,
+                        moduleName: edit.module,
+                    });
+                    if (response?.errorMsg) {
+                        errors.push(response.errorMsg);
+                    } else {
+                        savedKeys.push(key);
+                    }
+                } catch (error) {
+                    console.error(">>> Error saving config variable", error);
+                    errors.push(`Failed to save ${edit.name}`);
+                }
+            }
+            // Reload before dropping the edits, so a saved box never flashes its old value.
+            if (savedKeys.length > 0) {
+                await (isTestsContext ? getTestConfigVariables() : getConfigVariables());
+            }
+        } finally {
+            setPendingEdits(prev => {
+                const next = { ...prev };
+                savedKeys.forEach(key => delete next[key]);
+                return next;
+            });
+            if (errors.length > 0) {
+                setErrorMessage(errors.join('\n'));
+            } else {
+                showSavedConfirmation();
+            }
+            setIsSaving(false);
+        }
+        return errors.length === 0;
+    };
+
+    const handleUnsavedSave = async () => {
+        const navigation = pendingNavigation;
+        if (await savePendingEdits()) {
+            setPendingNavigation(null);
+            navigation?.run();
+        }
+    };
+
+    const handleUnsavedDiscard = () => {
+        const navigation = pendingNavigation;
+        discardPendingEdits();
+        setPendingNavigation(null);
+        navigation?.run();
     };
 
     const resolveNextSelectedModule = (
@@ -313,6 +478,13 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     };
 
     const handleEnvironmentChange = (value: string) => {
+        if ((value === Environment.Test) === isTestsContext) {
+            return;
+        }
+        runAfterUnsavedCheck(() => switchEnvironment(value));
+    };
+
+    const switchEnvironment = (value: string) => {
         if (value === Environment.Test) {
             setIsTestsContext(true);
             getTestConfigVariables();
@@ -326,6 +498,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     };
 
     const handleOpenConfigFile = () => {
+        runAfterUnsavedCheck(openConfigFile);
+    };
+
+    const openConfigFile = () => {
         let filePath: string;
         if (isTestsContext && props.testsConfigTomlPath) {
             // Pass the tests/ directory (strip the trailing "/Config.toml")
@@ -364,6 +540,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
         const variable = variables?.[index];
         if (!variable) return;
+        handleValueChange(selectedModule.category, selectedModule.module, variable, undefined, '');
 
         rpcClient
             .getBIDiagramRpcClient()
@@ -457,10 +634,6 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const currentSelection = selectedModuleRef.current;
         setSelectedModule(resolveNextSelectedModule(categories, currentSelection));
         setIsLoading(false);
-    };
-
-    const updateErrorMessage = (message: string) => {
-        setErrorMessage(message);
     };
 
     const isTestsIntegrationModule = isTestsContext && selectedModule?.category === integrationCategory.current;
@@ -625,6 +798,15 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 </div>
             } />
             {isAddConfigVariableFormOpen && <Overlay data-testid="config-overlay" />}
+            {pendingNavigation && (
+                <UnsavedChangesModal
+                    isSaving={isSaving}
+                    canSave={!hasInvalidEdits}
+                    onSave={handleUnsavedSave}
+                    onDiscard={handleUnsavedDiscard}
+                    onCancel={() => setPendingNavigation(null)}
+                />
+            )}
             <ViewContent padding>
                 <div style={{ height: 'calc(100vh - 220px)' }}>
                     {/* Search bar and filters */}
@@ -795,17 +977,44 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                             }}>
                                                             {title}
                                                         </Typography>
-                                                        {/* Only show Add Config button at the top when the module has configurations */}
+                                                        {/* Only show the module actions at the top when the module has configurations */}
                                                         {selectedModule &&
-                                                            renderVariables[selectedModule?.category]?.[selectedModule?.module]?.length > 0 &&
-                                                            (selectedModule.category === integrationCategory.current) && (
-                                                                <Button
-                                                                    sx={{ display: 'flex', justifySelf: 'flex-end' }}
-                                                                    appearance="primary"
-                                                                    onClick={handleAddConfigVariableFormOpen}
-                                                                >
-                                                                    <Codicon name="add" sx={{ marginRight: 5 }} />Add Config
-                                                                </Button>
+                                                            renderVariables[selectedModule?.category]?.[selectedModule?.module]?.length > 0 && (
+                                                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                                                    {(selectedModule.category === integrationCategory.current) && (
+                                                                        <Button
+                                                                            sx={{ display: 'flex', justifySelf: 'flex-end' }}
+                                                                            appearance="secondary"
+                                                                            onClick={handleAddConfigVariableFormOpen}
+                                                                            disabled={isSaving}
+                                                                        >
+                                                                            <Codicon name="add" sx={{ marginRight: 5 }} />Add Config
+                                                                        </Button>
+                                                                    )}
+                                                                    <Button
+                                                                        id="save-changes-btn"
+                                                                        appearance="primary"
+                                                                        onClick={() => { void savePendingEdits(); }}
+                                                                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits}
+                                                                        // Fits the widest label, so switching labels never moves the header.
+                                                                        buttonSx={{ minWidth: '112px' }}
+                                                                    >
+                                                                        {isSaving
+                                                                            ? <Typography variant="progress">Saving...</Typography>
+                                                                            : justSaved
+                                                                                ? <><Codicon name="check" sx={{ marginRight: 5 }} />Saved</>
+                                                                                : <>Save Changes</>}
+                                                                    </Button>
+                                                                    {/* Announces the result to screen readers, which do not see the label change. */}
+                                                                    <span
+                                                                        role="status"
+                                                                        aria-live="polite"
+                                                                        data-testid="save-status"
+                                                                        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
+                                                                    >
+                                                                        {justSaved ? 'Changes saved' : ''}
+                                                                    </span>
+                                                                </div>
                                                             )}
                                                     </TitleContent>
                                                     <TitleBoxShadow />
@@ -821,7 +1030,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                             /* Variables under this selected module */
                                                                             renderVariables[selectedModule?.category][selectedModule?.module].map((variable, index) => (
                                                                                 <ConfigurableItem
-                                                                                    key={`${selectedModule.category}-${selectedModule.module}-${index}`}
+                                                                                    key={pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))}
                                                                                     variable={variable}
                                                                                     integrationCategory={integrationCategory.current}
                                                                                     packageName={selectedModule.category}
@@ -829,9 +1038,13 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                     index={index}
                                                                                     fileName={props.fileName}
                                                                                     isTestsContext={isTestsContext}
+                                                                                    pendingValue={pendingEdits[pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))]?.value}
+                                                                                    isSaving={isSaving}
+                                                                                    resetToken={resetToken}
+                                                                                    onValueChange={(changed, value, error) =>
+                                                                                        handleValueChange(selectedModule.category, selectedModule.module, changed, value, error)}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
                                                                                     onFormSubmit={handleFormSubmit}
-                                                                                    updateErrorMessage={updateErrorMessage}
                                                                                 />
                                                                             ))
                                                                         ) : (
