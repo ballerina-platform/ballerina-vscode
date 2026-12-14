@@ -122,18 +122,22 @@ const CERTIFICATE_ERRORS: Record<string, string> = {
 
 function describeError(error: unknown, instanceUrl?: string): string {
     const message = error instanceof Error ? error.message : String(error);
-    if (message !== lastStatusError) {
-        lastStatusError = message;
-        outputChannel().appendLine(message);
+    // fetch reports network and TLS failures as a TypeError whose cause carries the code.
+    const code = (error as { cause?: { code?: string } }).cause?.code;
+    const host = (error as { host?: string }).host ?? (instanceUrl ? new URL(instanceUrl).host : "Agent Manager");
+    const logged = code ? `${message}: ${code} (${host})` : message;
+    if (logged !== lastStatusError) {
+        lastStatusError = logged;
+        outputChannel().appendLine(logged);
     }
     if (error instanceof AgentManagerApiError && error.status === 401) {
         return "Your Agent Manager session has expired. Sign in again to continue.";
     }
-    // fetch reports network and TLS failures as a TypeError whose cause carries the code.
-    const code = (error as { cause?: { code?: string } }).cause?.code;
-    const host = instanceUrl ? new URL(instanceUrl).host : "Agent Manager";
     if (code && CERTIFICATE_ERRORS[code]) {
         return `The certificate of ${host} ${CERTIFICATE_ERRORS[code]}`;
+    }
+    if (code === "ENOTFOUND") {
+        return `Can't find ${host}. Check the URL, or add the host to this machine's hosts file.`;
     }
     return error instanceof TypeError && message === "fetch failed" ? `Can't reach ${host}. Check that it's running and try again.` : message;
 }

@@ -366,7 +366,7 @@ export function requireSecure(url: string): URL {
 
 // The console publishes its runtime config, including the API it talks to, so one URL locates both.
 async function apiUrlFromConsole(consoleUrl: string): Promise<string> {
-    const response = await fetch(`${consoleUrl}/config.js`);
+    const response = await fetchFrom(`${consoleUrl}/config.js`);
     const apiBaseUrl = response.ok ? /apiBaseUrl:\s*['"`]([^'"`]+)['"`]/.exec(await response.text())?.[1] : undefined;
     if (!apiBaseUrl) {
         throw new Error(`${consoleUrl} doesn't look like an Agent Manager console. Enter the URL you open the console at.`);
@@ -417,9 +417,18 @@ function postToken(tokenEndpoint: string, body: Record<string, string>): Promise
     });
 }
 
+// fetch's network errors name no host, so the one that failed is attached for the error message.
+async function fetchFrom(url: string, init?: RequestInit): Promise<Response> {
+    try {
+        return await fetch(url, init);
+    } catch (error) {
+        throw Object.assign(error as Error, { host: new URL(url).host });
+    }
+}
+
 export async function fetchJson<T = any>(url: string, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<T> {
     // Some gateways reject requests without a User-Agent.
-    const response = await fetch(url, { ...init, headers: { "User-Agent": "wso2-integrator-vscode", Accept: "application/json", ...init.headers } });
+    const response = await fetchFrom(url, { ...init, headers: { "User-Agent": "wso2-integrator-vscode", Accept: "application/json", ...init.headers } });
     const text = await response.text();
     if (!response.ok) {
         let detail = text;
