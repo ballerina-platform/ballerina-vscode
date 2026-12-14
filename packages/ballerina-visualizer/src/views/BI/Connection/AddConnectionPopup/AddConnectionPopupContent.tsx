@@ -419,7 +419,7 @@ export function AddConnectionPopupContent(props: Props) {
                     )
                 ))}
 
-            <Section>
+            <Section style={{ flex: 1 }}>
                 <SectionHeader>
                     <SectionTitle variant="h4" $compactTypography={selectionOnly}>
                         {selectionOnly ? "Available Connectors" : "Pre-built Connectors"}
@@ -449,7 +449,7 @@ export function AddConnectionPopupContent(props: Props) {
                     </FilterButtons>
                 </SectionHeader>
                 {isLoading && (
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
+                    <div style={{ flex: 1, display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
                         <ProgressRing />
                     </div>
                 )}
@@ -497,7 +497,7 @@ export function AddConnectionPopupContent(props: Props) {
                     </ConnectorsGrid>
                 )}
                 {!isLoading && (!filteredCategories || filteredCategories.length === 0) && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", padding: "24px" }}>
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, justifyContent: "center", alignItems: "center", textAlign: "center", padding: "24px" }}>
                         {searchFailed ? (
                             <Typography
                                 variant="body2"
