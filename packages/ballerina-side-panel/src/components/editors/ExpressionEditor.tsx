@@ -1019,6 +1019,13 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         </S.FieldInfoSection>
     ) : null;
 
+    const recordSummary = (hasError: boolean) => recordTypeField && loadRecordModel && onOpenRecordConfigPage ? {
+        fieldKey: key,
+        recordTypeField,
+        loadRecord: loadRecordModel,
+        invalid: hasError || (formDiagnostics ?? []).length > 0,
+    } : undefined;
+
     return (
         <FieldAssistContext.Provider value={assistContext}>
         <FieldProvider
@@ -1166,12 +1173,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 }}
                                                 onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
-                                                recordSummary={recordTypeField && loadRecordModel && onOpenRecordConfigPage ? {
-                                                    fieldKey: key,
-                                                    recordTypeField,
-                                                    loadRecord: loadRecordModel,
-                                                    invalid: !!error || (formDiagnostics ?? []).length > 0,
-                                                } : undefined}
+                                                recordSummary={recordSummary(!!error)}
                                             />
                                         </div>
                                     </div>
