@@ -220,13 +220,21 @@ export function AddConnectionPopupContent(props: Props) {
         fetchConnectors();
     }, [filterType, fetchConnectors]);
 
+    // A project refresh repeats the shown search, so it can't replace a typed search with the unfiltered list.
+    const searchTextRef = useRef(searchText);
+    searchTextRef.current = searchText;
+
     useEffect(() => {
         rpcClient?.onProjectContentUpdated((state: boolean) => {
             if (state) {
-                fetchConnectors();
+                if (searchTextRef.current) {
+                    handleSearch(searchTextRef.current);
+                } else {
+                    fetchConnectors();
+                }
             }
         });
-    }, [rpcClient, fetchConnectors]);
+    }, [rpcClient, fetchConnectors, handleSearch]);
 
     const handleOnSearch = (text: string) => {
         setSearchText(text);

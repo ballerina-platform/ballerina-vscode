@@ -25,13 +25,17 @@ import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 
 let mockSearch: jest.Mock;
+// The listener the popup registers for project content updates; a test calls it to simulate a file save.
+let mockProjectContentUpdated: (state: boolean) => void;
 
 jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
 jest.mock("@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces", () => ({ __esModule: true, DEVANT_PLATFORM: "devant" }));
 // One client for every render, as the real context provides: the component's effects depend on it.
 const mockRpcClient = {
     getBIDiagramRpcClient: () => ({ search: (...args: unknown[]) => mockSearch(...args) }),
-    onProjectContentUpdated: (): void => undefined,
+    onProjectContentUpdated: (listener: (state: boolean) => void): void => {
+        mockProjectContentUpdated = listener;
+    },
 };
 jest.mock("@wso2/ballerina-rpc-client", () => ({
     __esModule: true,
@@ -247,5 +251,39 @@ describe("AddConnectionPopupContent", () => {
         expect(mockSearch.mock.calls.some(([request]) => request?.queryMap?.q === "kafka")).toBe(true);
         expect({ listed: container.textContent.includes("HTTP"), failed: container.textContent.includes(SEARCH_FAILED) })
             .toEqual({ listed: false, failed: true });
+    });
+
+    it("INVARIANT: a project refresh during a typed search keeps that search's matches", async () => {
+        // The typed search is still pending when a file save refreshes the list; both then get the kafka matches.
+        const kafkaCategory = {
+            metadata: { label: "Messaging", description: "" },
+            items: [{ metadata: { label: "Kafka", description: "" }, codedata: { org: "ballerinax", module: "kafka" } }],
+        };
+        let answerKafkaSearch: (response: unknown) => void;
+        const kafkaSearch = new Promise((resolve) => (answerKafkaSearch = resolve));
+        await shownFor((request) =>
+            request?.queryMap?.q === "kafka" ? kafkaSearch : Promise.resolve({ categories: [httpCategory] })
+        );
+        expect(container.textContent).toContain("HTTP");
+
+        const input = container.querySelector("input");
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "kafka");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            jest.advanceTimersByTime(1500);
+        });
+        await act(async () => {
+            mockProjectContentUpdated(true);
+            await Promise.resolve();
+        });
+        await act(async () => {
+            answerKafkaSearch({ categories: [kafkaCategory] });
+            await kafkaSearch;
+        });
+
+        expect({ kafka: container.textContent.includes("Kafka"), http: container.textContent.includes("HTTP") })
+            .toEqual({ kafka: true, http: false });
     });
 });
