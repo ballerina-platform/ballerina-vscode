@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { AvailableNode, Category, Item, LinePosition } from "@wso2/ballerina-core";
 import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -43,6 +43,9 @@ interface Props extends AddConnectionPopupProps {
 }
 
 /** The Add Connection list: connectors, and the WSO2 Cloud resources, or why they aren't shown. */
+// Identifies a connector search, so a failed request can tell whether the shown list answers the same one.
+const connectorQueryKey = (text: string, filterByCurrentOrg: boolean) => JSON.stringify([text, filterByCurrentOrg]);
+
 export function AddConnectionPopupContent(props: Props) {
     const { fileName, target, handleDatabaseConnection, handleApiSpecConnection, handleSelectConnector, DevantServicesSection, selectionOnly = false, } = props;
     const { rpcClient } = useRpcContext();
@@ -59,11 +62,24 @@ export function AddConnectionPopupContent(props: Props) {
     const [filterType, setFilterType] = useState<"All" | "Standard" | "Organization">("All");
     // Set when the last connector search failed. Shown only when no list has loaded, in place of "No connectors found".
     const [searchFailed, setSearchFailed] = useState(false);
+    // The query the shown list answers. A failed repeat of that query keeps the list; a failed different
+    // query (typed text or another filter) clears it, so earlier results aren't shown as its matches.
+    const loadedQueryRef = useRef<string | undefined>(undefined);
+
+    const handleSearchFailure = useCallback((query: string) => {
+        setSearchFailed(true);
+        if (loadedQueryRef.current !== query) {
+            loadedQueryRef.current = undefined;
+            setConnectors([]);
+        }
+    }, []);
 
     const fetchConnectors = useCallback((filter?: boolean) => {
         setFetchingInfo(true);
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const filterByCurrentOrg = filter ?? filterType === "Organization";
+        const query = connectorQueryKey("", filterByCurrentOrg);
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -74,7 +90,7 @@ export function AddConnectionPopupContent(props: Props) {
                 filePath: fileName,
                 queryMap: {
                     limit: 60,
-                    filterByCurrentOrg: filter ?? filterType === "Organization",
+                    filterByCurrentOrg,
                 },
                 searchKind: "CONNECTOR",
             })
@@ -82,22 +98,22 @@ export function AddConnectionPopupContent(props: Props) {
                 console.log(">>> bi connectors", model);
                 console.log(">>> bi filtered connectors", model?.categories);
                 if (model?.errorMsg || !Array.isArray(model?.categories)) {
-                    // Keep whatever list is already up: the error only shows while nothing has loaded.
-                    setSearchFailed(true);
+                    handleSearchFailure(query);
                     return;
                 }
+                loadedQueryRef.current = query;
                 setSearchFailed(false);
                 setConnectors(model.categories);
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
-                setSearchFailed(true);
+                handleSearchFailure(query);
             })
             .finally(() => {
                 setIsSearching(false);
                 setFetchingInfo(false);
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     useEffect(() => {
         setIsSearching(true);
@@ -107,6 +123,7 @@ export function AddConnectionPopupContent(props: Props) {
     const handleSearch = useCallback((text: string) => {
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const query = connectorQueryKey(text, filterType === "Organization");
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -150,21 +167,21 @@ export function AddConnectionPopupContent(props: Props) {
 
                 console.log(">>> normalized categories for search", normalizedCategories);
                 if (model?.errorMsg || !Array.isArray(model?.categories)) {
-                    // Keep whatever list is already up: the error only shows while nothing has loaded.
-                    setSearchFailed(true);
+                    handleSearchFailure(query);
                     return;
                 }
+                loadedQueryRef.current = query;
                 setSearchFailed(false);
                 setConnectors(normalizedCategories);
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
-                setSearchFailed(true);
+                handleSearchFailure(query);
             })
             .finally(() => {
                 setIsSearching(false);
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     const debouncedSearch = useMemo(
         () => debounce(handleSearch, 1100),

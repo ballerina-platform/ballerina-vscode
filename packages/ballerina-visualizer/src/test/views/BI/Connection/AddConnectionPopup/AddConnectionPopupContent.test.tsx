@@ -56,7 +56,10 @@ jest.mock("../../../../../components/ButtonCard", () => ({
 }));
 jest.mock("../../../../../views/BI/Connection/AddConnectionPopup/styles", () => {
     const Box = ({ children }: any) => <div>{children}</div>;
-    return new Proxy({ __esModule: true }, { get: (target: any, key) => (key in target ? target[key] : Box) });
+    const StyledSearchBox = ({ value, onChange }: any) => (
+        <input aria-label="search" value={value} onChange={(e) => onChange(e.target.value)} />
+    );
+    return new Proxy({ __esModule: true, StyledSearchBox }, { get: (target: any, key) => (key in target ? target[key] : Box) });
 });
 jest.mock("../../../../../views/styles", () => ({ __esModule: true, BodyTinyInfo: ({ children }: any) => <p>{children}</p> }));
 jest.mock("../../../../../views/BI/Connection/AddConnectionPopup/index", () => ({ __esModule: true }));
@@ -181,5 +184,29 @@ describe("AddConnectionPopupContent", () => {
             expect({ name, listed: text.includes("HTTP"), failed: text.includes(SEARCH_FAILED) })
                 .toEqual({ name, listed: true, failed: false });
         }
+    });
+
+    it("INVARIANT: a failed typed search shows the load error, not the earlier connectors as its matches", async () => {
+        // Only the typed search fails; the initial fetch and the delayed empty search load the list.
+        await shownFor((request) =>
+            request?.queryMap?.q ? Promise.reject(new Error("connection closed")) : Promise.resolve({ categories: [httpCategory] })
+        );
+        expect(container.textContent).toContain("HTTP");
+
+        const input = container.querySelector("input");
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "kafka");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => {
+            jest.advanceTimersByTime(1500);
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(mockSearch.mock.calls.some(([request]) => request?.queryMap?.q === "kafka")).toBe(true);
+        expect({ listed: container.textContent.includes("HTTP"), failed: container.textContent.includes(SEARCH_FAILED) })
+            .toEqual({ listed: false, failed: true });
     });
 });
