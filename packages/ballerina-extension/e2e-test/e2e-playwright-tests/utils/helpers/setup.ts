@@ -187,8 +187,9 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
-// A zip ends with an end-of-central-directory record (signature PK\x05\x06) followed by a comment of at
-// most 65535 bytes, so a download cut short has no signature in its last 65557 bytes.
+// A zip ends with a 22-byte end-of-central-directory record (signature PK\x05\x06) whose last two bytes
+// give the length of the comment that follows it, at most 65535 bytes. The file is complete only if such a
+// record and its full comment end exactly at the end of the file.
 function isCompleteZip(file: string): boolean {
     const size = fs.statSync(file).size;
     const length = Math.min(size, 65557);
@@ -199,7 +200,12 @@ function isCompleteZip(file: string): boolean {
     } finally {
         fs.closeSync(fd);
     }
-    return tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) !== -1;
+    for (let offset = length - 22; offset >= 0; offset--) {
+        if (tail.readUInt32LE(offset) === 0x06054b50 && offset + 22 + tail.readUInt16LE(offset + 20) === length) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
