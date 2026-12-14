@@ -641,14 +641,10 @@ public class McpToolKitBuilder extends NodeBuilder {
         }
         try {
             Project project = sourceBuilder.workspaceManager.loadProject(sourceBuilder.filePath);
-            String version = AiUtils.getProjectPackageVersion(project, Ai.AI_PACKAGE);
-            if (version != null) {
-                return version;
-            }
+            return AiUtils.getProjectPackageVersion(project, Ai.AI_PACKAGE);
         } catch (WorkspaceDocumentException | EventSyncException e) {
-            // Falls back to the latest ai below
+            return null;
         }
-        return null;
     }
 
     /**
