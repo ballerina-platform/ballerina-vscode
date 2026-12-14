@@ -81,23 +81,26 @@ jest.mock("@wso2/type-editor", () => {
 });
 jest.mock("../../../components/TopNavigationBar", () => ({ __esModule: true, TopNavigationBar: (): null => null }));
 jest.mock("../../../components/TitleBar", () => ({ __esModule: true, TitleBar: (): null => null }));
-// A nested inline type form renders in a modal; the stub marks each one so the test can count them.
+// A nested inline type form renders in a modal; the stub marks each one, with its title, so the test can count them.
 jest.mock("../../../components/Modal", () => ({
     __esModule: true,
-    default: ({ children }: any) => <div data-testid="nested-type-modal">{children}</div>,
+    default: ({ children, title }: any) => <div data-testid="nested-type-modal" data-title={title}>{children}</div>,
 }));
 // The stub hands the main form's callback for creating an inline type to the test, which nests a form with it. The
-// main form also shows a number per mount, so the test can tell a fresh form from one that kept its draft.
-let capturedGetNewTypeCreateForm: ((fieldIndex?: number) => void) | undefined;
+// main form also shows a number per mount, so the test can tell a fresh form from one that kept its draft. An inline
+// form shows the name of the type it was given, and the newest form's callback nests a form from inside it.
+let capturedGetNewTypeCreateForm: ((fieldIndex?: number, typeName?: string) => void) | undefined;
+let capturedNewestGetNewTypeCreateForm: ((fieldIndex?: number, typeName?: string) => void) | undefined;
 let formMounts = 0;
 jest.mock("../../../views/BI/TypeEditor", () => {
     const react = require("react");
     return {
         __esModule: true,
-        FormTypeEditor: ({ isPopupTypeForm, getNewTypeCreateForm }: any) => {
+        FormTypeEditor: ({ type, isPopupTypeForm, getNewTypeCreateForm }: any) => {
             const [mount] = react.useState(() => ++formMounts);
+            capturedNewestGetNewTypeCreateForm = getNewTypeCreateForm;
             if (isPopupTypeForm) {
-                return null;
+                return <div data-testid="nested-type-form" data-name={type?.name ?? ""} />;
             }
             capturedGetNewTypeCreateForm = getNewTypeCreateForm;
             return <div data-testid="main-type-form" data-mount={mount} />;
@@ -108,12 +111,13 @@ jest.mock("../../../views/TypeDiagram/NodeSelectorView/NodeSelector", () => ({ _
 jest.mock("../../../views/BI/Forms/FlowNodeForm", () => ({
     __esModule: true,
     BreadcrumbContainer: ({ children }: any) => <div>{children}</div>,
-    BreadcrumbItem: ({ children }: any) => <span>{children}</span>,
+    BreadcrumbItem: ({ children }: any) => <span data-testid="crumb">{children}</span>,
     BreadcrumbSeparator: ({ children }: any) => <span>{children}</span>,
 }));
 
 import { TestRpcContext } from "../../rpcHarness";
 import issue1496 from "./fixtures/issue-1496.json";
+import { expectInlineFormsFollowRequests, inlineTypeFormSequences, settle } from "../BI/TypeEditor/inlineTypeForms";
 import { TypeDiagram } from "../../../views/TypeDiagram/index";
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -494,5 +498,37 @@ describe("TypeDiagram add type request (issue-1496)", () => {
                 expect(panelState().title).toMatch(/^Edit Type/);
             }
         }
+    });
+});
+
+// The rule and corpus live beside FormTypeEditor, whose `getNewTypeCreateForm` contract they pin; see inlineTypeForms.ts.
+describe("TypeDiagram inline type forms (issue-494)", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        capturedNewestGetNewTypeCreateForm = undefined;
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it.each(inlineTypeFormSequences)("seeds each inline form with the requested name: $name", async ({ requests }) => {
+        const { rpcClient } = makeRpc();
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient }}>
+                    <TypeDiagram projectPath="/p" addType={true} addTypeRequestId={1} />
+                </TestRpcContext.Provider>
+            );
+        });
+        await settle();
+
+        await expectInlineFormsFollowRequests(container, requests, "", () => capturedNewestGetNewTypeCreateForm);
     });
 });
