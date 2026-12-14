@@ -184,7 +184,7 @@ const awaitsDeployment = ({ build, deployment }: Pick<CloudDeployStatus, "build"
 
 type PlatformState = Pick<CloudDeployStatus, "build" | "deployment">;
 
-async function unsetConfigsOf(projectPath: string, integrationId: string, project: string, state: PlatformState, agent?: boolean) {
+export async function unsetConfigsOf(projectPath: string, integrationId: string, project: string, state: PlatformState, agent?: boolean) {
     if (agent) {
         return state.build?.status === "Succeeded" ? agentUnsetConfigs(projectPath, integrationId, project, state.deployment?.environment) : undefined;
     }
