@@ -37,6 +37,7 @@ import org.ballerinalang.langserver.LSContextOperation;
 import org.ballerinalang.langserver.command.executors.PullModuleExecutor;
 import org.ballerinalang.langserver.common.utils.CommonUtil;
 import org.ballerinalang.langserver.common.utils.PathUtil;
+import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.BallerinaDefinitionContext;
 import org.ballerinalang.langserver.commons.DocumentServiceContext;
 import org.ballerinalang.langserver.commons.LanguageServerContext;
@@ -511,6 +512,19 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                 return reply;
             }
             try {
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get(fileUri);
+                Project project = workspaceManager.loadProject(filePath.get());
+                BallerinaCompilerApi compilerApi = BallerinaCompilerApi.getInstance();
+                if (compilerApi.isWorkspaceProject(project)) {
+                    // The semantic model of a workspace root covers only its first member, so check every member
+                    if (hasUnresolvedModules(compilerApi.getWorkspaceProjectsInOrder(project))) {
+                        PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
+                                workspaceManager, serverContext);
+                    }
+                    reply.setParseSuccess(true);
+                    return reply;
+                }
+
                 Optional<SemanticModel> semanticModel = this.workspaceManagerProxy.get().semanticModel(filePath.get());
                 if (semanticModel.isEmpty()) {
                     reply.setParseSuccess(false);
@@ -533,6 +547,24 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
             }
             return reply;
         });
+    }
+
+    private static boolean hasUnresolvedModules(List<Project> memberProjects) {
+        for (Project memberProject : memberProjects) {
+            try {
+                if (CommonUtil.hasUnresolvedModules(memberProject.currentPackage().getCompilation())) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // A missing dependency of a cached module fails the whole compilation instead of adding a diagnostic
+                String message = e.getMessage();
+                if (message != null && message.contains("cannot resolve module")) {
+                    return true;
+                }
+                throw e;
+            }
+        }
+        return false;
     }
 
     @JsonRequest

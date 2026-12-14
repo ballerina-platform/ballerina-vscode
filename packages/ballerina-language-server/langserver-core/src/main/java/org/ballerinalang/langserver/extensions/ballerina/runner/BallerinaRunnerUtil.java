@@ -25,6 +25,7 @@ import io.ballerina.compiler.syntax.tree.RestParameterNode;
 import io.ballerina.projects.Project;
 import io.ballerina.tools.text.LineRange;
 import org.ballerinalang.langserver.common.utils.PathUtil;
+import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
 import org.ballerinalang.langserver.diagnostic.DiagnosticsHelper;
 import org.eclipse.lsp4j.Diagnostic;
@@ -46,9 +47,23 @@ public class BallerinaRunnerUtil {
 
     public static Map<String, List<Diagnostic>> getErrorDiagnosticMap(WorkspaceManager workspaceManager,
                                                                       Project project, Path projectRoot) {
+        Map<String, List<Diagnostic>> diagnosticsMap = new HashMap<>();
+        BallerinaCompilerApi compilerApi = BallerinaCompilerApi.getInstance();
+        if (!compilerApi.isWorkspaceProject(project)) {
+            addErrorDiagnostics(workspaceManager, project, projectRoot, diagnosticsMap);
+            return diagnosticsMap;
+        }
+        // currentPackage() of a workspace is only its first member, so compile every member
+        for (Project memberProject : compilerApi.getWorkspaceProjectsInOrder(project)) {
+            addErrorDiagnostics(workspaceManager, memberProject, memberProject.sourceRoot(), diagnosticsMap);
+        }
+        return diagnosticsMap;
+    }
+
+    private static void addErrorDiagnostics(WorkspaceManager workspaceManager, Project project, Path projectRoot,
+                                            Map<String, List<Diagnostic>> diagnosticsMap) {
         Collection<io.ballerina.tools.diagnostics.Diagnostic> diagnostics =
                 project.currentPackage().getCompilation().diagnosticResult().diagnostics(false, true);
-        Map<String, List<Diagnostic>> diagnosticsMap = new HashMap<>();
         for (io.ballerina.tools.diagnostics.Diagnostic diag : diagnostics) {
             LineRange lineRange = diag.location().lineRange();
             Diagnostic result = DiagnosticsHelper.getLSDiagnosticsFromCompilationDiagnostics(lineRange, diag);
@@ -57,7 +72,6 @@ public class BallerinaRunnerUtil {
             List<Diagnostic> clientDiagnostics = diagnosticsMap.computeIfAbsent(fileURI, s -> new ArrayList<>());
             clientDiagnostics.add(result);
         }
-        return diagnosticsMap;
     }
 
     public static BallerinaRunnerService.TypeBindingPair extractParamDetails(ParameterNode param) {

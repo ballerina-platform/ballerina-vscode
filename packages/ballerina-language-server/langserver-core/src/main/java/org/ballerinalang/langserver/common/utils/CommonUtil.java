@@ -46,6 +46,7 @@ import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.projects.Package;
+import io.ballerina.projects.PackageCompilation;
 import io.ballerina.tools.diagnostics.Diagnostic;
 import io.ballerina.tools.text.LinePosition;
 import io.ballerina.tools.text.LineRange;
@@ -804,6 +805,17 @@ public final class CommonUtil {
      */
     public static boolean hasUnresolvedModules(SemanticModel semanticModel) {
         return semanticModel.diagnostics().stream()
+                .anyMatch(diagnostic -> UNRESOLVED_MODULE_CODE.equals(diagnostic.diagnosticInfo().code()));
+    }
+
+    /**
+     * Checks if there are unresolved modules in the given package compilation.
+     *
+     * @param compilation The package compilation to check for unresolved modules.
+     * @return {@code true} if there are unresolved modules, {@code false} otherwise.
+     */
+    public static boolean hasUnresolvedModules(PackageCompilation compilation) {
+        return compilation.diagnosticResult().diagnostics().stream()
                 .anyMatch(diagnostic -> UNRESOLVED_MODULE_CODE.equals(diagnostic.diagnosticInfo().code()));
     }
 

@@ -668,7 +668,8 @@ const stateMachine = createMachine<MachineContext>(
                             )
                         );
 
-                    // A missing dependency of a cached module fails the whole compilation, so it comes back as errorMsg
+                    // A missing dependency of a cached module fails the whole compilation, so it comes back as errorMsg.
+                    // Matches the compiler's exception text, so a reworded message breaks this check.
                     const hasMissingModuleError = diagnostics.errorMsg?.includes('cannot resolve module');
 
                     // Only proceed with build if there are missing module diagnostics
