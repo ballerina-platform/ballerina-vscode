@@ -708,6 +708,8 @@ export interface WorkflowManagementResponse {
     authUnconfigured?: boolean;
     // JWT, OAuth or API key authentication is on, so turning basic auth off does not open the API.
     otherAuth?: boolean;
+    // The change was not fully applied; the rest of the response is still the current state.
+    warning?: string;
     port?: number;
     errorMsg?: string;
     stacktrace?: string;

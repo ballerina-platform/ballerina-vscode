@@ -1,5 +1,5 @@
 import ballerina/ai;
-import ballerina/workflow;
+import ballerina/workflow as wf;
 
 final ai:Wso2ModelProvider claimModel = check new ("http://localhost:9099", "test-token");
 
@@ -8,7 +8,7 @@ final ai:Agent stockAgent = check new (
     model = claimModel
 );
 
-final workflow:DurableAgent paymentAgent = check new ({
+final wf:DurableAgent paymentAgent = check new ({
     systemPrompt: {role: "Payment desk", instructions: "Release payments."},
     model: claimModel,
     activities: [executePayment],
@@ -17,19 +17,19 @@ final workflow:DurableAgent paymentAgent = check new ({
     }
 });
 
-final workflow:DurableAgent claimAgent = check new ({
+final wf:DurableAgent claimAgent = check new ({
     systemPrompt: {role: "Smart Claim assistant", instructions: "Run one claim case end to end."},
     model: claimModel,
     maxIter: 24,
     activities: [
-        fileClaim,
+        {activity: fileClaim, approvalPolicy: wf:NoApproval},
         {activity: validateClaim, description: "Apply the pre-approval rules."},
-        notifyUser,
+        {activity: notifyUser, approvalPolicy: {userRoles: "OPS"}},
         {activity: executePayment, requiresApproval: true, userRoles: "ACCOUNTANT",
             description: "Release the payment. Gated on an accountant."}
     ],
     tools: [askStock],
-    events: {chat: {request: string, response: string, cardinality: workflow:MULTI_EVENT}},
+    events: {chat: {request: string, response: string, cardinality: wf:MULTI_EVENT}},
     humanTasks: {
         managerApproval: {userRoles: ["MANAGER", "DIRECTOR"], resultType: string, title: "Manager sign-off"}
     },

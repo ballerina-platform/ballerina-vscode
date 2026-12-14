@@ -2303,9 +2303,23 @@ public class AgentTriggerGenerationTest {
         Assert.assertTrue(src.contains("resource function post [string claimId](@http:Payload string payload)"), src);
         Assert.assertTrue(src.contains("resource function get [string claimId]() returns"), src);
         Assert.assertTrue(src.contains("resource function get [string claimId]/result() returns"), src);
-        Assert.assertTrue(src.contains("resource function delete [string claimId]() returns http:Accepted|error"), src);
+        Assert.assertTrue(src.contains("resource function delete [string claimId]() returns "
+                + "http:Accepted|http:NotFound|error"), src);
         Assert.assertTrue(src.contains("check management:cancelWorkflow(claimId, \"\");"), src);
         Assert.assertTrue(src.contains("import ballerina/workflow.management;"), src);
+    }
+
+    @Test
+    public void testDurableStartCancelsOnlyTheAgentsOwnRuns() {
+        String src = generateDurableStart(durableStartForm(startEndpoint(".",
+                List.of(param("PAYLOAD", "string", "payload"))), 0, 0, Map.of("addStatusEndpoint", "false",
+                "addResultEndpoint", "false", "addCancelEndpoint", "true")), "\n");
+
+        String cancel = src.substring(src.indexOf("resource function delete"));
+        Assert.assertTrue(cancel.contains("workflow:InstanceStatus|error status = claimAgent.getStatus(instanceId);"
+                + "\n        if status is workflow:InstanceNotFoundError {\n            return http:NOT_FOUND;"), src);
+        Assert.assertTrue(cancel.indexOf("_ = check status;") < cancel.indexOf("management:cancelWorkflow"), src);
+        Assert.assertTrue(src.contains("import ballerina/workflow;"), "the guard needs the workflow module: " + src);
     }
 
     @Test

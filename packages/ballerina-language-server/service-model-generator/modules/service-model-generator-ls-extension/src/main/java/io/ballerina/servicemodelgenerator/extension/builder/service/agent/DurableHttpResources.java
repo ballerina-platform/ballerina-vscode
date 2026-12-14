@@ -141,7 +141,7 @@ public final class DurableHttpResources {
     static List<String> startImports(Map<String, String> formValues) {
         List<String> modules = new ArrayList<>();
         if (formValues.containsKey(INSTANCE_ID_SOURCE) || waitsForResult(formValues) || isOn(formValues, ADD_STATUS)
-                || isOn(formValues, ADD_RESULT)) {
+                || isOn(formValues, ADD_RESULT) || isOn(formValues, ADD_CANCEL)) {
             modules.add(WORKFLOW_MODULE);
         }
         if (isOn(formValues, ADD_CANCEL)) {
@@ -200,7 +200,8 @@ public final class DurableHttpResources {
                     resultEndpoint(agent, base + "/result", idVar, freeName("result", taken))));
         }
         if (isOn(values, ADD_CANCEL)) {
-            asked.put(ADD_CANCEL, new Resource("delete#" + base, cancelEndpoint(base, idVar)));
+            asked.put(ADD_CANCEL, new Resource("delete#" + base,
+                    cancelEndpoint(agent, base, idVar, freeName("status", taken))));
         }
         String startShape = HttpAgentTriggerChannel.pathShape(start.signature());
         asked.forEach((flag, read) -> {
@@ -311,8 +312,15 @@ public final class DurableHttpResources {
                 + "}";
     }
 
-    private static String cancelEndpoint(String path, String idVar) {
-        return "resource function delete " + path + "() returns http:Accepted|error {" + NEW_LINE
+    // cancelWorkflow takes any workflow ID, so the agent's own getStatus first confirms the run is one of its own.
+    private static String cancelEndpoint(String agent, String path, String idVar, String status) {
+        return "resource function delete " + path + "() returns http:Accepted|http:NotFound|error {" + NEW_LINE
+                + "    workflow:InstanceStatus|error " + status + " = " + agent + ".getStatus(" + idVar + ");"
+                + NEW_LINE
+                + "    if " + status + " is workflow:InstanceNotFoundError {" + NEW_LINE
+                + "        return http:NOT_FOUND;" + NEW_LINE
+                + "    }" + NEW_LINE
+                + "    _ = check " + status + ";" + NEW_LINE
                 + "    check management:cancelWorkflow(" + idVar + ", \"\");" + NEW_LINE
                 + "    return http:ACCEPTED;" + NEW_LINE
                 + "}";

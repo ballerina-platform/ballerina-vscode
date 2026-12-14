@@ -1,5 +1,5 @@
 {
-  "description": "Durable agent declaration: mapping-form events and human tasks, gated activity, tool delegation, gated peer, run and sendData callers",
+  "description": "Durable agent declaration under a module prefix: mapping-form events and human tasks, approvalPolicy and requiresApproval activities, tool delegation, gated peer, run and sendData callers",
   "projectPath": "project_30",
   "output": {
     "designModel": {
@@ -329,7 +329,7 @@
             },
             {
               "name": "notifyUser",
-              "requiresApproval": false
+              "requiresApproval": true
             },
             {
               "name": "executePayment",

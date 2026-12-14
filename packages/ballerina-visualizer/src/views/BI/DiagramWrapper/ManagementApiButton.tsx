@@ -65,7 +65,7 @@ export function ManagementApiButton({ projectPath, compact }: ManagementApiButto
     const [busy, setBusy] = useState(false);
     const client = rpcClient.getWorkflowManagementRpcClient();
 
-    // A failed read or change keeps the last confirmed state and shows why.
+    // A status that could not be read keeps the last confirmed state; a warning comes with the current state.
     const apply = useCallback((response: WorkflowManagementResponse) => setState((last) =>
         response.errorMsg ? { ...last, errorMsg: response.errorMsg } : response), []);
 
@@ -130,10 +130,10 @@ export function ManagementApiButton({ projectPath, compact }: ManagementApiButto
                     {enabled && <EnabledDetails state={state} busy={busy}
                         onLocalAccess={(localAccess) =>
                             run(client.setWorkflowManagementLocalAccess({ projectPath, localAccess }))} />}
-                    {state.errorMsg && (
+                    {(state.errorMsg || state.warning) && (
                         <Warning>
                             <Codicon name="error" sx={{ color: "var(--vscode-errorForeground)" }} />
-                            <span>{state.errorMsg}</span>
+                            <span>{state.errorMsg || state.warning}</span>
                         </Warning>
                     )}
                 </Panel>
