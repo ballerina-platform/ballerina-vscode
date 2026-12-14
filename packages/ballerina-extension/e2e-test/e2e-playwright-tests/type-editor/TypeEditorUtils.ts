@@ -695,6 +695,32 @@ export class TypeEditorUtils {
     }
 
     /**
+     * Delete the record field row at `index` and wait for the row to go.
+     * A nested inline record reuses the same test ids, so this targets the
+     * first (top-level) match.
+     */
+    async deleteRecordField(index: number): Promise<void> {
+        const rows = this.webView.locator('[data-testid="type-field"]');
+        const before = await rows.count();
+        const deleteButton = this.webView.locator(`[data-testid="delete-field-${index}"]`).first();
+        await this.waitForElement(deleteButton);
+        await deleteButton.scrollIntoViewIfNeeded().catch(() => { });
+        await deleteButton.click({ force: true });
+        await expect(rows).toHaveCount(before - 1, { timeout: 10000 });
+    }
+
+    /**
+     * The names shown in the record field rows, top to bottom.
+     */
+    async recordFieldNames(): Promise<string[]> {
+        // `vscode-text-field` keeps the real <input> in its shadow root, which
+        // Playwright's CSS engine pierces.
+        return this.webView.locator('[data-testid="identifier-field"] input').evaluateAll(
+            (inputs) => inputs.map((input) => (input as HTMLInputElement).value)
+        );
+    }
+
+    /**
      * Replace the contents of the last field row's name or type box. Unlike
      * fillIdentifierField()/fillTypeField() this clears the existing value
      * instead of appending, and never accepts a type-helper suggestion — the
