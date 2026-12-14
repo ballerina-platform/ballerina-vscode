@@ -65,6 +65,9 @@ export function AddConnectionPopupContent(props: Props) {
     // The query the shown list answers. A failed repeat of that query keeps the list; a failed different
     // query (typed text or another filter) clears it, so earlier results aren't shown as its matches.
     const loadedQueryRef = useRef<string | undefined>(undefined);
+    // Counts connector searches across both paths. Only the newest one may set the list or the error,
+    // so an older answer arriving late can't overwrite a newer one.
+    const latestRequestRef = useRef(0);
 
     const handleSearchFailure = useCallback((query: string) => {
         setSearchFailed(true);
@@ -80,6 +83,7 @@ export function AddConnectionPopupContent(props: Props) {
         const position = target || defaultPosition;
         const filterByCurrentOrg = filter ?? filterType === "Organization";
         const query = connectorQueryKey("", filterByCurrentOrg);
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -97,6 +101,9 @@ export function AddConnectionPopupContent(props: Props) {
             .then(async (model) => {
                 console.log(">>> bi connectors", model);
                 console.log(">>> bi filtered connectors", model?.categories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
                 if (model?.errorMsg || !Array.isArray(model?.categories)) {
                     handleSearchFailure(query);
                     return;
@@ -107,7 +114,9 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
-                handleSearchFailure(query);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
             })
             .finally(() => {
                 setIsSearching(false);
@@ -124,6 +133,7 @@ export function AddConnectionPopupContent(props: Props) {
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
         const query = connectorQueryKey(text, filterType === "Organization");
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -166,6 +176,9 @@ export function AddConnectionPopupContent(props: Props) {
                 }
 
                 console.log(">>> normalized categories for search", normalizedCategories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
                 if (model?.errorMsg || !Array.isArray(model?.categories)) {
                     handleSearchFailure(query);
                     return;
@@ -176,7 +189,9 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .catch((error) => {
                 console.error(">>> bi connectors search failed", error);
-                handleSearchFailure(query);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
             })
             .finally(() => {
                 setIsSearching(false);

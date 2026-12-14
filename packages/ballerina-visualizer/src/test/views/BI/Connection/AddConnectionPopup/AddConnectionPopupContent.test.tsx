@@ -187,6 +187,22 @@ describe("AddConnectionPopupContent", () => {
         }
     });
 
+    it("INVARIANT: an older search answering late does not overwrite a newer search's load error", async () => {
+        // The initial fetch is still pending when the newer (delayed) search fails; it then answers with nothing.
+        let answerInitialFetch: (response: unknown) => void;
+        const initialFetch = new Promise((resolve) => (answerInitialFetch = resolve));
+        await shownFor((request) =>
+            request?.queryMap?.q === undefined ? initialFetch : Promise.reject(new Error("connection closed"))
+        );
+        await act(async () => {
+            answerInitialFetch({ categories: [] });
+            await initialFetch;
+        });
+
+        expect({ failed: container.textContent.includes(SEARCH_FAILED), empty: container.textContent.includes("No connectors found.") })
+            .toEqual({ failed: true, empty: false });
+    });
+
     it("INVARIANT: a failed typed search shows the load error, not the earlier connectors as its matches", async () => {
         // Only the typed search fails; the initial fetch and the delayed empty search load the list.
         await shownFor((request) =>
