@@ -225,7 +225,7 @@ export function AddConnectionPopupContent(props: Props) {
     searchTextRef.current = searchText;
 
     useEffect(() => {
-        rpcClient?.onProjectContentUpdated((state: boolean) => {
+        return rpcClient?.onProjectContentUpdated((state: boolean) => {
             if (state) {
                 if (searchTextRef.current) {
                     handleSearch(searchTextRef.current);
