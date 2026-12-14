@@ -135,15 +135,21 @@ describe("Agent Manager session", () => {
 });
 
 describe("Agent Manager network errors", () => {
-    it("names the host a request couldn't reach", async () => {
+    const failingWith = async (rejection: unknown, run: () => Promise<void>) => {
         const realFetch = global.fetch;
-        global.fetch = jest.fn(async () => {
-            throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
-        }) as unknown as typeof fetch;
+        global.fetch = jest.fn(() => Promise.reject(rejection)) as unknown as typeof fetch;
         try {
-            await expect(fetchJson("http://console.amp.localhost:8080/config.js")).rejects.toMatchObject({ host: "console.amp.localhost:8080" });
+            await run();
         } finally {
             global.fetch = realFetch;
         }
-    });
+    };
+
+    it("names the host a request couldn't reach", () => failingWith(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }), async () => {
+        await expect(fetchJson("http://console.amp.localhost:8080/config.js")).rejects.toMatchObject({ host: "console.amp.localhost:8080" });
+    }));
+
+    it("passes on a rejection that isn't an error object unchanged", () => failingWith(undefined, async () => {
+        await expect(fetchJson("http://console.amp.localhost:8080/config.js")).rejects.toBeUndefined();
+    }));
 });

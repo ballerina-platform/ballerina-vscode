@@ -422,7 +422,10 @@ async function fetchFrom(url: string, init?: RequestInit): Promise<Response> {
     try {
         return await fetch(url, init);
     } catch (error) {
-        throw Object.assign(error as Error, { host: new URL(url).host });
+        if (error && typeof error === "object" && URL.canParse(url)) {
+            (error as { host?: string }).host ??= new URL(url).host;
+        }
+        throw error;
     }
 }
 

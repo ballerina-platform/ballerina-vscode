@@ -117,14 +117,15 @@ const CERTIFICATE_ERRORS: Record<string, string> = {
     UNABLE_TO_VERIFY_LEAF_SIGNATURE: UNTRUSTED_CA,
     UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNTRUSTED_CA,
     CERT_HAS_EXPIRED: "has expired. Ask your Agent Manager administrator to renew it.",
-    ERR_TLS_CERT_ALTNAME_INVALID: "doesn't match the address you entered. Use the hostname the certificate was issued for.",
+    ERR_TLS_CERT_ALTNAME_INVALID: "doesn't match its address.",
 };
 
 function describeError(error: unknown, instanceUrl?: string): string {
     const message = error instanceof Error ? error.message : String(error);
-    // fetch reports network and TLS failures as a TypeError whose cause carries the code.
-    const code = (error as { cause?: { code?: string } }).cause?.code;
-    const host = (error as { host?: string }).host ?? (instanceUrl ? new URL(instanceUrl).host : "Agent Manager");
+    // fetch reports network and TLS failures as a TypeError whose cause carries the code, and for DNS failures the host after any redirect.
+    const cause = (error as { cause?: { code?: string; hostname?: string } }).cause;
+    const code = cause?.code;
+    const host = cause?.hostname ?? (error as { host?: string }).host ?? (instanceUrl ? new URL(instanceUrl).host : "Agent Manager");
     const logged = code ? `${message}: ${code} (${host})` : message;
     if (logged !== lastStatusError) {
         lastStatusError = logged;
@@ -136,9 +137,12 @@ function describeError(error: unknown, instanceUrl?: string): string {
     if (code && CERTIFICATE_ERRORS[code]) {
         return `The certificate of ${host} ${CERTIFICATE_ERRORS[code]}`;
     }
-    if (code === "ENOTFOUND") {
+    if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
         // Some systems resolve *.localhost names, as a local Agent Manager uses, only from the hosts file.
-        return `Can't reach ${host}. ${/\.localhost(:\d+)?$/.test(host) ? "Add it to this machine's hosts file for 127.0.0.1." : "Check the URL."}`;
+        const hostname = host.replace(/:\d+$/, "");
+        return `Can't reach ${host}. ${hostname.endsWith(".localhost")
+            ? `Add ${hostname} to this machine's hosts file for 127.0.0.1.`
+            : "Check the URL and your network or VPN connection."}`;
     }
     return error instanceof TypeError && message === "fetch failed" ? `Can't reach ${host}. Check that it's running and try again.` : message;
 }

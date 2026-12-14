@@ -50,13 +50,29 @@ describe("Connect to Agent Manager errors", () => {
         mockSignIn.mockRejectedValueOnce(failedConnect("ENOTFOUND"));
         expect(await runAction("", "signIn", undefined, undefined, true)).toEqual({
             success: false,
-            message: "Can't reach console.amp.localhost:8080. Add it to this machine's hosts file for 127.0.0.1.",
+            message: "Can't reach console.amp.localhost:8080. Add console.amp.localhost to this machine's hosts file for 127.0.0.1.",
         });
     });
 
-    it("asks to check the URL when a host that isn't local can't be found", async () => {
-        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }), { host: "am.example.com" }));
-        expect((await runAction("", "signIn", undefined, undefined, true)).message).toBe("Can't reach am.example.com. Check the URL.");
+    it("names a local host with no port in the hosts file advice", async () => {
+        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } }), { host: "am.localhost" }));
+        expect((await runAction("", "signIn", undefined, undefined, true)).message)
+            .toBe("Can't reach am.localhost. Add am.localhost to this machine's hosts file for 127.0.0.1.");
+    });
+
+    it.each(["ENOTFOUND", "EAI_AGAIN"])("asks to check the URL and the network when a host that isn't local can't be resolved (%s)", async (code) => {
+        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code } }), { host: "am.example.com" }));
+        expect((await runAction("", "signIn", undefined, undefined, true)).message).toBe("Can't reach am.example.com. Check the URL and your network or VPN connection.");
+    });
+
+    it("names the host a redirect led to when that one can't be found", async () => {
+        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code: "ENOTFOUND", hostname: "idp.example.com" } }), { host: "am.example.com" }));
+        expect((await runAction("", "signIn", undefined, undefined, true)).message).toBe("Can't reach idp.example.com. Check the URL and your network or VPN connection.");
+    });
+
+    it("names the host whose certificate doesn't match", async () => {
+        mockSignIn.mockRejectedValueOnce(Object.assign(new TypeError("fetch failed", { cause: { code: "ERR_TLS_CERT_ALTNAME_INVALID" } }), { host: "idp.example.com" }));
+        expect((await runAction("", "signIn", undefined, undefined, true)).message).toBe("The certificate of idp.example.com doesn't match its address.");
     });
 
     it("names the self-hosted console that refused the connection", async () => {
