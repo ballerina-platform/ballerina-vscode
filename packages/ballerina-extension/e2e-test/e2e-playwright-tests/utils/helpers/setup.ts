@@ -333,6 +333,17 @@ async function closeVSCodeBeforeWipe(): Promise<void> {
     page = undefined as unknown as ExtendedPage;
 }
 
+/**
+ * Closes VS Code so the next initTest launches a fresh window. For a spec that leaves the window
+ * on a folder of its own under dataFolder: the next initTest wipes dataFolder, and its Reload
+ * Window would then reopen a folder that no longer exists.
+ */
+export async function closeVSCodeForNextSpec(): Promise<void> {
+    if (vscode) {
+        await closeVSCodeBeforeWipe();
+    }
+}
+
 async function reloadWindow(): Promise<void> {
     rememberProcessesUnderVSCode();
     await runPaletteCommand(page.page, 'Reload Window');

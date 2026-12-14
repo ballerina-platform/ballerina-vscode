@@ -26,7 +26,7 @@
 import { expect, Frame, test } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { BI_INTEGRATOR_LABEL, domClick, getWebview, initTest, logStep, page, runPaletteCommand } from '../utils/helpers';
+import { BI_INTEGRATOR_LABEL, closeVSCodeForNextSpec, domClick, getWebview, initTest, logStep, page, runPaletteCommand } from '../utils/helpers';
 import { dataFolder } from '../utils/helpers/setup';
 
 /**
@@ -110,6 +110,9 @@ export default function createTests() {
     // library test runs on the window the integration test left on Shop.
     test.describe.serial('Project Creation', () => {
         initTest(false);
+        // The window is left on Toolkit, under dataFolder. The next spec's initTest wipes dataFolder
+        // and would reload the window onto the deleted folder, so it gets a fresh launch instead.
+        test.afterAll(closeVSCodeForNextSpec);
 
         test('Create a project with an integration from the WSO2 Integrator welcome', async () => {
             const welcome = await openCreateScreen('sidebar');
