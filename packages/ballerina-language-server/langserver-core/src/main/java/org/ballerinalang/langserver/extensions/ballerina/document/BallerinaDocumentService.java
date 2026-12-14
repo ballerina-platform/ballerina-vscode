@@ -35,6 +35,7 @@ import org.ballerinalang.diagramutil.DiagramUtil;
 import org.ballerinalang.langserver.LSClientLogger;
 import org.ballerinalang.langserver.LSContextOperation;
 import org.ballerinalang.langserver.command.executors.PullModuleExecutor;
+import org.ballerinalang.langserver.common.constants.CommandConstants;
 import org.ballerinalang.langserver.common.utils.CommonUtil;
 import org.ballerinalang.langserver.common.utils.PathUtil;
 import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
@@ -550,7 +551,7 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
         });
     }
 
-    private static boolean hasUnresolvedModules(List<Project> memberProjects) {
+    private boolean hasUnresolvedModules(List<Project> memberProjects) {
         for (Project memberProject : memberProjects) {
             try {
                 if (CommonUtil.hasUnresolvedModules(memberProject.currentPackage().getCompilation())) {
@@ -559,10 +560,12 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
             } catch (RuntimeException e) {
                 // A missing dependency of a cached module fails the whole compilation instead of adding a diagnostic
                 String message = e.getMessage();
-                if (message != null && message.contains("cannot resolve module")) {
+                if (message != null && message.contains(CommandConstants.UNRESOLVED_MODULE)) {
                     return true;
                 }
-                throw e;
+                // Keep checking the other members, so one broken member doesn't hide another's missing modules
+                this.clientLogger.logWarning("Skipped the missing-module check for " + memberProject.sourceRoot()
+                        + ": " + message);
             }
         }
         return false;
