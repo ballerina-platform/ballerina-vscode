@@ -518,8 +518,9 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                 if (compilerApi.isWorkspaceProject(project)) {
                     // The semantic model of a workspace root covers only its first member, so check every member
                     if (hasUnresolvedModules(compilerApi.getWorkspaceProjectsInOrder(project))) {
+                        // Wait for the pull so the startup step ends only after every member is refreshed
                         PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
-                                workspaceManager, serverContext);
+                                workspaceManager, serverContext).get();
                     }
                     reply.setParseSuccess(true);
                     return reply;

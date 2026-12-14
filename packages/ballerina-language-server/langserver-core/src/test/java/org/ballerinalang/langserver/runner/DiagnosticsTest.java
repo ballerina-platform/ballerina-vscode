@@ -114,6 +114,8 @@ public class DiagnosticsTest {
         return new Object[][]{
                 {"project1", "project1.json"},
                 {"project with space", "project2.json"},
+                // Clean first member, broken second: every member is reported, keyed by its own root
+                {"workspace", "workspace.json"},
         };
     }
 

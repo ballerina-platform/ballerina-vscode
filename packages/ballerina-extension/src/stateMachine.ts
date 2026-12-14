@@ -55,7 +55,7 @@ import { runCommandWithOutput } from './utils/runCommand';
 import { buildOutputChannel } from './utils/logger';
 import { checkAndPromptConnectorUpgrades } from './features/project/connector-upgrade';
 import { checkDependencyCompatibility } from './features/project/dependency-compatibility';
-import { createDependencyCheckTransitions, getVisualizerCheckRoot, needsDependencyCheck } from './features/project/dependency-check-transitions';
+import { createDependencyCheckTransitions, getMissingDependencyRoot, getVisualizerCheckRoot, hasMissingModules, needsDependencyCheck } from './features/project/dependency-check-transitions';
 import { closeOrphanWebviewTabs } from './views/closeOrphanWebviewTabs';
 import { getEnclosingProjectStatus } from './utils/bi';
 
@@ -652,7 +652,7 @@ const stateMachine = createMachine<MachineContext>(
         resolveMissingDependencies: (context, event) => {
             return new Promise(async (resolve, reject) => {
                 // On the workspace overview there is no package yet, so check the whole workspace: one build resolves every member
-                const rootPath = context?.projectPath || context?.workspacePath;
+                const rootPath = getMissingDependencyRoot(context);
                 if (rootPath) {
                     const diagnostics: ProjectDiagnosticsResponse = await StateMachine.langClient().getProjectDiagnostics({
                         projectRootIdentifier: {
@@ -660,20 +660,8 @@ const stateMachine = createMachine<MachineContext>(
                         }
                     });
 
-                    // Check if there are any "cannot resolve module" diagnostics
-                    const hasMissingModuleDiagnostics = diagnostics.errorDiagnosticMap &&
-                        Object.values(diagnostics.errorDiagnosticMap).some(fileDiagnostics =>
-                            fileDiagnostics.some(diagnostic =>
-                                diagnostic.message.includes('cannot resolve module')
-                            )
-                        );
-
-                    // A missing dependency of a cached module fails the whole compilation, so it comes back as errorMsg.
-                    // Matches the compiler's exception text, so a reworded message breaks this check.
-                    const hasMissingModuleError = diagnostics.errorMsg?.includes('cannot resolve module');
-
-                    // Only proceed with build if there are missing module diagnostics
-                    if (!hasMissingModuleDiagnostics && !hasMissingModuleError) {
+                    // Only proceed with build if there are missing modules
+                    if (!hasMissingModules(diagnostics)) {
                         resolve(true);
                         return;
                     }
