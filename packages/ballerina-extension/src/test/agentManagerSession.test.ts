@@ -27,6 +27,9 @@ const mockCloud = {
     failWith: undefined as undefined | { status: number; message: string },
 };
 
+import * as http from "http";
+import type { AddressInfo } from "net";
+
 jest.mock("../BalExtensionContext", () => ({
     __esModule: true,
     extension: {
@@ -62,7 +65,7 @@ jest.mock("../utils/cloud-auth", () => ({
 }));
 jest.mock("../features/ai/agent/mcp/oauth", () => ({ __esModule: true, waitForAuthCode: jest.fn() }));
 
-import { AgentManagerApiError, cloudRequest, getSession, isCloudSession, onCloudAgentManager, signIn } from "../features/agent-manager/auth";
+import { AgentManagerApiError, cloudRequest, getAccessToken, getSession, isCloudSession, onCloudAgentManager, signIn } from "../features/agent-manager/auth";
 
 const SESSION_KEY = "ballerina.agentManager.session";
 const selfHosted = { instanceUrl: "https://am.example.com/api", consoleUrl: "https://am.example.com", org: "default", accessToken: "t", expiresAt: Date.now() + 3_600_000 };
@@ -131,5 +134,34 @@ describe("Agent Manager session", () => {
         mockCloud.failWith = { status: 403, message: "forbidden" };
         await expect(cloudRequest("GET", "/orgs/acme-org/projects")).rejects.toMatchObject({ status: 403 });
         await expect(cloudRequest("GET", "/orgs/acme-org/projects")).rejects.toBeInstanceOf(AgentManagerApiError);
+    });
+});
+
+describe("Agent Manager token refresh", () => {
+    const listen = (handler: http.RequestListener) => new Promise<http.Server>((resolve) => {
+        const server = http.createServer(handler).listen(0, "127.0.0.1", () => resolve(server));
+    });
+    const portOf = (server: http.Server) => (server.address() as AddressInfo).port;
+
+    it("doesn't follow a token endpoint's redirect, so the refresh token stays where it was sent", async () => {
+        const received: string[] = [];
+        const elsewhere = await listen((request, response) => {
+            request.on("data", (chunk) => received.push(String(chunk)));
+            request.on("end", () => response.end("{}"));
+        });
+        const tokenEndpoint = await listen((_request, response) => {
+            response.writeHead(307, { Location: `http://127.0.0.1:${portOf(elsewhere)}/token` }).end();
+        });
+        try {
+            mockSecrets.set(SESSION_KEY, JSON.stringify({
+                ...selfHosted, expiresAt: Date.now() - 1, refreshToken: "r", tokenEndpoint: `http://127.0.0.1:${portOf(tokenEndpoint)}/token`,
+            }));
+            await expect(getAccessToken()).rejects.toMatchObject({ status: 307 });
+            expect(received).toEqual([]);
+            expect(mockSecrets.has(SESSION_KEY)).toBe(true);
+        } finally {
+            elsewhere.close();
+            tokenEndpoint.close();
+        }
     });
 });

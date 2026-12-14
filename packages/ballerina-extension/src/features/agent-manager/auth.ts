@@ -374,13 +374,16 @@ async function apiUrlFromConsole(consoleUrl: string): Promise<string> {
     return new URL(apiBaseUrl, consoleUrl).toString().replace(/\/+$/, "");
 }
 
+// requireSecure checks only the URLs a request starts from, so the requests that discover or carry sign-in details don't follow a redirect.
+const NO_REDIRECT: RequestInit = { redirect: "manual" };
+
 async function discover(baseUrl: string) {
-    const resource = await fetchJson(`${baseUrl}/.well-known/oauth-protected-resource`);
+    const resource = await fetchJson(`${baseUrl}/.well-known/oauth-protected-resource`, NO_REDIRECT);
     const authServer: string | undefined = resource.authorization_servers?.[0];
     if (!authServer) {
         throw new Error(`${baseUrl} does not advertise an authorization server.`);
     }
-    const metadata = await fetchJson(`${requireSecure(authServer).toString().replace(/\/+$/, "")}/.well-known/oauth-authorization-server`);
+    const metadata = await fetchJson(`${requireSecure(authServer).toString().replace(/\/+$/, "")}/.well-known/oauth-authorization-server`, NO_REDIRECT);
     return {
         authorizationEndpoint: requireSecure(metadata.authorization_endpoint).toString(),
         tokenEndpoint: requireSecure(metadata.token_endpoint).toString(),
@@ -411,6 +414,7 @@ async function pickOrg(baseUrl: string, accessToken: string): Promise<Org | unde
 
 function postToken(tokenEndpoint: string, body: Record<string, string>): Promise<TokenResponse> {
     return fetchJson(tokenEndpoint, {
+        ...NO_REDIRECT,
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(body).toString(),
