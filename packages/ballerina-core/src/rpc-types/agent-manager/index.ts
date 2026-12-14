@@ -94,7 +94,7 @@ export interface AgentManagerSource {
     removedFromGit?: string[];
     unpushedCommits?: number;
     /** What preparing the project would still add, and whether what it added is missing from GitHub; false means it is in place. */
-    preparation?: { openApiSpec: boolean; gitignore: boolean; ampImport: boolean; unpushed: boolean };
+    preparation?: AgentPreparation;
 }
 
 export interface AgentManagerStatus extends AgentManagerSession {
@@ -144,10 +144,22 @@ export interface AgentManagerConfigInput {
     secrets: Record<string, boolean>;
 }
 
+/** What the Prepare step adds; `entryPoints` lists the HTTP services when there are several, and `entryPoint` the one in use. */
+export interface AgentPreparation {
+    openApiSpec: boolean;
+    gitignore: boolean;
+    ampImport: boolean;
+    unpushed: boolean;
+    entryPoints?: string[];
+    entryPoint?: string;
+}
+
 export interface AgentManagerActionRequest {
     projectPath: string;
     action: AgentManagerAction;
     autoInstrumentation?: boolean;
+    /** For `prepare`: the HTTP service Agent Manager sends requests to. */
+    entryPoint?: string;
     /** The commit message for `commitAndPush`. */
     message?: string;
     /** The caller shows the outcome itself, so no notification is raised. */
@@ -288,6 +300,8 @@ export interface AgentManagerCreateForm {
     tracing: boolean;
     llmProviders: string[];
     mcpServers: string[];
+    /** The service Agent Manager sends requests to. */
+    entryPoint?: string;
     environment: string;
     fields: AgentManagerConfigField[];
     error?: string;

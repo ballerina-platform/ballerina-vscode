@@ -92,8 +92,9 @@ function toStatus(status: AgentManagerStatus): DeployStatus {
     };
 }
 
-export function includedConnections(llmProviders: string[] = [], mcpServers: string[] = []): { label: string; value: string }[] {
+export function includedConnections(llmProviders: string[] = [], mcpServers: string[] = [], entryPoint?: string): { label: string; value: string }[] {
     return [
+        ...(entryPoint ? [{ label: "Entry Point", value: entryPoint }] : []),
         ...(llmProviders.length > 0 ? [{ label: "LLM Providers", value: llmProviders.join(", ") }] : []),
         ...(mcpServers.length > 0 ? [{ label: "MCP Servers", value: mcpServers.join(", ") }] : []),
     ];
@@ -130,6 +131,8 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
                 branch: source?.branch ?? "",
                 commit: short(source?.remoteCommit),
                 prepItems: prepItems(source?.preparation),
+                entryPoints: source?.preparation?.entryPoints,
+                entryPoint: source?.preparation?.entryPoint,
                 changedFiles: source?.changedFiles ?? 0,
                 otherChanges: source?.otherChanges,
                 changedConfigs: source?.changedConfigs,
@@ -141,7 +144,7 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
                 prepUnpushed: source?.preparation?.unpushed,
             };
         },
-        prepare: (_target, projectPath, skip) => run(projectPath, "prepare", { autoInstrumentation: !skip.includes("tracing") }),
+        prepare: (_target, projectPath, skip, entryPoint) => run(projectPath, "prepare", { autoInstrumentation: !skip.includes("tracing"), entryPoint }),
         commitAndPush: (projectPath, message) => run(projectPath, "commitAndPush", { message, quiet: true }),
         rebuild: (projectPath) => run(projectPath, "pushAndRebuild"),
         fixSource: (projectPath) => run(projectPath, "fixSource"),
@@ -169,7 +172,7 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
                 fields: form.fields.filter((field) => !field.unsupported).map((field) => ({
                     id: field.id, label: field.label, required: field.required && !field.saved, secret: field.secret, value: field.localValue,
                 })),
-                included: [{ label: "Tracing", value: form.tracing ? "On" : "Off" }, ...includedConnections(form.llmProviders, form.mcpServers)],
+                included: [{ label: "Tracing", value: form.tracing ? "On" : "Off" }, ...includedConnections(form.llmProviders, form.mcpServers, form.entryPoint)],
             };
         },
         async deploy(_target, projectPath, input) {

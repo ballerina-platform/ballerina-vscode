@@ -59,6 +59,8 @@ export interface Preparation {
     buildFiles: string[];
     /** What keeps openapi.yaml from describing the service, when anything does. */
     specStep?: AgentManagerSourceStep;
+    entryPoints?: string[];
+    entryPoint?: string;
 }
 
 const repoInfoCache = new Map<string, { isPrivate?: boolean; at: number }>();
@@ -280,7 +282,10 @@ export async function inspectSource(projectPath: string, facts: SourceFacts, pre
 // Deploys build the upstream commit, so the files preparing added count only once that commit has them.
 export async function preparationState(projectPath: string, prep: Preparation): Promise<NonNullable<AgentManagerSource["preparation"]>> {
     const inUpstream = await Promise.all(prep.buildFiles.map(async (file) => (await git(projectPath, ["cat-file", "-e", `@{u}:./${file}`])).status === 0));
-    return { openApiSpec: prep.openApiSpec, gitignore: prep.gitignore || prep.exposedFiles.length > 0, ampImport: prep.ampImport, unpushed: inUpstream.includes(false) };
+    return {
+        openApiSpec: prep.openApiSpec, gitignore: prep.gitignore || prep.exposedFiles.length > 0, ampImport: prep.ampImport, unpushed: inUpstream.includes(false),
+        entryPoints: prep.entryPoints, entryPoint: prep.entryPoint,
+    };
 }
 
 export async function ensureGitIgnored(projectPath: string, file: string): Promise<boolean> {

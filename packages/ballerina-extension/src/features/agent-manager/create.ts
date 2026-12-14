@@ -66,11 +66,11 @@ export async function getCreateForm(projectPath: string): Promise<AgentManagerCr
         fields: [],
     };
     try {
-        requireHttpEntryPoint(projectPath);
+        const entryPoint = requireHttpEntryPoint(projectPath).name;
         const [session, projects, gitSecrets, fields] = await Promise.all([
             requireSession(), api.listProjects(), listGitSecrets(), loadConfigFields(projectPath),
         ]);
-        return { ...form, org: session.org, projects, gitSecrets, fields };
+        return { ...form, org: session.org, projects, gitSecrets, fields, entryPoint };
     } catch (error) {
         return { ...form, error: error instanceof Error ? error.message : String(error) };
     }

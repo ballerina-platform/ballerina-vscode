@@ -134,6 +134,8 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
                 branch: source?.branch ?? "",
                 commit: source?.commit,
                 prepItems: prepItems(preparation),
+                entryPoints: preparation?.entryPoints,
+                entryPoint: preparation?.entryPoint,
                 changedFiles: source?.changedFiles ?? 0,
                 otherChanges: source?.otherChanges,
                 changedConfigs: source?.changedConfigs,
@@ -145,8 +147,8 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
                 prepUnpushed: preparation?.unpushed,
             };
         },
-        async prepare(_target, projectPath, skip) {
-            const result = await agentManager.runAgentManagerAction({ projectPath, action: "prepare", autoInstrumentation: !skip.includes("tracing") });
+        async prepare(_target, projectPath, skip, entryPoint) {
+            const result = await agentManager.runAgentManagerAction({ projectPath, action: "prepare", autoInstrumentation: !skip.includes("tracing"), entryPoint });
             ensure(result, "Couldn't prepare the project.");
         },
         async commitAndPush(projectPath, message, ask) {
@@ -161,7 +163,7 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
             if (form.error) {
                 throw new Error(form.error);
             }
-            return { ...form, remotes: [], fields: [], included: includedConnections(form.llmProviders, form.mcpServers) };
+            return { ...form, remotes: [], fields: [], included: includedConnections(form.llmProviders, form.mcpServers, form.entryPoint) };
         },
         inspectSource: async (projectPath, remote, branch) =>
             toSourceCheck(await cloud.inspectCloudDeploySource({ projectPath, gitRemote: remote || undefined, branch: branch || undefined })),

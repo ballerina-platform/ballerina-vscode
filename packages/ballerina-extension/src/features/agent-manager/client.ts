@@ -355,6 +355,8 @@ interface Manifest {
     llmProviders?: { provider: string; env: EnvNames }[];
     mcpServers?: { proxy: string; env: EnvNames }[];
     autoInstrumentation?: boolean;
+    /** The HTTP service picked in Prepare when the agent has several. */
+    entryPoint?: string;
     publishedMcpProxy?: { id: string; url: string };
 }
 
