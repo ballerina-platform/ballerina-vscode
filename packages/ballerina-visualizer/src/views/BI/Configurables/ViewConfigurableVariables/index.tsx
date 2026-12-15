@@ -57,6 +57,22 @@ const Description = styled(Typography)`
     color: var(--vscode-descriptionForeground);
 `;
 
+const SaveButtonLabels = styled.span`
+    display: inline-grid;
+`;
+
+const SaveButtonLabel = styled.span<{ active: boolean }>`
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    visibility: ${(props: { active: boolean }) => props.active ? 'visible' : 'hidden'};
+`;
+
+// A codicon glyph is 16px wide while the Codicon box is 14px; widened so the glyph does not eat into the gap,
+// which then matches the one beside the Edit Config.toml icon.
+const SAVE_BUTTON_ICON_SX = { width: 16, marginRight: 5 };
+
 const TitleBoxShadow = styled.div`
     box-shadow: var(--vscode-scrollbar-shadow) 0 6px 6px -6px inset;
     height: 3px;
@@ -923,14 +939,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         appearance="primary"
                         onClick={() => { void savePendingEdits(); }}
                         disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
-                        // Fits the widest label, so switching labels never moves the other actions.
-                        buttonSx={{ minWidth: '154px' }}
                     >
-                        {isSaving
-                            ? <Typography variant="progress">Saving...</Typography>
-                            : justSaved
-                                ? <><Codicon name="check" sx={{ marginRight: 5 }} />Saved</>
-                                : <><Codicon name="save" sx={{ marginRight: 5 }} />Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
+                        {/* Every label sits in one grid cell, the inactive ones hidden, so the button keeps the width of
+                            the widest and its natural padding: switching labels never moves the other actions. */}
+                        <SaveButtonLabels>
+                            <SaveButtonLabel active={!isSaving && !justSaved} data-active={!isSaving && !justSaved}>
+                                <Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />
+                                Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}
+                            </SaveButtonLabel>
+                            <SaveButtonLabel active={isSaving} data-active={isSaving}>
+                                <Typography variant="progress">Saving...</Typography>
+                            </SaveButtonLabel>
+                            <SaveButtonLabel active={!isSaving && justSaved} data-active={!isSaving && justSaved}>
+                                <Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />
+                                Saved
+                            </SaveButtonLabel>
+                        </SaveButtonLabels>
                     </Button>
                     {/* Announces the result to screen readers, which do not see the label change. */}
                     <span

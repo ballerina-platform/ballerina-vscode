@@ -335,6 +335,8 @@ describe("ViewConfigurableVariables save changes", () => {
     });
 
     const saveButton = () => container.querySelector("#save-changes-btn") as HTMLButtonElement;
+    // The label shown; the others stay in the button, hidden, to hold its width.
+    const saveLabel = () => saveButton().querySelector("[data-active='true']").textContent;
     const button = (text: string) => Array.from(container.querySelectorAll("button"))
         .find(el => el.textContent === text) as HTMLButtonElement;
     const prompt = () => container.querySelector("[data-testid='unsaved-config-changes']");
@@ -389,12 +391,12 @@ describe("ViewConfigurableVariables save changes", () => {
         try {
             await edit("apiKey", '"secret"');
             await click(saveButton());
-            expect(saveButton().textContent).toBe("Saved");
-            expect(saveButton().querySelector("[data-codicon='check']")).not.toBeNull();
+            expect(saveLabel()).toBe("Saved");
+            expect(saveButton().querySelector("[data-active='true'] [data-codicon='check']")).not.toBeNull();
             expect(container.querySelector("[data-testid='save-status']").textContent).toBe("Changes saved");
 
             await act(async () => { jest.advanceTimersByTime(2000); });
-            expect(saveButton().textContent).toBe("Save Changes");
+            expect(saveLabel()).toBe("Save Changes");
             expect(container.querySelector("[data-testid='save-status']").textContent).toBe("");
         } finally {
             jest.useRealTimers();
@@ -405,7 +407,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await edit("apiKey", '"secret"');
         await click(saveButton());
         await edit("apiKey", '"other"');
-        expect(saveButton().textContent).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes (1)");
         expect(saveButton().disabled).toBe(false);
     });
 
@@ -413,7 +415,7 @@ describe("ViewConfigurableVariables save changes", () => {
         updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
         await edit("apiKey", '"secret"');
         await click(saveButton());
-        expect(saveButton().textContent).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes (1)");
     });
 
     it("keeps an edit when its variable is renamed, and saves it under the new name", async () => {
@@ -435,7 +437,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await click(saveButton());
 
         expect(updateConfigVariablesV2).not.toHaveBeenCalled();
-        expect(saveButton().textContent).toBe("Save Changes");
+        expect(saveLabel()).toBe("Save Changes");
     });
 
     it("counts a value as saved when the language server wrote it despite reporting an error", async () => {
@@ -447,7 +449,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await click(saveButton());
 
         expect(items.apiKey.pendingValue).toBeUndefined();
-        expect(saveButton().textContent).toBe("Save Changes"); // written, but no Saved over the warning
+        expect(saveLabel()).toBe("Save Changes"); // written, but no Saved over the warning
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
@@ -485,10 +487,10 @@ describe("ViewConfigurableVariables save changes", () => {
     });
 
     it("counts the pending edits on the button", async () => {
-        expect(saveButton().textContent).toBe("Save Changes");
-        expect(saveButton().querySelector("[data-codicon='save']")).not.toBeNull();
+        expect(saveLabel()).toBe("Save Changes");
+        expect(saveButton().querySelector("[data-active='true'] [data-codicon='save']")).not.toBeNull();
         await edit("apiKey", '"secret"');
-        expect(saveButton().textContent).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes (1)");
     });
 
     it("keeps an edit across a module switch, without asking, and saves it from any module", async () => {
