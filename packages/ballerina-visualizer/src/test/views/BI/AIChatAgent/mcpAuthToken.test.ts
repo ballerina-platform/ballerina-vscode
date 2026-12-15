@@ -18,7 +18,7 @@
 
 
 // Only the auth helpers are under test; the module's other imports load the whole extension UI.
-jest.mock("@wso2/ballerina-core", () => ({ TRIGGER_CHARACTERS: [] }));
+jest.mock("@wso2/ballerina-core", () => ({ TRIGGER_CHARACTERS: [] as string[] }));
 jest.mock("@wso2/ballerina-rpc-client", () => ({}));
 jest.mock("@wso2/ballerina-side-panel", () => ({}));
 jest.mock("../../../../views/BI/FocusFlowDiagram/agentUsages", () => ({}));
