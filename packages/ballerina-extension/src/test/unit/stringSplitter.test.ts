@@ -24,6 +24,12 @@ jest.mock("../../utils", () => ({ isWindows: () => true }));
 // updateDocument only runs when `this` is a BallerinaExtension, and the real class pulls in the whole
 // extension.
 jest.mock("../../core", () => ({ BallerinaExtension: class {} }));
+// traversNode walks a real syntax tree; the node this test needs is the one handed to the visitor,
+// so the walk is replaced by a single visit of that node.
+jest.mock("@wso2/syntax-tree", () => ({
+    traversNode: (node: unknown, visitor: { beginVisitStringLiteral(n: unknown, p?: unknown): void }) =>
+        visitor.beginVisitStringLiteral(node, undefined),
+}));
 jest.mock("../../features/telemetry", () => ({
     sendTelemetryEvent: () => undefined,
     CMP_STRING_SPLIT: "",
