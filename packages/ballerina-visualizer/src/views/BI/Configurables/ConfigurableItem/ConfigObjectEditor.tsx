@@ -141,17 +141,27 @@ interface ObjectEditorProps {
     disabled?: boolean;
     /** Reports while a field change is being turned into the record value, which onChange then delivers. */
     onGeneratingChange?: (generating: boolean) => void;
+    /**
+     * Reports why the value last delivered through onChange is not what the fields show, '' once it is again:
+     * a field holds an invalid value, which is never delivered, or the value could not be generated.
+     */
+    onErrorChange?: (error: string) => void;
 }
+
+export const INVALID_RECORD_FIELD_ERROR = 'A field has an invalid value.';
+export const RECORD_VALUE_GENERATION_ERROR = 'Could not prepare the value. Change a field to try again.';
 
 interface TypeFieldRendererProps {
     field: TypeField;
     level: number;
     onFieldChange: (field: TypeField, newValue: any) => void;
+    /** Reports the field's validation error, '' when it is valid or gone. */
+    onValidityChange?: (field: TypeField, error: string) => void;
     disabled?: boolean;
 }
 
 function TypeFieldRenderer(props: TypeFieldRendererProps) {
-    const { field, level, onFieldChange, disabled } = props;
+    const { field, level, onFieldChange, onValidityChange, disabled } = props;
     const [isExpanded, setIsExpanded] = useState<boolean>(true);
     const [fieldValue, setFieldValue] = useState<string>(field.value !== undefined && field.value !== null ? String(field.value) : '');
     const [boolValue, setBoolValue] = useState<boolean>(field.value === true || field.value === 'true');
@@ -202,6 +212,13 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
             setArrayItems([]);
         }
     }, [isArrayType, field.value]);
+
+    // An invalid input is shown but never handed on, so the editor is told about it separately.
+    const fieldError = validationError || Object.values(arrayValidationErrors).find(Boolean) || '';
+    useEffect(() => {
+        onValidityChange?.(field, fieldError);
+    }, [fieldError]);
+    useEffect(() => () => onValidityChange?.(field, ''), []);
 
     const hasNestedFields = field.fields && field.fields.length > 0;
     const isRecordType = field.typeName === 'record';
@@ -535,6 +552,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                             field={nestedField}
                             level={level + 1}
                             onFieldChange={onFieldChange}
+                            onValidityChange={onValidityChange}
                             disabled={disabled}
                         />
                     ))}
@@ -545,7 +563,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
 }
 
 export function ConfigObjectEditor(props: ObjectEditorProps) {
-    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange } = props;
+    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange, onErrorChange } = props;
 
     const [recordConfig, setRecordConfig] = useState<TypeField | null>(null);
     // Package coordinates of the configurable's type, captured when building the getRecordConfig
@@ -554,6 +572,32 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isSaving, setIsSaving] = useState<boolean>(false);
     const [error, setError] = useState<string>('');
+    // Cleared once the editor is gone, e.g. remounted when the view discards its edits: a value still being
+    // generated then belongs to nothing and must not come back as an edit.
+    const mountedRef = useRef<boolean>(true);
+    useEffect(() => () => {
+        mountedRef.current = false;
+    }, []);
+
+    // Fields holding an invalid value, and whether the last value could not be generated.
+    const fieldErrorsRef = useRef(new Map<TypeField, string>());
+    const [hasInvalidField, setHasInvalidField] = useState<boolean>(false);
+    const [generationError, setGenerationError] = useState<string>('');
+    const handleFieldValidity = (field: TypeField, fieldError: string) => {
+        if (fieldError) {
+            fieldErrorsRef.current.set(field, fieldError);
+        } else {
+            fieldErrorsRef.current.delete(field);
+        }
+        setHasInvalidField(fieldErrorsRef.current.size > 0);
+    };
+    const valueError = generationError || (hasInvalidField ? INVALID_RECORD_FIELD_ERROR : '');
+    const onErrorChangeRef = useRef(onErrorChange);
+    onErrorChangeRef.current = onErrorChange;
+    useEffect(() => {
+        onErrorChangeRef.current?.(valueError);
+    }, [valueError]);
+    useEffect(() => () => onErrorChangeRef.current?.(''), []);
 
     const { rpcClient } = useRpcContext();
 
@@ -693,6 +737,10 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 };
                 const response: RecordSourceGenResponse = await rpcClient.getBIDiagramRpcClient().getRecordSource(request);
                 console.log('>>> recordSourceResponse', response);
+                if (!mountedRef.current) {
+                    return;
+                }
+                setGenerationError('');
 
                 if (response.recordValue !== undefined) {
                     // Format the recordValue as a minified single line JSON-like string
@@ -709,6 +757,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 }
             } catch (err) {
                 console.error('Error generating record source:', err);
+                setGenerationError(RECORD_VALUE_GENERATION_ERROR);
             } finally {
                 setIsSaving(false);
                 onGeneratingChange?.(false);
@@ -759,10 +808,16 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                         field={field}
                         level={0}
                         onFieldChange={handleFieldChange}
+                        onValidityChange={handleFieldValidity}
                         disabled={isDisabled}
                     />
                 ))}
             </div>
+            {generationError && (
+                <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
+                    {generationError}
+                </ValidationErrorText>
+            )}
             {isDisabled && (
                 <div style={{
                     display: 'flex',

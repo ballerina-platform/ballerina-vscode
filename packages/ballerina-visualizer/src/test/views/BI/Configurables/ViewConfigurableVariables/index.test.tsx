@@ -472,6 +472,22 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
+    it("keeps Save off while a record editor's fields are not what Save would write", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        expect(saveButton().disabled).toBe(true);
+
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, ""));
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("asks before switching environment while a record value is still being built", async () => {
+        await act(async () => items.apiKey.onBusyChange(items.apiKey.variable, true));
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
+        await toTests();
+        expect(prompt()).not.toBeNull();
+    });
+
     it("keeps Save off while an edit is invalid", async () => {
         await edit("apiKey", "1x", "Not a valid value");
         expect(saveButton().disabled).toBe(true);

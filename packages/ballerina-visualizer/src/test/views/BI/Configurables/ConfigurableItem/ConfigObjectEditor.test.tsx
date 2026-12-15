@@ -1,0 +1,151 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+// L2: the record value editor builds a configurable's value from its fields. The view saves the last value it
+// delivered, so the editor has to say when that is not what its fields show: a field holds an invalid value,
+// which is never delivered, or the value could not be built. A value that finishes building after the editor
+// is gone, e.g. discarded, must not come back.
+
+import React from "react";
+import { createRoot, Root } from "react-dom/client";
+import { act } from "react-dom/test-utils";
+
+jest.mock("@wso2/ballerina-core", () => ({
+    __esModule: true,
+    getPrimaryInputType: () => ({ typeMembers: [{ type: "Server", packageInfo: "", packageName: "" }] }),
+}));
+
+jest.mock("@wso2/ballerina-rpc-client", () => {
+    const h = require("../../../../rpcHarness");
+    return { __esModule: true, useRpcContext: h.useRpcContext, Context: h.TestRpcContext };
+});
+
+// The webview toolkit is ESM-only; plain inputs stand in for it.
+jest.mock("@vscode/webview-ui-toolkit/react", () => ({
+    __esModule: true,
+    VSCodeTextField: ({ value, onChange }: any) => <input value={value} onChange={onChange} />,
+    VSCodeButton: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
+    VSCodeCheckbox: ({ checked, onChange }: any) => <input type="checkbox" checked={checked} onChange={onChange} />,
+}));
+
+jest.mock("@wso2/ui-toolkit", () => ({
+    __esModule: true,
+    Codicon: (): null => null,
+    Typography: ({ children }: any) => <span>{children}</span>,
+}));
+
+import { TestRpcContext } from "../../../../rpcHarness";
+import ConfigObjectEditor, {
+    INVALID_RECORD_FIELD_ERROR,
+    RECORD_VALUE_GENERATION_ERROR,
+} from "../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor";
+
+declare global {
+    // eslint-disable-next-line no-var
+    var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("ConfigObjectEditor", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    let onChange: jest.Mock;
+    let onErrorChange: jest.Mock;
+    // Settles the value being built, as the language server would.
+    let build: { resolve: (value: unknown) => void; reject: (error: Error) => void };
+
+    const mount = async () => {
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                getRecordConfig: () => Promise.resolve({
+                    recordConfig: { typeName: "record", fields: [{ name: "port", typeName: "int", selected: true }] },
+                }),
+                getRecordSource: () => new Promise((resolve, reject) => { build = { resolve, reject }; }),
+            }),
+        };
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient } as any}>
+                    <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={{ value: "Server" } as any}
+                        onChange={onChange} onErrorChange={onErrorChange} />
+                </TestRpcContext.Provider>
+            );
+        });
+    };
+
+    const type = async (text: string) => {
+        const input = container.querySelector("input") as HTMLInputElement;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+
+    const lastError = () => onErrorChange.mock.calls[onErrorChange.mock.calls.length - 1]?.[0];
+
+    beforeEach(async () => {
+        onChange = jest.fn();
+        onErrorChange = jest.fn();
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await mount();
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it("delivers a valid field's value, with no error", async () => {
+        await type("8080");
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        expect(onChange).toHaveBeenLastCalledWith("{port:8080}");
+        expect(lastError()).toBe("");
+    });
+
+    it("reports an invalid field, which it never delivers, until the field is valid again", async () => {
+        await type("abc");
+        expect(onChange).not.toHaveBeenCalled();
+        expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+
+        await type("80");
+        expect(lastError()).toBe("");
+    });
+
+    it("reports and shows a value it could not build, until one builds", async () => {
+        await type("8080");
+        await act(async () => build.reject(new Error("no language server")));
+        expect(lastError()).toBe(RECORD_VALUE_GENERATION_ERROR);
+        expect(container.querySelector("[data-testid='record-value-error']")?.textContent).toBe(RECORD_VALUE_GENERATION_ERROR);
+
+        await type("8081");
+        await act(async () => build.resolve({ recordValue: "{port: 8081}" }));
+        expect(lastError()).toBe("");
+        expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
+    });
+
+    it("drops a value that finishes building after the editor is gone", async () => {
+        await type("8080");
+        act(() => root.unmount());
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        expect(onChange).not.toHaveBeenCalled();
+        expect(lastError()).toBe(""); // gone, so nothing of it blocks Save
+        root = createRoot(container); // afterEach unmounts again
+    });
+});

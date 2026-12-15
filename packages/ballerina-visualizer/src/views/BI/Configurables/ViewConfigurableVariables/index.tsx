@@ -209,15 +209,19 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const pendingEditCount = Object.keys(pendingEdits).length;
     const hasPendingEdits = pendingEditCount > 0;
-    // The latest values, for the handler the extension calls, which is registered once.
-    const hasPendingEditsRef = useRef<boolean>(false);
-    hasPendingEditsRef.current = hasPendingEdits;
     const pendingNavigationRef = useRef<PendingNavigation | null>(null);
     pendingNavigationRef.current = pendingNavigation;
-    const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error);
+    // Record editors whose fields are not what Save would write: an invalid field, or a value that failed to build.
+    const [recordErrors, setRecordErrors] = useState<Record<string, string>>({});
+    const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error) || Object.keys(recordErrors).length > 0;
     // Record values still being built from a field change; saving now would leave that change out.
     const [busyKeys, setBusyKeys] = useState<Record<string, true>>({});
     const isBuildingValue = Object.keys(busyKeys).length > 0;
+    // A value still being built is an edit on its way: leaving now would lose it, or stage it elsewhere.
+    const hasUnsavedWork = hasPendingEdits || isBuildingValue;
+    // The latest value, for the handler the extension calls, which is registered once.
+    const hasUnsavedWorkRef = useRef<boolean>(false);
+    hasUnsavedWorkRef.current = hasUnsavedWork;
 
     useEffect(() => {
         rpcClient
@@ -354,7 +358,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     // Runs a navigation that would leave pending edits behind only once the user saved or discarded them.
     const runAfterUnsavedCheck = (run: () => void) => {
-        if (hasPendingEdits) {
+        if (hasUnsavedWork) {
             askAboutUnsavedEdits({ action: 'navigate', run: () => run() });
         } else {
             run();
@@ -392,6 +396,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             const next = { ...prev };
             if (busy) {
                 next[key] = true;
+            } else {
+                delete next[key];
+            }
+            return next;
+        });
+    };
+
+    const handleRecordErrorChange = (category: string, module: string, variable: ConfigVariable, error: string) => {
+        const key = pendingEditKey(category, module, variableName(variable));
+        setRecordErrors(prev => {
+            if ((prev[key] ?? '') === error) {
+                return prev;
+            }
+            const next = { ...prev };
+            if (error) {
+                next[key] = error;
             } else {
                 delete next[key];
             }
@@ -517,14 +537,14 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     // Tells the extension whether leaving, running or debugging would lose edits, so it asks before doing so.
     useEffect(() => {
-        rpcClient.getVisualizerRpcClient().setUnsavedChanges({ hasUnsavedChanges: hasPendingEdits });
-    }, [hasPendingEdits]);
+        rpcClient.getVisualizerRpcClient().setUnsavedChanges({ hasUnsavedChanges: hasUnsavedWork });
+    }, [hasUnsavedWork]);
 
     useEffect(() => {
         // Answers the extension when it is about to navigate away, run or debug.
         let answerPending: ((response: ConfirmUnsavedChangesResponse) => void) | undefined;
         const removeHandler = rpcClient.onConfirmUnsavedChanges(({ action }) => new Promise((resolve) => {
-            if (!hasPendingEditsRef.current) {
+            if (!hasUnsavedWorkRef.current) {
                 resolve({ proceed: true, hasUnsavedChanges: false });
                 return;
             }
@@ -1170,6 +1190,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                         handleValueChange(selectedModule.category, selectedModule.module, changed, value, error)}
                                                                                     onBusyChange={(changed, busy) =>
                                                                                         handleBusyChange(selectedModule.category, selectedModule.module, changed, busy)}
+                                                                                    onRecordErrorChange={(changed, error) =>
+                                                                                        handleRecordErrorChange(selectedModule.category, selectedModule.module, changed, error)}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
                                                                                     onFormSubmit={(savedName) =>
                                                                                         handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName)}
