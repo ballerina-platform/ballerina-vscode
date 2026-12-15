@@ -96,7 +96,7 @@ describe("FieldFactory on a type change", () => {
     it.each([
         ["an empty parameter list", "PARAM_MANAGER", []],
         ["a parameter list", "PARAM_MANAGER", [PARAMETER]],
-        ["a property list", "REPEATABLE_PROPERTY", [PARAMETER]],
+        ["a property list", "REPEATABLE_PROPERTY", { p: PARAMETER }],
     ] as [string, InputType["fieldType"], unknown][])("keeps %s as it is when its field is handed back", (_, fieldType, held) => {
         const types = () => [{ fieldType, selected: false } as InputType];
         const { retype, value } = renderRetypable(types(), held);
