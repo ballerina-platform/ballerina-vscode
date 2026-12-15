@@ -1,0 +1,8 @@
+{
+    "description": "Escaped characters in the base path, and paths with nothing to convert",
+    "cases": [
+        { "sourcePath": "/hello\\-world ", "httpPath": "/hello-world" },
+        { "sourcePath": "/v\\u{2D}1 ", "httpPath": "/v-1" },
+        { "sourcePath": "/plain ", "httpPath": "/plain" }
+    ]
+}

@@ -179,6 +179,7 @@ async function getContext(): Promise<VisualizerLocation> {
             type: context.type,
             isGraphql: context.isGraphql,
             addType: context.addType,
+            addTypeRequestId: context.addTypeRequestId,
             focusFlowDiagramView: context.focusFlowDiagramView,
             rootDiagramId: context.rootDiagramId,
             metadata: {

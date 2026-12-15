@@ -335,6 +335,9 @@ public class CodeAnalyzer extends NodeVisitor {
     private static final String KIND_KEY = "kind";
     private static final String LABEL_KEY = "label";
     private static final String IS_SERVICE_FUNCTION_KEY = "isServiceFunction";
+    // Only on a class method: the class is listed apart from services (as a type, an agent definition or its TCP
+    // service's handlers), so a client cannot tell which artifact a save changes from isServiceFunction alone.
+    private static final String IS_CLASS_FUNCTION_KEY = "isClassFunction";
     private static final String ACCESSOR_KEY = "accessor";
 
     // DurableAgent.runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
@@ -411,6 +414,9 @@ public class CodeAnalyzer extends NodeVisitor {
                 .addData(IS_SERVICE_FUNCTION_KEY, parentNode != null &&
                         (parentNode.kind() == SyntaxKind.SERVICE_DECLARATION ||
                                 parentNode.kind() == SyntaxKind.CLASS_DEFINITION));
+        if (parentNode != null && parentNode.kind() == SyntaxKind.CLASS_DEFINITION) {
+            nodeBuilder.metadata().addData(IS_CLASS_FUNCTION_KEY, true);
+        }
         if (accessor != null) {
             nodeBuilder.metadata().addData(ACCESSOR_KEY, accessor);
         }

@@ -21,6 +21,7 @@ import { Member, Type } from '@wso2/ballerina-core';
 import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import { FieldEditor } from './FieldEditor';
+import { nextAvailableName } from './TypeUtil';
 import styled from '@emotion/styled';
 
 
@@ -92,8 +93,7 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     }, [validationErrors, hasRecordError, onValidationError]);
 
     const addMember = () => {
-        const memberCount = Object.keys(type.members).length;
-        const newMemberName = `name${memberCount + 1}`;
+        const newMemberName = nextAvailableName(type.members.map((member) => member.name));
         const newMember: Member = {
             name: newMemberName,
             type: "string",
