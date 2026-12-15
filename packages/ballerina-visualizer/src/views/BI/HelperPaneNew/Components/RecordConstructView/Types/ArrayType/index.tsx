@@ -24,7 +24,7 @@ import { TypeProps } from "../../ParameterBranch";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { MemberSelect, TreeAdd, TreeChildren, TreeItem, TreeRow, useTreeOpen } from "../../TreeRow";
 import { isRequiredParam, resetFieldValues, getUnionFormFieldName, cloneElement } from "../../utils";
-import { resolveUnion } from "../../../RecordFormView/model";
+import { isNil, NIL_LABEL, resolveUnion } from "../../../RecordFormView/model";
 
 interface ElementEntry {
     id: number;
@@ -38,7 +38,9 @@ function getElementDisplayName(type: TypeField | undefined): string {
     }
     if ((type.typeName === "union" || type.typeName === "enum")
             && (type.members?.length ?? 0) > 0) {
-        return "(" + type.members!.map(m => m.typeInfo?.name || m.name || m.typeName).join("|") + ")";
+        // An item that can be nil offers None in its picker; the type names what else it holds.
+        const names = type.members!.filter((m) => !isNil(m)).map(m => m.typeInfo?.name || m.name || m.typeName);
+        return names.length > 1 ? `(${names.join("|")})` : names[0] ?? "unknown";
     }
     return type.typeInfo?.name || type.typeName || "unknown";
 }
@@ -183,7 +185,7 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
                         onChange={(event) => setSelectedUnionMember(event.target.value)}
                     >
                         {unionMembers.map((m, i) => (
-                            <option key={i} value={getUnionFormFieldName(m)}>{getUnionFormFieldName(m)}</option>
+                            <option key={i} value={getUnionFormFieldName(m)}>{isNil(m) ? NIL_LABEL : getUnionFormFieldName(m)}</option>
                         ))}
                     </MemberSelect>
                 )}

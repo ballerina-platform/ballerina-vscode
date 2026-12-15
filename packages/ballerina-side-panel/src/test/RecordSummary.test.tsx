@@ -76,10 +76,22 @@ describe("record summary rows", () => {
         expect(rows([leaf("token", "string", { value: "string `${apiToken}`" })])).toEqual(["0:Token=apiToken"]);
     });
 
-    it("says Not Set for an empty field that takes nil, and Default for an added one left empty", () => {
+    it("heads a record set to nil with None", () => {
+        const proxy = leaf("proxy", "union", { selected: true, members: [
+            leaf("ProxyConfig", "record", { fields: [leaf("host", "string")] }), leaf("", "()", { selected: true })] });
+        expect(rows([proxy])).toContain("0:Proxy=None");
+    });
+
+    it("reads nil items of a list as None", () => {
+        const nil = (): TypeField => leaf("", "union", { selected: true, value: "", members: [leaf("", "int"), leaf("", "()", { selected: true })] });
+        const counts = leaf("counts", "array", { selected: true, elements: [leaf("", "int", { value: "1" }), nil()] });
+        expect(rows([counts])).toContain("0:Counts=1, None");
+    });
+
+    it("says None for an empty field that takes nil, and Default for an added one left empty", () => {
         const managerId = leaf("managerId", "union", { value: "()", members: [leaf(undefined, "int"), leaf(undefined, "()")] });
         const timeout = leaf("timeout", "decimal", { defaultable: true, selected: true });
-        expect(rows([managerId, timeout])).toEqual(["0:Manager ID=Not Set", "0:Timeout=Default"]);
+        expect(rows([managerId, timeout])).toEqual(["0:Manager ID=None", "0:Timeout=Default"]);
     });
 
     it("numbers list items and gives the list its size", () => {

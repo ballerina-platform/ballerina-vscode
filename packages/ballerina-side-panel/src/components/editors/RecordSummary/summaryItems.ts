@@ -60,8 +60,12 @@ function isRecordField(field?: TypeField): boolean {
 // A record that contains itself recurs as a reference: its type, no fields.
 const isReference = (field?: TypeField): boolean => !!field?.typeInfo && !field.typeName;
 
-const memberName = (member: TypeField): string =>
-    member.typeName === "record" ? member.name ?? member.typeName
+// Nil, as the record editor names it.
+const NONE = "None";
+const isNil = (member?: TypeField): boolean => member?.typeName === "()";
+
+const memberName = (member: TypeField): string => isNil(member) ? NONE
+    : member.typeName === "record" ? member.name ?? member.typeName
         : member.typeName === "array" ? `${member.memberType ? memberName(member.memberType) : "any"}[]`
             : isReference(member) ? member.typeInfo.name : member.typeName;
 
@@ -162,8 +166,11 @@ const ownText = (field: TypeField): string => {
     return takesNil(field) && text === "()" ? "" : text;
 };
 
+// An item that holds nil reads None.
+const elementText = (element: TypeField): string => String(element.value ?? "") || (isNil(shownMember(element)) ? NONE : "");
+
 const shownValue = (field: TypeField): string => unquote(ownText(field))
-    || field.elements?.map((element) => String(element.value ?? "")).join(", ")
+    || field.elements?.map(elementText).join(", ")
     || (kindOf(field) === "choice" ? memberName(shownMember(field)) : "");
 
 // A record heading's note: a list's size, an item's or a union's chosen type, or the value a union holds.
@@ -177,7 +184,8 @@ function headingValue(parent: TypeField | undefined, record: TypeField): string 
         return elementLabel(record);
     }
     if (plainVariant(record)) {
-        return unquote(String(record.value ?? "").trim());
+        // Nil picked for a record reads None, as the record editor picks it.
+        return unquote(String(record.value ?? "").trim()) || (isNil(shownMember(record)) ? NONE : "");
     }
     return kindOf(record) === "variant" ? memberLabel(shownMember(record)) : "";
 }
@@ -201,7 +209,7 @@ export function summaryItems(fields: TypeField[], key: string): SummaryItem[] {
             label: formatMethodName(field.name),
             value: shownValue(field),
             depth,
-            unset: takesNil(field) ? "Not Set" : isRequired(field) ? "Required" : "Default",
+            unset: takesNil(field) ? NONE : isRequired(field) ? "Required" : "Default",
         }))];
     });
 }

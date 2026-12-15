@@ -36,18 +36,23 @@ import {
     choiceValue,
     fieldKind,
     isNumberLiteral,
+    isNil,
     isRequiredField,
     itemPath,
     literalModeOf,
     literalSource,
     literalText,
+    NIL_LABEL,
+    pickValueMember,
     resolveUnion,
     sectionRecord,
     selectedUnionMember,
     setChoiceValue,
     shownFields,
+    takesNil,
     toStringLiteral,
     typeLabel,
+    valueMember,
 } from "./model";
 import { fieldLabel, typeTitle } from "./changes";
 import {
@@ -88,6 +93,8 @@ export interface ExpressionEditorArgs {
     text?: boolean;
     /** Typed as a prompt, a raw template, as the agent's forms edit an `ai:Prompt`. */
     prompt?: boolean;
+    /** Shown while the field is empty. */
+    placeholder?: string;
 }
 
 /** What a field shows under its input, such as the configurable line of a connection's field. */
@@ -318,10 +325,11 @@ function isTypedValue(source: string, typeName: PrimitiveTypeName): boolean {
  */
 function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
     const { isExpression, setExpression, renderExpressionEditor, renderFieldFooter, renderChangeMark } = useFormView();
-    const typeName = (field.typeName === "union" ? resolveUnion(field).typeName : field.typeName) as PrimitiveTypeName;
+    const typeName = (field.typeName === "union" ? valueMember(field).typeName : field.typeName) as PrimitiveTypeName;
     const { source, write } = useFieldValue(field);
     const expression = isExpression(path, () => !isTypedValue(source, typeName));
     const literalMode = literalModeOf(typeName);
+    const placeholder = nilPlaceholder(field);
 
     const switchMode = (toExpression: boolean) => {
         if (toExpression === expression) {
@@ -347,21 +355,14 @@ function PrimitiveField({ field, path }: { field: TypeField; path: string }) {
             </FieldHeader>
             {!expression && picksMember(field) && <UnionMemberSelect field={field} label={fieldLabel(field)} />}
             {expression ? (
-                renderExpressionEditor({ id: path, value: source, onChange: write, field })
+                renderExpressionEditor({ id: path, value: source, onChange: write, field, placeholder })
             ) : literalMode === "Boolean" ? (
-                <Dropdown
-                    id={`record-form-${path}`}
-                    aria-label={field.name}
-                    value={literalText(source, typeName) || ""}
-                    items={[{ value: "", content: "" }, { value: "true", content: "true" }, { value: "false", content: "false" }]}
-                    onValueChange={write}
-                    sx={{ width: "100%" }}
-                    containerSx={{ width: "100%" }}
-                />
+                <BooleanSelect field={field} path={path} label={field.name} source={source} onWrite={write} />
             ) : literalMode === "Text" ? (
-                renderExpressionEditor({ id: path, value: source, onChange: write, field, text: true })
+                renderExpressionEditor({ id: path, value: source, onChange: write, field, text: true, placeholder })
             ) : (
-                <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={field.name} />
+                <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={field.name}
+                    placeholder={placeholder} />
             )}
             {renderFieldFooter?.({ field, path, isExpression: expression, value: expression ? "" : source })}
             {renderChangeMark?.(path)}
@@ -380,9 +381,33 @@ function useFieldValue(field: TypeField) {
     const source = typeof field.value === "string" ? field.value : "";
     const write = (value: string) => {
         field.value = value;
+        // A union that takes nil holds it while empty; RecordValueGenerator writes () from the picked member.
+        if (takesNil(field)) {
+            pickValueMember(field, value.trim() === "");
+        }
         onValueChange();
     };
     return { source, write };
+}
+
+/** Shown in an empty field that can be nil: empty is None. */
+const nilPlaceholder = (field: TypeField) => takesNil(field) ? NIL_LABEL : undefined;
+
+/** A boolean's dropdown; its empty choice is None where the field can be nil. */
+function BooleanSelect(props: { field: TypeField; path: string; label: string; source: string; onWrite: (source: string) => void }) {
+    const { field, path, label, source, onWrite } = props;
+    return (
+        <Dropdown
+            id={`record-form-${path}`}
+            aria-label={label}
+            value={literalText(source, "boolean") || ""}
+            items={[{ value: "", content: nilPlaceholder(field) ?? "" }, { value: "true", content: "true" },
+                { value: "false", content: "false" }]}
+            onValueChange={onWrite}
+            sx={{ width: "100%" }}
+            containerSx={{ width: "100%" }}
+        />
+    );
 }
 
 /** An `ai:Prompt`, as the agent's forms edit one: a prompt with the Prompt Editor a click away, or an expression. */
@@ -465,9 +490,10 @@ function LiteralInput(props: {
     typeName: PrimitiveTypeName;
     source: string;
     label?: string;
+    placeholder?: string;
     onWrite: (source: string) => void;
 }) {
-    const { path, typeName, source, label, onWrite } = props;
+    const { path, typeName, source, label, placeholder, onWrite } = props;
     const [text, setText] = useState(() => literalText(source, typeName) ?? "");
     // The source this input last wrote or showed. A different one came from elsewhere (an item before this one was
     // removed, say), and the input shows it; its own writes coming back leave the text as typed.
@@ -495,6 +521,7 @@ function LiteralInput(props: {
             id={`record-form-${path}`}
             aria-label={label}
             value={text}
+            placeholder={placeholder}
             onTextChange={handleChange}
             errorMsg={invalid ? `Enter ${typeName === "int" || typeName === "byte" ? "a whole number" : "a number"}` : undefined}
             sx={{ width: "100%" }}
@@ -510,7 +537,7 @@ function LiteralInput(props: {
  */
 function ChoiceField({ field, path }: { field: TypeField; path: string }) {
     const { isExpression, setExpression, renderExpressionEditor, renderChangeMark, onStructureChange } = useFormView();
-    const choice = resolveUnion(field);
+    const choice = valueMember(field);
     const current = choiceValue(choice);
     const { source, write } = useFieldValue(field);
     const expression = isExpression(path, () => !current && source.trim() !== "");
@@ -523,7 +550,7 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
             for (const member of choice.members ?? []) {
                 member.selected = false;
             }
-            field.value = current ? toStringLiteral(current) : "";
+            field.value = current === "()" ? current : current ? toStringLiteral(current) : "";
         } else {
             setChoiceValue(choice, current ?? choiceOptions(choice)[0]);
             field.value = "";
@@ -562,18 +589,27 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
 /** A choice's dropdown, for a field or a list item; a name picked replaces an expression the field held. */
 function ChoiceSelect({ field, path, label }: { field: TypeField; path: string; label: string }) {
     const { onStructureChange } = useFormView();
-    const choice = resolveUnion(field);
+    const choice = valueMember(field);
+    // Nil beside a named set of constants, as in `ProbeColor?`, follows its names as None.
+    const nilApart = choice !== field && takesNil(field);
+    const nilPicked = nilApart && isNil(resolveUnion(field));
     const select = (name: string) => {
-        setChoiceValue(choice, name);
+        if (nilApart) {
+            pickValueMember(field, name === "()");
+        }
+        if (!nilApart || name !== "()") {
+            setChoiceValue(choice, name);
+        }
         field.value = "";
         onStructureChange();
     };
+    const options = nilApart ? [...choiceOptions(choice), "()"] : choiceOptions(choice);
     return (
         <Dropdown
             id={`record-form-${path}`}
             aria-label={label}
-            value={choiceValue(choice) ?? ""}
-            items={choiceOptions(choice).map((option) => ({ value: option, content: option }))}
+            value={nilPicked ? "()" : choiceValue(choice) ?? ""}
+            items={options.map((option) => ({ value: option, content: option === "()" ? NIL_LABEL : option }))}
             onValueChange={select}
             sx={{ width: "100%" }}
             containerSx={{ width: "100%" }}
@@ -586,10 +622,7 @@ function ChoiceSelect({ field, path, label }: { field: TypeField; path: string; 
 /** A type the form has no input for, such as a map or an object: written as an expression. */
 function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }) {
     const { renderExpressionEditor, renderChangeMark } = useFormView();
-    const { source: written, write } = useFieldValue(field);
-    // A union with () picked holds () without text of its own; RecordValueGenerator writes it from the member.
-    const nilPicked = field.typeName === "union" && resolveUnion(field).typeName === "()";
-    const source = written || (nilPicked ? "()" : "");
+    const { source, write } = useFieldValue(field);
     return (
         <FieldBlock data-testid={`record-form-field-${path}`}>
             <FieldHeader field={field} />
@@ -598,6 +631,7 @@ function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }
                 value: source,
                 onChange: write,
                 field,
+                placeholder: nilPlaceholder(field),
             })}
             {renderChangeMark?.(path)}
         </FieldBlock>
@@ -872,7 +906,7 @@ function ItemValue({ element, path, label }: { element: TypeField; path: string;
     const { source, write } = useFieldValue(element);
     const kind = fieldKind(element);
     // A choice given as an expression of its own, such as a variable, stays that expression.
-    if (kind === "choice" && (choiceValue(resolveUnion(element)) || !source)) {
+    if (kind === "choice" && (choiceValue(valueMember(element)) || !source)) {
         return <ChoiceSelect field={element} path={path} label={label} />;
     }
     if (kind === "primitive") {
@@ -881,36 +915,27 @@ function ItemValue({ element, path, label }: { element: TypeField; path: string;
     if (kind === "array") {
         return <ArrayField field={element} path={path} />;
     }
-    return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element })}</>;
+    return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element, placeholder: nilPlaceholder(element) })}</>;
 }
 
 /** One simple value of an array, typed as a literal of the array's member type, named by its list and place in it. */
 function PrimitiveItem({ element, path, label }: { element: TypeField; path: string; label: string }) {
     const { isExpression, renderExpressionEditor } = useFormView();
     // A union of a simple type and nil, such as int?, is typed as that simple type, as for a field.
-    const typeName = (element.typeName === "union" ? resolveUnion(element).typeName : element.typeName) as PrimitiveTypeName;
+    const typeName = (element.typeName === "union" ? valueMember(element).typeName : element.typeName) as PrimitiveTypeName;
     const { source, write } = useFieldValue(element);
+    const placeholder = nilPlaceholder(element);
     // A value no literal input can show (a reference, a call) is edited as the expression it is.
     if (isExpression(path, () => !isTypedValue(source, typeName))) {
-        return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element })}</>;
+        return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element, placeholder })}</>;
     }
     if (literalModeOf(typeName) === "Text") {
-        return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element, text: true })}</>;
+        return <>{renderExpressionEditor({ id: path, value: source, onChange: write, field: element, text: true, placeholder })}</>;
     }
     if (literalModeOf(typeName) === "Boolean") {
-        return (
-            <Dropdown
-                id={`record-form-${path}`}
-                aria-label={label}
-                value={literalText(source, typeName) || ""}
-                items={[{ value: "", content: "" }, { value: "true", content: "true" }, { value: "false", content: "false" }]}
-                onValueChange={write}
-                sx={{ width: "100%" }}
-                containerSx={{ width: "100%" }}
-            />
-        );
+        return <BooleanSelect field={element} path={path} label={label} source={source} onWrite={write} />;
     }
-    return <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={label} />;
+    return <LiteralInput path={path} typeName={typeName} source={source} onWrite={write} label={label} placeholder={placeholder} />;
 }
 
 export default RecordFormView;

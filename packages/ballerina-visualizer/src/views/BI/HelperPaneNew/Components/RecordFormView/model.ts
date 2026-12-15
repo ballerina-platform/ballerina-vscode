@@ -81,11 +81,52 @@ function isConstantMember(member: TypeField): boolean {
             "object", "error", "xml", "table", "stream", "nil", "()"].includes(member.typeName);
 }
 
+/** What the form calls nil `()`: a value left out of a field that must name one. */
+export const NIL_LABEL = "None";
+
+export const isNil = (field: TypeField | undefined) => field?.typeName === "()";
+
+/** Whether a union can hold nil beside its other members. */
+export const takesNil = (field: TypeField) => field.typeName === "union" && (field.members ?? []).some(isNil);
+
+/**
+ * A union that takes nil, as the form shows it. Left out, a field that may be left out, or has a default, is nil
+ * already, so it offers no None. Nil it holds in source stays None picked: the language server sends no default, and
+ * one that isn't nil would replace it if the field were left out. A `()` read from source is the nil member picked.
+ */
+export function normalizeNil(field: TypeField): TypeField {
+    if (!takesNil(field)) {
+        return field;
+    }
+    const value = typeof field.value === "string" ? field.value.trim() : "";
+    const nilPicked = value === "()" || field.members.some((member) => isNil(member) && member.selected);
+    if ((field.optional || field.defaultable) && !nilPicked) {
+        return { ...field, members: field.members.filter((member) => !isNil(member)) };
+    }
+    return value === "()"
+        ? { ...field, value: "", members: field.members.map((member) => ({ ...member, selected: isNil(member) })) }
+        : field;
+}
+
 /** The member a union's value comes from: the selected one, else the one the editor would show first. */
 export function selectedUnionMember(union: TypeField): TypeField | undefined {
     const members = union.members ?? [];
     return members.find((member) => member.selected)
         ?? members.find((member) => member.typeName !== "()") ?? members[0];
+}
+
+/** The member whose editor a union shows: the picked one, or with nil picked, the first that holds a value. */
+export function valueMember(union: TypeField): TypeField {
+    const picked = resolveUnion(union);
+    return isNil(picked) ? (union.members ?? []).find((member) => !isNil(member)) ?? picked : picked;
+}
+
+/** Picks nil for a union whose value was emptied, else the member its value is typed as. */
+export function pickValueMember(union: TypeField, empty: boolean): void {
+    const target = empty ? union.members.find(isNil) : valueMember(union);
+    union.members.forEach((member) => {
+        member.selected = member === target;
+    });
 }
 
 /**
@@ -121,7 +162,11 @@ export function fieldKind(field: TypeField): FieldKind {
             if (resolved.typeName === "()" && field.members.some((member) => member.typeName === "record")) {
                 return "record";
             }
-            const memberKind = fieldKind(resolved);
+            const memberKind = fieldKind(valueMember(field));
+            // With nil picked, a simple value's or a choice's editor stays: emptying it, or picking None, is nil.
+            if (isNil(resolved)) {
+                return memberKind === "primitive" || memberKind === "choice" ? memberKind : "expression";
+            }
             // A union of records that holds an expression of its own, with no member chosen, is that expression:
             // generateUnionValue writes it before any member, so edits to a member's fields would be lost.
             if (memberKind === "record" && holdsOwnExpression(field)) {
@@ -170,6 +215,9 @@ export function setChoiceValue(field: TypeField, name: string): void {
     field.value = "";
 }
 
+/** A union member's name in a picker: its type, or None for nil. */
+export const memberLabel = (member: TypeField) => isNil(member) ? NIL_LABEL : typeLabel(member);
+
 /** The type a field's chip shows: `string`, `ProxyConfig`, `string[]`, `HttpVersion`. */
 export function typeLabel(field: TypeField | undefined): string {
     if (!field) {
@@ -182,7 +230,8 @@ export function typeLabel(field: TypeField | undefined): string {
         case "enum":
             return field.typeInfo?.name ?? field.typeName;
         case "union":
-            return field.typeInfo?.name ?? (field.members ?? []).map(typeLabel).join("|");
+            // Nil is offered as None where it can be picked, so the type names what else the field holds.
+            return field.typeInfo?.name ?? (field.members ?? []).filter((member) => !isNil(member)).map(typeLabel).join("|");
         default:
             return field.typeInfo?.name ?? field.typeName;
     }

@@ -51,6 +51,13 @@ describe("recordChanges", () => {
         ]);
     });
 
+    it("names nil None in a change", () => {
+        const level = (picked: string) => union("level", ["LOW", "()"].map((name) => ({ typeName: name, selected: name === picked }) as TypeField));
+        expect(recordChanges(record("Config", [level("LOW")]), record("Config", [level("()")]))).toEqual([
+            { path: "level", label: "Level", before: "LOW", after: "None", removed: [], restores: ["level"] },
+        ]);
+    });
+
     it("gives an edited value as the form shows it, before and after", () => {
         const before = record("Config", [text("username", "admin")]);
         const after = record("Config", [text("username", "svc")]);

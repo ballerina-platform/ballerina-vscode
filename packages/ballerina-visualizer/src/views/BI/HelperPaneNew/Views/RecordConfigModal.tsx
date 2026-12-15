@@ -472,6 +472,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
                         : args.text ? new StringTemplateEditorConfig() : new ChipExpressionEditorDefaultConfiguration()}
                     // A literal shows as text; the model keeps it as is until the field is edited.
                     onNormalizeValue={setValue}
+                    placeholder={args.placeholder}
                     isExpandedVersion={false}
                     containerRef={anchorRef}
                 />

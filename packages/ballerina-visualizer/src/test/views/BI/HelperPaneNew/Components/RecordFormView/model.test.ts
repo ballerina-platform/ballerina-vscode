@@ -28,14 +28,20 @@ import {
     choiceValue,
     declaredType,
     fieldKind,
+    isNil,
     isNumberLiteral,
     isPrimitiveTypeName,
     literalSource,
     literalText,
+    memberLabel,
+    normalizeNil,
     parseStringLiteral,
+    pickValueMember,
     resolveUnion,
     setChoiceValue,
     toStringLiteral,
+    typeLabel,
+    valueMember,
 } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 
 interface RecordConfigFixture {
@@ -268,4 +274,60 @@ describe("over the captured record configs", () => {
             });
         }
     );
+});
+
+describe("nil", () => {
+    const basic = (): TypeField => ({ typeName: "record", name: "ProbeBasic", fields: [], typeInfo: { name: "ProbeBasic" } as any });
+    const nil = (selected?: boolean): TypeField => ({ typeName: "()", selected });
+    const union = (extra: Partial<TypeField>, members: TypeField[] = [basic(), nil()]): TypeField =>
+        ({ typeName: "union", name: "proxy", members, ...extra });
+    const picked = (field: TypeField) => field.members!.map((member) => !!member.selected);
+
+    it("offers no None for a field that is nil when left out", () => {
+        expect(normalizeNil(union({ defaultable: true })).members!.map((m) => m.typeName)).toEqual(["record"]);
+        expect(normalizeNil(union({ optional: true })).members!.map((m) => m.typeName)).toEqual(["record"]);
+        const record = normalizeIntersections({ typeName: "record", name: "Config", fields: [union({ optional: true })] });
+        expect(record.fields![0].members).toHaveLength(1);
+    });
+
+    it("keeps None picked where source holds nil, which a default that is not nil would replace", () => {
+        const field = normalizeNil(union({ defaultable: true, selected: true, value: "()" }));
+        expect(picked(field)).toEqual([false, true]);
+        expect(field.value).toBe("");
+    });
+
+    it("reads () from source as None picked, shown in the value's own editor", () => {
+        const field = normalizeNil(union({ selected: true, value: "()" }, [{ typeName: "int" }, nil()]));
+        expect(field.value).toBe("");
+        expect(isNil(resolveUnion(field))).toBe(true);
+        expect(fieldKind(field)).toBe("primitive");
+        expect(valueMember(field).typeName).toBe("int");
+    });
+
+    it("leaves a union that takes no nil as it is", () => {
+        const field = union({ defaultable: true }, [basic(), { typeName: "string" }]);
+        expect(normalizeNil(field)).toBe(field);
+    });
+
+    it("names a union's type without nil, and nil itself None", () => {
+        expect(typeLabel(union({}))).toBe("ProbeBasic");
+        expect(memberLabel(nil())).toBe("None");
+        expect(memberLabel(basic())).toBe("ProbeBasic");
+    });
+
+    it("picks nil for an emptied value and the value's member for a typed one", () => {
+        const field = union({ selected: true }, [{ typeName: "int" }, nil()]);
+        pickValueMember(field, true);
+        expect(picked(field)).toEqual([false, true]);
+        pickValueMember(field, false);
+        expect(picked(field)).toEqual([true, false]);
+    });
+
+    it("shows nil picked beside a named set of constants as that choice", () => {
+        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor" } as any,
+            members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
+        const field = union({ selected: true }, [color, nil(true)]);
+        expect(fieldKind(field)).toBe("choice");
+        expect(valueMember(field)).toBe(color);
+    });
 });

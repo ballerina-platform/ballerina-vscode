@@ -19,7 +19,7 @@
 import type { TypeField } from "@wso2/ballerina-core";
 import { formatMethodName } from "@wso2/ballerina-side-panel";
 import { unionMemberName } from "../RecordConstructView/utils";
-import { PrimitiveTypeName, childPath, choiceValue, fieldKind, literalText, resolveUnion, sectionRecord, shownFields, typeLabel } from "./model";
+import { NIL_LABEL, PrimitiveTypeName, childPath, choiceValue, fieldKind, isNil, literalText, resolveUnion, sectionRecord, shownFields, typeLabel, valueMember } from "./model";
 
 /** Where a change to the record's own type shows: under the type picker, which no field path names. */
 export const RECORD_TYPE = "#type";
@@ -41,16 +41,22 @@ export interface RecordChange {
 export const fieldLabel = (field: TypeField) => formatMethodName(field.name ?? "");
 
 /** A type as a person picks it: a named type in words (`ProbeBasic` as Probe Basic), a built-in as written (`string[]`). */
-export const typeTitle = (type: TypeField) => type.typeInfo ? formatMethodName(typeLabel(type)) : typeLabel(type);
+export const typeTitle = (type: TypeField) =>
+    isNil(type) ? NIL_LABEL : type.typeInfo ? formatMethodName(typeLabel(type)) : typeLabel(type);
 
 // What the form shows for a field's value: a literal as typed, a list by its length, anything else as written.
 function shown(field: TypeField): string {
     const source = typeof field.value === "string" ? field.value : "";
+    if (!source && isNil(resolveUnion(field))) {
+        return NIL_LABEL;
+    }
     switch (fieldKind(field)) {
         case "primitive":
-            return literalText(source, resolveUnion(field).typeName as PrimitiveTypeName) ?? source;
-        case "choice":
-            return choiceValue(field) ?? source;
+            return literalText(source, valueMember(field).typeName as PrimitiveTypeName) ?? source;
+        case "choice": {
+            const name = choiceValue(field) ?? source;
+            return name === "()" ? NIL_LABEL : name;
+        }
         case "array": {
             const count = (field.typeName === "union" ? resolveUnion(field) : field).elements?.length ?? 0;
             return source || (count === 1 ? "1 Item" : `${count} Items`);

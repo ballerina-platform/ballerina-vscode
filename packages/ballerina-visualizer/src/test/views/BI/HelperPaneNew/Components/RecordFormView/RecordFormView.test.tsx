@@ -39,9 +39,9 @@ jest.mock("@wso2/ui-toolkit", () => ({
     __esModule: true,
     Codicon: (): null => null,
     ThemeColors: new Proxy({}, { get: () => "#000" }),
-    TextField: ({ id, value, onTextChange, errorMsg, "aria-label": ariaLabel }: any) => (
+    TextField: ({ id, value, onTextChange, errorMsg, placeholder, "aria-label": ariaLabel }: any) => (
         <>
-            <input id={id} data-testid={id} aria-label={ariaLabel} value={value}
+            <input id={id} data-testid={id} aria-label={ariaLabel} value={value} placeholder={placeholder}
                 onChange={(e) => onTextChange(e.target.value)} />
             {errorMsg && <span role="alert">{errorMsg}</span>}
         </>
@@ -453,10 +453,44 @@ describe("RecordFormView", () => {
         expect(container.textContent).not.toContain("Select its fields");
     });
 
-    it("shows () picked for an optional value as ()", () => {
+    it("shows () picked for a nilable value as an empty input that reads None", () => {
         const host: TypeField = { typeName: "union", name: "host", selected: true, members: [{ typeName: "string" }, { typeName: "()", selected: true }] };
         render({ typeName: "record", name: "Config", selected: true, fields: [host] });
-        expect(editorFor("host")?.value).toBe("()");
+        expect(editorFor("host")).toMatchObject({ value: "", text: true, placeholder: "None" });
+    });
+
+    it("picks None when a nilable number is emptied, and the number when one is typed", () => {
+        const count: TypeField = { typeName: "union", name: "count", selected: true, value: "", members: [{ typeName: "int" }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [count] });
+        const input = byTestId("record-form-count") as HTMLInputElement;
+        expect(input.placeholder).toBe("None");
+        typeInto(input, "5");
+        expect(count.value).toBe("5");
+        expect(count.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        typeInto(input, "");
+        expect(count.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("offers None after the names of a nilable set of constants", () => {
+        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor" } as any, members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
+        const field: TypeField = { typeName: "union", name: "color", selected: true, members: [color, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [field] });
+        const select = byTestId("record-form-color") as HTMLSelectElement;
+        expect(Array.from(select.options).map((option) => option.textContent)).toEqual(["RED", "GREEN", "None"]);
+        expect(select.value).toBe("()");
+        typeInto(select, "GREEN");
+        expect(field.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        expect(color.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("names nil None in a nilable boolean and in a record's type picker", () => {
+        const flag: TypeField = { typeName: "union", name: "flag", selected: true, members: [{ typeName: "boolean" }, { typeName: "()", selected: true }] };
+        const proxy: TypeField = { typeName: "union", name: "proxy", selected: true, members: [
+            { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig" } as any, fields: [] }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [flag, proxy] });
+        expect((byTestId("record-form-flag") as HTMLSelectElement).options[0].textContent).toBe("None");
+        expect(Array.from((byTestId("record-form-member-proxy") as HTMLSelectElement).options).map((o) => o.textContent))
+            .toEqual(["Proxy Config", "None"]);
     });
 
     it("offers no type to pick for a value that may be left out", () => {

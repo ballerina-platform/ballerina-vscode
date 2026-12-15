@@ -21,7 +21,7 @@ import {
     TypeField,
     keywords,
 } from "@wso2/ballerina-core";
-import { selectedUnionMember, typeLabel } from "../../RecordFormView/model";
+import { isNil, selectedUnionMember, typeLabel } from "../../RecordFormView/model";
 
 export { getOptionalityLabel, isOptionalParam } from "@wso2/ballerina-core";
 
@@ -50,7 +50,9 @@ export function getSelectedUnionMember(unionFields: FormField): FormField {
             (member) => member.typeName === unionFields.value?.replace(/['"]+/g, "")
         );
     }
-    return selectedMember ?? selectedUnionMember(unionFields);
+    // A required field that takes nil and holds nothing yet is None, as the form shows it empty.
+    const nil = isRequiredParam(unionFields) ? unionFields.members?.find(isNil) : undefined;
+    return selectedMember ?? nil ?? selectedUnionMember(unionFields);
 }
 
 export function getFieldName(fieldName: string): string {

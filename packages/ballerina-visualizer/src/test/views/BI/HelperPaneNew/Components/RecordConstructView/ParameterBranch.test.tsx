@@ -176,7 +176,8 @@ describe("ParameterBranch on a field that holds an expression of its own", () =>
         act(() => {
             root.render(<ParameterBranch parameters={[proxy]} depth={2} onChange={(): void => undefined} />);
         });
-        expect(proxy.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        // A required field that takes nil starts at None, as the form shows it empty.
+        expect(proxy.members!.map((member) => !!member.selected)).toEqual([false, true]);
     });
 });
 
