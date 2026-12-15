@@ -694,7 +694,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
         const variable = variables?.[index];
         if (!variable) return;
-        handleValueChange(selectedModule.category, selectedModule.module, variable, undefined, '');
+        const { category, module } = selectedModule;
 
         rpcClient
             .getBIDiagramRpcClient()
@@ -707,6 +707,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             .then((response) => {
                 if (response.textEdits) {
                     console.log("Successfully deleted configurable variable");
+                    // Its unsaved value goes with it; until then it stays, so a failed delete loses nothing.
+                    handleValueChange(category, module, variable, undefined, '');
                 } else {
                     console.error(">>> Error updating source code", response);
                 }

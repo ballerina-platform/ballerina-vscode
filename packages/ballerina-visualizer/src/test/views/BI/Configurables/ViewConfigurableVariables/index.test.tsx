@@ -301,6 +301,7 @@ describe("ViewConfigurableVariables save changes", () => {
     let served: Fixture;
     // Makes the next reloads fail.
     let failReload: boolean;
+    let deleteConfigVariableV2: jest.Mock;
 
     const mount = async () => {
         const client = {
@@ -311,6 +312,7 @@ describe("ViewConfigurableVariables save changes", () => {
                     ? Promise.reject(new Error("reload failed"))
                     : Promise.resolve({ configVariables: served }),
                 updateConfigVariablesV2,
+                deleteConfigVariableV2,
             }),
             OpenConfigTomlRequest: jest.fn(),
         };
@@ -328,6 +330,7 @@ describe("ViewConfigurableVariables save changes", () => {
         updateConfigVariablesV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } });
         served = CONFIG_VARIABLES;
         failReload = false;
+        deleteConfigVariableV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/config.bal": [{ newText: "" }] } });
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -473,6 +476,20 @@ describe("ViewConfigurableVariables save changes", () => {
         await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
         expect(items.apiKey.pendingValue).toBeUndefined();
         expect(saveButton()).not.toBeNull(); // not hidden behind the loader
+    });
+
+    it("drops a deleted variable's unsaved value once the delete went through", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
+        expect(deleteConfigVariableV2).toHaveBeenCalled();
+        expect(items.apiKey.pendingValue).toBeUndefined();
+    });
+
+    it("keeps a variable's unsaved value when its delete fails", async () => {
+        deleteConfigVariableV2.mockResolvedValue({});
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
+        expect(items.apiKey.pendingValue).toBe('"secret"');
     });
 
     it("counts a value as saved when the language server wrote it despite reporting an error", async () => {
