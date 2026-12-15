@@ -423,9 +423,10 @@ export default function createTests() {
             await deleteItem.waitFor({ state: 'visible', timeout: 10000 });
             await deleteItem.click({ force: true });
 
-            // Delete asks first; petstore is unused, so the confirm asks plainly instead of listing usages.
-            await artifactWebView.getByText(/Are you sure you want to delete 'petstore/).waitFor({ timeout: 30000 });
-            await artifactWebView.getByRole('button', { name: 'Delete', exact: true }).click();
+            // Delete asks first. The confirm button reads "Checking..." until the usage check settles, then "Delete".
+            const confirmDelete = artifactWebView.locator('[data-testid="dm-save-popover-continue-btn"]', { hasText: 'Delete' });
+            await confirmDelete.waitFor({ state: 'visible', timeout: 30000 });
+            await confirmDelete.click();
 
             await petstoreNode.waitFor({ state: 'detached', timeout: 30000 });
             const httpNode = artifactWebView.locator(`[data-testid="connection-node-${CONNECTION_NAME}"]`);
