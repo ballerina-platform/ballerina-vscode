@@ -108,7 +108,10 @@ export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
 
     // Moves focus into the dialog, so the keyboard acts on it rather than the page behind.
     useEffect(() => {
+        // Given back on close, so the keyboard carries on where it was.
+        const previouslyFocused = document.activeElement as HTMLElement | null;
         dialogRef.current?.focus();
+        return () => previouslyFocused?.focus?.();
     }, []);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {

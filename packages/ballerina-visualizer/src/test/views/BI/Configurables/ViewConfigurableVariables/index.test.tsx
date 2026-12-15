@@ -672,6 +672,16 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(items.apiKey.pendingValue).toBe('"secret"');
     });
 
+    it("gives focus back when the prompt closes", async () => {
+        await edit("apiKey", '"secret"');
+        saveButton().focus();
+        await askFromExtension("navigate");
+        expect(document.activeElement).toBe(prompt());
+
+        await click(button("Cancel"));
+        expect(document.activeElement).toBe(saveButton());
+    });
+
     it("lets the extension navigate after Discard, with the edit gone", async () => {
         await edit("apiKey", '"secret"');
         const answer = await askFromExtension("navigate");
