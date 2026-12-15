@@ -641,7 +641,7 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
 
         return newProcesses?.length > 0;
     } catch (error) {
-        handleError(error, "Auto-running integration", false);
+        handleError(error, "Try It");
         return false;
     }
 }
@@ -698,7 +698,7 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
         return true;
     } catch (error) {
-        handleError(error, "Checking Ballerina processes", false);
+        handleError(error, "Try It");
         return false;
     }
 }

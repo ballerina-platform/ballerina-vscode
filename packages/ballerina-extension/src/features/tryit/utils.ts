@@ -21,6 +21,7 @@ import { debug } from '../../utils';
 import * as os from 'os';
 import * as fs from 'fs';
 import * as vscode from 'vscode';
+import { isIntegrationRunningAt } from '../project/integration-runner-state';
 
 export const TRYIT_TEMPLATE = `/*
 ### {{#if isResourceMode}}Try Resource: '{{resourceMethod}} {{resourcePath}}'{{else}}Try Service: '{{serviceName}}' (http://localhost:{{port}}{{trim basePath}}){{/if}}
@@ -270,21 +271,25 @@ export async function getPortConflictMessage(projectPath: string, port: number):
     return undefined;
 }
 
-export async function waitForBallerinaService(projectDir: string): Promise<void> {
-    const maxAttempts = 100; // Try for 10 seconds
-    const timeout = 100; // 100ms
+const SERVICE_START_TIMEOUT_MS = 3 * 60 * 1000;
+const SERVICE_POLL_INTERVAL_MS = 500;
 
-    let attempt = 0;
-    while (attempt < maxAttempts) {
-        const runningProcesses = await findRunningBallerinaProcesses(projectDir);
-        if (runningProcesses.length > 0) {
+// Ends when a service listens, when the run of projectDir ends, or after the timeout.
+export async function waitForBallerinaService(projectDir: string): Promise<void> {
+    const deadline = Date.now() + SERVICE_START_TIMEOUT_MS;
+    let runSeen = false;
+    while (Date.now() < deadline) {
+        if ((await findRunningBallerinaProcesses(projectDir)).length > 0) {
             return;
         }
-
-        await new Promise(resolve => setTimeout(resolve, timeout));
-        attempt++;
+        const running = isIntegrationRunningAt(projectDir);
+        if (runSeen && !running) {
+            throw new Error('The integration stopped before a service started.');
+        }
+        runSeen ||= running;
+        await new Promise(resolve => setTimeout(resolve, SERVICE_POLL_INTERVAL_MS));
     }
-    throw new Error('Timed out waiting for Ballerina service(s) to start');
+    throw new Error('No service started within 3 minutes.');
 }
 
 /**
