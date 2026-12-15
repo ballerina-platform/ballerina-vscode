@@ -15,6 +15,11 @@
   await deleteItem.click({ force: true });
   console.log('clicked Delete in connector menu');
 
+  // Delete asks first; petstore is unused, so the confirm asks plainly instead of listing usages.
+  await frame.getByText(/Are you sure you want to delete 'petstore/).waitFor({ state: 'visible', timeout: 30000 });
+  await frame.getByRole('button', { name: 'Delete', exact: true }).click();
+  console.log('confirmed the delete');
+
   await frame.locator(`[data-testid="${petstoreTestId}"]`).waitFor({ state: 'detached', timeout: 30000 });
   console.log('petstore connector node removed from the architecture diagram');
 
