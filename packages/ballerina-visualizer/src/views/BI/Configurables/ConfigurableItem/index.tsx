@@ -128,6 +128,8 @@ interface ConfigurableItemProps {
     onBusyChange?: (variable: ConfigVariable, busy: boolean) => void;
     /** Reports why the record editor's fields are not what Save would write, '' once they are. */
     onRecordErrorChange?: (variable: ConfigVariable, error: string) => void;
+    /** The record error the view holds for this variable, kept when its editor went away with an invalid field. */
+    recordError?: string;
     onDeleteConfigVariable?: (index: number) => void;
     /** Called after the Edit form saved the variable, with its name as saved (it may have been renamed). */
     onFormSubmit: (savedName?: string) => void;
@@ -147,6 +149,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         onValueChange,
         onBusyChange,
         onRecordErrorChange,
+        recordError,
         onDeleteConfigVariable,
         onFormSubmit
     } = props;
@@ -363,6 +366,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     onChange={handleRecordValueChange}
                     onGeneratingChange={(busy: boolean) => onBusyChange?.(variable, busy)}
                     onErrorChange={(error: string) => onRecordErrorChange?.(variable, error)}
+                    keptError={recordError}
                     disabled={isSaving}
                 />}
                 {!isRecordType() && <ValueInputWrapper>

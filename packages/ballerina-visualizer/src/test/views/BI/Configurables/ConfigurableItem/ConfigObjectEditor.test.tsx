@@ -19,7 +19,8 @@
 // L2: the record value editor builds a configurable's value from its fields. The view saves the last value it
 // delivered, so the editor has to say when that is not what its fields show: a field holds an invalid value,
 // which is never delivered, or the value could not be built. A value that finishes building after the editor
-// is gone, e.g. discarded, must not come back.
+// is gone, e.g. discarded, must not come back. An editor that goes away with an invalid field (a module switch
+// hides its row) leaves its error with the view, so Save cannot write the last valid value in its place.
 
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -52,6 +53,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
 import { TestRpcContext } from "../../../../rpcHarness";
 import ConfigObjectEditor, {
     INVALID_RECORD_FIELD_ERROR,
+    LEFT_INVALID_RECORD_FIELD_ERROR,
     RECORD_VALUE_GENERATION_ERROR,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor";
 
@@ -72,7 +74,7 @@ describe("ConfigObjectEditor", () => {
     // Settles the value being built, as the language server would.
     let build: { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
-    const mount = async () => {
+    const mount = async (keptError?: string) => {
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 getRecordConfig: () => Promise.resolve({
@@ -88,7 +90,8 @@ describe("ConfigObjectEditor", () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient } as any}>
                     <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={{ value: "Server" } as any}
-                        onChange={onChange} onErrorChange={onErrorChange} onGeneratingChange={onGeneratingChange} />
+                        onChange={onChange} onErrorChange={onErrorChange} onGeneratingChange={onGeneratingChange}
+                        keptError={keptError} />
                 </TestRpcContext.Provider>
             );
         });
@@ -153,8 +156,31 @@ describe("ConfigObjectEditor", () => {
         act(() => root.unmount());
         await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
         expect(onChange).not.toHaveBeenCalled();
-        expect(lastError()).toBe(""); // gone, so nothing of it blocks Save
+        expect(onErrorChange).not.toHaveBeenCalledWith(expect.stringMatching(/./)); // no error of it blocks Save
         root = createRoot(container); // afterEach unmounts again
+    });
+
+    it("leaves its error with the view when it goes away with an invalid field", async () => {
+        await type("abc");
+        expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+        act(() => root.unmount());
+        expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+        root = createRoot(container); // afterEach unmounts again
+    });
+
+    it("INVARIANT: a new editor keeps and shows an error the view kept, until a field holds a valid value", async () => {
+        act(() => root.unmount());
+        root = createRoot(container);
+        onErrorChange.mockClear();
+        await mount(INVALID_RECORD_FIELD_ERROR);
+        expect(onErrorChange).not.toHaveBeenCalled();
+        expect(container.querySelector("[data-testid='record-value-error']")?.textContent)
+            .toBe(LEFT_INVALID_RECORD_FIELD_ERROR);
+
+        await type("8080");
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        expect(lastError()).toBe("");
+        expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
     });
 
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {

@@ -146,10 +146,16 @@ interface ObjectEditorProps {
      * a field holds an invalid value, which is never delivered, or the value could not be generated.
      */
     onErrorChange?: (error: string) => void;
+    /**
+     * The error the view still holds for this value from an earlier editor, e.g. one left with an invalid field
+     * when the user switched module. That field's input went with it, so the error stands until a field changes.
+     */
+    keptError?: string;
 }
 
 export const INVALID_RECORD_FIELD_ERROR = 'A field has an invalid value.';
 export const RECORD_VALUE_GENERATION_ERROR = 'Could not prepare the value. Change a field to try again.';
+export const LEFT_INVALID_RECORD_FIELD_ERROR = 'A field held an invalid value when you left this record, and that input was not kept. Change a field to continue, or discard the changes.';
 
 interface TypeFieldRendererProps {
     field: TypeField;
@@ -563,7 +569,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
 }
 
 export function ConfigObjectEditor(props: ObjectEditorProps) {
-    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange, onErrorChange } = props;
+    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange, onErrorChange, keptError } = props;
 
     const [recordConfig, setRecordConfig] = useState<TypeField | null>(null);
     // Package coordinates of the configurable's type, captured when building the getRecordConfig
@@ -594,10 +600,25 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     const valueError = generationError || (hasInvalidField ? INVALID_RECORD_FIELD_ERROR : '');
     const onErrorChangeRef = useRef(onErrorChange);
     onErrorChangeRef.current = onErrorChange;
+    // Reported when it changes, and never on unmount: an editor that goes away with an invalid field (a module
+    // switch or a search hides its row) leaves its error with the view, so Save cannot write the last valid value
+    // in its place. A new editor starts with no invalid field and so does not report that, as it would clear the
+    // kept error; until it reports, the kept error is shown instead.
+    const [hasReported, setHasReported] = useState<boolean>(false);
+    const isFirstReportRef = useRef<boolean>(true);
+    const reportError = (error: string) => {
+        setHasReported(true);
+        onErrorChangeRef.current?.(error);
+    };
     useEffect(() => {
-        onErrorChangeRef.current?.(valueError);
+        if (isFirstReportRef.current) {
+            isFirstReportRef.current = false;
+            if (!valueError) {
+                return;
+            }
+        }
+        reportError(valueError);
     }, [valueError]);
-    useEffect(() => () => onErrorChangeRef.current?.(''), []);
 
     const { rpcClient } = useRpcContext();
 
@@ -741,6 +762,10 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     return;
                 }
                 setGenerationError('');
+                if (fieldErrorsRef.current.size === 0) {
+                    // Every field holds a valid value again, so an error kept from an earlier editor is over
+                    reportError('');
+                }
 
                 if (response.recordValue !== undefined) {
                     // Format the recordValue as a minified single line JSON-like string
@@ -816,6 +841,11 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
             {generationError && (
                 <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
                     {generationError}
+                </ValidationErrorText>
+            )}
+            {!hasReported && keptError && (
+                <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
+                    {LEFT_INVALID_RECORD_FIELD_ERROR}
                 </ValidationErrorText>
             )}
             {isDisabled && (

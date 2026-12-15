@@ -448,8 +448,31 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         });
     }, [configVariables, testConfigVariables, isTestsContext]);
 
+    // A kept record error belongs to a variable whose editor went away. Once the variable is gone too, e.g. deleted,
+    // no editor is left to clear it, so it is dropped rather than blocking Save.
+    useEffect(() => {
+        const activeVariables = isTestsContext ? testConfigVariables : configVariables;
+        if (!activeVariables) {
+            return;
+        }
+        setRecordErrors(prev => {
+            const goneKeys = Object.keys(prev).filter(key => {
+                const [category, module, name] = JSON.parse(key) as [string, string, string];
+                return !activeVariables[category]?.[module]?.some(v => variableName(v) === name);
+            });
+            if (goneKeys.length === 0) {
+                return prev;
+            }
+            const next = { ...prev };
+            goneKeys.forEach(key => delete next[key]);
+            return next;
+        });
+    }, [configVariables, testConfigVariables, isTestsContext]);
+
     const discardPendingEdits = () => {
         setPendingEdits({});
+        // Errors kept from record editors that are gone go with the edits; the re-created editors start clean
+        setRecordErrors({});
         setResetToken(token => token + 1);
     };
 
@@ -694,6 +717,15 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     return prev;
                 }
                 const next = { ...prev, [newKey]: { ...prev[oldKey], name: savedName } };
+                delete next[oldKey];
+                return next;
+            });
+            // Its record error moves with it, or the reload would drop it as belonging to a variable that is gone
+            setRecordErrors(prev => {
+                if (!(oldKey in prev)) {
+                    return prev;
+                }
+                const next = { ...prev, [newKey]: prev[oldKey] };
                 delete next[oldKey];
                 return next;
             });
@@ -1239,6 +1271,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                         handleBusyChange(selectedModule.category, selectedModule.module, changed, busy)}
                                                                                     onRecordErrorChange={(changed, error) =>
                                                                                         handleRecordErrorChange(selectedModule.category, selectedModule.module, changed, error)}
+                                                                                    recordError={recordErrors[pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))]}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
                                                                                     onFormSubmit={(savedName) =>
                                                                                         handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName)}

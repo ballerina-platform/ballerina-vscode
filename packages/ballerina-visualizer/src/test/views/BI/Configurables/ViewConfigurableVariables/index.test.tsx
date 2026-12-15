@@ -562,6 +562,47 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
+    it("keeps a record editor's error when a module switch hides its row, and hands it to the row", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        expect(items.apiKey.recordError).toBe("A field has an invalid value.");
+
+        await click(libraryRow("ballerina/log"));
+        expect(heading()).toBe("ballerina/log");
+        expect(saveButton().disabled).toBe(true);
+    });
+
+    it("drops a kept record error on Discard", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        await toTests();
+        await click(button("Discard"));
+        expect(items.apiKey.recordError).toBeUndefined();
+
+        await edit("apiKey", '"other"');
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("keeps a record error when its variable is renamed", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [{ properties: { variable: { value: "token" } } }] } };
+        await act(async () => items.apiKey.onFormSubmit("token"));
+
+        expect(items.token.recordError).toBe("A field has an invalid value.");
+        expect(saveButton().disabled).toBe(true);
+    });
+
+    it("drops a kept record error once its variable is gone", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [] } };
+        await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
+        await click(libraryRow("ballerina/log"));
+        await edit("level", '"DEBUG"');
+        expect(saveButton().disabled).toBe(false);
+    });
+
     it("asks before switching environment while a record value is still being built", async () => {
         await act(async () => items.apiKey.onBusyChange(items.apiKey.variable, true));
         expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
