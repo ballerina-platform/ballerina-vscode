@@ -91,16 +91,19 @@ export class UnsavedChangesGuard {
     /**
      * Runs `run` at once, synchronously, when there is nothing to ask, so navigation without unsaved edits
      * behaves exactly as before; otherwise only once the user agreed to leave the edits.
+     *
+     * @returns whether `run` ran, for a caller that acts on the result: settled only once the user answered
      */
-    runWhenConfirmed(action: UnsavedChangesAction, run: () => void): void {
+    runWhenConfirmed(action: UnsavedChangesAction, run: () => void): Promise<boolean> {
         if (!this.wouldAsk()) {
             run();
-            return;
+            return Promise.resolve(true);
         }
-        void this.confirm(action).then((proceed) => {
+        return this.confirm(action).then((proceed) => {
             if (proceed) {
                 run();
             }
+            return proceed;
         });
     }
 

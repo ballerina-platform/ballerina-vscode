@@ -23,8 +23,6 @@
 import type { ConfirmUnsavedChangesResponse, UnsavedChangesAction } from "@wso2/ballerina-core";
 import { UnsavedChangesGuard } from "../utils/unsaved-changes-guard";
 
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
 describe("UnsavedChangesGuard", () => {
     let guard: UnsavedChangesGuard;
     let viewOpen: boolean;
@@ -45,11 +43,12 @@ describe("UnsavedChangesGuard", () => {
         guard.configure({ isViewOpen: () => viewOpen, reveal, ask });
     });
 
-    it("runs at once, without asking, when there are no unsaved edits", () => {
+    it("runs at once, without asking, when there are no unsaved edits", async () => {
         const run = jest.fn();
-        guard.runWhenConfirmed("navigate", run);
+        const ran = guard.runWhenConfirmed("navigate", run);
         expect(run).toHaveBeenCalledTimes(1); // synchronously, as before the guard
         expect(ask).not.toHaveBeenCalled();
+        await expect(ran).resolves.toBe(true);
     });
 
     it("does not ask when the panel is closed", async () => {
@@ -62,13 +61,13 @@ describe("UnsavedChangesGuard", () => {
     it("asks the view, shown, and goes ahead when the user agrees", async () => {
         guard.setUnsavedChanges(true);
         const run = jest.fn();
-        guard.runWhenConfirmed("navigate", run);
+        const ran = guard.runWhenConfirmed("navigate", run);
         expect(ask).toHaveBeenCalledWith("navigate");
         expect(reveal).toHaveBeenCalled();
         expect(run).not.toHaveBeenCalled();
 
         answer({ proceed: true, hasUnsavedChanges: false });
-        await flush();
+        await expect(ran).resolves.toBe(true); // a caller acting after the navigation waits for this
         expect(run).toHaveBeenCalledTimes(1);
         expect(guard.wouldAsk()).toBe(false);
     });
@@ -76,9 +75,9 @@ describe("UnsavedChangesGuard", () => {
     it("stays put on Cancel, and asks again next time", async () => {
         guard.setUnsavedChanges(true);
         const run = jest.fn();
-        guard.runWhenConfirmed("navigate", run);
+        const ran = guard.runWhenConfirmed("navigate", run);
         answer({ proceed: false, hasUnsavedChanges: true });
-        await flush();
+        await expect(ran).resolves.toBe(false);
         expect(run).not.toHaveBeenCalled();
         expect(guard.wouldAsk()).toBe(true);
     });
