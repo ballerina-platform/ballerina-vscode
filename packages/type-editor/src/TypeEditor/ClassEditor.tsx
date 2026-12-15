@@ -32,13 +32,15 @@ import {
 import { TypeField } from './TypeField';
 import { IdentifierField } from './IdentifierField';
 import {
+    duplicateFunctionMessage,
     duplicateNameMessage,
     findDuplicateIndexes,
     functionKey,
     identifierKey,
     isGraphQLScalarType,
     nextAvailableName,
-    typeToSource
+    typeToSource,
+    withoutIndex
 } from './TypeUtil';
 
 namespace S {
@@ -323,6 +325,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     const deleteFunction = (index: number) => {
         const updatedFunctions = (type.functions || []).filter((_, i) => i !== index);
         setReturnsErrorWhileEmpty(prev => prev.filter((_, i) => i !== index));
+        setValidationErrors(prev => withoutIndex(prev, index));
         onChange({
             ...type,
             functions: updatedFunctions
@@ -439,7 +442,9 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             isGraphql={isGraphql}
                             onValidationError={(hasError) => handleValidationError(index, true, hasError)}
                             errorMsg={duplicateFunctionIndexes.has(index)
-                                ? duplicateNameMessage(isGraphql ? "Field" : "Resource method", func.name, isGraphql ? "object" : "type")
+                                ? (isGraphql
+                                    ? duplicateNameMessage("Field", func.name, "object")
+                                    : duplicateFunctionMessage(func, "type"))
                                 : undefined}
                             placeholder="Name"
                         />

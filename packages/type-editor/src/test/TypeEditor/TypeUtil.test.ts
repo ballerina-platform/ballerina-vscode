@@ -32,13 +32,16 @@ jest.mock("@wso2/ballerina-core", () => ({
 
 import type { Member, Type, TypeFunctionModel } from "@wso2/ballerina-core";
 import {
+    duplicateFunctionMessage,
     duplicateNameMessage,
     findDuplicateNames,
     functionKey,
     nextAvailableName,
-    typeToSource
+    typeToSource,
+    withoutIndex
 } from "../../TypeEditor/TypeUtil";
 import issue356 from "../fixtures/default-member-name/issue-356.json";
+import issue3139 from "../fixtures/duplicate-member-name/issue-3139.json";
 
 const typeOf = (node: string, members: Member[] = [], name = ""): Type => ({
     name,
@@ -173,6 +176,7 @@ describe("findDuplicateNames", () => {
         ["a", "b", "a", "c", "b", "a"],
         [" name1", "name1 "],
         ["'type", "type", "'type"],
+        ...issue3139.cases.map((c) => c.names),
     ];
 
     // INVARIANT: a position is flagged exactly when another position holds the same identifier.
@@ -186,17 +190,9 @@ describe("findDuplicateNames", () => {
         }
     );
 
-    // The issue: the second field renamed to the first one's name.
-    it.each([
-        [["name1", "name1"], [0, 1]],
-        [["name1", "'name1"], [0, 1]],
-        [["issue\\-number", "issue-number"], [0, 1]],
-        [["name1", "name2", "name1"], [0, 2]],
-        // Names are case-sensitive; an empty name is the field's own error, not a clash.
-        [["id", "Id"], []],
-        [["", ""], []],
-    ])("flags %j at %j", (names, expected) => {
-        expect([...findDuplicateNames(names)].sort((a, b) => a - b)).toEqual(expected);
+    // The issue's cases, with the positions each one flags.
+    it.each(issue3139.cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+        expect([...findDuplicateNames(c.names)].sort((a, b) => a - b)).toEqual(c.clashes);
     });
 
     // INVARIANT: a default name never clashes, whatever the user typed before.
@@ -228,5 +224,29 @@ describe("functionKey", () => {
     ])("%s clash: %s", (_label, clash, a, b) => {
         const keyA = functionKey(a);
         expect(keyA !== "" && keyA === functionKey(b)).toBe(clash);
+    });
+
+    // The message names the method by its kind, and a resource method with the accessor it clashes on.
+    it.each([
+        [fn("RESOURCE", "get", "users"), "Resource method 'get users' is already used in this type."],
+        [fn("RESOURCE", "get", "'users"), "Resource method 'get users' is already used in this type."],
+        [fn("RESOURCE", "", "users"), "Resource method 'users' is already used in this type."],
+        [fn("REMOTE", "", "send"), "Remote method 'send' is already used in this type."],
+        [fn("FUNCTION", "", "send"), "Method 'send' is already used in this type."],
+    ])("names %j as %s", (func, expected) => {
+        expect(duplicateFunctionMessage(func, "type")).toBe(expected);
+    });
+});
+
+describe("withoutIndex", () => {
+    // INVARIANT: every entry after the removed one moves up by one and keeps its value, also past rows never reported.
+    it.each([0, 1, 2, 3])("INVARIANT: removing %i keeps the other rows' entries in order", (index) => {
+        const entries: boolean[] = [];
+        entries[1] = true;
+        entries[3] = false;
+        const expected = [0, 1, 2, 3].filter((i) => i !== index).map((i) => entries[i]);
+        const result = withoutIndex(entries, index);
+        expect(result).toHaveLength(3);
+        expect([0, 1, 2].map((i) => result[i])).toEqual(expected);
     });
 });

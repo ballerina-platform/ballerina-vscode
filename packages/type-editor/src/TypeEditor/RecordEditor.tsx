@@ -21,7 +21,7 @@ import { Member, Type } from '@wso2/ballerina-core';
 import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import { FieldEditor } from './FieldEditor';
-import { duplicateNameMessage, findDuplicateNames, nextAvailableName } from './TypeUtil';
+import { duplicateNameMessage, findDuplicateNames, isInlineRecord, nextAvailableName, withoutIndex } from './TypeUtil';
 import styled from '@emotion/styled';
 
 
@@ -58,7 +58,8 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     const { type, isAnonymous = false, onChange, isGraphql, onValidationError, newType } = props;
 
     const [validationErrors, setValidationErrors] = useState<FieldValidationError[]>([{ identifier: false, type: false }]);
-    const [hasRecordError, setHasRecordError] = useState(false);
+    // One entry per field, as each inline record reports on its own; one shared flag let a valid record clear another's error.
+    const [nestedRecordErrors, setNestedRecordErrors] = useState<boolean[]>([]);
 
 
     const handleFieldValidation = (functionIndex: number, isIdentifier: boolean, hasError: boolean) => {
@@ -81,8 +82,15 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     };
 
     // Handle nested record validation
-    const handleNestedRecordError = (hasError: boolean) => {
-        setHasRecordError(hasError);
+    const handleNestedRecordError = (index: number) => (hasError: boolean) => {
+        setNestedRecordErrors(prev => {
+            if (prev[index] === hasError) {
+                return prev;
+            }
+            const next = [...prev];
+            next[index] = hasError;
+            return next;
+        });
     };
 
     // Worked out from the fields on every change, not reported by each row, so it holds as soon as a name is typed,
@@ -96,9 +104,11 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     useEffect(() => {
         // Check if any field has validation errors, repeats a sibling's name, or has a nested record error
         const hasAnyFieldError = validationErrors.some(error => error && (error.identifier || error.type));
+        // Only a field that is still an inline record counts; one changed to another type left its last report behind.
+        const hasRecordError = nestedRecordErrors.some((hasError, index) => hasError && isInlineRecord(type.members[index]?.type));
         const hasAnyError = hasAnyFieldError || hasDuplicateFields || hasRecordError;
         onValidationError?.(hasAnyError);
-    }, [validationErrors, hasDuplicateFields, hasRecordError, onValidationError]);
+    }, [validationErrors, hasDuplicateFields, nestedRecordErrors, type.members, onValidationError]);
 
     const addMember = () => {
         const newMemberName = nextAvailableName(type.members.map((member) => member.name));
@@ -124,6 +134,9 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
 
     const handleDeleteMember = (index: number) => () => {
         const newMembers = type.members.filter((_, i) => i !== index);
+        // The rows after it move up; drop the deleted row's entries so its errors do not land on the row below.
+        setValidationErrors(prev => withoutIndex(prev, index));
+        setNestedRecordErrors(prev => withoutIndex(prev, index));
         onChange({ ...type, members: newMembers });
     }
 
@@ -149,7 +162,7 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
                         type={type}
                         onValidationError={onValidationError}
                         onFieldValidation={(isIdentifier, hasError) => handleFieldValidation(index, isIdentifier, hasError)}
-                        onRecordValidation={handleNestedRecordError}
+                        onRecordValidation={handleNestedRecordError(index)}
                         nameError={duplicateFieldIndexes.has(index)
                             ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record")
                             : undefined}

@@ -21,7 +21,7 @@ import { TextField, Button, Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { Type, Member } from "@wso2/ballerina-core";
 import { IdentifierField } from "./IdentifierField";
-import { duplicateNameMessage, findDuplicateNames } from "./TypeUtil";
+import { duplicateNameMessage, findDuplicateNames, withoutIndex } from "./TypeUtil";
 
 namespace S {
     export const Container = styled.div`
@@ -96,7 +96,7 @@ interface EnumEditorProps {
 export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProps) {
     const [expandedFunctions, setExpandedFunctions] = useState<number[]>([]);
     const [notEnoughMembers, setNotEnoughMembers] = useState<boolean>(false);
-    const [fieldValidationErrors, setFieldValidationErrors] = useState<Record<string, boolean>>({});
+    const [fieldValidationErrors, setFieldValidationErrors] = useState<boolean[]>([]);
 
     // Initialize with at least one member if none exist
     useEffect(() => {
@@ -131,8 +131,15 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
         setNotEnoughMembers(count < 1);
     };
 
-    const onFieldValidation = (key: string | number, hasError: boolean) => {
-        setFieldValidationErrors(prev => (prev[key] === hasError ? prev : { ...prev, [key]: hasError }));
+    const onFieldValidation = (index: number, hasError: boolean) => {
+        setFieldValidationErrors(prev => {
+            if (prev[index] === hasError) {
+                return prev;
+            }
+            const next = [...prev];
+            next[index] = hasError;
+            return next;
+        });
     };
 
     // Two members with one name do not compile. Worked out from the members on every change, so it holds as soon as
@@ -145,7 +152,7 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
     // Combine all validation errors and notify parent, from one place so no error is reported from stale state
     useEffect(() => {
-        const hasFieldErrors = Object.values(fieldValidationErrors).some(error => error);
+        const hasFieldErrors = fieldValidationErrors.some(error => error);
         onValidationError?.(notEnoughMembers || hasFieldErrors || hasDuplicateMembers);
     }, [fieldValidationErrors, notEnoughMembers, hasDuplicateMembers, onValidationError]);
 
@@ -189,6 +196,8 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
     const deleteMember = (index: number) => {
         const updatedMembers = type.members.filter((_, i) => i !== index);
+        // The members after it move up; drop the deleted member's entry so its error does not land on the one below.
+        setFieldValidationErrors(prev => withoutIndex(prev, index));
         onChange({
             ...type,
             members: updatedMembers

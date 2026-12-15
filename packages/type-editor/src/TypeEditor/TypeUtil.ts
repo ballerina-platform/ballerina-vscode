@@ -316,3 +316,26 @@ export const functionKey = (fn: TypeFunctionModel): string => {
 /** The error for a name a sibling already has, e.g. `Field 'name1' is already used in this record.` */
 export const duplicateNameMessage = (what: string, name: string | undefined, where: string): string =>
     `${what} '${identifierKey(name)}' is already used in this ${where}.`;
+
+/**
+ * The error for a method that clashes with a sibling, named by its kind. A resource method is named with its accessor,
+ * as that is what it clashes on: `Resource method 'get users' is already used in this type.`
+ */
+export const duplicateFunctionMessage = (fn: TypeFunctionModel, where: string): string => {
+    if (fn.kind === "RESOURCE") {
+        const accessor = fn.accessor?.trim();
+        const path = accessor ? `${accessor} ${identifierKey(fn.name)}` : identifierKey(fn.name);
+        return `Resource method '${path}' is already used in this ${where}.`;
+    }
+    return duplicateNameMessage(fn.kind === "REMOTE" ? "Remote method" : "Method", fn.name, where);
+};
+
+/**
+ * A row's entries with the entry at `index` taken out, so the rows after it keep their own entries. Used when a row is
+ * deleted, so an error the deleted row reported does not stay behind on the row that takes its place.
+ */
+export const withoutIndex = <T>(items: T[], index: number): T[] => [...items.slice(0, index), ...items.slice(index + 1)];
+
+/** Whether a field's type is a record written in place (`record { ... } address`), which has fields of its own. */
+export const isInlineRecord = (type: string | Type | undefined): type is Type =>
+    typeof type === "object" && type !== null && type.codedata?.node === "RECORD";

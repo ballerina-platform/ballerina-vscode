@@ -1,0 +1,277 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+// The editors report one validation state to the form, which disables Save while it is true. These tests check that
+// state, and the message on each row, for repeated names and after rows are deleted (wso2/product-integrator#3139).
+
+import React, { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { Member, Type, TypeFunctionModel } from "@wso2/ballerina-core";
+
+// The barrel pulls in an ESM-only dependency; the editors only need the name decoder from it.
+jest.mock("@wso2/ballerina-core", () => ({
+    __esModule: true,
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/source-name-utils"),
+}));
+
+// A name field without the language server: it shows the error it is given, and a button stands in for the language
+// server reporting an error on that name.
+jest.mock("../../TypeEditor/IdentifierField", () => {
+    const mockReact = jest.requireActual("react");
+    return {
+        IdentifierField: (props: { value: string; errorMsg?: string; onValidationError?: (e: boolean) => void }) =>
+            mockReact.createElement(
+                "div",
+                null,
+                mockReact.createElement("input", { "data-testid": "identifier-field", value: props.value, readOnly: true }),
+                props.errorMsg ? mockReact.createElement("span", { "data-testid": "name-error" }, props.errorMsg) : null,
+                mockReact.createElement("button", {
+                    "data-testid": `report-error-${props.value}`,
+                    onClick: () => props.onValidationError?.(true),
+                })
+            ),
+    };
+});
+
+// A record field row: its name error, and buttons for its inline record reporting and for deleting it.
+jest.mock("../../TypeEditor/FieldEditor", () => {
+    const mockReact = jest.requireActual("react");
+    return {
+        FieldEditor: (props: {
+            member: Member;
+            nameError?: string;
+            onDelete: () => void;
+            onRecordValidation: (e: boolean) => void;
+        }) =>
+            mockReact.createElement(
+                "div",
+                null,
+                props.nameError ? mockReact.createElement("span", { "data-testid": "name-error" }, props.nameError) : null,
+                mockReact.createElement("button", {
+                    "data-testid": `nested-error-${props.member.name}`,
+                    onClick: () => props.onRecordValidation(true),
+                }),
+                mockReact.createElement("button", {
+                    "data-testid": `nested-ok-${props.member.name}`,
+                    onClick: () => props.onRecordValidation(false),
+                }),
+                mockReact.createElement("button", { "data-testid": `delete-${props.member.name}`, onClick: props.onDelete })
+            ),
+    };
+});
+
+// The toolkit ships ES modules Jest does not load; the editors only need plain buttons and inputs from it.
+jest.mock("@wso2/ui-toolkit", () => {
+    const mockReact = jest.requireActual("react");
+    const passThrough = (tag: string) => ({ children, appearance, tooltip, sx, buttonSx, ...rest }: any) =>
+        mockReact.createElement(tag, rest, children);
+    return {
+        __esModule: true,
+        Button: passThrough("button"),
+        LinkButton: passThrough("button"),
+        Codicon: (): null => null,
+        CheckBox: (): null => null,
+        TextField: (): null => null,
+    };
+});
+
+jest.mock("../../TypeEditor/TypeField", () => ({ TypeField: (): null => null }));
+
+jest.mock("@wso2/ballerina-side-panel", () => ({
+    readGraphQLReturnType: () => ({ type: "", returnsError: false }),
+    writeGraphQLReturnType: () => "",
+    revealSyntaxTogglesOnHover: "",
+    TYPE_MODIFIER_INFO: {},
+    TYPE_MODIFIERS: [] as string[],
+    VALUE_TYPE_MODIFIERS: [] as string[],
+}));
+
+import { EnumEditor } from "../../TypeEditor/EnumEditor";
+import { RecordEditor } from "../../TypeEditor/RecordEditor";
+import { ClassEditor } from "../../TypeEditor/ClassEditor";
+
+const typeOf = (node: string, extra: Partial<Type> = {}): Type => ({
+    name: "T",
+    editable: true,
+    metadata: { label: "T", description: "" },
+    codedata: { node } as Type["codedata"],
+    properties: {},
+    members: [],
+    ...extra,
+});
+
+const enumMember = (name: string): Member => ({ kind: "ENUM_MEMBER", name, type: "string", refs: [] });
+const field = (name: string, type: string | Type = "string"): Member => ({ kind: "FIELD", name, type, refs: [] });
+const inlineRecord = (): Type => typeOf("RECORD", { name: "" });
+const method = (kind: TypeFunctionModel["kind"], accessor: string, name: string): TypeFunctionModel =>
+    ({ kind, accessor, name, qualifiers: [], parameters: [], refs: [] });
+
+/** The state the editor reported last, which is what Save follows. */
+const lastReport = (onValidationError: jest.Mock): boolean => onValidationError.mock.calls.at(-1)?.[0];
+
+const nameErrors = () => screen.queryAllByTestId("name-error").map((node) => node.textContent);
+
+/** Holds the type the way the form does, so the editor's own changes (such as a delete) come back to it. */
+function Stateful(props: {
+    initial: Type;
+    onValidationError: (e: boolean) => void;
+    editor: React.ComponentType<{ type: Type; onChange: (t: Type) => void; onValidationError: (e: boolean) => void }>;
+}) {
+    const [type, setType] = useState(props.initial);
+    const Editor = props.editor;
+    return <Editor type={type} onChange={setType} onValidationError={props.onValidationError} />;
+}
+
+describe("EnumEditor", () => {
+    const Enum = (p: { type: Type; onChange: (t: Type) => void; onValidationError: (e: boolean) => void }) =>
+        <EnumEditor {...p} />;
+
+    it("flags both members that share a name and reports an error", () => {
+        const onValidationError = jest.fn();
+        render(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Admin")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        expect(nameErrors()).toEqual([
+            "Member 'Admin' is already used in this enum.",
+            "Member 'Admin' is already used in this enum.",
+        ]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("clears the error once a member is renamed", () => {
+        const onValidationError = jest.fn();
+        const { rerender } = render(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Admin")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+        rerender(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Sales")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        expect(nameErrors()).toEqual([]);
+        expect(lastReport(onValidationError)).toBe(false);
+    });
+
+    it("drops a deleted member's error, so it does not keep Save disabled", () => {
+        const onValidationError = jest.fn();
+        render(<Stateful editor={Enum} onValidationError={onValidationError}
+            initial={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Sales"), enumMember("Ops")] })} />);
+
+        fireEvent.click(screen.getByTestId("report-error-Ops"));
+        expect(lastReport(onValidationError)).toBe(true);
+
+        fireEvent.click(screen.getByTestId("delete-member-2"));
+        expect(lastReport(onValidationError)).toBe(false);
+    });
+});
+
+describe("RecordEditor", () => {
+    const Record = (p: { type: Type; onChange: (t: Type) => void; onValidationError: (e: boolean) => void }) =>
+        <RecordEditor isAnonymous={false} {...p} />;
+
+    it("flags both fields that share a name and reports an error", () => {
+        const onValidationError = jest.fn();
+        render(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("name1"), field("'name1")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        expect(nameErrors()).toEqual([
+            "Field 'name1' is already used in this record.",
+            "Field 'name1' is already used in this record.",
+        ]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("keeps one inline record's error when another inline record is valid", () => {
+        const onValidationError = jest.fn();
+        render(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("a", inlineRecord()), field("b", inlineRecord())] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        fireEvent.click(screen.getByTestId("nested-error-a"));
+        fireEvent.click(screen.getByTestId("nested-ok-b"));
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("drops a deleted inline record's error", () => {
+        const onValidationError = jest.fn();
+        render(<Stateful editor={Record} onValidationError={onValidationError}
+            initial={typeOf("RECORD", { members: [field("a", inlineRecord()), field("b", inlineRecord())] })} />);
+
+        fireEvent.click(screen.getByTestId("nested-error-a"));
+        expect(lastReport(onValidationError)).toBe(true);
+
+        fireEvent.click(screen.getByTestId("delete-a"));
+        expect(lastReport(onValidationError)).toBe(false);
+    });
+
+    it("ignores the error of a field that is no longer an inline record", () => {
+        const onValidationError = jest.fn();
+        const { rerender } = render(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("a", inlineRecord())] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+        fireEvent.click(screen.getByTestId("nested-error-a"));
+        expect(lastReport(onValidationError)).toBe(true);
+
+        rerender(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("a", "string")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+        expect(lastReport(onValidationError)).toBe(false);
+    });
+});
+
+describe("ClassEditor", () => {
+    const classOf = (functions: TypeFunctionModel[]) => typeOf("CLASS", { functions });
+
+    it("names a resource method by accessor and path, and flags only the methods that clash", () => {
+        const onValidationError = jest.fn();
+        render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={onValidationError}
+            type={classOf([method("RESOURCE", "get", "users"), method("RESOURCE", "post", "users"), method("RESOURCE", "get", "users")])} />);
+
+        expect(nameErrors()).toEqual([
+            "Resource method 'get users' is already used in this type.",
+            "Resource method 'get users' is already used in this type.",
+        ]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("names a remote and a plain method by their kind", () => {
+        render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
+            type={classOf([method("REMOTE", "", "send"), method("FUNCTION", "", "send")])} />);
+
+        expect(nameErrors()).toEqual([
+            "Remote method 'send' is already used in this type.",
+            "Method 'send' is already used in this type.",
+        ]);
+    });
+
+    it("calls a clashing GraphQL field a field", () => {
+        render(<ClassEditor isGraphql={true} onChange={jest.fn()} onValidationError={jest.fn()}
+            type={classOf([method("RESOURCE", "get", "books"), method("RESOURCE", "get", "books")])} />);
+
+        expect(nameErrors()).toEqual([
+            "Field 'books' is already used in this object.",
+            "Field 'books' is already used in this object.",
+        ]);
+    });
+
+    it("clears the error once a method is renamed", () => {
+        const onValidationError = jest.fn();
+        const { rerender } = render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={onValidationError}
+            type={classOf([method("REMOTE", "", "send"), method("REMOTE", "", "send")])} />);
+        expect(lastReport(onValidationError)).toBe(true);
+
+        rerender(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={onValidationError}
+            type={classOf([method("REMOTE", "", "send"), method("REMOTE", "", "receive")])} />);
+        expect(nameErrors()).toEqual([]);
+        expect(lastReport(onValidationError)).toBe(false);
+    });
+});
