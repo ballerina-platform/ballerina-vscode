@@ -22,8 +22,18 @@ import io.ballerina.modelgenerator.commons.FunctionData;
 import io.ballerina.modelgenerator.commons.FunctionDataBuilder;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.PackageUtil;
+import org.ballerinalang.langserver.LSClientLogger;
+import org.ballerinalang.langserver.commons.LanguageServerContext;
+import org.ballerinalang.langserver.contexts.LanguageServerContextImpl;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
+import org.eclipse.lsp4j.services.LanguageClient;
 import org.testng.Assert;
 import org.testng.annotations.Test;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Verifies that {@link FunctionDataBuilder} falls back to the locally cached version of a package when the
@@ -47,23 +57,63 @@ public class FunctionDataBuilderLocalVersionFallbackTest {
                 ORG, PACKAGE_NAME));
         Assert.assertNotEquals(cachedVersion, UNCACHED_VERSION);
 
-        FunctionData functionData = connectorInit(ORG, PACKAGE_NAME, UNCACHED_VERSION);
+        List<MessageParams> messages = new ArrayList<>();
+        FunctionData functionData = connectorInit(ORG, PACKAGE_NAME, UNCACHED_VERSION, messages);
 
         Assert.assertEquals(functionData.version(), cachedVersion,
                 "The generated connector must carry the version that was actually resolved.");
+        MessageParams last = messages.getLast();
+        Assert.assertEquals(last.getType(), MessageType.Warning);
+        Assert.assertEquals(last.getMessage(), String.format("Failed to pull the module: %s/%s:%s. Using the locally "
+                + "available version %s instead.", ORG, PACKAGE_NAME, UNCACHED_VERSION, cachedVersion));
+        Assert.assertTrue(messages.stream().noneMatch(message -> message.getType() == MessageType.Error),
+                "A pull that falls back to a local version must not also be reported as an error: " + messages);
     }
 
-    @Test(expectedExceptions = IllegalStateException.class)
+    @Test
+    public void testCachedVersionOfAnotherMajorIsNotUsed() {
+        List<MessageParams> messages = new ArrayList<>();
+
+        Assert.assertThrows(IllegalStateException.class,
+                () -> connectorInit(ORG, PACKAGE_NAME, "4.0.0", messages));
+        MessageParams last = messages.getLast();
+        Assert.assertEquals(last.getType(), MessageType.Error);
+        Assert.assertEquals(last.getMessage(), "Failed to pull the module: ballerinax/redis:4.0.0");
+    }
+
+    @Test
     public void testPackageWithNoLocalVersionStillFails() {
-        connectorInit(ORG, "nosuchpackage", "1.0.0");
+        List<MessageParams> messages = new ArrayList<>();
+
+        Assert.assertThrows(IllegalStateException.class,
+                () -> connectorInit(ORG, "nosuchpackage", "1.0.0", messages));
+        MessageParams last = messages.getLast();
+        Assert.assertEquals(last.getType(), MessageType.Error);
+        Assert.assertEquals(last.getMessage(), "Failed to pull the module: ballerinax/nosuchpackage:1.0.0");
     }
 
-    private static FunctionData connectorInit(String org, String packageName, String version) {
+    private static FunctionData connectorInit(String org, String packageName, String version,
+                                              List<MessageParams> messages) {
         return new FunctionDataBuilder()
                 .parentSymbolType("Client")
                 .name("init")
                 .moduleInfo(new ModuleInfo(org, packageName, packageName, version))
                 .functionResultKind(FunctionData.Kind.CONNECTOR)
+                .lsClientLogger(recordingLogger(messages))
                 .build();
+    }
+
+    private static LSClientLogger recordingLogger(List<MessageParams> messages) {
+        LanguageServerContext context = new LanguageServerContextImpl();
+        LanguageClient client = (LanguageClient) Proxy.newProxyInstance(LanguageClient.class.getClassLoader(),
+                new Class<?>[]{LanguageClient.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("showMessage")) {
+                        messages.add((MessageParams) args[0]);
+                    }
+                    return null;
+                });
+        LSClientLogger logger = LSClientLogger.getInstance(context);
+        logger.initialize(client, context);
+        return logger;
     }
 }

@@ -34,6 +34,7 @@ import io.ballerina.projects.PackageVersion;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.ProjectEnvironmentBuilder;
 import io.ballerina.projects.ProjectKind;
+import io.ballerina.projects.SemanticVersion;
 import io.ballerina.projects.bala.BalaProject;
 import io.ballerina.projects.directory.BuildProject;
 import io.ballerina.projects.environment.PackageMetadataResponse;
@@ -581,19 +582,48 @@ public class PackageUtil {
     }
 
     /**
-     * Loads the newest version of a package the local repositories hold, and builds it offline, for when the
-     * requested version cannot be pulled. The build is offline too: its SOFT locking resolves the bala's transitive
-     * dependencies to the versions held locally, as the versions baked into the bala may be missing as well.
+     * Loads the newest locally held version of a package that is compatible with {@code requestedVersion}, and
+     * builds it offline, for when the requested version cannot be pulled. A version of another major (or, below
+     * 1.0.0, another minor) is never taken, as its API may not match what the user's code expects. The build is
+     * offline too: its SOFT locking resolves the bala's transitive dependencies to the versions held locally, as the
+     * versions baked into the bala may be missing as well.
      *
-     * @param org  the package's organization
-     * @param name the package name
-     * @return the package, or {@code Optional.empty()} when no version of it is available locally
+     * @param org              the package's organization
+     * @param name             the package name
+     * @param requestedVersion the version that could not be pulled
+     * @return the package, or {@code Optional.empty()} when no compatible version of it is available locally
      */
-    public static Optional<Package> getLocalModulePackage(String org, String name) {
-        return memoizedSampleBala(OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, null, null),
-                () -> resolveOfflineModuleBala(org, name, null))
+    public static Optional<Package> getLocalModulePackage(String org, String name, String requestedVersion) {
+        return newestLocalCompatibleVersion(org, name, SemanticVersion.from(requestedVersion))
+                .flatMap(version -> memoizedSampleBala(
+                        OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, version, null),
+                        () -> resolveOfflineModuleBala(org, name, version)))
                 .flatMap(balaPath -> loadBalaPackage(balaPath,
                         BallerinaCompilerApi.getInstance().getBalaBuildOptions(true)));
+    }
+
+    /**
+     * The candidates are the versions in the central cache and the local repository, which can be listed, and the
+     * newest version the resolver finds offline, which also covers the packages the distribution bundles.
+     */
+    private static Optional<String> newestLocalCompatibleVersion(String org, String name,
+                                                                 SemanticVersion requested) {
+        ResolutionRequest request = ResolutionRequest.from(
+                PackageDescriptor.from(PackageOrg.from(org), PackageName.from(name)));
+        ResolutionOptions offline = ResolutionOptions.builder().setOffline(true).build();
+        BallerinaUserHome userHome = BallerinaUserHome.from(
+                getSampleProject().projectEnvironmentContext().environment());
+        Stream<SemanticVersion> listed = Stream.of(userHome.remotePackageRepository(),
+                        userHome.localPackageRepository())
+                .flatMap(repository -> repository.getPackageVersions(request, offline).stream())
+                .map(PackageVersion::value);
+        Stream<SemanticVersion> newest = Optional.ofNullable(cachedVersion(org, name))
+                .map(SemanticVersion::from).stream();
+        return Stream.concat(listed, newest)
+                .filter(version -> version.major() == requested.major()
+                        && (requested.major() != 0 || version.minor() == requested.minor()))
+                .reduce((first, second) -> second.greaterThan(first) ? second : first)
+                .map(SemanticVersion::toString);
     }
 
     private static Optional<Path> resolveOfflineModuleBala(String org, String name, String version) {

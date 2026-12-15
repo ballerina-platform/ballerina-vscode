@@ -144,6 +144,8 @@ public class FunctionDataBuilder {
     private static final String PULLING_THE_MODULE_MESSAGE = "Pulling the module '%s' from the central";
     private static final String MODULE_PULLING_FAILED_MESSAGE = "Failed to pull the module: %s";
     private static final String MODULE_PULLING_SUCCESS_MESSAGE = "Successfully pulled the module: %s";
+    private static final String MODULE_LOCAL_FALLBACK_MESSAGE =
+            "Failed to pull the module: %s. Using the locally available version %s instead.";
 
     private static final String CLIENT_SYMBOL = "Client";
 
@@ -500,11 +502,21 @@ public class FunctionDataBuilder {
                 notifyClient(MessageType.Info, PULLING_THE_MODULE_MESSAGE);
                 PackageUtil.getSemanticModel(moduleInfo).ifPresent(this::semanticModel);
                 if (semanticModel == null) {
-                    notifyClient(MessageType.Error, MODULE_PULLING_FAILED_MESSAGE);
-                    deriveSemanticModelFromLocalVersion();
+                    // The fallback syncs moduleInfo to the local version, so keep the requested one for the message
+                    String requestedModule = moduleSignature();
+                    try {
+                        deriveSemanticModelFromLocalVersion();
+                    } finally {
+                        if (semanticModel == null) {
+                            sendToClient(MessageType.Error,
+                                    String.format(MODULE_PULLING_FAILED_MESSAGE, requestedModule));
+                        }
+                    }
                     if (semanticModel == null) {
                         throw new IllegalStateException("Semantic model not found");
                     }
+                    sendToClient(MessageType.Warning,
+                            String.format(MODULE_LOCAL_FALLBACK_MESSAGE, requestedModule, moduleInfo.version()));
                 } else {
                     notifyClient(MessageType.Info, MODULE_PULLING_SUCCESS_MESSAGE);
                 }
@@ -814,25 +826,16 @@ public class FunctionDataBuilder {
     }
 
     private void deriveSemanticModel() {
-        PackageUtil.getSemanticModel(moduleInfo).ifPresent(this::semanticModel);
-        if (semanticModel == null) {
-            deriveSemanticModelFromLocalVersion();
-        }
-        if (semanticModel == null) {
-            throw new IllegalStateException("Semantic model not found");
-        }
+        semanticModel(PackageUtil.getSemanticModel(moduleInfo)
+                .orElseThrow(() -> new IllegalStateException("Semantic model not found")));
     }
 
     /**
-     * Falls back to the version of the package the local cache holds once the requested version cannot be resolved
-     * (e.g. it cannot be pulled while offline), and syncs that version into {@code moduleInfo}.
+     * Falls back to a locally cached version of the package, compatible with the requested one, once the requested
+     * version cannot be pulled (e.g. while offline), and syncs that version into {@code moduleInfo}.
      */
     private void deriveSemanticModelFromLocalVersion() {
-        // Without a requested version nothing was pulled, so there is nothing to fall back from
-        if (moduleInfo.version() == null) {
-            return;
-        }
-        PackageUtil.getLocalModulePackage(moduleInfo.org(), moduleInfo.packageName())
+        PackageUtil.getLocalModulePackage(moduleInfo.org(), moduleInfo.packageName(), moduleInfo.version())
                 .filter(pkg -> PackageUtil.findModule(pkg, moduleInfo.moduleName()).isPresent())
                 .ifPresent(pkg -> {
                     resolvedPackage(pkg);
@@ -1459,11 +1462,17 @@ public class FunctionDataBuilder {
     }
 
     private void notifyClient(MessageType messageType, String message) {
+        sendToClient(messageType, String.format(message, moduleSignature()));
+    }
+
+    private void sendToClient(MessageType messageType, String text) {
         if (lsClientLogger != null) {
-            String signature =
-                    String.format("%s/%s:%s", moduleInfo.org(), moduleInfo.packageName(), moduleInfo.version());
-            lsClientLogger.notifyClient(messageType, String.format(message, signature));
+            lsClientLogger.notifyClient(messageType, text);
         }
+    }
+
+    private String moduleSignature() {
+        return String.format("%s/%s:%s", moduleInfo.org(), moduleInfo.packageName(), moduleInfo.version());
     }
 
     private String getLabel(List<AnnotationAttachmentSymbol> annotationAttachmentSymbols, String paramName) {
