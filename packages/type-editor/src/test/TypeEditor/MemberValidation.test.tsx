@@ -20,7 +20,7 @@
 // state, and the message on each row, for repeated names and after rows are deleted (wso2/product-integrator#3139).
 
 import React, { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Member, Type, TypeFunctionModel } from "@wso2/ballerina-core";
 
 // The barrel pulls in an ESM-only dependency; the editors only need the name decoder from it.
@@ -29,22 +29,29 @@ jest.mock("@wso2/ballerina-core", () => ({
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/source-name-utils"),
 }));
 
+/** The callback each mocked name field reports through, by its value, so a test can report after the field is gone. */
+const mockNameReporters: Record<string, (e: boolean) => void> = {};
+
 // A name field without the language server: it shows the error it is given, and a button stands in for the language
-// server reporting an error on that name.
+// server reporting an error on that name. Like the real field's debounced validator, it reports through the callback it
+// had when it mounted.
 jest.mock("../../TypeEditor/IdentifierField", () => {
     const mockReact = jest.requireActual("react");
     return {
-        IdentifierField: (props: { value: string; errorMsg?: string; onValidationError?: (e: boolean) => void }) =>
-            mockReact.createElement(
+        IdentifierField: (props: { value: string; errorMsg?: string; onValidationError?: (e: boolean) => void }) => {
+            const report = mockReact.useRef(props.onValidationError).current;
+            mockNameReporters[props.value] = report;
+            return mockReact.createElement(
                 "div",
                 null,
                 mockReact.createElement("input", { "data-testid": "identifier-field", value: props.value, readOnly: true }),
                 props.errorMsg ? mockReact.createElement("span", { "data-testid": "name-error" }, props.errorMsg) : null,
                 mockReact.createElement("button", {
                     "data-testid": `report-error-${props.value}`,
-                    onClick: () => props.onValidationError?.(true),
+                    onClick: () => report?.(true),
                 })
-            ),
+            );
+        },
     };
 });
 
@@ -287,9 +294,11 @@ describe("ClassEditor", () => {
     });
 
     describe("parameter form", () => {
-        const withParam = (): TypeFunctionModel => ({
+        const param = (name: string) =>
+            ({ kind: "PARAMETER", name, type: "int", refs: [] }) as TypeFunctionModel["parameters"][number];
+        const withParam = (...names: string[]): TypeFunctionModel => ({
             ...method("REMOTE", "", "send"),
-            parameters: [{ kind: "PARAMETER", name: "id", type: "int", refs: [] } as TypeFunctionModel["parameters"][number]],
+            parameters: (names.length ? names : ["id"]).map(param),
         });
 
         /** A form like TypeCreatorTab: it keeps the reported state and passes a new callback on every render. */
@@ -344,6 +353,30 @@ describe("ClassEditor", () => {
             fireEvent.click(screen.getByText("id"));
             expect(formError()).toBe("false");
             expect(paramSave()).not.toBeDisabled();
+        });
+
+        it("ignores a report that arrives after its form was closed and opened for another parameter", () => {
+            render(<Form initial={classOf([withParam("id", "count")])} />);
+            openParam("id");
+            const lateReport = mockNameReporters.id;
+
+            fireEvent.click(screen.getByText("Cancel"));
+            fireEvent.click(screen.getByText("count"));
+            act(() => lateReport(true));
+
+            expect(formError()).toBe("false");
+            expect(paramSave()).not.toBeDisabled();
+        });
+
+        it("counts the errors of a parameter opened while another one's form is open", () => {
+            render(<Form initial={classOf([withParam("id", "count")])} />);
+            openParam("id");
+
+            fireEvent.click(screen.getByText("count"));
+            fireEvent.click(screen.getByTestId("report-error-count"));
+
+            expect(formError()).toBe("true");
+            expect(paramSave()).toBeDisabled();
         });
     });
 });

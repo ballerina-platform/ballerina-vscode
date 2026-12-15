@@ -203,8 +203,8 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
 
     const [validationErrors, setValidationErrors] = useState<FunctionValidationError[]>([{ identifier: false, type: false }]);
     // The open parameter form's own field errors. Kept here and reported through the effect below, as a report sent
-    // straight to the parent is overwritten when the effect runs again.
-    const [paramFieldErrors, setParamFieldErrors] = useState({ name: false, type: false });
+    // straight to the parent is overwritten when the effect runs again. Each opening of the form is a new session.
+    const [paramFieldErrors, setParamFieldErrors] = useState({ session: 0, name: false, type: false });
     // A GraphQL field's Returns Error choice, kept per field while its type is empty, as there is no type to hold it.
     const [returnsErrorWhileEmpty, setReturnsErrorWhileEmpty] = useState<boolean[]>([]);
 
@@ -240,8 +240,12 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     );
     const hasDuplicateFunctions = duplicateFunctionIndexes.size > 0;
 
-    const reportParamFieldError = (field: keyof typeof paramFieldErrors) => (hasError: boolean) => {
-        setParamFieldErrors(prev => prev[field] === hasError ? prev : { ...prev, [field]: hasError });
+    // The fields validate after a delay, so a report can arrive once their session is over (the form was closed, or
+    // opened for another parameter). Such a report is dropped, so it cannot disable Save for the parameter now open.
+    const reportParamFieldError = (field: "name" | "type") => {
+        const session = paramFieldErrors.session;
+        return (hasError: boolean) => setParamFieldErrors(prev =>
+            prev.session !== session || prev[field] === hasError ? prev : { ...prev, [field]: hasError });
     };
     const hasParamFieldError = showParameterForm !== null && (paramFieldErrors.name || paramFieldErrors.type);
 
@@ -358,7 +362,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
             setEditingParamIndex(null);
         }
-        setParamFieldErrors({ name: false, type: false });
+        setParamFieldErrors(prev => ({ session: prev.session + 1, name: false, type: false }));
         setShowParameterForm(functionIndex);
     };
 
@@ -569,7 +573,8 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             )}
 
                             {showParameterForm === index && (
-                                <S.ParameterForm>
+                                // A new session mounts new fields, whose reports carry that session.
+                                <S.ParameterForm key={paramFieldErrors.session}>
                                     <IdentifierField
                                         value={parameterForm.name}
                                         onChange={(newName) => setParameterForm(prev => ({ ...prev, name: newName }))}
