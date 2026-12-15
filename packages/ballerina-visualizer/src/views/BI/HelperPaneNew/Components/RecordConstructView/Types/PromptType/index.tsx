@@ -22,6 +22,7 @@ import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
 import { Codicon, LinkButton, Tooltip, Typography } from "@wso2/ui-toolkit";
 
 import { TypeProps } from "../../ParameterBranch";
+import { useKeepSelection } from "../../KeepSelectionContext";
 import { usePromptFieldEditor } from "../../PromptFieldEditorContext";
 import { useHelperPaneStyles } from "../../styles";
 import { isRequiredParam, resetFieldValues } from "../../utils";
@@ -31,14 +32,17 @@ export default function PromptType(props: TypeProps) {
     const helperStyleClass = useHelperPaneStyles();
     const promptEditor = usePromptFieldEditor();
     const requiredParam = isRequiredParam(param);
-    if (requiredParam) {
+    const keepSelection = useKeepSelection();
+    if (requiredParam && !keepSelection) {
         param.selected = true;
     }
 
-    const [paramSelected, setParamSelected] = useState<boolean>(param.selected || requiredParam);
+    const [paramSelected, setParamSelected] = useState<boolean>(param.selected || (requiredParam && !keepSelection));
+    // A required field that is present cannot be removed; one that is absent can still be added.
+    const lockedParam = requiredParam && paramSelected;
 
     const toggleParamCheck = () => {
-        if (!requiredParam) {
+        if (!lockedParam) {
             const newSelectedState = !paramSelected;
             param.selected = newSelectedState;
 
@@ -57,7 +61,7 @@ export default function PromptType(props: TypeProps) {
                 <div className={helperStyleClass.listItemHeader}>
                     <VSCodeCheckbox
                         checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
+                        {...(lockedParam && { disabled: true })}
                         onClick={toggleParamCheck}
                         className={helperStyleClass.parameterCheckbox}
                     />

@@ -22,6 +22,7 @@ import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
 import { Button, Codicon, Dropdown, Tooltip, Typography } from "@wso2/ui-toolkit";
 
 import { TypeProps } from "../../ParameterBranch";
+import { useKeepSelection } from "../../KeepSelectionContext";
 import { useHelperPaneStyles } from "../../styles";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { getOptionalityLabel, isRequiredParam, updateFieldsSelection, resetFieldValues, getUnionFormFieldName } from "../../utils";
@@ -73,11 +74,14 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
     const { param, depth, onChange, bodyOnly } = props;
     const helperStyleClass = useHelperPaneStyles();
     const requiredParam = isRequiredParam(param) && depth > 1;
-    if (requiredParam) {
+    const keepSelection = useKeepSelection();
+    if (requiredParam && !keepSelection) {
         param.selected = true;
     }
 
-    const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
+    const [paramSelected, setParamSelected] = useState(param.selected || (requiredParam && !keepSelection));
+    // A required field that is present cannot be removed; one that is absent can still be added.
+    const lockedParam = requiredParam && paramSelected;
 
     const memberType = param.memberType;
     const elementTypeName = getElementDisplayName(memberType);
@@ -145,7 +149,7 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
     };
 
     const toggleParamCheck = () => {
-        if (requiredParam) return;
+        if (lockedParam) return;
         const newSelectedState = !paramSelected;
         param.selected = newSelectedState;
         if (!newSelectedState) {
@@ -265,7 +269,7 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
                 <div className={helperStyleClass.listItemHeader}>
                     <VSCodeCheckbox
                         checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
+                        {...(lockedParam && { disabled: true })}
                         onClick={toggleParamCheck}
                         className={helperStyleClass.parameterCheckbox}
                     />
