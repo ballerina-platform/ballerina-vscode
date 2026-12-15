@@ -495,7 +495,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "",
+                      "documentation": "The TrustStore file path",
                       "isRestType": false,
                       "selected": false
                     },
@@ -504,7 +504,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "The password for the database connection",
+                      "documentation": "The TrustStore password",
                       "isRestType": false,
                       "selected": false
                     }
@@ -531,7 +531,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "",
+                      "documentation": "The KeyStore file path",
                       "isRestType": false,
                       "selected": false
                     },
@@ -540,7 +540,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "The password for the database connection",
+                      "documentation": "The KeyStore password",
                       "isRestType": false,
                       "selected": false
                     }

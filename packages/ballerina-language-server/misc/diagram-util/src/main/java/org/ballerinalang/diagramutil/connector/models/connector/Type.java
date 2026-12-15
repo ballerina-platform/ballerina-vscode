@@ -529,9 +529,11 @@ public class Type {
                                       SemanticModel semanticModel, String packageName) {
         Type type;
         List<Type> fields = new ArrayList<>();
-        collectRecordDocumentation(recordTypeSymbol, semanticModel, documentationMap);
+        // Field docs are keyed by name, so they stay with this record: a field's type starts a scope of its own.
+        Map<String, String> recordDocs = new HashMap<>(documentationMap);
+        collectRecordDocumentation(recordTypeSymbol, semanticModel, recordDocs);
         recordTypeSymbol.fieldDescriptors().forEach((name, field) -> {
-            Type subType = fromSemanticSymbol(field.typeDescriptor(), documentationMap, semanticModel, packageName);
+            Type subType = fromSemanticSymbol(field.typeDescriptor(), new HashMap<>(), semanticModel, packageName);
             if (subType != null) {
                 String nameUsed = field.getName().orElse(name);
                 subType.setName(nameUsed);
@@ -551,12 +553,12 @@ public class Type {
                         reorderEnumMembersByDefaultValue(enumType, cleanedDefaultValue);
                     }
                 }
-                subType.setDocumentation(documentationMap.get(name));
+                subType.setDocumentation(recordDocs.get(name));
                 fields.add(subType);
             }
         });
         Type restType = recordTypeSymbol.restTypeDescriptor().isPresent() ?
-                fromSemanticSymbol(recordTypeSymbol.restTypeDescriptor().get(), documentationMap, semanticModel,
+                fromSemanticSymbol(recordTypeSymbol.restTypeDescriptor().get(), new HashMap<>(), semanticModel,
                         packageName) : null;
         type = new RecordType(fields, restType);
         return type;
@@ -602,7 +604,12 @@ public class Type {
                     });
             type = new EnumType(fields);
         } else {
-            type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), documentationMap, semanticModel,
+            // A referenced type is documented on its own definition, not by whatever refers to it.
+            Map<String, String> definitionDocs = new HashMap<>();
+            if (typeReferenceTypeSymbol.definition() instanceof TypeDefinitionSymbol definition) {
+                definition.documentation().ifPresent(doc -> definitionDocs.putAll(doc.parameterMap()));
+            }
+            type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), definitionDocs, semanticModel,
                     packageName);
         }
         setTypeInfo(typeReferenceTypeSymbol.getName().isPresent() ? typeReferenceTypeSymbol.getName().get()

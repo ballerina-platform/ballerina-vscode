@@ -55,7 +55,7 @@
             "typeName": "string",
             "optional": false,
             "defaultable": false,
-            "documentation": "",
+            "documentation": "Bearer token for authentication",
             "isRestType": false,
             "value": "",
             "selected": false
@@ -242,7 +242,7 @@
                   "version": "2.15.2"
                 },
                 "defaultable": true,
-                "documentation": "",
+                "documentation": "Cryptographic signing algorithm for JWS",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -258,7 +258,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The KeyStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -267,7 +267,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The KeyStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -377,7 +377,7 @@
                           "version": "2.13.0"
                         },
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Specifies the cryptographic algorithm used for the private key. Must be one of the supported algorithms (RSA, MLKEM768, MLDSA65)",
                         "isRestType": false,
                         "selected": false
                       }
@@ -408,7 +408,7 @@
                 "typeName": "union",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "KeyStore configurations, private key configurations, `crypto:PrivateKey` or shared key configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -604,7 +604,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": true,
-                "documentation": "",
+                "documentation": "The HTTP version of the client",
                 "isRestType": false,
                 "selected": false
               },
@@ -620,7 +620,7 @@
                 "typeName": "map",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP headers",
                 "isRestType": false,
                 "selected": false
               },
@@ -629,7 +629,7 @@
                 "typeName": "string",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP payload parameters",
                 "isRestType": false,
                 "selected": false
               },
@@ -806,7 +806,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "JWT username, which is mapped to the `sub`",
+                        "documentation": "Username for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -815,7 +815,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "Password for Basic Auth authentication",
+                        "documentation": "Password for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -878,7 +878,7 @@
                                 "typeName": "string",
                                 "optional": false,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Refresh token URL of the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -910,7 +910,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "Scope(s) of the access request",
+                                "documentation": "Scope(s) of the referesh token request",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -957,7 +957,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                                "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -971,7 +971,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                                "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -1002,7 +1002,7 @@
                         "typeName": "union",
                         "optional": true,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Configurations for refreshing the access token",
                         "isRestType": false,
                         "selected": false
                       },
@@ -1107,7 +1107,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token URL of the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -1116,7 +1116,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token for the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -1275,7 +1275,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The client auth configurations",
                 "isRestType": false,
                 "selected": false
               },
@@ -1286,7 +1286,7 @@
                     "typeName": "boolean",
                     "optional": false,
                     "defaultable": true,
-                    "documentation": "",
+                    "documentation": "Disable SSL validation",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1299,7 +1299,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The TrustStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1308,7 +1308,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The TrustStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1339,7 +1339,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1352,7 +1352,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The KeyStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1361,7 +1361,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The KeyStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1388,7 +1388,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the certificate",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1397,7 +1397,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the private key",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1406,7 +1406,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Password of the private key (if encrypted)",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1430,7 +1430,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                     "isRestType": false,
                     "selected": false
                   }
@@ -1446,7 +1446,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "SSL/TLS-related configurations",
                 "isRestType": false,
                 "selected": false
               },
@@ -1455,7 +1455,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a connection to be established. By default, uses the global\nconfiguration `globalConnectTimeout` which defaults to 15 seconds",
                 "isRestType": false,
                 "selected": false
               },
@@ -1464,7 +1464,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a response before the request times out. By default, uses the global\nconfiguration `globalReqTimeout` which defaults to 30 seconds",
                 "isRestType": false,
                 "selected": false
               }
@@ -1593,7 +1593,7 @@
                     "typeName": "string",
                     "optional": false,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Refresh token URL of the token endpoint",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1625,7 +1625,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "Scope(s) of the access request",
+                    "documentation": "Scope(s) of the referesh token request",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1672,7 +1672,7 @@
                       "version": "2.15.1"
                     },
                     "defaultable": true,
-                    "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                    "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1686,7 +1686,7 @@
                       "version": "2.15.1"
                     },
                     "defaultable": true,
-                    "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                    "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                     "isRestType": false,
                     "selected": false
                   }
@@ -1820,7 +1820,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": true,
-                "documentation": "",
+                "documentation": "The HTTP version of the client",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -1837,7 +1837,7 @@
                 "typeName": "map",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP headers",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -1847,7 +1847,7 @@
                 "typeName": "string",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP payload parameters",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2025,7 +2025,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "JWT username, which is mapped to the `sub`",
+                        "documentation": "Username for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -2034,7 +2034,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "Password for Basic Auth authentication",
+                        "documentation": "Password for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -2097,7 +2097,7 @@
                                 "typeName": "string",
                                 "optional": false,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Refresh token URL of the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -2129,7 +2129,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "Scope(s) of the access request",
+                                "documentation": "Scope(s) of the referesh token request",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -2176,7 +2176,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                                "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -2190,7 +2190,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                                "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -2221,7 +2221,7 @@
                         "typeName": "union",
                         "optional": true,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Configurations for refreshing the access token",
                         "isRestType": false,
                         "selected": false
                       },
@@ -2326,7 +2326,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token URL of the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -2335,7 +2335,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token for the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -2494,7 +2494,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The client auth configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2506,7 +2506,7 @@
                     "typeName": "boolean",
                     "optional": false,
                     "defaultable": true,
-                    "documentation": "",
+                    "documentation": "Disable SSL validation",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -2520,7 +2520,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The TrustStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2529,7 +2529,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The TrustStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -2560,7 +2560,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -2574,7 +2574,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The KeyStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2583,7 +2583,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The KeyStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -2610,7 +2610,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the certificate",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2619,7 +2619,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the private key",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2628,7 +2628,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Password of the private key (if encrypted)",
                             "isRestType": false,
                             "selected": false
                           }
@@ -2652,7 +2652,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -2669,7 +2669,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "SSL/TLS-related configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2679,7 +2679,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a connection to be established. By default, uses the global\nconfiguration `globalConnectTimeout` which defaults to 15 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2689,7 +2689,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a response before the request times out. By default, uses the global\nconfiguration `globalReqTimeout` which defaults to 30 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2900,7 +2900,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": true,
-                "documentation": "",
+                "documentation": "The HTTP version of the client",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2917,7 +2917,7 @@
                 "typeName": "map",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP headers",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -2927,7 +2927,7 @@
                 "typeName": "string",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP payload parameters",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3105,7 +3105,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "JWT username, which is mapped to the `sub`",
+                        "documentation": "Username for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -3114,7 +3114,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "Password for Basic Auth authentication",
+                        "documentation": "Password for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -3177,7 +3177,7 @@
                                 "typeName": "string",
                                 "optional": false,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Refresh token URL of the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -3209,7 +3209,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "Scope(s) of the access request",
+                                "documentation": "Scope(s) of the referesh token request",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -3256,7 +3256,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                                "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -3270,7 +3270,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                                "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -3301,7 +3301,7 @@
                         "typeName": "union",
                         "optional": true,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Configurations for refreshing the access token",
                         "isRestType": false,
                         "selected": false
                       },
@@ -3406,7 +3406,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token URL of the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -3415,7 +3415,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token for the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -3574,7 +3574,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The client auth configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3586,7 +3586,7 @@
                     "typeName": "boolean",
                     "optional": false,
                     "defaultable": true,
-                    "documentation": "",
+                    "documentation": "Disable SSL validation",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -3600,7 +3600,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The TrustStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -3609,7 +3609,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The TrustStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -3640,7 +3640,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -3654,7 +3654,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The KeyStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -3663,7 +3663,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The KeyStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -3690,7 +3690,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the certificate",
                             "isRestType": false,
                             "selected": false
                           },
@@ -3699,7 +3699,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the private key",
                             "isRestType": false,
                             "selected": false
                           },
@@ -3708,7 +3708,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Password of the private key (if encrypted)",
                             "isRestType": false,
                             "selected": false
                           }
@@ -3732,7 +3732,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -3749,7 +3749,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "SSL/TLS-related configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3759,7 +3759,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a connection to be established. By default, uses the global\nconfiguration `globalConnectTimeout` which defaults to 15 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3769,7 +3769,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a response before the request times out. By default, uses the global\nconfiguration `globalReqTimeout` which defaults to 30 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3980,7 +3980,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": true,
-                "documentation": "",
+                "documentation": "The HTTP version of the client",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -3997,7 +3997,7 @@
                 "typeName": "map",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP headers",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -4007,7 +4007,7 @@
                 "typeName": "string",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The list of custom HTTP payload parameters",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -4185,7 +4185,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "JWT username, which is mapped to the `sub`",
+                        "documentation": "Username for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -4194,7 +4194,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "Password for Basic Auth authentication",
+                        "documentation": "Password for the password grant type",
                         "isRestType": false,
                         "selected": false
                       },
@@ -4257,7 +4257,7 @@
                                 "typeName": "string",
                                 "optional": false,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Refresh token URL of the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -4289,7 +4289,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "Scope(s) of the access request",
+                                "documentation": "Scope(s) of the referesh token request",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -4336,7 +4336,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                                "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -4350,7 +4350,7 @@
                                   "version": "2.15.1"
                                 },
                                 "defaultable": true,
-                                "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                                "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -4381,7 +4381,7 @@
                         "typeName": "union",
                         "optional": true,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Configurations for refreshing the access token",
                         "isRestType": false,
                         "selected": false
                       },
@@ -4486,7 +4486,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token URL of the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -4495,7 +4495,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": false,
-                        "documentation": "",
+                        "documentation": "Refresh token for the token endpoint",
                         "isRestType": false,
                         "selected": false
                       },
@@ -4654,7 +4654,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "The client auth configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -4666,7 +4666,7 @@
                     "typeName": "boolean",
                     "optional": false,
                     "defaultable": true,
-                    "documentation": "",
+                    "documentation": "Disable SSL validation",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -4680,7 +4680,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The TrustStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -4689,7 +4689,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The TrustStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -4720,7 +4720,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -4734,7 +4734,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The KeyStore file path",
                             "isRestType": false,
                             "selected": false
                           },
@@ -4743,7 +4743,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "Password for Basic Auth authentication",
+                            "documentation": "The KeyStore password",
                             "isRestType": false,
                             "selected": false
                           }
@@ -4770,7 +4770,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the certificate",
                             "isRestType": false,
                             "selected": false
                           },
@@ -4779,7 +4779,7 @@
                             "typeName": "string",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "A file containing the private key",
                             "isRestType": false,
                             "selected": false
                           },
@@ -4788,7 +4788,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Password of the private key (if encrypted)",
                             "isRestType": false,
                             "selected": false
                           }
@@ -4812,7 +4812,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                     "isRestType": false,
                     "value": "",
                     "selected": false
@@ -4829,7 +4829,7 @@
                   "version": "2.15.1"
                 },
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "SSL/TLS-related configurations",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -4839,7 +4839,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a connection to be established. By default, uses the global\nconfiguration `globalConnectTimeout` which defaults to 15 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false
@@ -4849,7 +4849,7 @@
                 "typeName": "decimal",
                 "optional": true,
                 "defaultable": false,
-                "documentation": "",
+                "documentation": "Maximum time(in seconds) to wait for a response before the request times out. By default, uses the global\nconfiguration `globalReqTimeout` which defaults to 30 seconds",
                 "isRestType": false,
                 "value": "",
                 "selected": false

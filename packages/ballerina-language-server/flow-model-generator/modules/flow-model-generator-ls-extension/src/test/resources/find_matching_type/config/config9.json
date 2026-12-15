@@ -20,7 +20,7 @@
               "typeName": "string",
               "optional": false,
               "defaultable": false,
-              "documentation": "",
+              "documentation": "The name of the queue to consume messages from",
               "isRestType": false,
               "value": "\"\"",
               "selected": true
@@ -120,7 +120,7 @@
               "typeName": "string",
               "optional": false,
               "defaultable": false,
-              "documentation": "",
+              "documentation": "The name of the topic to subscribe to",
               "isRestType": false,
               "value": "",
               "selected": false
@@ -130,7 +130,7 @@
               "typeName": "boolean",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "If true then any messages published to the topic using this session's connection, or any other connection \nwith the same client identifier, will not be added to the durable subscription.",
               "isRestType": false,
               "value": "",
               "selected": false
@@ -176,7 +176,7 @@
                 "version": "1.4.5"
               },
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The message consumer type",
               "isRestType": false,
               "value": "",
               "selected": false
@@ -186,7 +186,7 @@
               "typeName": "string",
               "optional": true,
               "defaultable": false,
-              "documentation": "",
+              "documentation": "the name used to identify the subscription",
               "isRestType": false,
               "value": "",
               "selected": false
