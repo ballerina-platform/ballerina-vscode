@@ -655,13 +655,8 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                     response.setError(new IllegalArgumentException("Semantic model or document not found"));
                     return response;
                 }
-                JsonObject component = request.component().getAsJsonObject();
-                LineRange range = LineRange.from(document.get().name(),
-                        LinePosition.from(component.get("startLine").getAsInt(),
-                                component.get("startColumn").getAsInt()),
-                        LinePosition.from(component.get("endLine").getAsInt(),
-                                component.get("endColumn").getAsInt()));
-                response.setUsages(ComponentUsageFinder.findUsages(semanticModel.get(), document.get(), range));
+                response.setUsages(
+                        ComponentUsageFinder.findUsages(semanticModel.get(), document.get(), request.component()));
             } catch (Throwable e) {
                 response.setError(e);
             }
