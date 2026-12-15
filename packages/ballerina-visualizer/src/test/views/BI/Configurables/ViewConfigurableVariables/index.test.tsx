@@ -335,8 +335,7 @@ describe("ViewConfigurableVariables save changes", () => {
     });
 
     const saveButton = () => container.querySelector("#save-changes-btn") as HTMLButtonElement;
-    // The label shown; the others stay in the button, hidden, to hold its width.
-    const saveLabel = () => saveButton().querySelector("[data-active='true']").textContent;
+    const saveLabel = () => saveButton().textContent;
     const button = (text: string) => Array.from(container.querySelectorAll("button"))
         .find(el => el.textContent === text) as HTMLButtonElement;
     const prompt = () => container.querySelector("[data-testid='unsaved-config-changes']");
@@ -392,7 +391,7 @@ describe("ViewConfigurableVariables save changes", () => {
             await edit("apiKey", '"secret"');
             await click(saveButton());
             expect(saveLabel()).toBe("Saved");
-            expect(saveButton().querySelector("[data-active='true'] [data-codicon='check']")).not.toBeNull();
+            expect(saveButton().querySelector("[data-codicon='check']")).not.toBeNull();
             expect(container.querySelector("[data-testid='save-status']").textContent).toBe("Changes saved");
 
             await act(async () => { jest.advanceTimersByTime(2000); });
@@ -488,7 +487,7 @@ describe("ViewConfigurableVariables save changes", () => {
 
     it("counts the pending edits on the button", async () => {
         expect(saveLabel()).toBe("Save Changes");
-        expect(saveButton().querySelector("[data-active='true'] [data-codicon='save']")).not.toBeNull();
+        expect(saveButton().querySelector("[data-codicon='save']")).not.toBeNull();
         await edit("apiKey", '"secret"');
         expect(saveLabel()).toBe("Save Changes (1)");
     });

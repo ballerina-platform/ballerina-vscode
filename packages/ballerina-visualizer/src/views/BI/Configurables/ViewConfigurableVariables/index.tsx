@@ -57,18 +57,6 @@ const Description = styled(Typography)`
     color: var(--vscode-descriptionForeground);
 `;
 
-const SaveButtonLabels = styled.span`
-    display: inline-grid;
-`;
-
-const SaveButtonLabel = styled.span<{ active: boolean }>`
-    grid-area: 1 / 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    visibility: ${(props: { active: boolean }) => props.active ? 'visible' : 'hidden'};
-`;
-
 // A codicon glyph is 16px wide while the Codicon box is 14px; widened so the glyph does not eat into the gap,
 // which then matches the one beside the Edit Config.toml icon.
 const SAVE_BUTTON_ICON_SX = { width: 16, marginRight: 5 };
@@ -940,21 +928,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         onClick={() => { void savePendingEdits(); }}
                         disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
                     >
-                        {/* Every label sits in one grid cell, the inactive ones hidden, so the button keeps the width of
-                            the widest and its natural padding: switching labels never moves the other actions. */}
-                        <SaveButtonLabels>
-                            <SaveButtonLabel active={!isSaving && !justSaved} data-active={!isSaving && !justSaved}>
-                                <Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />
-                                Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}
-                            </SaveButtonLabel>
-                            <SaveButtonLabel active={isSaving} data-active={isSaving}>
-                                <Typography variant="progress">Saving...</Typography>
-                            </SaveButtonLabel>
-                            <SaveButtonLabel active={!isSaving && justSaved} data-active={!isSaving && justSaved}>
-                                <Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />
-                                Saved
-                            </SaveButtonLabel>
-                        </SaveButtonLabels>
+                        {/* Laid out like the Edit Config.toml button beside it: icon, then text, straight in the button. */}
+                        {isSaving
+                            ? <Typography variant="progress">Saving...</Typography>
+                            : justSaved
+                                ? <><Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />Saved</>
+                                : <><Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
                     </Button>
                     {/* Announces the result to screen readers, which do not see the label change. */}
                     <span
