@@ -376,6 +376,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const valueKey = isTestsContext ? 'testConfigValue' : 'configValue';
         const savedKeys: string[] = [];
         const errors: string[] = [];
+        // Problems reported with a value that was written all the same, e.g. a syntax error elsewhere in Config.toml.
+        const warnings: string[] = [];
         // Edits of a variable that is gone are dropped without a write; only writes earn the Saved confirmation.
         let writtenCount = 0;
         setSaveError('');
@@ -401,11 +403,16 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         packageName: edit.category,
                         moduleName: edit.module,
                     });
-                    if (response?.errorMsg) {
+                    // The language server can report an error and still send the edits, which the extension applies.
+                    const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+                    if (response?.errorMsg && !wrote) {
                         errors.push(response.errorMsg);
                     } else {
                         savedKeys.push(key);
                         writtenCount++;
+                        if (response?.errorMsg) {
+                            warnings.push(response.errorMsg);
+                        }
                     }
                 } catch (error) {
                     console.error(">>> Error saving config variable", error);
@@ -423,8 +430,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 return next;
             });
             if (errors.length > 0) {
-                setErrorMessage(errors.join('\n'));
+                setErrorMessage([...errors, ...warnings].join('\n'));
                 setSaveError(errors.join('\n'));
+            } else if (warnings.length > 0) {
+                setErrorMessage(warnings.join('\n'));
             } else if (writtenCount > 0) {
                 showSavedConfirmation();
             }

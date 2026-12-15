@@ -423,6 +423,19 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().textContent).toBe("Save Changes");
     });
 
+    it("counts a value as saved when the language server wrote it despite reporting an error", async () => {
+        updateConfigVariablesV2.mockResolvedValue({
+            errorMsg: "Config.toml contains syntax errors.",
+            textEdits: { "/ws/sample/Config.toml": [{ newText: 'apiKey = "secret"' }] },
+        });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(saveButton().textContent).toBe("Save Changes"); // written, but no Saved over the warning
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
     it("keeps Save off while an edit is invalid", async () => {
         await edit("apiKey", "1x", "Not a valid value");
         expect(saveButton().disabled).toBe(true);
