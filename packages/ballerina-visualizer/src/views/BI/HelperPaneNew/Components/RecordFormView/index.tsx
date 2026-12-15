@@ -251,8 +251,14 @@ function useEntering(path: string): boolean {
 
 function FieldView(props: { field: TypeField; path: string; trail?: string[] }) {
     const entering = useEntering(props.path);
+    const ref = useRef<HTMLDivElement>(null);
+    // A field ticked in the tree comes into view where it lands in the form, if it lands out of sight.
+    useEffect(() => {
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        ref.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }, []);
     const view = <EnclosingField.Provider value={props.path}><FieldOfKind {...props} /></EnclosingField.Provider>;
-    return entering ? <EnteringField data-testid="record-form-entering">{view}</EnteringField> : view;
+    return entering ? <EnteringField ref={ref} data-testid="record-form-entering">{view}</EnteringField> : view;
 }
 
 function FieldOfKind({ field, path, trail }: { field: TypeField; path: string; trail?: string[] }) {

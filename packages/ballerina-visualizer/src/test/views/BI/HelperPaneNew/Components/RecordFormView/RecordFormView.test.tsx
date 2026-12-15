@@ -250,6 +250,26 @@ describe("RecordFormView", () => {
             expect(entering()).toEqual(["record-form-field-forwarded"]);
         });
 
+        it("comes into view where it lands, once for a section and not for fields already shown", () => {
+            const scrolled: Element[] = [];
+            const original = HTMLElement.prototype.scrollIntoView;
+            HTMLElement.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
+                expect(options).toMatchObject({ block: "nearest" });
+                scrolled.push(this);
+            };
+            try {
+                const record = connectionConfig();
+                record.fields!.find((field) => field.name === "auth")!.selected = false;
+                draw(record);
+                expect(scrolled).toHaveLength(0);
+                draw(connectionConfig());
+                expect(scrolled.map((element) => element.getAttribute("data-testid"))).toEqual(["record-form-entering"]);
+                expect(scrolled[0].querySelector("[data-testid=record-form-section-auth]")).not.toBeNull();
+            } finally {
+                HTMLElement.prototype.scrollIntoView = original;
+            }
+        });
+
         it("eases in as one section with its fields, not each of them", () => {
             const record = connectionConfig();
             record.fields!.find((field) => field.name === "auth")!.selected = false;

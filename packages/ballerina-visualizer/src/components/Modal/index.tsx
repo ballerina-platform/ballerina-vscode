@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { cloneElement, createContext, isValidElement, ReactNode, ReactElement, useEffect, useState } from "react";
+import React, { cloneElement, createContext, isValidElement, ReactNode, ReactElement, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styled from "@emotion/styled";
 import { Icon, Divider, ThemeColors, Typography, Tooltip, Button } from "@wso2/ui-toolkit";
@@ -136,6 +136,9 @@ export const ModalHeaderSlot = createContext<HTMLElement | null>(null);
 type TriggerProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode };
 const Trigger: React.FC<TriggerProps> = (props) => <InvisibleButton {...props}>{props.children}</InvisibleButton>;
 
+// Editor dialogs can open over one another; Escape minimizes the top one.
+const openEditors: object[] = [];
+
 const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = ({
     children,
     onClose,
@@ -192,6 +195,30 @@ const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = 
     // A dialog that minimizes back to its form stands in for a field's expanded editor, so it takes that editor's header.
     const editor = closeButtonIcon === "minimize";
 
+    // As an expanded editor does, Escape minimizes it, unless a control inside used that Escape (a list, completions).
+    const boxRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef(handleClose);
+    closeRef.current = handleClose;
+    useEffect(() => {
+        if (!editor || !openState) {
+            return;
+        }
+        const token = {};
+        openEditors.push(token);
+        const onKeyDown = (e: KeyboardEvent) => {
+            const inside = e.target === document.body || !!boxRef.current?.contains(e.target as Node);
+            if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && inside && openEditors[openEditors.length - 1] === token) {
+                e.preventDefault();
+                closeRef.current();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            openEditors.splice(openEditors.indexOf(token), 1);
+        };
+    }, [editor, openState]);
+
     return (
         <>
             {trigger}
@@ -202,7 +229,7 @@ const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = 
                     sx={sx}
                     onClick={handleBackdropClick}
                 >
-                    <ModalBox width={width} height={height} editor={editor} role="dialog" aria-modal="true">
+                    <ModalBox ref={boxRef} width={width} height={height} editor={editor} role="dialog" aria-modal="true">
                         <ModalHeaderSection editor={editor}>
                             {editor ? (
                                 <EditorTitle><Typography variant="h3">{title}</Typography></EditorTitle>
