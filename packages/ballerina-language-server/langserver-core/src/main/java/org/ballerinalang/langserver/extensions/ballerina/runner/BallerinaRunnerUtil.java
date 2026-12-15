@@ -24,6 +24,7 @@ import io.ballerina.compiler.syntax.tree.RequiredParameterNode;
 import io.ballerina.compiler.syntax.tree.RestParameterNode;
 import io.ballerina.projects.Project;
 import io.ballerina.tools.text.LineRange;
+import org.ballerinalang.langserver.common.constants.CommandConstants;
 import org.ballerinalang.langserver.common.utils.PathUtil;
 import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
@@ -54,10 +55,36 @@ public class BallerinaRunnerUtil {
             return diagnosticsMap;
         }
         // currentPackage() of a workspace is only its first member, so compile every member
+        RuntimeException memberFailure = null;
         for (Project memberProject : compilerApi.getWorkspaceProjectsInOrder(project)) {
-            addErrorDiagnostics(workspaceManager, memberProject, memberProject.sourceRoot(), diagnosticsMap);
+            try {
+                addErrorDiagnostics(workspaceManager, memberProject, memberProject.sourceRoot(), diagnosticsMap);
+            } catch (RuntimeException e) {
+                // A missing dependency of a cached module fails the whole compilation: report it as is
+                if (isUnresolvedModuleMessage(e.getMessage())) {
+                    throw e;
+                }
+                // Keep collecting, so one broken member doesn't hide another's missing modules
+                if (memberFailure == null) {
+                    memberFailure = e;
+                }
+            }
+        }
+        // Without a missing module to report, keep the failure so the client still gets its reason
+        if (memberFailure != null && !hasUnresolvedModuleDiagnostic(diagnosticsMap)) {
+            throw memberFailure;
         }
         return diagnosticsMap;
+    }
+
+    private static boolean hasUnresolvedModuleDiagnostic(Map<String, List<Diagnostic>> diagnosticsMap) {
+        return diagnosticsMap.values().stream()
+                .flatMap(List::stream)
+                .anyMatch(diagnostic -> isUnresolvedModuleMessage(diagnostic.getMessage()));
+    }
+
+    private static boolean isUnresolvedModuleMessage(String message) {
+        return message != null && message.contains(CommandConstants.UNRESOLVED_MODULE);
     }
 
     private static void addErrorDiagnostics(WorkspaceManager workspaceManager, Project project, Path projectRoot,

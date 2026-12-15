@@ -72,6 +72,8 @@ public class DiagnosticsTest {
     }
 
     private void compareResponse(JsonObject actualMap, JsonObject expectedMap) {
+        // An extra file, such as a clean workspace member, is as wrong as a missing one
+        Assert.assertEquals(actualMap.keySet(), expectedMap.keySet());
         for (Map.Entry<String, JsonElement> entry : expectedMap.entrySet()) {
             String key = entry.getKey();
             JsonArray expectedDiagnostics = entry.getValue().getAsJsonArray();

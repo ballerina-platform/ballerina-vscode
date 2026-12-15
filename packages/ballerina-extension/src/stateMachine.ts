@@ -51,6 +51,7 @@ import { StateMachinePopup } from './stateMachinePopup';
 import { checkIsBallerinaPackage, checkIsBI, fetchScope, getOrgPackageName, UndoRedoManager, getProjectTomlValues, getOrgAndPackageName, checkIsBallerinaWorkspace, isInWI, isInDevant, quoteShellPath } from './utils';
 import { activateDevantFeatures } from './features/devant/activator';
 import { buildProjectsStructure } from './utils/project-artifacts';
+import { openBallerinaToml } from './utils/open-ballerina-toml';
 import { runCommandWithOutput } from './utils/runCommand';
 import { buildOutputChannel } from './utils/logger';
 import { checkAndPromptConnectorUpgrades } from './features/project/connector-upgrade';
@@ -651,18 +652,34 @@ const stateMachine = createMachine<MachineContext>(
         checkDependencyCompatibility: async (context) => checkDependencyCompatibility(getVisualizerCheckRoot(context)),
         resolveMissingDependencies: (context, event) => {
             return new Promise(async (resolve, reject) => {
+                const finish = () => {
+                    // Opened only now on the workspace overview: at activation it started an LS pull racing this one
+                    if (!context.projectPath && context.workspacePath) {
+                        openBallerinaToml(StateMachine.langClient(), context.workspacePath);
+                    }
+                    resolve(true);
+                };
+
                 // On the workspace overview there is no package yet, so check the whole workspace: one build resolves every member
                 const rootPath = getMissingDependencyRoot(context);
                 if (rootPath) {
-                    const diagnostics: ProjectDiagnosticsResponse = await StateMachine.langClient().getProjectDiagnostics({
-                        projectRootIdentifier: {
-                            uri: Uri.file(rootPath).toString(),
-                        }
-                    });
+                    let diagnostics: ProjectDiagnosticsResponse;
+                    try {
+                        diagnostics = await StateMachine.langClient().getProjectDiagnostics({
+                            projectRootIdentifier: {
+                                uri: Uri.file(rootPath).toString(),
+                            }
+                        });
+                    } catch (error) {
+                        // Settle anyway, so a failed request doesn't leave startup on the pulling screen
+                        console.error('>>> Failed to get project diagnostics', error);
+                        finish();
+                        return;
+                    }
 
                     // Only proceed with build if there are missing modules
                     if (!hasMissingModules(diagnostics)) {
-                        resolve(true);
+                        finish();
                         return;
                     }
 
@@ -685,16 +702,16 @@ const stateMachine = createMachine<MachineContext>(
                             }
                         );
 
+                        // Reload the project with the new dependencies. Also on a failed build: a compile error in one
+                        // member fails it after the modules were pulled, and the LS checks and pulls every member itself.
+                        const projectUri = Uri.file(rootPath).toString();
+                        await StateMachine.langClient().resolveMissingDependencies({
+                            documentIdentifier: {
+                                uri: projectUri
+                            }
+                        });
+
                         if (result.success) {
-                            // Retry resolving missing dependencies after build is successful. This is a temporary solution to ensure the project is reloaded with new dependencies.
-                            const projectUri = Uri.file(rootPath).toString();
-                            await StateMachine.langClient().resolveMissingDependencies({
-                                documentIdentifier: {
-                                    uri: projectUri
-                                }
-                            });
-
-
                             // Close the output panel on successful completion
                             commands.executeCommand('workbench.action.closePanel');
                         } else {
@@ -710,7 +727,7 @@ const stateMachine = createMachine<MachineContext>(
                     }
                 }
 
-                resolve(true);
+                finish();
             });
         },
         checkConnectorUpgrades: (context, event) => {

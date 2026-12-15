@@ -35,7 +35,6 @@ import { ENABLE_DEBUG_LOG, ENABLE_TRACE_LOG, TRACE_SERVER } from "../../core/pre
 import { prepareAndGenerateConfig } from "../config-generator/configGenerator";
 import { StateMachine } from "../../stateMachine";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
-import { readFileSync } from "fs";
 import path from "path";
 import { isICPSupported, isInDevant } from "../../utils";
 import { isPositionEqual, isPositionWithinDeletedComponent } from "../../utils/history/util";
@@ -55,6 +54,7 @@ import { createVersionNumber, findBallerinaPackageRoot, isSupportedSLVersion } f
 import { extension } from "../../BalExtensionContext";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import { getCurrentProjectRoot, tryGetCurrentBallerinaFile } from "../../utils/project-utils";
+import { openBallerinaToml } from "../../utils/open-ballerina-toml";
 import { selectPackageOrPrompt, needsProjectDiscovery, requiresPackageSelection } from "../../utils/command-utils";
 import { handleAIAgentServiceDeletion } from "../../utils/ai-service-utils";
 import { findWorkspaceTypeFromWorkspaceFolders } from "../../rpc-managers/common/utils";
@@ -447,30 +447,12 @@ async function handleDebugCommandWithProjectDiscovery() {
 }
 
 function openBallerinaTomlFile(context: BallerinaExtension) {
-    // Skip the workspace overview: opening the workspace Ballerina.toml starts an LS pull that races the startup one
+    // The workspace overview opens its Ballerina.toml after the startup dependency step, so it doesn't start a competing LS pull
     const projectPath = StateMachine.context().projectPath;
     if (!projectPath) {
         return;
     }
-    const ballerinaTomlFile = path.join(projectPath, "Ballerina.toml");
-    try {
-        const content = readFileSync(ballerinaTomlFile, "utf8");
-        if (content) {
-            context.langClient.didOpen({
-                textDocument: {
-                    uri: Uri.file(ballerinaTomlFile).toString(),
-                    languageId: "toml",
-                    version: 1,
-                    text: content,
-                },
-            });
-            console.log(`>>> Opened file: ${ballerinaTomlFile}`);
-        } else {
-            console.error(`>>> No content found for file ${ballerinaTomlFile}`);
-        }
-    } catch (error) {
-        console.error(`Error opening file ${ballerinaTomlFile}:`, error);
-    }
+    openBallerinaToml(context.langClient, projectPath);
 }
 
 const handleComponentDeletion = async (componentType: string, itemLabel: string, filePath: string, position: NodePosition) => {
