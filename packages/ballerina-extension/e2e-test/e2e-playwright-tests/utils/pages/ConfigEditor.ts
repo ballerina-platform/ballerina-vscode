@@ -151,8 +151,9 @@ export class ConfigEditor {
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on buttons in this webview.
         await saveButton.click({ force: true });
-        // Disabled again once every edit is written and the view reloaded.
-        await expect(saveButton, 'Save Changes should settle once the values are written').toBeDisabled({ timeout: 30000 });
+        // Announced only once every edit is written and the view reloaded; the button is disabled while saving too.
+        await expect(this.webView.getByTestId('save-status'), 'Save Changes should confirm the values are written')
+            .toHaveText('Changes saved', { timeout: 30000 });
     }
 
     public async verifyWarning(variableName: string) {
