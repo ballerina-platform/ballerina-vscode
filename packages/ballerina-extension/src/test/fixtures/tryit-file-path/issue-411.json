@@ -1,0 +1,9 @@
+{
+    "description": "Files of single-file services, as path segments under the temp folder: the Try it CodeLens hands Try It their file: URI",
+    "files": [
+        ["hello.bal"],
+        ["with space", "service.bal"],
+        ["per%cent#hash", "main.bal"],
+        ["ünïcödé", "main.bal"]
+    ]
+}

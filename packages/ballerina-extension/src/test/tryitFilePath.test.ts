@@ -26,21 +26,27 @@
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
+import { loadFixtures } from '@wso2/test-config/fixtures';
 import { toFileSystemPath } from '../features/tryit/file-path';
 
-const FILES = [
-    path.join(os.tmpdir(), 'hello.bal'),
-    path.join(os.tmpdir(), 'with space', 'service.bal'),
-    path.join(os.tmpdir(), 'per%cent#hash', 'main.bal'),
-    path.join(os.tmpdir(), 'ünïcödé', 'main.bal'),
-];
+interface FilePathFixture {
+    description: string;
+    files: string[][];
+}
+
+const fixtures = loadFixtures<FilePathFixture>(__dirname, 'fixtures', 'tryit-file-path');
+const files = fixtures.flatMap((f) => f.data.files.map((segments) => [f.name, path.join(os.tmpdir(), ...segments)]));
 
 describe('toFileSystemPath', () => {
-    it.each(FILES)('resolves the file: URI of %s to the path', (file) => {
+    it('has fixtures to run', () => {
+        expect(files.length).toBeGreaterThan(0);
+    });
+
+    it.each(files)('%s: resolves the file: URI of %s to the path', (_name, file) => {
         expect(toFileSystemPath(pathToFileURL(file).href)).toBe(file);
     });
 
-    it.each(FILES)('leaves the path %s unchanged', (file) => {
+    it.each(files)('%s: leaves the path %s unchanged', (_name, file) => {
         expect(toFileSystemPath(file)).toBe(file);
     });
 });
