@@ -133,6 +133,9 @@ interface PendingEdit {
 
 const variableName = (variable: ConfigVariable) => String(variable?.properties?.variable?.value ?? '');
 
+// Shown when the values on screen could not be refreshed, e.g. after a save, so they may be out of date.
+const RELOAD_ERROR = 'Could not refresh the configurable variables. The values shown may be out of date.';
+
 // No value: the language server writes nothing for it when Config.toml has none either.
 const isEmptyConfigValue = (value: string) => value.trim() === '' || value.trim() === '""';
 
@@ -777,6 +780,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             // leave isLoading stuck true forever — that hides the whole view,
             // including the title, with no visible error.
             console.error(">>> Error fetching config variables", error);
+            errorMsg = RELOAD_ERROR;
         }
 
         setConfigVariables(data);
@@ -817,6 +821,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             // As in getConfigVariables: a failed reload must not leave the view hidden behind the loader,
             // nor fail a save whose values were written.
             console.error(">>> Error fetching test config variables", error);
+            setErrorMessage(RELOAD_ERROR);
         } finally {
             setIsLoading(false);
         }

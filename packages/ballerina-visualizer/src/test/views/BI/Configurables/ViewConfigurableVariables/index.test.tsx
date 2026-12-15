@@ -478,6 +478,21 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton()).not.toBeNull(); // not hidden behind the loader
     });
 
+    it("says when the values could not be refreshed after a save", async () => {
+        await edit("apiKey", '"secret"');
+        failReload = true;
+        await click(saveButton());
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
+    it("says when the Test values could not be refreshed after a save", async () => {
+        await toTests();
+        await edit("apiKey", '"secret"');
+        failReload = true;
+        await click(saveButton());
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
     it("drops a deleted variable's unsaved value once the delete went through", async () => {
         await edit("apiKey", '"secret"');
         await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
