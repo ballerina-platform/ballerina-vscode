@@ -152,8 +152,8 @@ module.exports = {
   plugins: [
     new webpack.DefinePlugin(envKeys),
     singleBundledCopyOf({
-      ws: 'Keep the "ws" pin in packages/ballerina-core/package.json equal to the one in the submodule\'s '
-        + 'workspaces/common-libs/vscode-webview-bridge/package.json, then run rush update.',
+      ws: 'Bring every bundled "ws" to one version through the "ws@" entry in globalOverrides in '
+        + 'common/config/rush/pnpm-config.json, then run rush update.',
     }),
     // Custom concatenation + minification plugin (replacement for deprecated dependency)
     concatenateAndMinify({

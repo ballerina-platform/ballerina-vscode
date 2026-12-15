@@ -18,6 +18,7 @@
 
 import React, { ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { getPopupAnchor, PopupAnchor, ViewportPopup } from "../../ViewportPopup";
 import styled from "@emotion/styled";
 import { DiagramEngine, PortWidget } from "@projectstorm/react-diagrams-core";
 import { ApiCallNodeModel } from "./ApiCallNodeModel";
@@ -257,20 +258,15 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
 
     const [isBoxHovered, setIsBoxHovered] = useState(false);
     const [isCircleHovered, setIsCircleHovered] = useState(false);
-    const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+    const [menuPos, setMenuPos] = useState<PopupAnchor | null>(null);
     const [menuButtonElement, setMenuButtonElement] = useState<HTMLElement | null>(null);
     const isMenuOpen = menuPos !== null;
-
-    const getMenuPos = (el: HTMLElement): { top: number; left: number } => {
-        const rect = el.getBoundingClientRect();
-        return { top: rect.bottom, left: rect.left };
-    };
 
     useEffect(() => {
         if (!isMenuOpen || !menuButtonElement) return;
         const handle = engine.getModel().registerListener({
-            offsetUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
-            zoomUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
+            offsetUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
+            zoomUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
         });
         return () => handle.deregister();
     }, [isMenuOpen, menuButtonElement]);
@@ -296,8 +292,9 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
     // as the selected workflow, and a statement read back from source carries it as the node's
     // second line, so the arrow points at the workflow being run either way.
     const workflowValue = (model.node.properties as any)?.workflow?.value as string | undefined;
-    const isWorkflowTarget = model.node.codedata?.node?.startsWith("CHILD_WORKFLOW")
-        || model.node.codedata?.node === "WORKFLOW_RUN";
+    const isWorkflowRun = model.node.codedata?.node === "WORKFLOW_RUN"
+        || model.node.codedata?.node === "WORKFLOW_RUN_WITH_ID";
+    const isWorkflowTarget = model.node.codedata?.node?.startsWith("CHILD_WORKFLOW") || isWorkflowRun;
     // A child workflow statement carries the workflow it concerns as its second line. A workflow
     // run does not — its second line is the node's own description, so using it here printed the
     // documentation instead of a name. Only the child statements may fall back to it.
@@ -306,9 +303,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
         : undefined;
     // A workflow run keeps the workflow it runs as its symbol — the property the form uses is
     // dropped when the statement is read back, so the symbol is where the name actually is.
-    const runWorkflowTarget = model.node.codedata?.node === "WORKFLOW_RUN"
-        ? model.node.codedata?.symbol
-        : undefined;
+    const runWorkflowTarget = isWorkflowRun ? model.node.codedata?.symbol : undefined;
     const endpointLabel =
         connectionValue ?? fallbackEndpointValue ?? workflowValue ?? childWorkflowTarget ?? runWorkflowTarget ?? "";
     // The workflow the side icon stands for: clicking it opens that workflow, the way clicking a
@@ -393,13 +388,13 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
             return;
         }
         const target = menuButtonElement || (event.currentTarget as HTMLElement);
-        setMenuPos(getMenuPos(target));
+        setMenuPos(getPopupAnchor(target));
     };
 
     const handleOnContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
         event.preventDefault();
         const target = menuButtonElement || event.currentTarget;
-        setMenuPos(getMenuPos(target as HTMLElement));
+        setMenuPos(getPopupAnchor(target as HTMLElement));
     };
 
     const handleOnMenuClose = () => {
@@ -495,11 +490,9 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                         <MoreVertIcon />
                     </NodeStyles.StyledButton> */}
                     {isMenuOpen && menuPos && createPortal(
-                        <div
+                        <ViewportPopup
+                            anchor={menuPos}
                             style={{
-                                position: "fixed",
-                                top: menuPos.top,
-                                left: menuPos.left,
                                 zIndex: 1300,
                                 boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
                                 borderRadius: 0,
@@ -518,7 +511,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                                     />
                                 </>
                             </Menu>
-                        </div>,
+                        </ViewportPopup>,
                         document.body
                     )}
                 </NodeStyles.Row>

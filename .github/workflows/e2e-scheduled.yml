@@ -65,32 +65,22 @@ jobs:
   E2E:
     name: Run Ballerina e2e Test (${{ matrix.os }} ${{ matrix.group }})
     needs: Prepare
-    timeout-minutes: 60
+    # Windows gets 90: it retries failed tests like Linux, each test there starts a new VS Code
+    # (about 2 minutes), and a retry re-runs the whole serial block. A leg killed by the timeout
+    # uploads no artifact.
+    timeout-minutes: ${{ matrix.os == 'windows' && 90 || 60 }}
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJson(needs.Prepare.outputs.platforms) }}
         group: ${{ fromJson(needs.Prepare.outputs.groups) }}
-    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    # Playwright cannot install Chromium on ubuntu-latest (26.04) yet, so the Linux leg stays on 24.04.
+    runs-on: ${{ matrix.os == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
     # Windows is observed, not enforced: its legs report into the step summary and the
     # e2e-metrics history but never fail the run or fire the chat notification, so a suite
     # whose Windows pass rate is still unknown cannot redden every scheduled run. Flip this
     # to a plain `false` (or delete it) once that pass rate justifies gating on it.
     continue-on-error: ${{ matrix.os == 'windows' }}
-    env:
-      # Windows only: playwright.config.js retries a failed test twice by default, and the
-      # suite is serial (workers: 1) with a 20-minute per-test timeout. Until the known
-      # Windows blockers are fixed, those retries spend the 60-minute job budget re-running
-      # tests that are failing for a platform reason rather than a flaky one, and a leg
-      # killed by the timeout uploads no artifact at all — so the rollout collects nothing.
-      # Zero retries covers more distinct tests per run, which is the pass rate this phase
-      # is here to measure. Empty on Linux, which leaves the config default of 2 in place.
-      BI_E2E_RETRIES: ${{ matrix.os == 'windows' && '0' || '' }}
-      # playwright.config.js defaults to 'on-first-retry', which captures nothing once
-      # retries are 0. The suite writes its own failure screenshots and session video on
-      # both platforms, but the trace is the one artifact that depends on a retry, so
-      # Windows needs a mode that does not. Empty on Linux, keeping 'on-first-retry'.
-      BI_E2E_TRACE: ${{ matrix.os == 'windows' && 'retain-on-first-failure' || '' }}
     steps:
       # Only affects git's own file operations — here, the recursive submodule checkout,
       # whose nested paths run past the 260-character legacy limit.
@@ -140,6 +130,9 @@ jobs:
         uses: ./.github/actions/setup-ballerina
         with:
           gradlePropertiesRef: nightly
+
+      - name: Move Ballerina out of Program Files
+        uses: ./.github/actions/move-ballerina-out-of-program-files
 
       - name: Run e2e test group
         uses: ./.github/actions/run-e2e-group
@@ -235,21 +228,27 @@ jobs:
           fi
           gate_status=0
           for platform in $platforms; do
-            if ! E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
+            status=0
+            E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
               "e2e-results/${platform}" "e2e-run-stats-${platform}.jsonl" \
-              | tee -a "$GITHUB_STEP_SUMMARY"; then
+              | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+            # 3 = tests failed, every report complete; the Linux E2E leg already gates that.
+            if [ "$status" -eq 3 ]; then
+              if [ "$platform" = "windows" ]; then
+                echo "::warning::Windows e2e tests failed (see the report above); recorded but not gating."
+              fi
+            elif [ "$status" -ne 0 ]; then
               # Mirrors the E2E job's continue-on-error: Windows results are summarised and
-              # persisted, but a Windows-only failure must not fail this job either, or the
+              # persisted, but incomplete Windows results must not fail this job either, or the
               # notification below would fire on a leg that is not a gate yet.
               if [ "$platform" = "windows" ]; then
                 # The script writes the stats file only when it read at least one test, so
-                # its absence separates "the suite ran and failed" from "the legs produced
+                # its presence separates "some results, but incomplete" from "the legs produced
                 # nothing" — the latter being the expected shape while Windows is new.
                 if [ -s "e2e-run-stats-${platform}.jsonl" ]; then
-                  # Deliberately not "contains failures": the script also exits 1 for an
-                  # unreadable report, a missing group and a maxFailures truncation, and
-                  # a partly-missing Windows platform is the expected shape for now.
-                  echo "::warning::Windows e2e aggregation reported problems (see the report above); recorded but not gating."
+                  # Incomplete means an unreadable report, a missing group or a maxFailures
+                  # truncation; a partly-missing Windows platform is the expected shape for now.
+                  echo "::warning::Windows e2e results are incomplete (see the report above); recorded but not gating."
                 else
                   echo "::warning::No Windows e2e results were produced (legs killed before uploading, or no artifacts); nothing recorded."
                 fi
@@ -271,7 +270,9 @@ jobs:
 
       - name: Persist run stats
         id: persist
-        if: ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' }}
+        # main only: a manual run on a feature branch must not write to the shared
+        # history or notify the team chat (same condition on Notify on failure below).
+        if: ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -332,7 +333,7 @@ jobs:
           fi
 
       - name: Notify on failure
-        if: ${{ always() && (steps.aggregate.outcome == 'failure' || steps.persist.outcome == 'failure' || needs.E2E.result != 'success' || job.status == 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
+        if: ${{ always() && (steps.aggregate.outcome == 'failure' || steps.persist.outcome == 'failure' || needs.E2E.result != 'success' || job.status == 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' && github.ref == 'refs/heads/main' }}
         uses: ./.github/actions/failure-notification
         with:
           title: "Scheduled E2E Tests Failed"

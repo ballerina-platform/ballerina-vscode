@@ -20,11 +20,14 @@ import { downloadExtensionFromMarketplace, ExtendedPage, Form, startVSCode, swit
 import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
+import AdmZip from 'adm-zip';
+import * as unzipper from 'unzipper';
 import { execFileSync, execSync } from 'child_process';
-import { descendants, killPids, ProcessEntry } from './processTree';
+import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
 import { getWebview } from './webview';
 import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, DEFAULT_PROJECT_FOLDER_NAME, DEFAULT_PROJECT_NAME } from './constants';
 import { waitForBISidebarTreeView } from './sidebar';
+import { runPaletteCommand } from './palette';
 
 /** Runtime test workspace lives under e2e-test/data (sibling of e2e-playwright-tests). */
 export const dataFolder = path.join(__dirname, '..', '..', '..', 'data');
@@ -43,7 +46,9 @@ const marketplaceExtensionsFolder = path.join(extensionsWorkRoot, 'marketplace-c
 const preExtensionId = 'WSO2.wso2-integrator';
 export const newProjectPath = path.join(dataFolder, DEFAULT_PROJECT_FOLDER_NAME);
 const snapshotsFolder = path.join(resourcesFolder, 'snapshots');
-const screenshotsFolder = path.join(resourcesFolder, 'screenshots');
+// Not `screenshots`: the VS Code launcher in @wso2/playwright-vscode-tester deletes
+// <resources>/screenshots on every launch, so each new VS Code deleted the earlier failures' screenshots.
+const screenshotsFolder = path.join(resourcesFolder, 'failure-screenshots');
 export let vscode: any;
 export let page: ExtendedPage;
 
@@ -137,10 +142,9 @@ export function zipProjectSnapshot(testTitle: string): void {
         const timestamp = new Date().toISOString().replace(/:/g, '-');
         const zipFileName = `${safeName}_${timestamp}.zip`;
         const zipFilePath = path.join(snapshotsFolder, zipFileName);
-        execSync(`zip -r "${zipFilePath}" "${DEFAULT_PROJECT_FOLDER_NAME}"`, {
-            cwd: dataFolder,
-            timeout: 30000,
-        });
+        const zip = new AdmZip();
+        zip.addLocalFolder(newProjectPath, DEFAULT_PROJECT_FOLDER_NAME);
+        zip.writeZip(zipFilePath);
         console.log(`📦 Project snapshot saved: ${zipFilePath}`);
     } catch (error) {
         console.warn('⚠️  Failed to save project snapshot:', error);
@@ -184,12 +188,41 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
+// unzipper reads the zip's central directory, which a download cut short does not have in full.
+// tailSize covers the 22-byte end record plus the longest zip comment (65535 bytes); the default
+// 80 bytes rejects a complete zip whose comment is longer than 58 bytes.
+async function isCompleteZip(file: string): Promise<boolean> {
+    try {
+        await unzipper.Open.file(file, { tailSize: 65557 });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
+// in the folder, so a file left by an interrupted download would otherwise be reused by every later test.
+async function removeIncompleteVsixFiles(folder: string): Promise<void> {
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.vsix'))) {
+        const fullPath = path.join(folder, file);
+        if (!(await isCompleteZip(fullPath))) {
+            console.warn(`Removing incomplete VSIX ${fullPath}`);
+            fs.rmSync(fullPath, { force: true });
+        }
+    }
+}
+
 async function prepareExtensionsForLaunch(profileName: string): Promise<string> {
     fs.mkdirSync(extensionsWorkRoot, { recursive: true });
     fs.mkdirSync(marketplaceExtensionsFolder, { recursive: true });
 
     // Ensure marketplace prerequisite VSIX is available locally.
-    await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    try {
+        await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    } finally {
+        await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    }
 
     const launchExtensionsFolder = path.join(extensionsWorkRoot, profileName);
     if (fs.existsSync(launchExtensionsFolder)) {
@@ -226,7 +259,16 @@ export function executeBallPullCommand(modules: string[] = ['ballerina/task:2.7.
     for (const module of modules) {
         console.log(`Executing bal pull ${module}...`);
         try {
-            execFileSync('bal', ['pull', module], { stdio: 'pipe', timeout: 180000 });
+            // Windows installs `bal.bat`, and Node runs .bat/.cmd files only through a shell
+            // (CVE-2024-27980), so without one the pull fails and the Central cache stays cold. The
+            // command is built as a string there: Node 24 warns (DEP0190) when an args array is
+            // passed with `shell: true`. `module` comes from the caller's literals, never from external input.
+            const options = { stdio: 'pipe' as const, timeout: 180000 };
+            if (process.platform === 'win32') {
+                execSync(`bal.bat pull ${module}`, options);
+            } else {
+                execFileSync('bal', ['pull', module], options);
+            }
             console.log(`✓ Successfully executed bal pull ${module}`);
         } catch (err) {
             const details = err as { stdout?: unknown; stderr?: unknown; message?: string };
@@ -296,9 +338,54 @@ export function reapAllProcessesSeenUnderVSCode(): number {
     return killed;
 }
 
+// Windows cannot delete a folder a running process holds open, so wiping dataFolder while the
+// reused window still has the workspace open fails with EBUSY. Closes VS Code, which also finishes
+// writing the session video; kills it and everything it spawned only if the close hangs. Then
+// clears the handles so initTest takes the fresh-launch branch.
+async function closeVSCodeBeforeWipe(): Promise<void> {
+    let electronPid: number | undefined;
+    try {
+        electronPid = vscode?.process?.()?.pid;
+    } catch {
+        electronPid = undefined;
+    }
+    rememberProcessesUnderVSCode();
+    const closed = await withTimeout(vscode!.close(), 15000, 'VS Code did not close within 15 s')
+        .then(() => true, (error) => {
+            console.log(`  ⚠️ ${(error as Error).message}; killing it`);
+            return false;
+        });
+    if (!closed && electronPid) {
+        killProcessTree(electronPid, descendants(electronPid));
+        // killProcessTree takes the root itself only on Windows, and the handles are cleared below,
+        // so the global teardown can no longer kill it.
+        if (process.platform !== 'win32') {
+            try {
+                process.kill(electronPid, 'SIGKILL');
+            } catch {
+                // already gone
+            }
+        }
+    }
+    reapAllProcessesSeenUnderVSCode();
+    vscode = undefined;
+    page = undefined as unknown as ExtendedPage;
+}
+
+/**
+ * Closes VS Code so the next initTest launches a fresh window. For a spec that leaves the window
+ * on a folder of its own under dataFolder: the next initTest wipes dataFolder, and its Reload
+ * Window would then reopen a folder that no longer exists.
+ */
+export async function closeVSCodeForNextSpec(): Promise<void> {
+    if (vscode) {
+        await closeVSCodeBeforeWipe();
+    }
+}
+
 async function reloadWindow(): Promise<void> {
     rememberProcessesUnderVSCode();
-    await page.executePaletteCommand('Reload Window');
+    await runPaletteCommand(page.page, 'Reload Window');
     await page.page.waitForTimeout(3000).catch(() => undefined);
     page = new ExtendedPage(await vscode!.firstWindow({ timeout: 60000 }));
     reapProcessesLeftBehind();
@@ -565,11 +652,18 @@ export function initTest(newProject: boolean = true, skipProjectCreation: boolea
 
         const wipeAndRecreateDataFolder = (): void => {
             if (fs.existsSync(dataFolder)) {
-                fs.rmSync(dataFolder, { recursive: true, force: true });
+                // On Windows a handle can outlive its killed process briefly; Node retries
+                // EBUSY/EPERM for maxRetries. Linux and macOS do not raise either here.
+                fs.rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
             }
             // Read/write/execute for all files and folders in the data folder
             fs.mkdirSync(dataFolder, { recursive: true, mode: 0o777 });
         };
+
+        if (process.platform === 'win32' && vscode) {
+            console.log('  🪟 Closing VS Code before wiping the data folder (Windows cannot delete open files)');
+            await closeVSCodeBeforeWipe();
+        }
 
         if (!vscode || !page) {
             wipeAndRecreateDataFolder();

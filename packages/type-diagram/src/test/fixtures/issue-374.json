@@ -1,0 +1,1421 @@
+{
+  "types": [
+    {
+      "name": "Bar",
+      "editable": true,
+      "metadata": {
+        "label": "Bar",
+        "description": ""
+      },
+      "codedata": {
+        "node": "RECORD",
+        "lineRange": {
+          "fileName": "types.bal",
+          "startLine": {
+            "line": 1,
+            "offset": 5
+          },
+          "endLine": {
+            "line": 1,
+            "offset": 8
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "metadata": {
+            "label": "Type name",
+            "description": "Unique name to identify the type"
+          },
+          "types": [
+            {
+              "fieldType": "IDENTIFIER",
+              "selected": true
+            }
+          ],
+          "value": "Bar",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        },
+        "isPublic": {
+          "metadata": {
+            "label": "public",
+            "description": "Make visible across the project"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "description": {
+          "metadata": {
+            "label": "Type description",
+            "description": "Detailed description about the type"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "isArray": {
+          "metadata": {
+            "label": "Is array type",
+            "description": "Is this type an array or list value"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        },
+        "arraySize": {
+          "metadata": {
+            "label": "Size of the array",
+            "description": "Array dimensions"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        }
+      },
+      "members": [
+        {
+          "kind": "FIELD",
+          "refs": [
+            "Foo"
+          ],
+          "type": "Foo",
+          "typeName": "Foo",
+          "name": "name1",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        },
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": "string",
+          "typeName": "string",
+          "name": "name2",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        }
+      ],
+      "includes": [],
+      "annotationAttachments": [],
+      "allowAdditionalFields": false
+    },
+    {
+      "name": "Foo",
+      "editable": true,
+      "metadata": {
+        "label": "Foo",
+        "description": ""
+      },
+      "codedata": {
+        "node": "RECORD",
+        "lineRange": {
+          "fileName": "types.bal",
+          "startLine": {
+            "line": 6,
+            "offset": 5
+          },
+          "endLine": {
+            "line": 6,
+            "offset": 8
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "metadata": {
+            "label": "Type name",
+            "description": "Unique name to identify the type"
+          },
+          "types": [
+            {
+              "fieldType": "IDENTIFIER",
+              "selected": true
+            }
+          ],
+          "value": "Foo",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        },
+        "isPublic": {
+          "metadata": {
+            "label": "public",
+            "description": "Make visible across the project"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "description": {
+          "metadata": {
+            "label": "Type description",
+            "description": "Detailed description about the type"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "isArray": {
+          "metadata": {
+            "label": "Is array type",
+            "description": "Is this type an array or list value"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        },
+        "arraySize": {
+          "metadata": {
+            "label": "Size of the array",
+            "description": "Array dimensions"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        }
+      },
+      "members": [
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "UNION"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "false",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": false,
+                "editable": false,
+                "advanced": false,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "TYPE",
+                "refs": [],
+                "type": "string",
+                "typeName": "string",
+                "name": "string",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "selected": false
+              },
+              {
+                "kind": "TYPE",
+                "refs": [],
+                "type": "()",
+                "typeName": "()",
+                "name": "()",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "selected": false
+              }
+            ],
+            "allowAdditionalFields": false
+          },
+          "typeName": "string?",
+          "name": "name1",
+          "optional": true,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        },
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": "string",
+          "typeName": "string",
+          "name": "name2",
+          "optional": true,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        },
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "UNION"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "false",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": false,
+                "editable": false,
+                "advanced": false,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "TYPE",
+                "refs": [],
+                "type": "int",
+                "typeName": "int",
+                "name": "int",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "selected": false
+              },
+              {
+                "kind": "TYPE",
+                "refs": [],
+                "type": "()",
+                "typeName": "()",
+                "name": "()",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "selected": false
+              }
+            ],
+            "allowAdditionalFields": false
+          },
+          "typeName": "int?",
+          "name": "name3",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        }
+      ],
+      "includes": [],
+      "annotationAttachments": [],
+      "allowAdditionalFields": false
+    },
+    {
+      "name": "Output",
+      "editable": true,
+      "metadata": {
+        "label": "Output",
+        "description": ""
+      },
+      "codedata": {
+        "node": "RECORD",
+        "lineRange": {
+          "fileName": "types.bal",
+          "startLine": {
+            "line": 13,
+            "offset": 5
+          },
+          "endLine": {
+            "line": 13,
+            "offset": 11
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "metadata": {
+            "label": "Type name",
+            "description": "Unique name to identify the type"
+          },
+          "types": [
+            {
+              "fieldType": "IDENTIFIER",
+              "selected": true
+            }
+          ],
+          "value": "Output",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        },
+        "isPublic": {
+          "metadata": {
+            "label": "public",
+            "description": "Make visible across the project"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "description": {
+          "metadata": {
+            "label": "Type description",
+            "description": "Detailed description about the type"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "isArray": {
+          "metadata": {
+            "label": "Is array type",
+            "description": "Is this type an array or list value"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        },
+        "arraySize": {
+          "metadata": {
+            "label": "Size of the array",
+            "description": "Array dimensions"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        }
+      },
+      "members": [
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "ARRAY"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "true",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "TYPE",
+                "refs": [],
+                "type": {
+                  "editable": false,
+                  "codedata": {
+                    "node": "RECORD"
+                  },
+                  "properties": {
+                    "isArray": {
+                      "metadata": {
+                        "label": "Is array type",
+                        "description": "Is this type an array or list value"
+                      },
+                      "types": [
+                        {
+                          "fieldType": "FLAG",
+                          "selected": true
+                        }
+                      ],
+                      "value": "false",
+                      "optional": true,
+                      "editable": true,
+                      "advanced": true,
+                      "hidden": false
+                    },
+                    "arraySize": {
+                      "metadata": {
+                        "label": "Size of the array",
+                        "description": "Array dimensions"
+                      },
+                      "types": [
+                        {
+                          "fieldType": "TEXT",
+                          "selected": true
+                        }
+                      ],
+                      "value": "",
+                      "optional": true,
+                      "editable": true,
+                      "advanced": true,
+                      "hidden": false
+                    }
+                  },
+                  "members": [
+                    {
+                      "kind": "FIELD",
+                      "refs": [],
+                      "type": "string",
+                      "typeName": "string",
+                      "name": "'type",
+                      "optional": false,
+                      "readonly": false,
+                      "isGraphqlId": false,
+                      "docs": "",
+                      "annotationAttachments": [],
+                      "selected": false
+                    },
+                    {
+                      "kind": "FIELD",
+                      "refs": [],
+                      "type": {
+                        "editable": false,
+                        "codedata": {
+                          "node": "RECORD"
+                        },
+                        "properties": {
+                          "isArray": {
+                            "metadata": {
+                              "label": "Is array type",
+                              "description": "Is this type an array or list value"
+                            },
+                            "types": [
+                              {
+                                "fieldType": "FLAG",
+                                "selected": true
+                              }
+                            ],
+                            "value": "false",
+                            "optional": true,
+                            "editable": true,
+                            "advanced": true,
+                            "hidden": false
+                          },
+                          "arraySize": {
+                            "metadata": {
+                              "label": "Size of the array",
+                              "description": "Array dimensions"
+                            },
+                            "types": [
+                              {
+                                "fieldType": "TEXT",
+                                "selected": true
+                              }
+                            ],
+                            "value": "",
+                            "optional": true,
+                            "editable": true,
+                            "advanced": true,
+                            "hidden": false
+                          }
+                        },
+                        "members": [
+                          {
+                            "kind": "FIELD",
+                            "refs": [],
+                            "type": "string",
+                            "typeName": "string",
+                            "name": "MessageGuid",
+                            "optional": false,
+                            "readonly": false,
+                            "isGraphqlId": false,
+                            "docs": "",
+                            "annotationAttachments": [],
+                            "selected": false
+                          },
+                          {
+                            "kind": "FIELD",
+                            "refs": [],
+                            "type": {
+                              "editable": false,
+                              "codedata": {
+                                "node": "ARRAY"
+                              },
+                              "properties": {
+                                "isArray": {
+                                  "metadata": {
+                                    "label": "Is array type",
+                                    "description": "Is this type an array or list value"
+                                  },
+                                  "types": [
+                                    {
+                                      "fieldType": "FLAG",
+                                      "selected": true
+                                    }
+                                  ],
+                                  "value": "true",
+                                  "optional": true,
+                                  "editable": true,
+                                  "advanced": true,
+                                  "hidden": false
+                                },
+                                "arraySize": {
+                                  "metadata": {
+                                    "label": "Size of the array",
+                                    "description": "Array dimensions"
+                                  },
+                                  "types": [
+                                    {
+                                      "fieldType": "TEXT",
+                                      "selected": true
+                                    }
+                                  ],
+                                  "value": "",
+                                  "optional": true,
+                                  "editable": true,
+                                  "advanced": true,
+                                  "hidden": false
+                                }
+                              },
+                              "members": [
+                                {
+                                  "kind": "TYPE",
+                                  "refs": [],
+                                  "type": {
+                                    "editable": false,
+                                    "codedata": {
+                                      "node": "RECORD"
+                                    },
+                                    "properties": {
+                                      "isArray": {
+                                        "metadata": {
+                                          "label": "Is array type",
+                                          "description": "Is this type an array or list value"
+                                        },
+                                        "types": [
+                                          {
+                                            "fieldType": "FLAG",
+                                            "selected": true
+                                          }
+                                        ],
+                                        "value": "false",
+                                        "optional": true,
+                                        "editable": true,
+                                        "advanced": true,
+                                        "hidden": false
+                                      },
+                                      "arraySize": {
+                                        "metadata": {
+                                          "label": "Size of the array",
+                                          "description": "Array dimensions"
+                                        },
+                                        "types": [
+                                          {
+                                            "fieldType": "TEXT",
+                                            "selected": true
+                                          }
+                                        ],
+                                        "value": "",
+                                        "optional": true,
+                                        "editable": true,
+                                        "advanced": true,
+                                        "hidden": false
+                                      }
+                                    },
+                                    "members": [
+                                      {
+                                        "kind": "FIELD",
+                                        "refs": [],
+                                        "type": "int",
+                                        "typeName": "int",
+                                        "name": "Type",
+                                        "optional": false,
+                                        "readonly": false,
+                                        "isGraphqlId": false,
+                                        "docs": "",
+                                        "annotationAttachments": [],
+                                        "selected": false
+                                      },
+                                      {
+                                        "kind": "FIELD",
+                                        "refs": [],
+                                        "type": "string",
+                                        "typeName": "string",
+                                        "name": "Id",
+                                        "optional": false,
+                                        "readonly": false,
+                                        "isGraphqlId": false,
+                                        "docs": "",
+                                        "annotationAttachments": [],
+                                        "selected": false
+                                      }
+                                    ],
+                                    "includes": [],
+                                    "allowAdditionalFields": false
+                                  },
+                                  "typeName": "record {|int Type; string Id;|}",
+                                  "name": "record {|int Type; string Id;|}",
+                                  "optional": false,
+                                  "readonly": false,
+                                  "isGraphqlId": false,
+                                  "selected": false
+                                }
+                              ],
+                              "allowAdditionalFields": false
+                            },
+                            "typeName": "record {|int Type; string Id;|}[]",
+                            "name": "Assets",
+                            "optional": false,
+                            "readonly": false,
+                            "isGraphqlId": false,
+                            "docs": "",
+                            "annotationAttachments": [],
+                            "selected": false
+                          },
+                          {
+                            "kind": "FIELD",
+                            "refs": [],
+                            "type": {
+                              "editable": false,
+                              "codedata": {
+                                "node": "UNION"
+                              },
+                              "properties": {
+                                "isArray": {
+                                  "metadata": {
+                                    "label": "Is array type",
+                                    "description": "Is this type an array or list value"
+                                  },
+                                  "types": [
+                                    {
+                                      "fieldType": "FLAG",
+                                      "selected": true
+                                    }
+                                  ],
+                                  "value": "false",
+                                  "optional": true,
+                                  "editable": true,
+                                  "advanced": true,
+                                  "hidden": false
+                                },
+                                "arraySize": {
+                                  "metadata": {
+                                    "label": "Size of the array",
+                                    "description": "Array dimensions"
+                                  },
+                                  "types": [
+                                    {
+                                      "fieldType": "TEXT",
+                                      "selected": true
+                                    }
+                                  ],
+                                  "value": "",
+                                  "optional": false,
+                                  "editable": false,
+                                  "advanced": false,
+                                  "hidden": false
+                                }
+                              },
+                              "members": [
+                                {
+                                  "kind": "TYPE",
+                                  "refs": [
+                                    "Foo"
+                                  ],
+                                  "type": "Foo",
+                                  "typeName": "Foo",
+                                  "name": "Foo",
+                                  "optional": false,
+                                  "readonly": false,
+                                  "isGraphqlId": false,
+                                  "selected": false
+                                },
+                                {
+                                  "kind": "TYPE",
+                                  "refs": [],
+                                  "type": "()",
+                                  "typeName": "()",
+                                  "name": "()",
+                                  "optional": false,
+                                  "readonly": false,
+                                  "isGraphqlId": false,
+                                  "selected": false
+                                }
+                              ],
+                              "allowAdditionalFields": false
+                            },
+                            "typeName": "Foo?",
+                            "name": "foo",
+                            "optional": false,
+                            "readonly": false,
+                            "isGraphqlId": false,
+                            "docs": "",
+                            "annotationAttachments": [],
+                            "selected": false
+                          }
+                        ],
+                        "includes": [],
+                        "allowAdditionalFields": false
+                      },
+                      "typeName": "record {|string MessageGuid; record {|int Type; string Id;|}[] Assets; Foo? foo;|}",
+                      "name": "data",
+                      "optional": false,
+                      "readonly": false,
+                      "isGraphqlId": false,
+                      "docs": "",
+                      "annotationAttachments": [],
+                      "selected": false
+                    }
+                  ],
+                  "includes": [],
+                  "allowAdditionalFields": false
+                },
+                "typeName": "record {|string 'type; record {|string MessageGuid; record {|int Type; string Id;|}[] Assets; Foo? foo;|} data;|}",
+                "name": "record {|string 'type; record {|string MessageGuid; record {|int Type; string Id;|}[] Assets; Foo? foo;|} data;|}",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "selected": false
+              }
+            ],
+            "allowAdditionalFields": false
+          },
+          "typeName": "record {|string 'type; record {|string MessageGuid; record {|int Type; string Id;|}[] Assets; Foo? foo;|} data;|}[]",
+          "name": "dtos",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        },
+        {
+          "kind": "FIELD",
+          "refs": [],
+          "type": "string",
+          "typeName": "string",
+          "name": "status",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "docs": "",
+          "annotationAttachments": [],
+          "selected": false
+        }
+      ],
+      "includes": [],
+      "annotationAttachments": [],
+      "allowAdditionalFields": false
+    },
+    {
+      "name": "Payload",
+      "editable": true,
+      "metadata": {
+        "label": "Payload",
+        "description": ""
+      },
+      "codedata": {
+        "node": "UNION",
+        "lineRange": {
+          "fileName": "types.bal",
+          "startLine": {
+            "line": 29,
+            "offset": 5
+          },
+          "endLine": {
+            "line": 29,
+            "offset": 12
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "metadata": {
+            "label": "Type name",
+            "description": "Unique name to identify the type"
+          },
+          "types": [
+            {
+              "fieldType": "IDENTIFIER",
+              "selected": true
+            }
+          ],
+          "value": "Payload",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        },
+        "isPublic": {
+          "metadata": {
+            "label": "public",
+            "description": "Make visible across the project"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "description": {
+          "metadata": {
+            "label": "Type description",
+            "description": "Detailed description about the type"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "isArray": {
+          "metadata": {
+            "label": "Is array type",
+            "description": "Is this type an array or list value"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        },
+        "arraySize": {
+          "metadata": {
+            "label": "Size of the array",
+            "description": "Array dimensions"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        }
+      },
+      "members": [
+        {
+          "kind": "TYPE",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "RECORD"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "false",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "FIELD",
+                "refs": [],
+                "type": "int",
+                "typeName": "int",
+                "name": "code",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "docs": "",
+                "annotationAttachments": [],
+                "selected": false
+              }
+            ],
+            "includes": [],
+            "allowAdditionalFields": false
+          },
+          "typeName": "record {|int code;|}",
+          "name": "record {|int code;|}",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "selected": false
+        },
+        {
+          "kind": "TYPE",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "RECORD"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "false",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "FIELD",
+                "refs": [],
+                "type": "string",
+                "typeName": "string",
+                "name": "message",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "docs": "",
+                "annotationAttachments": [],
+                "selected": false
+              }
+            ],
+            "includes": [],
+            "allowAdditionalFields": false
+          },
+          "typeName": "record {|string message;|}",
+          "name": "record {|string message;|}",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "selected": false
+        }
+      ],
+      "annotationAttachments": [],
+      "allowAdditionalFields": false
+    },
+    {
+      "name": "Entries",
+      "editable": true,
+      "metadata": {
+        "label": "Entries",
+        "description": ""
+      },
+      "codedata": {
+        "node": "ARRAY",
+        "lineRange": {
+          "fileName": "types.bal",
+          "startLine": {
+            "line": 31,
+            "offset": 5
+          },
+          "endLine": {
+            "line": 31,
+            "offset": 12
+          }
+        }
+      },
+      "properties": {
+        "name": {
+          "metadata": {
+            "label": "Type name",
+            "description": "Unique name to identify the type"
+          },
+          "types": [
+            {
+              "fieldType": "IDENTIFIER",
+              "selected": true
+            }
+          ],
+          "value": "Entries",
+          "optional": false,
+          "editable": false,
+          "advanced": false,
+          "hidden": false
+        },
+        "isPublic": {
+          "metadata": {
+            "label": "public",
+            "description": "Make visible across the project"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "false",
+          "optional": true,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "description": {
+          "metadata": {
+            "label": "Type description",
+            "description": "Detailed description about the type"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": false,
+          "editable": true,
+          "advanced": false,
+          "hidden": false
+        },
+        "isArray": {
+          "metadata": {
+            "label": "Is array type",
+            "description": "Is this type an array or list value"
+          },
+          "types": [
+            {
+              "fieldType": "FLAG",
+              "selected": true
+            }
+          ],
+          "value": "true",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        },
+        "arraySize": {
+          "metadata": {
+            "label": "Size of the array",
+            "description": "Array dimensions"
+          },
+          "types": [
+            {
+              "fieldType": "TEXT",
+              "selected": true
+            }
+          ],
+          "value": "",
+          "optional": true,
+          "editable": true,
+          "advanced": true,
+          "hidden": false
+        }
+      },
+      "members": [
+        {
+          "kind": "TYPE",
+          "refs": [],
+          "type": {
+            "editable": false,
+            "codedata": {
+              "node": "RECORD"
+            },
+            "properties": {
+              "isArray": {
+                "metadata": {
+                  "label": "Is array type",
+                  "description": "Is this type an array or list value"
+                },
+                "types": [
+                  {
+                    "fieldType": "FLAG",
+                    "selected": true
+                  }
+                ],
+                "value": "false",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              },
+              "arraySize": {
+                "metadata": {
+                  "label": "Size of the array",
+                  "description": "Array dimensions"
+                },
+                "types": [
+                  {
+                    "fieldType": "TEXT",
+                    "selected": true
+                  }
+                ],
+                "value": "",
+                "optional": true,
+                "editable": true,
+                "advanced": true,
+                "hidden": false
+              }
+            },
+            "members": [
+              {
+                "kind": "FIELD",
+                "refs": [],
+                "type": "string",
+                "typeName": "string",
+                "name": "key",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "docs": "",
+                "annotationAttachments": [],
+                "selected": false
+              },
+              {
+                "kind": "FIELD",
+                "refs": [],
+                "type": "int",
+                "typeName": "int",
+                "name": "value",
+                "optional": false,
+                "readonly": false,
+                "isGraphqlId": false,
+                "docs": "",
+                "annotationAttachments": [],
+                "selected": false
+              }
+            ],
+            "includes": [],
+            "allowAdditionalFields": false
+          },
+          "typeName": "record {|string key; int value;|}",
+          "name": "record {|string key; int value;|}",
+          "optional": false,
+          "readonly": false,
+          "isGraphqlId": false,
+          "selected": false
+        }
+      ],
+      "annotationAttachments": [],
+      "allowAdditionalFields": false
+    }
+  ]
+}

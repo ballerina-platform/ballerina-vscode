@@ -23,7 +23,7 @@ import { Button, CheckBox, TextField, Typography } from "@wso2/ui-toolkit";
 import { POPUP_IDS, useModalStack } from "../../../../Context";
 import { ExpressionEditorDevantProps } from "@wso2/ballerina-side-panel";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { FooterContainer } from "../../Connection/styles";
 import { FormStyles } from "../../Forms/styles";
 import { Configurables, ConfigurablesPageProps } from "./Configurables";
@@ -35,6 +35,7 @@ interface DevantConfigurablesProps extends Omit<ConfigurablesPageProps, "exclude
 export const DevantConfigurables = (props: DevantConfigurablesProps) => {
     const { devantExpressionEditor, onClose } = props;
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const { addModal, closeModal } = useModalStack();
 
     const { data: existingConfigVariables = [] } = useQuery({
@@ -69,7 +70,7 @@ export const DevantConfigurables = (props: DevantConfigurablesProps) => {
                 existingNames={[...existingConfigVariables, ...(devantExpressionEditor?.devantConfigs || [])]}
             />,
             POPUP_IDS.CONFIGURABLES,
-            "New WSO2 Cloud Configurable",
+            `New ${cloud} Configurable`,
             400,
         );
 
@@ -110,6 +111,7 @@ const DevantNewConfigurableForm: React.FC<DevantNewConfigurableFormProps> = ({
     const [name, setName] = useState("");
     const [value, setValue] = useState("");
     const [isSecret, setIsSecret] = useState(false);
+    const cloud = useCloudName();
     const [errors, setErrors] = useState<{ name?: string; value?: string }>({});
 
     const { mutate, isPending } = useMutation({
@@ -180,7 +182,7 @@ const DevantNewConfigurableForm: React.FC<DevantNewConfigurableFormProps> = ({
     return (
         <FormStyles.Container style={{ padding: 16, height: "100%" }}>
             <Typography variant="body3">
-                Create a new configurable that will be used when your integration is running in WSO2 Cloud
+                Create a new configurable that will be used when your integration is running in {cloud}
             </Typography>
             <FormStyles.Row>
                 <TextField

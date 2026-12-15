@@ -17,10 +17,11 @@
  */
 
 import React, { useEffect, useRef, useState } from "react";
-import { FunctionNode, LineRange, NodeKind, NodeProperties, NodePropertyKey, DIRECTORY_MAP, EVENT_TYPE, getPrimaryInputType, isTemplateType, RecordTypeField } from "@wso2/ballerina-core";
+import { FunctionNode, LineRange, NodeKind, NodeMetadata, NodeProperties, NodePropertyKey, DIRECTORY_MAP, EVENT_TYPE, getPrimaryInputType, isTemplateType, RecordTypeField } from "@wso2/ballerina-core";
 import { Button, Codicon, Icon, ThemeColors, Typography, View, ViewContent } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { FormField, FormImports, FormValues, Parameter } from "@wso2/ballerina-side-panel";
 import ArtifactForm from "../Forms/ArtifactForm";
 import { TitleBar } from "../../../components/TitleBar";
@@ -77,6 +78,7 @@ interface FunctionFormProps {
 
 export function FunctionForm(props: FunctionFormProps) {
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const { projectPath, functionName, filePath, isDataMapper, isNpFunction, isWorkflow, isDurableAgent, isActivity, isAutomation, isPopup } = props;
 
     const [functionFields, setFunctionFields] = useState<FormField[]>([]);
@@ -138,7 +140,6 @@ export function FunctionForm(props: FunctionFormProps) {
             nodeKind = 'AUTOMATION';
             formType.current = "Automation";
             setTitleSubtitle('An automation that can be invoked periodically or manually');
-            setFormSubtitle('Periodic invocation should be scheduled in an external system such as cronjob, k8s, or WSO2 Cloud');
         } else if (isDataMapper) {
             nodeKind = 'DATA_MAPPER_DEFINITION';
             formType.current = 'Data Mapper';
@@ -243,6 +244,25 @@ export function FunctionForm(props: FunctionFormProps) {
                 // Instructions, Model, Role. Restore the order the fields are filled in.
                 fields = orderFormFields(fields, DURABLE_AGENT_FORM_ORDER);
             }
+        }
+
+        // An agent tool's approval function must take exactly the tool's parameters and return boolean,
+        // and the language server keeps it in step when the tool is saved. Lock both so they can't drift.
+        const approvalFor = (functionNode?.metadata?.data as NodeMetadata)?.approvalFunctionFor;
+        if (Array.isArray(approvalFor) && approvalFor.length > 0) {
+            const tools = approvalFor.join(", ");
+            fields.forEach((field) => {
+                if (field.key === "parameters") {
+                    field.readonlyParameters = true;
+                    field.addNewButton = false;
+                    field.documentation = `Approval function for ${tools}. Its parameters follow the tool; `
+                        + "change them on the tool instead.";
+                }
+                if (field.key === "type") {
+                    field.editable = false;
+                    field.documentation = "Approval functions always return boolean.";
+                }
+            });
         }
 
         setFunctionFields(fields);
@@ -765,7 +785,8 @@ export function FunctionForm(props: FunctionFormProps) {
                     )}
                     <FormHeader
                         title={`${functionName ? 'Edit' : 'Create New'} ${formType.current}`}
-                        subtitle={formSubtitle}
+                        // Built here, not kept in state: the cloud's name may arrive after the form has loaded.
+                        subtitle={isAutomation || functionName === "main" ? `Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}` : formSubtitle}
                     />
                     {(isLoading || (saving && !functionName)) && (
                         <LoadingContainer>
@@ -822,6 +843,7 @@ export function FunctionForm(props: FunctionFormProps) {
                                         : (isDurableAgent ? "Create Agent" : "Create"))}
                                 selectedNode={functionNode?.codedata?.node}
                                 preserveFieldOrder={true}
+                                checkTypeDiagnostics={true}
                             />
                         }
                     </FormContainer>

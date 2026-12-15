@@ -13,7 +13,7 @@
  * 
  */
 
-import { Type } from '@wso2/ballerina-core';
+import { Member, Type } from '@wso2/ballerina-core';
 
 //@ts-ignore
 export const parseType = (type: string): string | Type => {
@@ -123,6 +123,28 @@ export const parseType = (type: string): string | Type => {
 };
 
 
+const isNodeOf = (type: string | Type, ...nodes: string[]): boolean =>
+    typeof type !== 'string' && nodes.includes(type.codedata.node);
+
+// Wrap union and intersection types in parentheses where they are an operand of another type descriptor
+const toParenthesizedSource = (type: string | Type): string => {
+    const source = typeToSource(type);
+    // `T?` is already a single operand, so `string?[]` stays as the user wrote it
+    const isOptional = isNodeOf(type, 'UNION') && source.endsWith('?') && !source.includes(' | ');
+    return isNodeOf(type, 'UNION', 'INTERSECTION') && !isOptional ? `(${source})` : source;
+};
+
+const intersectionMemberToSource = (member: Member): string => {
+    if (isNodeOf(member.type, 'UNION')) {
+        return toParenthesizedSource(member.type);
+    }
+    if (typeof member.type === 'string' || isNodeOf(member.type, 'ARRAY', 'MAP', 'INTERSECTION')) {
+        return typeToSource(member.type);
+    }
+    // Inline types such as anonymous records are not rebuilt here; use the signature sent by the LS
+    return member.typeName || typeToSource(member.type);
+};
+
 export const typeToSource = (type: string | Type): string => {
 
     if (typeof type === 'string') {
@@ -130,10 +152,12 @@ export const typeToSource = (type: string | Type): string => {
     }
 
     if (type.codedata.node === 'UNION') {
-        const typeString = type.members.reverse().map(m => typeToSource(m.type)).join(' | ');
+        const typeString = [...type.members].reverse().map(m => isNodeOf(m.type, 'INTERSECTION')
+            ? toParenthesizedSource(m.type)
+            : typeToSource(m.type)).join(' | ');
         // Convert union with () to optional type notation, handling different orderings
-        const optionalTypeRegex = /^\(\)\|(.+)$|^(.+)\|\(\)$/;
-        const match = typeString.replace(/\s+/g, '').match(optionalTypeRegex);
+        const optionalTypeRegex = /^\(\)\s*\|\s*(.+)$|^(.+?)\s*\|\s*\(\)$/;
+        const match = typeString.match(optionalTypeRegex);
         if (match) {
             // match[1] or match[2] will contain the type (whichever group matched)
             return (match[1] || match[2]) + '?';
@@ -142,7 +166,11 @@ export const typeToSource = (type: string | Type): string => {
     }
 
     if (type.codedata.node === 'ARRAY') {
-        return typeToSource(type.members[0].type) + '[]';
+        return toParenthesizedSource(type.members[0].type) + '[]';
+    }
+
+    if (type.codedata.node === 'INTERSECTION') {
+        return type.members.map(intersectionMemberToSource).join(' & ');
     }
 
     if (type.codedata.node === 'MAP') {
@@ -173,14 +201,6 @@ export const defaultAnonymousRecordType = {
     //@ts-ignore
     "includes": []
 }
-
-// Add validation function
-export const isValidBallerinaIdentifier = (name: string): boolean => {
-    // Ballerina identifiers must start with a letter or underscore
-    // and can contain letters, digits, and underscores
-    const regex = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-    return name.length > 0 && regex.test(name);
-};
 
 export const isGraphQLScalarType = (type: string | Type): boolean => {
     // If type is an object (complex type), it's not a scalar
@@ -233,4 +253,19 @@ export const isGraphQLScalarType = (type: string | Type): boolean => {
     }
 
     return isScalarOrArrayOfScalar(cleanType);
+};
+
+/**
+ * The default name for a new field or function: `name<n>`, numbered after both the number of existing names and the
+ * highest `name<n>` a sibling already has (a leading `'` is ignored). Counting alone repeats a name once a field is
+ * deleted; numbering past the highest one never repeats a name and never goes back down (`name3` is followed by
+ * `name4`, not `name2`).
+ */
+export const nextAvailableName = (existingNames: (string | undefined)[]): string => {
+    // In Ballerina, 'name2 and name2 are the same identifier.
+    const highestSuffix = existingNames.reduce((highest, name) => {
+        const match = /^'?name(\d+)$/.exec(name ?? "");
+        return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    return `name${Math.max(existingNames.length, highestSuffix) + 1}`;
 };

@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DEVANT_DEPLOY_WORDS, devantPartlyDeployedWords } from "../Connection/DevantLegacyConnections/deploy-words";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditableTitle } from "../../../components/EditableTitle";
 import {
@@ -25,6 +26,7 @@ import {
     BuildMode,
     WorkspaceDevantMetadata
 } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { useQuery } from "@tanstack/react-query";
 import { IOpenInConsoleCmdParams, WICommandIds } from "@wso2/wso2-platform-core";
@@ -36,7 +38,7 @@ import { Markdown } from "../../../components/Markdown";
 import { AlertBoxWithClose } from "../../AIPanel/AlertBoxWithClose";
 import { PackageListView } from "./PackageListView";
 import { getWorkspaceProjectScopes } from "../PackageOverview/utils";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 
 const SpinnerContainer = styled.div`
     display: flex;
@@ -451,15 +453,15 @@ function DeploymentOptions({
     const refreshButton = isRefreshing ? (
         <ProgressRing sx={{ width: 16, height: 16 }} />
     ) : (
-        <Button appearance="icon" tooltip="Refresh deployment status" onClick={handleRefreshDeploymentStatus}>
+        <Button appearance="icon" tooltip="Refresh the Choreo Cloud status" onClick={handleRefreshDeploymentStatus}>
             <Codicon name="refresh" />
         </Button>
     );
 
     // Determine title, description, button text, and whether deployment is allowed
-    let title: React.ReactNode = "Deploy to WSO2 Cloud";
-    let description = "Deploy your integrations to WSO2 Cloud.";
-    let buttonText = "Deploy";
+    let title: React.ReactNode = "Create in Choreo Cloud";
+    let description = "Create your integrations in Choreo Cloud. Their first builds start with the create; deploy them from the console.";
+    let buttonText = "Create";
     let primaryAction: () => void | Promise<void> = handleDeploy;
     let secondaryAction = undefined;
     let isDeploymentDisabled = false;
@@ -469,18 +471,18 @@ function DeploymentOptions({
         // All projects are deployed - disable deployment button
         title = (
             <DeploymentTitleWrap>
-                <span>Deployed in WSO2 Cloud</span>
+                <span>Created in Choreo Cloud</span>
                 {refreshButton}
             </DeploymentTitleWrap>
         );
-        description = "All integrations are deployed in WSO2 Cloud.";
+        description = "All integrations are in Choreo Cloud. Each push builds them; deploy them from the console.";
         buttonText = "View in Console";
         primaryAction = goToDevant;
         isDeploymentDisabled = false; // View action is always enabled
         
         if (hasDeployedWithChanges) {
             secondaryAction = {
-                description: "To redeploy in WSO2 Cloud, please commit and push your changes.",
+                description: "Commit and push your changes to build them in Choreo Cloud.",
                 buttonText: "Open Source Control",
                 onClick: () => rpcClient.getCommonRpcClient().executeCommand({ commands: ["workbench.scm.focus"] })
             };
@@ -489,7 +491,7 @@ function DeploymentOptions({
         // Mixed state: some deployed, some not - show clear message about remaining
         title = (
             <DeploymentTitleWrap>
-                <span>Partially Deployed in WSO2 Cloud</span>
+                <span>Partly Created in Choreo Cloud</span>
                 {refreshButton}
             </DeploymentTitleWrap>
         );
@@ -503,13 +505,13 @@ function DeploymentOptions({
         
         if (hasUndeployedIntegrations) {
             // There are undeployed projects that CAN be deployed
-            const baseMessage = deployableUndeployed.length === 1 ? "You have an undeployed integration" : "You have undeployed integrations";
+            const baseMessage = deployableUndeployed.length === 1 ? "An integration is not in Choreo Cloud yet" : "Some integrations are not in Choreo Cloud yet";
             description = `${baseMessage}: ${deployableNames || deployableUndeployed.length + " integration(s)"}`;
-            buttonText = "Deploy Remaining";
+            buttonText = "Create Remaining";
         } else {
             // There are undeployed projects but they CANNOT be deployed (no entry point found)
-            description = `Some integration(s) (${nonDeployableNames || nonDeployableUndeployed.length + " integration(s)"}) cannot be deployed. No entry point found within these integration(s).`;
-            buttonText = "Deploy Remaining";
+            description = `Some integration(s) (${nonDeployableNames || nonDeployableUndeployed.length + " integration(s)"}) cannot be created in Choreo Cloud. No entry point found within these integration(s).`;
+            buttonText = "Create Remaining";
         }
         
         primaryAction = handleDeploy;
@@ -518,10 +520,10 @@ function DeploymentOptions({
         
         if (hasDeployedWithChanges) {
             const baseMessage = deployedWithChanges.length === 1
-                ? `A deployed integration has uncommitted changes (${deployedWithChanges[0].projectName})`
-                : `Some deployed integrations have uncommitted changes (${deployedWithChanges.map(p => p.projectName).filter(Boolean).join(", ")})`;
+                ? `An integration in Choreo Cloud has uncommitted changes (${deployedWithChanges[0].projectName})`
+                : `Some integrations in Choreo Cloud have uncommitted changes (${deployedWithChanges.map(p => p.projectName).filter(Boolean).join(", ")})`;
             secondaryAction = {
-                description: `${baseMessage}. Commit and push to redeploy.`,
+                description: `${baseMessage}. Commit and push to build them.`,
                 buttonText: "Open Source Control",
                 onClick: () => rpcClient.getCommonRpcClient().executeCommand({ commands: ["workbench.scm.focus"] })
             };
@@ -530,6 +532,44 @@ function DeploymentOptions({
         // No deployments yet
         isDeploymentDisabled = !hasDeployableIntegration;
         disabledTooltip = hasDeployableIntegration ? "" : "No deployable integration(s) found";
+    }
+
+    // Devant's words: creating an integration there deploys it.
+    const isDevant = platformExtState?.platform === DEVANT_PLATFORM;
+    if (isDevant) {
+        const devantRefresh = isRefreshing ? refreshButton : (
+            <Button appearance="icon" tooltip={DEVANT_DEPLOY_WORDS.refreshTooltip} onClick={handleRefreshDeploymentStatus}>
+                <Codicon name="refresh" />
+            </Button>
+        );
+        if (hasDeployedProjects && !hasUndeployedProjects) {
+            title = <DeploymentTitleWrap><span>{DEVANT_DEPLOY_WORDS.deployedTitle}</span>{devantRefresh}</DeploymentTitleWrap>;
+            description = DEVANT_DEPLOY_WORDS.workspaceDeployed;
+            if (secondaryAction) {
+                secondaryAction = { ...secondaryAction, description: DEVANT_DEPLOY_WORDS.redeploy };
+            }
+        } else if (hasDeployedProjects && hasUndeployedProjects) {
+            title = <DeploymentTitleWrap><span>{DEVANT_DEPLOY_WORDS.partlyDeployedTitle}</span>{devantRefresh}</DeploymentTitleWrap>;
+            const deployable = undeployedProjects.filter((p) => deployableProjectPaths.has(p.projectPath));
+            const nonDeployable = undeployedProjects.filter((p) => !deployableProjectPaths.has(p.projectPath));
+            const words = devantPartlyDeployedWords({
+                deployableCount: deployable.length,
+                deployableNames: deployable.map((p) => p.projectName).filter(Boolean).join(", "),
+                nonDeployableCount: nonDeployable.length,
+                nonDeployableNames: nonDeployable.map((p) => p.projectName).filter(Boolean).join(", "),
+                canDeployRemaining: hasUndeployedIntegrations,
+                changed: deployedWithChanges,
+            });
+            description = words.description;
+            buttonText = DEVANT_DEPLOY_WORDS.deployRemaining;
+            if (secondaryAction && words.changedDescription) {
+                secondaryAction = { ...secondaryAction, description: words.changedDescription };
+            }
+        } else {
+            title = DEVANT_DEPLOY_WORDS.notDeployedTitle;
+            description = DEVANT_DEPLOY_WORDS.workspaceNotDeployed;
+            buttonText = DEVANT_DEPLOY_WORDS.deployButton;
+        }
     }
 
     return (
@@ -547,7 +587,7 @@ function DeploymentOptions({
                         onDeploy={primaryAction}
                         learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
                         hasDeployableIntegration={!isDeploymentDisabled && !isRefreshing}
-                        disabledTooltip={isRefreshing ? "Refreshing deployment status…" : disabledTooltip}
+                        disabledTooltip={isRefreshing ? (isDevant ? DEVANT_DEPLOY_WORDS.refreshingTooltip : "Refreshing the Choreo Cloud status…") : disabledTooltip}
                         secondaryAction={secondaryAction}
                     />
                 )}
@@ -585,19 +625,20 @@ function WorkspaceDevantDashboard({
     hasDeployableIntegration: boolean;
     hasUndeployedIntegrations: boolean;
 }) {
+    const cloud = useCloudName();
     return (
         <React.Fragment>
-            <Title variant="h3">Deploy to WSO2 Cloud</Title>
+            <Title variant="h3">Create in {cloud}</Title>
             {!hasDeployableIntegration ? (
                 <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can deploy your integration to WSO2 Cloud, please add an artifact (such as a Service or Automation) to your integration.
+                    Before you can create your integration in {cloud}, please add an artifact (such as a Service or Automation) to your integration.
                 </Typography>
             ) : (
                 <>
                     <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
                         {hasUndeployedIntegrations
-                            ? "Deploy your integration in WSO2 Cloud."
-                            : "All integrations are deployed in WSO2 Cloud."}
+                            ? `Create your integrations in ${cloud}.`
+                            : `All integrations are in ${cloud}.`}
                     </Typography>
                     <Button
                         appearance="primary"
@@ -611,7 +652,7 @@ function WorkspaceDevantDashboard({
                             mx: "auto",
                         }}
                     >
-                        <Codicon name="save" sx={{ marginRight: 8 }} /> Save and Deploy
+                        <Codicon name="save" sx={{ marginRight: 8 }} /> Save and Create
                     </Button>
                 </>
             )}

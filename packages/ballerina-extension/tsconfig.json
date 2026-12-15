@@ -35,11 +35,10 @@
         ".vscode-test",
         "target",
         "extractedDistribution",
-        "src/test-support"
+        "src/test"
     ],
     "include": [
         "src",
-        "test",
-        "ui-test"
+        "test"
     ]
 }

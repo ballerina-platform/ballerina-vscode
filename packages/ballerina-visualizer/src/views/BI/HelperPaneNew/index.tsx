@@ -28,6 +28,7 @@ import { CompletionItem, HelperPaneCustom, HelperPaneHeight, Typography } from '
 import { SlidingPane, SlidingPaneHeader, SlidingPaneNavContainer, SlidingWindow } from '@wso2/ui-toolkit';
 import { FunctionsPage } from './Views/Functions';
 import { FormSubmitOptions } from '../FlowDiagram';
+import { useCloudName } from '../../../providers/platform-ext-ctx-provider';
 import { Configurables } from './Views/Configurables';
 import { DevantConfigurables } from './Views/DevantConfigurables';
 import styled from '@emotion/styled';
@@ -58,12 +59,12 @@ export type HelperPaneNewProps = {
     isAssignIdentifier?: boolean;
     completions: CompletionItem[],
     projectPath?: string,
-    handleOnFormSubmit?: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void
+    onSaveNewVariable?: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void
     selectedType?: ResolvedType;
     filteredCompletions?: CompletionItem[];
     isInModal?: boolean;
     types?: InputType[];
-    handleRetrieveCompletions: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<void>;
+    handleRetrieveCompletions: (value: string, property: ExpressionProperty, offset: number, triggerCharacter?: string) => Promise<CompletionItem[] | void>;
     inputMode?: InputMode;
     devantExpressionEditor?: ExpressionEditorDevantProps;
 };
@@ -84,7 +85,7 @@ const HelperPaneNewEl = ({
     onChange,
     recordTypeField,
     updateImports,
-    handleOnFormSubmit,
+    onSaveNewVariable,
     selectedType,
     filteredCompletions,
     isInModal,
@@ -93,6 +94,7 @@ const HelperPaneNewEl = ({
     inputMode,
     devantExpressionEditor,
 }: HelperPaneNewProps) => {
+    const cloud = useCloudName();
     const [selectedItem, setSelectedItem] = useState<number>();
     const hiddenMenuItems = getEditorConfiguration(inputMode).getHelperPaneHiddenItems();
     const currentMenuItemCount = getPrimaryInputType(types)?.ballerinaType === AI_PROMPT_TYPE ? 5 : 4; 
@@ -198,7 +200,7 @@ const HelperPaneNewEl = ({
                                         <ExpandableList.Item>
                                             {getHelperPaneIcon(HelperPaneIconType.CONFIGURABLE)}
                                             <Typography variant="body3" sx={{ fontWeight: 600 }}>
-                                                WSO2 Cloud Configs
+                                                {cloud} Configs
                                             </Typography>
                                         </ExpandableList.Item>
                                     </SlidingPaneNavContainer>
@@ -285,7 +287,7 @@ const HelperPaneNewEl = ({
                             fileName={fileName}
                             onChange={handleChange}
                             targetLineRange={targetLineRange}
-                            handleOnFormSubmit={handleOnFormSubmit}
+                            onSaveNewVariable={onSaveNewVariable}
                             selectedType={selectedType}
                             filteredCompletions={filteredCompletions}
                             currentValue={currentValue}
@@ -316,7 +318,7 @@ const HelperPaneNewEl = ({
 
                     {devantExpressionEditor && (
                         <SlidingPane name="DEVANT_CONFIGS" paneWidth={300}>
-                            <SlidingPaneHeader> WSO2 Cloud Configs</SlidingPaneHeader>
+                            <SlidingPaneHeader> {cloud} Configs</SlidingPaneHeader>
                             <DevantConfigurables
                                 anchorRef={anchorRef}
                                 fileName={fileName}
@@ -326,6 +328,8 @@ const HelperPaneNewEl = ({
                                 onClose={onClose}
                                 inputMode={inputMode}
                                 devantExpressionEditor={devantExpressionEditor}
+                                filteredCompletions={filteredCompletions}
+                                handleRetrieveCompletions={handleRetrieveCompletions}
                             />
                         </SlidingPane>
                     )}
@@ -359,6 +363,8 @@ const HelperPaneNewEl = ({
                             onClose={onClose}
                             inputMode={inputMode}
                             excludedConfigs={devantExpressionEditor?.devantConfigs || []}
+                            filteredCompletions={filteredCompletions}
+                            handleRetrieveCompletions={handleRetrieveCompletions}
                         />
                     </SlidingPane>
 
@@ -406,7 +412,7 @@ const HelperPaneNewEl = ({
  * @param helperPaneHeight Height of the helper pane
  * @param recordTypeField Record type field
  * @param projectPath Project path of the expression editor
- * @param handleOnFormSubmit Function to handle form submission
+ * @param onSaveNewVariable Saves a variable "+ New Variable" declares; without it none is offered
  * @param updateImports Function to update the import statements of the expression editor
  * @param isAssignIdentifier Boolean indicating whether the expression is an assignment LV_EXPRESSION
  * @returns JSX.Element Helper pane element
@@ -427,7 +433,7 @@ export const getHelperPaneNew = (props: HelperPaneNewProps) => {
         isAssignIdentifier,
         completions,
         projectPath,
-        handleOnFormSubmit,
+        onSaveNewVariable,
         selectedType,
         filteredCompletions,
         isInModal,
@@ -450,7 +456,7 @@ export const getHelperPaneNew = (props: HelperPaneNewProps) => {
             isAssignIdentifier={isAssignIdentifier}
             completions={completions}
             projectPath={projectPath}
-            handleOnFormSubmit={handleOnFormSubmit}
+            onSaveNewVariable={onSaveNewVariable}
             selectedType={selectedType}
             filteredCompletions={filteredCompletions}
             isInModal={isInModal}

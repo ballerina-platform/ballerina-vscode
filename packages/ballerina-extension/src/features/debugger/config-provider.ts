@@ -71,7 +71,7 @@ import { prepareAndGenerateConfig, cleanAndValidateProject } from '../config-gen
 import { extension } from '../../BalExtensionContext';
 import * as fs from 'fs';
 import { findHighestVersionJdk } from '../../utils/server/server';
-import { PlatformExtRpcManager } from '../../rpc-managers/platform-ext/rpc-manager';
+import { platformExtManagerReady } from '../../rpc-managers/platform-ext/router';
 import { confirmAndStopActiveRun, markTaskRunStarted, FORCE_START_PROMPT, RUN_CONFLICT_PROMPT } from '../project/integration-runner-state';
 import { ensureDependenciesCompatible } from '../project/dependency-compatibility';
 
@@ -127,14 +127,18 @@ class DebugConfigProvider implements DebugConfigurationProvider {
             }
         }
 
-        // Check if config generation is required before starting the debug session
-        const shouldProceed = await prepareAndGenerateConfig(extension.ballerinaExtInstance, configs.script, false, StateMachine.context().isBI, false);
-        if (!shouldProceed) {
-            return undefined;
+        // Check if config generation is required before starting the debug session. A run that
+        // BI Run started after its own check skips it, or the missing-configurables dialog
+        // would be shown a second time (product-integrator#399).
+        if (!configs.configurablesChecked) {
+            const shouldProceed = await prepareAndGenerateConfig(extension.ballerinaExtInstance, configs.script, false, StateMachine.context().isBI, false);
+            if (!shouldProceed) {
+                return undefined;
+            }
         }
 
         // connect to Devant if applicable
-        await new PlatformExtRpcManager().setupDevantProxyForDebugging(configs);
+        await (await platformExtManagerReady()).setupDevantProxyForDebugging(configs);
         return configs;
     }
 }
@@ -435,7 +439,7 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
                             const runProjectDir = sessionScript && fs.existsSync(sessionScript) ? sessionScript : undefined;
                             const serviceWaitDir = runProjectDir ? getProjectWorkingDirectory(runProjectDir) : workspace.workspaceFolders![0].uri.fsPath;
                             // Trigger Try-It view when starting/restarting debug sessions in low-code mode
-                            waitForBallerinaService(serviceWaitDir).then(() => {
+                            waitForBallerinaService(serviceWaitDir, session).then(() => {
                                 commands.executeCommand(PALETTE_COMMANDS.TRY_IT, true, undefined, undefined, undefined, undefined, runProjectDir);
                             }).catch((error) => {
                                 debugLog(`Skipping Try-It suggestion: ${error}`);

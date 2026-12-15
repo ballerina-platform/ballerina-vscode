@@ -24,6 +24,7 @@ import { isPathInside, isSamePath, PackageVisibility, PROJECT_KIND, ProjectInfo,
 import axios from 'axios';
 import fs from 'fs';
 import * as path from 'path';
+import { pipeline } from 'stream/promises';
 
 import {
     checkIsBallerinaPackage,
@@ -143,6 +144,45 @@ export function toIntegrationRelative(root: string, abs: string): string {
     return rel.startsWith(".") ? rel : `./${rel}`;
 }
 
+/**
+ * `isPathInside`, but also true when the two paths name the same location spelled differently:
+ * letter case on a case-insensitive filesystem (e.g. a `graphQLIntegration` project path for a
+ * `graphqlintegration` folder on macOS) or a symlinked segment. Compares the on-disk paths only
+ * when the plain check fails, and treats a path that cannot be resolved as outside.
+ */
+export function isPathInsideProject(projectPath: string, filePath: string): boolean {
+    if (isPathInside(projectPath, filePath)) {
+        return true;
+    }
+    try {
+        // `.native` is required: plain `fs.realpathSync` keeps the input's letter case on macOS.
+        return isPathInside(fs.realpathSync.native(projectPath), fs.realpathSync.native(filePath));
+    } catch {
+        // Unresolvable path (deleted, permission denied): fall back to the old prompt rather than fail the pick.
+        return false;
+    }
+}
+
+/**
+ * `filePath` relative to `projectPath` (see {@link toIntegrationRelative}) when it is inside per
+ * {@link isPathInsideProject}, else `undefined`. When only the on-disk paths match, those are
+ * relativized instead, so a case or symlink difference can't produce `../<project spelled
+ * differently>/...`.
+ */
+export function projectRelativePath(projectPath: string, filePath: string): string | undefined {
+    if (isPathInside(projectPath, filePath)) {
+        return toIntegrationRelative(projectPath, filePath);
+    }
+    if (!isPathInsideProject(projectPath, filePath)) {
+        return undefined;
+    }
+    try {
+        return toIntegrationRelative(fs.realpathSync.native(projectPath), fs.realpathSync.native(filePath));
+    } catch {
+        return undefined;
+    }
+}
+
 /** First of `filePath`, `<name>-1.<ext>`, `<name>-2.<ext>`, ... that does not already exist. */
 export function nextAvailablePath(filePath: string): string {
     let counter = 1;
@@ -246,12 +286,12 @@ export async function selectSampleDownloadPath(): Promise<string> {
     return "";
 }
 
-async function downloadFile(url: string, filePath: string, progressCallback?: (downloadProgress: any) => void) {
-    const writer = fs.createWriteStream(filePath);
+async function downloadFile(url: string, filePath: string, progressCallback?: (downloadProgress: any) => void, signal?: AbortSignal) {
     let totalBytes = 0;
     try {
         const response = await axios.get(url, {
             responseType: 'stream',
+            signal,
             headers: {
                 "User-Agent": "axios"
             },
@@ -279,32 +319,25 @@ async function downloadFile(url: string, filePath: string, progressCallback?: (d
                 }
             }
         });
-        response.data.pipe(writer);
-        await new Promise<void>((resolve, reject) => {
-            writer.on('finish', () => {
-                writer.close();
-                resolve();
-            });
-
-            writer.on('error', (error) => {
-                reject(error);
-            });
-        });
+        // Creates the file only once the server responds, and settles after the file is closed, also when the
+        // connection drops mid-download.
+        await pipeline(response.data, fs.createWriteStream(filePath), { signal });
     } catch (error) {
+        if (signal?.aborted) {
+            // Cancelled by the user: no error message.
+            throw error;
+        }
         window.showErrorMessage(`Error while downloading the file: ${error}`);
         throw error;
     }
 }
 
-export async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>) {
+export async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, signal?: AbortSignal) {
     const handleProgress = (progressPercentage) => {
         progress.report({ message: "Downloading file...", increment: progressPercentage });
     };
-    try {
-        await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
-    } catch (error) {
-        window.showErrorMessage(`Failed to download file: ${error}`);
-    }
+    // downloadFile shows the error message.
+    await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress, signal);
     progress.report({ message: "Download finished" });
 }
 

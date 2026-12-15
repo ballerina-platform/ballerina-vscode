@@ -33,13 +33,13 @@ import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { ConnectorIcon } from "@wso2/bi-diagram";
 import ConnectionConfigView from "../ConnectionConfigView";
+import { useFormNode } from "./formNode";
 import { getFormProperties } from "../../../../utils/bi";
 import { ExpressionEditorDevantProps, ExpressionFormField, FormValues, MarkdownDescription } from "@wso2/ballerina-side-panel";
-import { RelativeLoader } from "../../../../components/RelativeLoader";
+import { FormSkeleton } from "../../../../components/Skeletons";
 import { HelperView } from "../../HelperView";
 import { DownloadIcon } from "../../../../components/DownloadIcon";
 import { FormSubmitOptions } from "../../FlowDiagram";
-import { cloneDeep } from "lodash";
 import { URI, Utils } from "vscode-uri";
 import { PopupOverlay, PopupContainer, PopupHeader as ConfigHeader, BackButton, HeaderTitleContainer as ConfigTitleContainer, PopupTitle, PopupSubtitle as ConfigSubtitle, CloseButton } from "../styles";
 
@@ -52,7 +52,6 @@ const ConnectorInfoCard = styled.div`
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
     border-radius: 8px;
     background-color: ${ThemeColors.SURFACE_DIM};
-    position: relative;
 `;
 
 const ConnectorInfoIcon = styled.div`
@@ -104,12 +103,25 @@ const StyledConnectorIcon = styled.div`
 
 const ConnectorInfoContent = styled.div`
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
 `;
 
+// The tag shares the name's row so the description below gets the full width instead of wrapping under it.
+const ConnectorInfoHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+`;
+
 const ConnectorInfoName = styled(Typography)`
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 16px;
     font-weight: 600;
     color: ${ThemeColors.ON_SURFACE};
@@ -138,11 +150,9 @@ const ConnectorInfoDescription = styled(MarkdownDescription)`
 `;
 
 const ConnectorTag = styled.div`
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    padding: 4px 12px;
-    border-radius: 6px;
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 4px;
     background-color: ${ThemeColors.SURFACE_CONTAINER};
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
 `;
@@ -442,15 +452,8 @@ export function ConnectionConfigurationForm(props: ConnectionConfigurationFormPr
         setUpdatedExpressionField(undefined);
     };
 
-    // Remove description property from node before passing to form
-    // since it's already shown in the connector info card
-    const getNodeForForm = (node: FlowNode) => {
-        const nodeWithoutDescription = cloneDeep(node);
-        if (nodeWithoutDescription?.metadata?.description) {
-            delete nodeWithoutDescription.metadata.description;
-        }
-        return nodeWithoutDescription;
-    };
+    // The same node for as long as the selected one is (see useFormNode).
+    const formNode = useFormNode(selectedNodeRef.current);
 
     const getConnectorTag = () => {
         if (selectedConnector.codedata?.org === "ballerinax") {
@@ -477,20 +480,20 @@ export function ConnectionConfigurationForm(props: ConnectionConfigurationFormPr
                     )}
                 </ConnectorInfoIcon>
                 <ConnectorInfoContent>
-                    <ConnectorInfoName>{selectedConnector.metadata.label}</ConnectorInfoName>
+                    <ConnectorInfoHeader>
+                        <ConnectorInfoName>{selectedConnector.metadata.label}</ConnectorInfoName>
+                        <ConnectorTag>
+                            <TagText variant="caption">{getConnectorTag()}</TagText>
+                        </ConnectorTag>
+                    </ConnectorInfoHeader>
                     <ConnectorInfoDescription description={selectedConnector.metadata.description || ""} />
                 </ConnectorInfoContent>
-                <ConnectorTag>
-                    <TagText variant="caption">{getConnectorTag()}</TagText>
-                </ConnectorTag>
             </ConnectorInfoCard>
 
             <ConfigContent hasFooterButton={!pullingStatus && !!selectedNodeRef.current && (footerActionButton ?? true)}>
-                {pullingStatus && (
+                {pullingStatus === PullingStatus.FETCHING && <FormSkeleton />}
+                {pullingStatus && pullingStatus !== PullingStatus.FETCHING && (
                     <StatusContainer>
-                        {pullingStatus === PullingStatus.FETCHING && (
-                            <RelativeLoader message="Loading connector package..." />
-                        )}
                         {pullingStatus === PullingStatus.PULLING && (
                             <StatusCard>
                                 <DownloadIcon color="var(--vscode-progressBar-background)" />
@@ -538,7 +541,7 @@ export function ConnectionConfigurationForm(props: ConnectionConfigurationFormPr
                                 fileName={fileName}
                                 submitText={loading || savingFormStatus === SavingFormStatus.SAVING ? "Saving..." : (submitText ?? "Save Connection")}
                                 isSaving={loading || savingFormStatus === SavingFormStatus.SAVING}
-                                selectedNode={getNodeForForm(selectedNodeRef.current)}
+                                selectedNode={formNode}
                                 onSubmit={handleOnFormSubmit}
                                 updatedExpressionField={updatedExpressionField}
                                 resetUpdatedExpressionField={handleResetUpdatedExpressionField}

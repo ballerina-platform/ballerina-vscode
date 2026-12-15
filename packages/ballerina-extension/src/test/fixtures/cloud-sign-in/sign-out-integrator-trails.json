@@ -1,0 +1,6 @@
+{
+    "description": "the session is gone while WSO2 Integrator still says signed in, as after a switch to a platform or region with no session — it is a sign-out",
+    "start": { "session": true, "integrator": true },
+    "changes": [{ "session": false, "integrator": true }],
+    "expected": [false]
+}

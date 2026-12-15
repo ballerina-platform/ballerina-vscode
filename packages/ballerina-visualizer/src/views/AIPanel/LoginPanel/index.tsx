@@ -20,6 +20,7 @@ import styled from "@emotion/styled";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AIMachineEventType } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import React from "react";
 import { Banner } from "../../../components/Banner";
@@ -282,6 +283,7 @@ const InstallButton = styled.button`
 
 const LoginPanel: React.FC = () => {
     const { rpcClient } = useRpcContext();
+    const cloud = useCloudName();
     const idleColors = useOrbColors("idle");
     const assistantName = useAssistantName();
     const tagline = useAssistantTagline();
@@ -348,7 +350,7 @@ const LoginPanel: React.FC = () => {
                     <>
                         <WSO2LoginButton onClick={handleCopilotLogin}>
                             <Icon name="bi-wso2" sx={{ width: 22, height: 22 }} iconSx={{ fontSize: "22px", color: ThemeColors.ON_PRIMARY }} />
-                            Login using your WSO2 Cloud account
+                            Login using your {cloud} account
                         </WSO2LoginButton>
                         <RecommendedBadge>
                             Recommended • Managed authentication • No API keys required
@@ -415,11 +417,11 @@ const LoginPanel: React.FC = () => {
                     AI-generated content may contain mistakes. Always review generated changes.
                 </FooterDisclaimer>
                 <FooterLinks>
-                    <FooterLink href="https://wso2.com/licenses/wso2-ai-services-terms-of-use/" target="_blank" rel="noopener noreferrer">
+                    <FooterLink href="https://choreolabs.com/licenses/choreolabs-ai-services-terms-of-use/" target="_blank" rel="noopener noreferrer">
                         Terms of Use
                     </FooterLink>
                     <FooterDivider>|</FooterDivider>
-                    <FooterLink href="https://wso2.com/privacy-policy/" target="_blank" rel="noopener noreferrer">
+                    <FooterLink href="https://choreolabs.com/privacy-policy" target="_blank" rel="noopener noreferrer">
                         Data Handling &amp; Privacy
                     </FooterLink>
                 </FooterLinks>

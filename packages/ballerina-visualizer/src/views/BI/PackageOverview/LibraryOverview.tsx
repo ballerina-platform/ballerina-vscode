@@ -29,6 +29,7 @@ import {
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { glyphScaleSx } from "../components/glyphScale";
 import styled from "@emotion/styled";
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -520,7 +521,7 @@ const SECTIONS: SectionConfig[] = [
     {
         key: DIRECTORY_MAP.CONFIGURABLE,
         title: "Configurations",
-        icon: "bi-config",
+        icon: "configurable-icon",
         description: "Configurable values defined in your library.",
         addLabel: "Add a Configuration",
         addTooltip: "Add New Configuration",
@@ -589,7 +590,7 @@ function SectionIcon({ section, size = 24 }: { section: SectionConfig; size?: nu
             name={section.icon}
             isCodicon={section.isCodicon}
             sx={{ width: iconSize, height: iconSize, display: "flex", alignItems: "center", justifyContent: "center" }}
-            iconSx={{ fontSize: iconSize }}
+            iconSx={{ fontSize: iconSize, ...glyphScaleSx(section.icon) }}
         />
     );
 }
@@ -706,7 +707,7 @@ export function LibraryOverview({ projectStructure, isNPSupported, projectPath, 
         } else if (key === DIRECTORY_MAP.TYPE) {
             rpcClient.getVisualizerRpcClient().openView({
                 type: EVENT_TYPE.OPEN_VIEW,
-                location: { view: MACHINE_VIEW.TypeDiagram, addType: true },
+                location: { view: MACHINE_VIEW.TypeDiagram, addType: true, addTypeRequestId: Date.now() },
             });
         } else if (key === DIRECTORY_MAP.FUNCTION) {
             rpcClient.getVisualizerRpcClient().openView({
