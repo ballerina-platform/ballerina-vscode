@@ -16,10 +16,12 @@
  * under the License.
  */
 
-import React, { cloneElement, createContext, isValidElement, ReactNode, ReactElement, useEffect, useState } from "react";
+import React, { cloneElement, createContext, isValidElement, ReactNode, ReactElement, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styled from "@emotion/styled";
 import { Icon, Divider, ThemeColors, Typography, Tooltip, Button } from "@wso2/ui-toolkit";
+import { MinimizeIcon } from "@wso2/ballerina-side-panel/lib/components/editors/MultiModeExpressionEditor/ChipExpressionEditor/components/FloatingButtonIcons";
+import { HeaderButton } from "@wso2/ballerina-side-panel";
 import { useVisualizerContext } from "../../Context";
 
 export const MODAL_BACKDROP =
@@ -30,12 +32,14 @@ export type DynamicModalProps = {
     onClose?: () => void;
     title: string;
     anchorRef: React.RefObject<HTMLDivElement>;
-    width?: number;
-    height?: number;
+    /** In pixels, or any CSS length such as "80vh". */
+    width?: number | string;
+    height?: number | string;
     openState: boolean;
     setOpenState: (state: boolean) => void;
     sx?: any;
     closeOnBackdropClick?: boolean;
+    /** "minimize": the dialog stands in for a field's expanded editor, and takes that editor's header. */
     closeButtonIcon?: "close" | "minimize";
 };
 
@@ -53,9 +57,13 @@ const ModalContainer = styled.div<{ sx?: any }>`
 `;
 
 
-const ModalBox = styled.div<{ width?: number; height?: number }>`
-  width: ${({ width }: { width: number }) => (width ? `${width}px` : 'auto')};
-  height: ${({ height }: { height: number }) => (height ? `${height}px` : 'auto')};
+const cssLength = (length?: number | string) => typeof length === "number" ? `${length}px` : length || "auto";
+
+type ModalBoxProps = { width?: number | string; height?: number | string; editor?: boolean };
+
+const ModalBox = styled.div<ModalBoxProps>`
+  width: ${({ width }: ModalBoxProps) => cssLength(width)};
+  height: ${({ height }: ModalBoxProps) => cssLength(height)};
   max-width: 90vw;
   max-height: 90vh;
   position: relative;
@@ -63,7 +71,7 @@ const ModalBox = styled.div<{ width?: number; height?: number }>`
   flex-direction: column;
   overflow: hidden;
   /* The expanded editor's insets and corners, so every modal reads the same. */
-  padding: 20px 24px 24px;
+  padding: ${({ editor }: ModalBoxProps) => editor ? "8px" : "20px 24px 24px"};
   border-radius: var(--vscode-cornerRadius-xLarge, 12px);
   background-color: ${ThemeColors.SURFACE_DIM};
   box-shadow: 0 3px 8px rgb(0 0 0 / 0.2);
@@ -87,10 +95,29 @@ const InvisibleButton = styled.button`
 `;
 
 
-const ModalHeaderSection = styled.header`
+const ModalHeaderSection = styled.header<{ editor?: boolean }>`
     display: flex;
     align-items: center;
     justify-content: space-between;
+    /* As the expanded editor's: the minimize glyph is inset 7px in its box, so 9px lines its edge up with the content's. */
+    padding: ${({ editor }: { editor?: boolean }) => editor ? "0 9px 0 16px" : "0"};
+    margin-bottom: ${({ editor }: { editor?: boolean }) => editor ? "4px" : "0"};
+`;
+
+const EditorTitle = styled.div`
+    margin: 12px 0;
+    h3 {
+        margin: 0;
+        font-family: GilmerRegular;
+    }
+`;
+
+const EditorBody = styled.div`
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 16px 16px;
 `;
 
 export const CloseButton = styled(Button)`
@@ -108,6 +135,9 @@ export const ModalHeaderSlot = createContext<HTMLElement | null>(null);
 
 type TriggerProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode };
 const Trigger: React.FC<TriggerProps> = (props) => <InvisibleButton {...props}>{props.children}</InvisibleButton>;
+
+// Editor dialogs can open over one another; Escape minimizes the top one.
+const openEditors: object[] = [];
 
 const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = ({
     children,
@@ -162,11 +192,32 @@ const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = 
 
     const targetEl = document.getElementById("visualizer-container");
 
-    // Map closeButtonIcon prop to actual icon names and tooltip text
-    const iconName = closeButtonIcon === "minimize" ? "bi-minimize-modal" : "bi-close";
-    const tooltipText = closeButtonIcon === "minimize" 
-        ? "Minimize to return to the form" 
-        : "Close";
+    // A dialog that minimizes back to its form stands in for a field's expanded editor, so it takes that editor's header.
+    const editor = closeButtonIcon === "minimize";
+
+    // As an expanded editor does, Escape minimizes it, unless a control inside used that Escape (a list, completions).
+    const boxRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef(handleClose);
+    closeRef.current = handleClose;
+    useEffect(() => {
+        if (!editor || !openState) {
+            return;
+        }
+        const token = {};
+        openEditors.push(token);
+        const onKeyDown = (e: KeyboardEvent) => {
+            const inside = e.target === document.body || !!boxRef.current?.contains(e.target as Node);
+            if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing && inside && openEditors[openEditors.length - 1] === token) {
+                e.preventDefault();
+                closeRef.current();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            openEditors.splice(openEditors.indexOf(token), 1);
+        };
+    }, [editor, openState]);
 
     return (
         <>
@@ -178,22 +229,34 @@ const DynamicModal: React.FC<DynamicModalProps> & { Trigger: typeof Trigger } = 
                     sx={sx}
                     onClick={handleBackdropClick}
                 >
-                    <ModalBox width={width} height={height} role="dialog" aria-modal="true">
-                        <ModalHeaderSection>
-                            <Typography variant="h2" sx={{ margin: 0 }}>
-                                {title}
-                            </Typography>
+                    <ModalBox ref={boxRef} width={width} height={height} editor={editor} role="dialog" aria-modal="true">
+                        <ModalHeaderSection editor={editor}>
+                            {editor ? (
+                                <EditorTitle><Typography variant="h3">{title}</Typography></EditorTitle>
+                            ) : (
+                                <Typography variant="h2" sx={{ margin: 0 }}>
+                                    {title}
+                                </Typography>
+                            )}
                             <HeaderEnd>
                                 <div ref={setHeaderSlot} style={{ display: "contents" }} />
-                                <Tooltip content={tooltipText} position="bottom">
-                                    <CloseButton appearance="icon" onClick={handleClose}>
-                                        <Icon name={iconName} sx={{fontSize: "16px", width: "16px"}}/>
-                                    </CloseButton>
-                                </Tooltip>
+                                {editor ? (
+                                    <HeaderButton type="button" title="Minimize" aria-label="Minimize" onClick={handleClose}>
+                                        <MinimizeIcon />
+                                    </HeaderButton>
+                                ) : (
+                                    <Tooltip content="Close" position="bottom">
+                                        <CloseButton appearance="icon" onClick={handleClose}>
+                                            <Icon name="bi-close" sx={{fontSize: "16px", width: "16px"}}/>
+                                        </CloseButton>
+                                    </Tooltip>
+                                )}
                             </HeaderEnd>
                         </ModalHeaderSection>
-                        <Divider />
-                        <ModalHeaderSlot.Provider value={headerSlot}>{content}</ModalHeaderSlot.Provider>
+                        {!editor && <Divider />}
+                        <ModalHeaderSlot.Provider value={headerSlot}>
+                            {editor ? <EditorBody>{content}</EditorBody> : content}
+                        </ModalHeaderSlot.Provider>
                     </ModalBox>
                 </ModalContainer>,
                 targetEl

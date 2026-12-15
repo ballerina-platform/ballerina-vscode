@@ -19,11 +19,11 @@
 import type { TypeField } from "@wso2/ballerina-core";
 
 /**
- * Whether a union holds an expression of its own, with no member picked. RecordValueGenerator's generateUnionValue
- * writes a union's own value before any member's, so the tree and the form both treat such a union as that
- * expression: they pick no member for it and show no member's fields, whose edits it would ignore.
+ * Whether a union or record holds an expression of its own, with no member or field picked. RecordValueGenerator
+ * writes such a value before any member's or field's, so the tree and the form both treat it as that expression:
+ * they pick no member for it and show no member's fields, whose edits it would ignore.
  */
 export function holdsOwnExpression(union: TypeField): boolean {
     return typeof union.value === "string" && union.value.trim() !== ""
-        && !(union.members ?? []).some((member) => member.selected);
+        && !(union.members ?? union.fields ?? []).some((member) => member.selected);
 }

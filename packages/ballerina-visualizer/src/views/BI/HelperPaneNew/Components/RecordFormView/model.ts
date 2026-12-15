@@ -42,21 +42,35 @@ export type FieldKind =
     | "record"
     /** An array: a list of items. */
     | "array"
+    /** An `ai:Prompt`: written as a prompt, or as an expression. */
+    | "prompt"
+    /** An `ai:ModelProvider`: one of the project's model providers, or an expression. */
+    | "modelProvider"
     /** Anything else: written as an expression. */
     | "expression";
+
+// Types of `ballerina/ai` with editors of their own, as the agent's forms have.
+const AI_FIELD_KINDS: Record<string, FieldKind> = { Prompt: "prompt", ModelProvider: "modelProvider" };
+
+const aiFieldKind = (field: TypeField): FieldKind | undefined =>
+    field.typeInfo?.orgName === "ballerina" && field.typeInfo?.moduleName === "ai"
+        ? AI_FIELD_KINDS[field.typeInfo.name] : undefined;
 
 /** The input a primitive field's literal mode uses; each pairs with Expression in the mode switch. */
 export type LiteralMode = "Text" | "Number" | "Boolean";
 
+// `int:Signed8` and `string:Char` take the literals of the type they narrow.
+const baseTypeName = (typeName: string) => typeName.replace(/^(int|string):\w+$/, "$1");
+
 export function isPrimitiveTypeName(typeName: string | undefined): typeName is PrimitiveTypeName {
-    return !!typeName && (PRIMITIVE_TYPE_NAMES as readonly string[]).includes(typeName);
+    return !!typeName && (PRIMITIVE_TYPE_NAMES as readonly string[]).includes(baseTypeName(typeName));
 }
 
 export function literalModeOf(typeName: PrimitiveTypeName): LiteralMode {
     if (typeName === "boolean") {
         return "Boolean";
     }
-    return NUMERIC_TYPE_NAMES.has(typeName) ? "Number" : "Text";
+    return NUMERIC_TYPE_NAMES.has(baseTypeName(typeName)) ? "Number" : "Text";
 }
 
 /** A union member that names a constant (`"AUTO"`), not a type: it has no fields and no type of its own. */
@@ -67,10 +81,52 @@ function isConstantMember(member: TypeField): boolean {
             "object", "error", "xml", "table", "stream", "nil", "()"].includes(member.typeName);
 }
 
+/** What the form calls nil `()`: a value left out of a field that must name one. */
+export const NIL_LABEL = "None";
+
+export const isNil = (field: TypeField | undefined) => field?.typeName === "()";
+
+/** Whether a union can hold nil beside its other members. */
+export const takesNil = (field: TypeField) => field.typeName === "union" && (field.members ?? []).some(isNil);
+
+/**
+ * A union that takes nil, as the form shows it. Left out, a field that may be left out, or has a default, is nil
+ * already, so it offers no None. Nil it holds in source stays None picked: the language server sends no default, and
+ * one that isn't nil would replace it if the field were left out. A `()` read from source is the nil member picked.
+ */
+export function normalizeNil(field: TypeField): TypeField {
+    if (!takesNil(field)) {
+        return field;
+    }
+    const value = typeof field.value === "string" ? field.value.trim() : "";
+    const nilPicked = value === "()" || field.members.some((member) => isNil(member) && member.selected);
+    if ((field.optional || field.defaultable) && !nilPicked) {
+        return { ...field, members: field.members.filter((member) => !isNil(member)) };
+    }
+    return value === "()"
+        ? { ...field, value: "", members: field.members.map((member) => ({ ...member, selected: isNil(member) })) }
+        : field;
+}
+
 /** The member a union's value comes from: the selected one, else the one the editor would show first. */
 export function selectedUnionMember(union: TypeField): TypeField | undefined {
     const members = union.members ?? [];
-    return members.find((member) => member.selected) ?? members[0];
+    return members.find((member) => member.selected)
+        ?? members.find((member) => member.typeName !== "()") ?? members[0];
+}
+
+/** The member whose editor a union shows: the picked one, or with nil picked, the first that holds a value. */
+export function valueMember(union: TypeField): TypeField {
+    const picked = resolveUnion(union);
+    return isNil(picked) ? (union.members ?? []).find((member) => !isNil(member)) ?? picked : picked;
+}
+
+/** Picks nil for a union whose value was emptied, else the member its value is typed as. */
+export function pickValueMember(union: TypeField, empty: boolean): void {
+    const target = empty ? union.members.find(isNil) : valueMember(union);
+    union.members.forEach((member) => {
+        member.selected = member === target;
+    });
 }
 
 /**
@@ -79,16 +135,20 @@ export function selectedUnionMember(union: TypeField): TypeField | undefined {
  */
 export function resolveUnion(union: TypeField): TypeField {
     const members = union.members ?? [];
-    if (members.length > 0 && members.every(isConstantMember)) {
+    if (members.length > 0 && members.every((member) => isConstantMember(member) || member.typeName === "()")) {
         return union;
     }
     return selectedUnionMember(union) ?? union;
 }
 
 export function fieldKind(field: TypeField): FieldKind {
+    const aiKind = aiFieldKind(field);
+    if (aiKind) {
+        return aiKind;
+    }
     switch (field.typeName) {
         case "record":
-            return "record";
+            return holdsOwnExpression(field) ? "expression" : "record";
         case "enum":
             return "choice";
         case "array":
@@ -98,15 +158,23 @@ export function fieldKind(field: TypeField): FieldKind {
             if (resolved === field) {
                 return "choice";
             }
-            const memberKind = fieldKind(resolved);
+            // () picked for an optional record keeps the record's section, to pick the record again from the form.
+            if (resolved.typeName === "()" && field.members.some((member) => member.typeName === "record")) {
+                return "record";
+            }
+            const memberKind = fieldKind(valueMember(field));
+            // With nil picked, a simple value's or a choice's editor stays: emptying it, or picking None, is nil.
+            if (isNil(resolved)) {
+                return memberKind === "primitive" || memberKind === "choice" ? memberKind : "expression";
+            }
             // A union of records that holds an expression of its own, with no member chosen, is that expression:
             // generateUnionValue writes it before any member, so edits to a member's fields would be lost.
             if (memberKind === "record" && holdsOwnExpression(field)) {
                 return "expression";
             }
             // A union's own value carries an expression or a literal (RecordValueGenerator writes it when
-            // the union is selected); a nested choice or array under a union is left to the tree.
-            return memberKind === "record" || memberKind === "primitive" ? memberKind : "expression";
+            // the union is selected); a nested choice under a union is left to the tree.
+            return ["record", "primitive", "array", "choice"].includes(memberKind) ? memberKind : "expression";
         }
         default:
             return isPrimitiveTypeName(field.typeName) ? "primitive" : "expression";
@@ -143,10 +211,8 @@ export function setChoiceValue(field: TypeField, name: string): void {
     for (const member of field.members ?? []) {
         member.selected = member.typeName === name;
     }
-    if (field.typeName === "union") {
-        // A literal left from an expression would win over the member (generateUnionValue reads `value` first).
-        field.value = "";
-    }
+    // A literal left from an expression would win over the member (the generator reads `value` first).
+    field.value = "";
 }
 
 /** The type a field's chip shows: `string`, `ProxyConfig`, `string[]`, `HttpVersion`. */
@@ -161,11 +227,39 @@ export function typeLabel(field: TypeField | undefined): string {
         case "enum":
             return field.typeInfo?.name ?? field.typeName;
         case "union":
-            return field.typeInfo?.name
-                ?? (field.members ?? []).map((member) => member.typeInfo?.name ?? member.typeName).join("|");
+            // Nil is offered as None where it can be picked, so the type names what else the field holds.
+            return field.typeInfo?.name ?? (field.members ?? []).filter((member) => !isNil(member)).map(typeLabel).join("|");
         default:
             return field.typeInfo?.name ?? field.typeName;
     }
+}
+
+const DECLARABLE_TYPE_NAMES = new Set<string>([...PRIMITIVE_TYPE_NAMES, "json", "anydata", "xml", "()"]);
+
+/**
+ * The type a field's value is checked against, as the expression check declares it: built-ins, named types
+ * (recording in `imports` the module each prefix needs), and arrays and unions of them. Undefined for anything else.
+ */
+export function declaredType(field: TypeField, imports: Record<string, string>, ownModule?: string): string | undefined {
+    const info = field.typeInfo;
+    if (DECLARABLE_TYPE_NAMES.has(field.typeName)) {
+        return field.typeName;
+    }
+    // A type of the project's own module is named bare: a module can't import itself.
+    if (info?.name && `${info.orgName}/${info.moduleName}` === ownModule) {
+        return info.name;
+    }
+    if (info?.name && info.orgName && info.moduleName) {
+        const prefix = info.moduleName.split(".").pop();
+        imports[prefix] = `${info.orgName}/${info.moduleName}${info.version ? `:${info.version}` : ""}`;
+        return `${prefix}:${info.name}`;
+    }
+    if (field.typeName === "array") {
+        const member = field.memberType && declaredType(field.memberType, imports, ownModule);
+        return member && (member.includes("|") ? `(${member})[]` : `${member}[]`);
+    }
+    const members = field.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports, ownModule)) : [];
+    return members.length && members.every(Boolean) ? members.join("|") : undefined;
 }
 
 /** Whether a field must be given: neither optional (`field?`) nor defaultable (`field = default`). */
@@ -256,17 +350,18 @@ const INT_LITERAL = /^-?(?:0|[1-9][0-9]*)$/;
 const INT_MIN = BigInt("-9223372036854775808");
 const INT_MAX = BigInt("9223372036854775807");
 // Its whole part is written without leading zeros, as Ballerina requires: 0.5 and .5, not 007.5.
-const DECIMAL_LITERAL = /^-?(?:(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+const DECIMAL_LITERAL = /^-?(?:(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[dDfF]?$/;
 
 /** Whether text is a number literal of the type; a `float` or `decimal` takes an integer too. */
 export function isNumberLiteral(text: string, typeName: PrimitiveTypeName): boolean {
     const trimmed = text.trim();
-    if (typeName === "int" || typeName === "byte") {
+    const base = baseTypeName(typeName);
+    if (base === "int" || base === "byte") {
         if (!INT_LITERAL.test(trimmed)) {
             return false;
         }
         // An int is signed 64-bit: compared exactly, as a Number rounds at that size.
-        return typeName === "int"
+        return base === "int"
             ? BigInt(trimmed) >= INT_MIN && BigInt(trimmed) <= INT_MAX
             : Number(trimmed) >= 0 && Number(trimmed) <= 255;
     }

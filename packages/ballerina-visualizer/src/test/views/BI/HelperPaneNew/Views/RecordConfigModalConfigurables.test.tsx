@@ -57,6 +57,9 @@ jest.mock("@wso2/ui-toolkit", () => ({
     ErrorBanner: ({ errorMsg }: any) => <span>{errorMsg}</span>,
     ProgressRing: () => <span data-testid="progress-ring" />,
     Dropdown: (): null => null,
+    SearchBox: ({ value, onChange, placeholder }: any) => (
+        <input placeholder={placeholder} value={value ?? ""} onChange={(event) => onChange(event.target.value)} />
+    ),
     TextField: ({ id, value, onTextChange }: any) => (
         <input data-testid={id} value={value ?? ""} onChange={(event) => onTextChange(event.target.value)} />
     ),
@@ -80,6 +83,19 @@ jest.mock("@vscode/webview-ui-toolkit/react", () => ({
 
 jest.mock("@wso2/ballerina-side-panel", () => {
     const React = jest.requireActual("react");
+    // Text mode's config, without CodeMirror's ES modules: a string literal or template shows as its text.
+    class StringTemplateEditorConfig {
+        getIsValueCompatible(value: string) {
+            return !value || /^("(?:[^"\\]|\\.)*"|string `[^`]*`)$/.test(value.trim());
+        }
+        serializeValue(value: string) {
+            const trimmed = value.trim();
+            return trimmed.startsWith("string `") ? trimmed.slice(8, -1) : trimmed.startsWith("\"") ? JSON.parse(trimmed) : value;
+        }
+        deserializeValue(text: string) {
+            return text ? `string \`${text}\`` : text;
+        }
+    }
     return {
         __esModule: true,
         ...jest.requireActual("../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
@@ -88,12 +104,17 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         // The Copilot assist around the code view's editor, which these tests leave closed.
         FieldAssistContext: React.createContext(null),
         DialogFieldAssist: ({ children }: any) => <>{children}</>,
-        // The code view's editor, as a text box the test types code into.
-        ChipExpressionEditorComponent: ({ value, onChange }: any) => (
+        // A text field's editor as an input of its text; the code view's editor as a text box the test types code into.
+        ChipExpressionEditorComponent: ({ value, onChange, configuration }: any) => configuration instanceof StringTemplateEditorConfig ? (
+            <input value={configuration.serializeValue(value ?? "")}
+                onChange={(event) => onChange(configuration.deserializeValue(event.target.value), 0)} />
+        ) : (
             <textarea data-testid="code-editor" value={value ?? ""} onChange={(event) => onChange(event.target.value, 0)} />
         ),
         ExpandedEditor: (): null => null,
+        HeaderButton: ({ active, ...props }: any) => <button {...props} />,
         RecordConfigExpressionEditorConfig: class { },
+        StringTemplateEditorConfig,
         getPropertyFromFormField: () => ({}),
         TypeChip: ({ label }: any) => <span>{label}</span>,
         ModeToggle: ({ secondary, onChange, testId }: any) => (
@@ -110,6 +131,10 @@ jest.mock("@wso2/ballerina-side-panel", () => {
     };
 });
 
+jest.mock(
+    "@wso2/ballerina-side-panel/lib/components/editors/MultiModeExpressionEditor/ChipExpressionEditor/components/FloatingButtonIcons",
+    () => ({ __esModule: true, MinimizeIcon: (): null => null })
+);
 jest.mock(
     "@wso2/ballerina-side-panel/lib/components/editors/MultiModeExpressionEditor/ChipExpressionEditor/ChipExpressionDefaultConfig",
     () => ({ __esModule: true, ChipExpressionEditorDefaultConfiguration: class { } })
@@ -214,7 +239,7 @@ function languageServerPreview(recordValue: string, choices: ConnectionConfigura
     const configurables = PATHS.flatMap((path): ConnectionConfigurablePreview[] => {
         const value = values[path];
         // An empty value, and one Config.toml can't hold (a bell), stay in source, with no configurable.
-        if (value === "" || value.includes("\\u{7")) {
+        if (value === "" || value.includes("\\u{7") || value.includes("\u0007")) {
             shown[path] = value;
             return [];
         }
@@ -334,6 +359,7 @@ describe.each([
     });
 
     const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    const fieldInput = (path: string) => byTestId(`record-form-${path}`)?.querySelector("input") as HTMLInputElement;
     const button = (label: string) => Array.from(container.querySelectorAll("button"))
         .find((element) => element.textContent === label || element.getAttribute("aria-label") === label)!;
 
@@ -348,7 +374,7 @@ describe.each([
     };
 
     it("gives the parent a value typed just before the modal closes", async () => {
-        const input = byTestId("record-form-baseUrl") as HTMLInputElement;
+        const input = fieldInput("baseUrl");
         act(() => {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://closing");
             input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -374,7 +400,7 @@ describe.each([
             },
         });
         try {
-            const input = byTestId("record-form-baseUrl") as HTMLInputElement;
+            const input = fieldInput("baseUrl");
             act(() => {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://failed");
                 input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -394,7 +420,7 @@ describe.each([
 
     it("gives the parent an edit typed while an earlier one's source was generated, when the modal closes", async () => {
         const typeUrl = (url: string) => {
-            const input = byTestId("record-form-baseUrl") as HTMLInputElement;
+            const input = fieldInput("baseUrl");
             act(() => {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, url);
                 input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -429,6 +455,31 @@ describe.each([
         }
     });
 
+    // Without the module, the language server cannot import it to find a union member the value must name.
+    it("writes the source of a record opened from its value with the module of its type", async () => {
+        const original = rpcClient.getBIDiagramRpcClient;
+        const requests: { codedata?: object }[] = [];
+        rpcClient.getBIDiagramRpcClient = () => ({
+            ...original(),
+            getRecordSource: (request: { type: TypeField; codedata?: object }) => {
+                requests.push(request);
+                return original().getRecordSource(request);
+            },
+        });
+        try {
+            const input = fieldInput("baseUrl");
+            act(() => {
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://edited");
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => { jest.advanceTimersByTime(500); });
+            await flush();
+            expect(requests.at(-1)?.codedata).toMatchObject({ org: "ballerinax", module: "salesforce", version: "8.0.0" });
+        } finally {
+            rpcClient.getBIDiagramRpcClient = original;
+        }
+    });
+
     const typeCode = (code: string) => {
         const editor = byTestId("code-editor") as HTMLTextAreaElement;
         act(() => {
@@ -452,14 +503,14 @@ describe.each([
         };
         openModal(SOURCE);
         await flush();
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         typeCode("{baseUrl: \"https://code\", auth: {token: \"t\"}}");
         // The form waits for the opening preview, which answers only now, about the model the code replaced.
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
         await act(async () => { release(); });
         await flush();
-        expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://code");
+        expect(fieldInput("baseUrl").value).toBe("https://code");
     });
 
     it("brings code into the form's model in a form that checks no diagnostics", async () => {
@@ -467,21 +518,21 @@ describe.each([
         root = createRoot(container);
         openModal(SOURCE, false);
         await flush();
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         typeCode("{baseUrl: \"https://code\", auth: {token: salesforceClientAuthToken1}}");
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
-        expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://code");
+        expect(fieldInput("baseUrl").value).toBe("https://code");
     });
 
     it("stays on code with errors rather than show the form on the model it can't become", async () => {
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         const start = { line: 0, character: 0 };
         DIAGNOSTICS = [{ range: { start, end: start }, severity: 1, message: "missing value" }];
         typeCode("{baseUrl: , auth: {token: salesforceClientAuthToken1}}");
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
-        expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("true");
+        expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("true");
         expect(byTestId("record-form-skeleton")).toBeNull();
     });
 
@@ -498,51 +549,51 @@ describe.each([
             },
         });
         try {
-            act(() => byTestId("record-view-switch-secondary")!.click());
+            act(() => byTestId("record-view-switch")!.click());
             typeCode("{baseUrl: \"https://retry\", auth: {token: salesforceClientAuthToken1}}");
-            act(() => byTestId("record-view-switch-primary")!.click());
+            act(() => byTestId("record-view-switch")!.click());
             await flush();
-            expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("true");
+            expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("true");
 
             fail = false;
-            act(() => byTestId("record-view-switch-primary")!.click());
+            act(() => byTestId("record-view-switch")!.click());
             await flush();
-            expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("false");
-            expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://retry");
+            expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("false");
+            expect(fieldInput("baseUrl").value).toBe("https://retry");
         } finally {
             rpcClient.getBIDiagramRpcClient = original;
         }
     });
 
     it("shows the form once code reaches the model, though its own diagnostics request was dropped", async () => {
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         answerEveryDiagnosticsRequest = false;
         typeCode("{baseUrl: \"https://typed\", auth: {token: salesforceClientAuthToken1}}");
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         expect(byTestId("record-form-skeleton")).not.toBeNull();
         // The display's request for the same code comes later and replaces the sync's, which never answers.
         await act(async () => { jest.advanceTimersByTime(300); });
         await act(async () => { lastDiagnosticsRequest!(); });
         await flush();
         expect(byTestId("record-form-skeleton")).toBeNull();
-        expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("false");
-        expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://typed");
+        expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("false");
+        expect(fieldInput("baseUrl").value).toBe("https://typed");
     });
 
     it("stays on code whose diagnostics never come, and tries again on the next switch", async () => {
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         answerEveryDiagnosticsRequest = false;
         typeCode("{baseUrl: \"https://typed\", auth: {token: salesforceClientAuthToken1}}");
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await act(async () => { jest.advanceTimersByTime(5000); });
         await flush();
-        expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("true");
+        expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("true");
 
         answerEveryDiagnosticsRequest = true;
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
-        expect(byTestId("record-view-switch")?.getAttribute("data-secondary")).toBe("false");
-        expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://typed");
+        expect(byTestId("record-view-switch")?.getAttribute("aria-pressed")).toBe("false");
+        expect(fieldInput("baseUrl").value).toBe("https://typed");
     });
 
     it("keeps code typed while the form's last edit was still being written", async () => {
@@ -561,13 +612,13 @@ describe.each([
             },
         });
         try {
-            const input = byTestId("record-form-baseUrl") as HTMLInputElement;
+            const input = fieldInput("baseUrl");
             act(() => {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://form");
                 input.dispatchEvent(new Event("input", { bubbles: true }));
             });
             // Switching writes the form's edit; the user types code before that write answers.
-            act(() => byTestId("record-view-switch-secondary")!.click());
+            act(() => byTestId("record-view-switch")!.click());
             typeCode("{baseUrl: \"https://code\", auth: {token: salesforceClientAuthToken1}}");
             await act(async () => { releaseFirst!(); });
             await flush();
@@ -582,8 +633,8 @@ describe.each([
     it("opens on the configurables the record uses, with their values", () => {
         expect(byTestId("record-form-configurable-name-auth.token")?.textContent).toBe("salesforceClientAuthToken1");
         expect(byTestId("record-form-configurable-name-baseUrl")?.textContent).toBe("salesforceClientBaseUrl1");
-        expect((byTestId("record-form-auth.token") as HTMLInputElement).value).toBe("12345");
-        expect((byTestId("record-form-baseUrl") as HTMLInputElement).value).toBe("https://sss.com");
+        expect(fieldInput("auth.token").value).toBe("12345");
+        expect(fieldInput("baseUrl").value).toBe("https://sss.com");
     });
 
     it("shows the configurables' names in the code view, and each name's value beside it", async () => {
@@ -592,7 +643,7 @@ describe.each([
             await act(async () => { jest.advanceTimersByTime(500); });
             await flush();
         }
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
         expect((byTestId("code-editor") as HTMLTextAreaElement).value)
             .toBe("{baseUrl: salesforceClientBaseUrl1, auth: {token: salesforceClientAuthToken1}}");
@@ -609,7 +660,7 @@ describe.each([
         }
         // Unchecked, then straight to the code view, before the next preview answers.
         act(() => byTestId("record-form-configurable-toggle-baseUrl")!.click());
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         const code = (byTestId("code-editor") as HTMLTextAreaElement).value;
         expect(code).toContain("\"https://sss.com\"");
         expect(code).not.toContain("salesforceClientBaseUrl1");
@@ -630,15 +681,15 @@ describe.each([
         };
         await settle();
         expect((byTestId("record-form-configurable-toggle-baseUrl") as HTMLInputElement).checked).toBe(false);
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         expect((byTestId("code-editor") as HTMLTextAreaElement).value)
             .toBe("{baseUrl: \"https://lit\", auth: {token: salesforceClientAuthToken1}}");
 
-        act(() => byTestId("record-view-switch-primary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         await flush();
         act(() => byTestId("record-form-configurable-toggle-baseUrl")!.click());
         await settle();
-        act(() => byTestId("record-view-switch-secondary")!.click());
+        act(() => byTestId("record-view-switch")!.click());
         expect((byTestId("code-editor") as HTMLTextAreaElement).value)
             .toBe("{baseUrl: salesforceClientBaseUrl, auth: {token: salesforceClientAuthToken1}}");
         expect(sent).toEqual({ baseUrl: {}, "auth.token": { name: "salesforceClientAuthToken1", existing: true } });
@@ -657,7 +708,7 @@ describe.each([
     });
 
     const typeBaseUrl = async (text: string) => {
-        const input = byTestId("record-form-baseUrl") as HTMLInputElement;
+        const input = fieldInput("baseUrl");
         act(() => {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
             input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -673,6 +724,14 @@ describe.each([
         await typeBaseUrl("bell\u0007");
         expect(byTestId("record-form-configurable-baseUrl")).toBeNull();
         expect(byTestId("record-form-configurable-name-auth.token")?.textContent).toBe("salesforceClientAuthToken1");
+    });
+
+    it("keeps a field's line while a value typed into it waits for its preview", async () => {
+        await typeBaseUrl("");
+        // The preview of the typed value never answers, so the line rests on the empty value's preview alone.
+        support.preview = () => new Promise(() => undefined);
+        await typeBaseUrl("https://new");
+        expect(byTestId("record-form-configurable-baseUrl")).not.toBeNull();
     });
 
     it("keeps an empty required field's line checked, so it can be left out of Config.toml before typing", async () => {
