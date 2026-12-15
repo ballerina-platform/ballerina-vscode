@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { ReactNode, useMemo, useState } from "react";
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import styled from "@emotion/styled";
 import { ConfigVariable, getPrimaryInputType } from "@wso2/ballerina-core";
 import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
@@ -233,6 +233,19 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         }
         return false;
     }
+
+    // An edit's error was checked against the type it was typed for. When the source changes that type, the
+    // row shows the new check, so the view is told it too, or Save would go by the old one.
+    const checkedTypeRef = useRef<string>(type);
+    useEffect(() => {
+        if (checkedTypeRef.current === type) {
+            return;
+        }
+        checkedTypeRef.current = type;
+        if (isDirty && !isRecordType()) {
+            onValueChange(variable, pendingValue, validateTomlValue(pendingValue, type));
+        }
+    }, [type]);
 
     return (
         <Container id={`${String(variable?.properties?.variable?.value)}-variable`}>
