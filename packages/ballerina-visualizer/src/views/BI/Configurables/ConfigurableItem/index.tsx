@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import React, { ReactNode, useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { ConfigVariable, getPrimaryInputType } from "@wso2/ballerina-core";
 import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
@@ -118,8 +118,12 @@ interface ConfigurableItemProps {
     isSaving?: boolean;
     /** Bumped when pending edits are discarded, so the record editor reloads the stored value. */
     resetToken?: number;
-    /** Reports an edit: undefined value once it is back to the stored one; error is its validation message. */
-    onValueChange: (variable: ConfigVariable, value: string | undefined, error: string) => void;
+    /**
+     * Reports an edit: undefined value once it is back to the stored one; error is its validation message.
+     * isText says the value was typed as text and checked against the variable's type, so the view can check
+     * it again when that type changes; a record value is checked field by field instead.
+     */
+    onValueChange: (variable: ConfigVariable, value: string | undefined, error: string, isText?: boolean) => void;
     /** Reports while the record editor builds a value that is not staged yet, so Save can wait for it. */
     onBusyChange?: (variable: ConfigVariable, busy: boolean) => void;
     /** Reports why the record editor's fields are not what Save would write, '' once they are. */
@@ -180,7 +184,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
             return;
         }
         // Typing back the stored value leaves nothing to save.
-        onValueChange(variable, value === storedValue ? undefined : value, validateTomlValue(value, type));
+        onValueChange(variable, value === storedValue ? undefined : value, validateTomlValue(value, type), true);
     };
 
     const handleTextAreaChange = (text: string) => {
@@ -201,7 +205,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         if (value === currentValue) {
             return;
         }
-        onValueChange(variable, value === storedValue ? undefined : value, '');
+        onValueChange(variable, value === storedValue ? undefined : value, '', false);
     };
 
     const handleFormClose = () => {
@@ -234,18 +238,6 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         return false;
     }
 
-    // An edit's error was checked against the type it was typed for. When the source changes that type, the
-    // row shows the new check, so the view is told it too, or Save would go by the old one.
-    const checkedTypeRef = useRef<string>(type);
-    useEffect(() => {
-        if (checkedTypeRef.current === type) {
-            return;
-        }
-        checkedTypeRef.current = type;
-        if (isDirty && !isRecordType()) {
-            onValueChange(variable, pendingValue, validateTomlValue(pendingValue, type));
-        }
-    }, [type]);
 
     return (
         <Container id={`${String(variable?.properties?.variable?.value)}-variable`}>

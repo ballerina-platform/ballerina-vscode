@@ -123,16 +123,9 @@ describe("ConfigurableItem value box", () => {
         expect(stagedValues()).toEqual(['"hello"']);
     });
 
-    it("re-checks an unsaved value when the source changes the variable's type", async () => {
-        await render({ pendingValue: "256", variable: { properties: { ...variable.properties, type: { value: "int" } } } });
-        onValueChange.mockClear();
-        await render({ pendingValue: "256", variable: { properties: { ...variable.properties, type: { value: "int" } } } });
-        expect(onValueChange).not.toHaveBeenCalled(); // same type: nothing to re-check
-
-        await render({ pendingValue: "256", variable: { properties: { ...variable.properties, type: { value: "byte" } } } });
-        expect(onValueChange).toHaveBeenCalledTimes(1);
-        expect(onValueChange.mock.calls[0][1]).toBe("256");
-        expect(onValueChange.mock.calls[0][2]).not.toBe(""); // 256 is no byte
+    it("tells the view a typed value is text, so it can be checked again when the type changes", async () => {
+        await act(async () => textArea.onTextChange("hello"));
+        expect(onValueChange.mock.calls[0][3]).toBe(true);
     });
 
     it("stages an edit once when the box repeats it on leaving", async () => {

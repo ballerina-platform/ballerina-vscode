@@ -554,6 +554,38 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(prompt()).not.toBeNull();
     });
 
+    it("checks unsaved text values again when the source changes their type, rows out of view included", async () => {
+        const typed = (type: string): Fixture => ({
+            ...CONFIG_VARIABLES,
+            [INTEGRATION]: { "": CONFIG_VARIABLES[INTEGRATION][""].map(v => ({
+                ...v, properties: { ...v.properties, type: { value: type } },
+            })) },
+        } as Fixture);
+        const reload = () => act(async () => items.apiKey.onFormSubmit());
+        served = typed("int");
+        await reload();
+        await act(async () => items.apiKey.onValueChange(items.apiKey.variable, "256", "", true));
+        await search("no-such-variable"); // the row is out of view
+        expect(saveButton().disabled).toBe(false);
+
+        served = typed("byte");
+        await reload();
+        expect(saveButton().disabled).toBe(true); // 256 is no byte
+
+        served = typed("int");
+        await reload();
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("leaves a record value's check to its editor when the type changes", async () => {
+        await act(async () => items.apiKey.onValueChange(items.apiKey.variable, "{port:1}", "", false));
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": CONFIG_VARIABLES[INTEGRATION][""].map(v => ({
+            ...v, properties: { ...v.properties, type: { value: "int" } },
+        })) } } as Fixture;
+        await act(async () => items.apiKey.onFormSubmit());
+        expect(saveButton().disabled).toBe(false);
+    });
+
     it("keeps Save off while an edit is invalid", async () => {
         await edit("apiKey", "1x", "Not a valid value");
         expect(saveButton().disabled).toBe(true);

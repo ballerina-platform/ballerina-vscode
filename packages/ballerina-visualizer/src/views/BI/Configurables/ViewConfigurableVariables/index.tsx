@@ -25,6 +25,7 @@ import { AddForm } from "../AddConfigurableVariables";
 import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
+import { validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
@@ -126,6 +127,8 @@ interface PendingEdit {
     value: string;
     /** Validation message for the value; a pending edit with one blocks Save. */
     error: string;
+    /** Typed as text and checked against the variable's type, so checked again when that type changes. */
+    isText: boolean;
 }
 
 const variableName = (variable: ConfigVariable) => String(variable?.properties?.variable?.value ?? '');
@@ -375,7 +378,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setSelectedModule({ category, module });
     };
 
-    const handleValueChange = (category: string, module: string, variable: ConfigVariable, value: string | undefined, error: string) => {
+    const handleValueChange = (category: string, module: string, variable: ConfigVariable, value: string | undefined, error: string, isText = false) => {
         const name = variableName(variable);
         const key = pendingEditKey(category, module, name);
         // A new edit makes the last confirmation stale.
@@ -385,7 +388,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             if (value === undefined) {
                 delete next[key];
             } else {
-                next[key] = { category, module, name, value, error };
+                next[key] = { category, module, name, value, error, isText };
             }
             return next;
         });
@@ -420,6 +423,27 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             return next;
         });
     };
+
+    // An edit's error was checked against its variable's type when it was typed. When the source changes that
+    // type, every pending edit is checked again, also those of rows hidden by a search or another module.
+    useEffect(() => {
+        const activeVariables = isTestsContext ? testConfigVariables : configVariables;
+        setPendingEdits(prev => {
+            let next = prev;
+            Object.entries(prev).forEach(([key, edit]) => {
+                const variable = activeVariables?.[edit.category]?.[edit.module]?.find(v => variableName(v) === edit.name);
+                if (!edit.isText || !variable) {
+                    return;
+                }
+                const error = validateTomlValue(edit.value, String(variable.properties?.type?.value || ''));
+                if (error !== edit.error) {
+                    next = next === prev ? { ...prev } : next;
+                    next[key] = { ...edit, error };
+                }
+            });
+            return next;
+        });
+    }, [configVariables, testConfigVariables, isTestsContext]);
 
     const discardPendingEdits = () => {
         setPendingEdits({});
@@ -1204,8 +1228,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                     pendingValue={pendingEdits[pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))]?.value}
                                                                                     isSaving={isSaving}
                                                                                     resetToken={resetToken}
-                                                                                    onValueChange={(changed, value, error) =>
-                                                                                        handleValueChange(selectedModule.category, selectedModule.module, changed, value, error)}
+                                                                                    onValueChange={(changed, value, error, isText) =>
+                                                                                        handleValueChange(selectedModule.category, selectedModule.module, changed, value, error, isText)}
                                                                                     onBusyChange={(changed, busy) =>
                                                                                         handleBusyChange(selectedModule.category, selectedModule.module, changed, busy)}
                                                                                     onRecordErrorChange={(changed, error) =>
