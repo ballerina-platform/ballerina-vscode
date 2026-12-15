@@ -282,11 +282,17 @@ describe("ViewConfigurableVariables save changes", () => {
     let container: HTMLDivElement;
     let root: Root;
     let updateConfigVariablesV2: jest.Mock;
+    // What the language server returns; a test changes it to stand for an edit made elsewhere.
+    let served: Fixture;
 
     const mount = async () => {
         const client = {
             ...rpcClient,
-            getBIDiagramRpcClient: () => ({ ...rpcClient.getBIDiagramRpcClient(), updateConfigVariablesV2 }),
+            getBIDiagramRpcClient: () => ({
+                ...rpcClient.getBIDiagramRpcClient(),
+                getConfigVariablesV2: () => Promise.resolve({ configVariables: served }),
+                updateConfigVariablesV2,
+            }),
             OpenConfigTomlRequest: jest.fn(),
         };
         await act(async () => {
@@ -301,6 +307,7 @@ describe("ViewConfigurableVariables save changes", () => {
 
     beforeEach(async () => {
         updateConfigVariablesV2 = jest.fn().mockResolvedValue({});
+        served = CONFIG_VARIABLES;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -392,6 +399,28 @@ describe("ViewConfigurableVariables save changes", () => {
         await edit("apiKey", '"secret"');
         await click(saveButton());
         expect(saveButton().textContent).toBe("Save Changes (1)");
+    });
+
+    it("keeps an edit when its variable is renamed, and saves it under the new name", async () => {
+        await edit("apiKey", '"secret"');
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [{ properties: { variable: { value: "token" } } }] } };
+        await act(async () => items.apiKey.onFormSubmit("token"));
+
+        expect(items.token.pendingValue).toBe('"secret"');
+        await click(saveButton());
+        expect(updateConfigVariablesV2.mock.calls.map(([request]) => request.configVariable.properties.variable.value))
+            .toEqual(["token"]);
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+    });
+
+    it("does not confirm a save that wrote nothing", async () => {
+        await edit("apiKey", '"secret"');
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [] } }; // deleted elsewhere
+        await act(async () => items.apiKey.onFormSubmit());
+        await click(saveButton());
+
+        expect(updateConfigVariablesV2).not.toHaveBeenCalled();
+        expect(saveButton().textContent).toBe("Save Changes");
     });
 
     it("keeps Save off while an edit is invalid", async () => {

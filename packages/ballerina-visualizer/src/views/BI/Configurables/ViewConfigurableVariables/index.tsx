@@ -373,6 +373,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const valueKey = isTestsContext ? 'testConfigValue' : 'configValue';
         const savedKeys: string[] = [];
         const errors: string[] = [];
+        // Edits of a variable that is gone are dropped without a write; only writes earn the Saved confirmation.
+        let writtenCount = 0;
         setIsSaving(true);
         try {
             for (const [key, edit] of edits) {
@@ -399,6 +401,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         errors.push(response.errorMsg);
                     } else {
                         savedKeys.push(key);
+                        writtenCount++;
                     }
                 } catch (error) {
                     console.error(">>> Error saving config variable", error);
@@ -417,7 +420,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             });
             if (errors.length > 0) {
                 setErrorMessage(errors.join('\n'));
-            } else {
+            } else if (writtenCount > 0) {
                 showSavedConfirmation();
             }
             setIsSaving(false);
@@ -519,6 +522,24 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const handleFormClose = () => {
         setAddConfigVariableFormOpen(false);
+    };
+
+    // A rename keys the variable's pending edit by its new name, so the edit still shows and is saved.
+    const handleVariableEdited = (category: string, module: string, variable: ConfigVariable, savedName?: string) => {
+        const oldName = variableName(variable);
+        if (savedName && savedName !== oldName) {
+            const oldKey = pendingEditKey(category, module, oldName);
+            const newKey = pendingEditKey(category, module, savedName);
+            setPendingEdits(prev => {
+                if (!prev[oldKey]) {
+                    return prev;
+                }
+                const next = { ...prev, [newKey]: { ...prev[oldKey], name: savedName } };
+                delete next[oldKey];
+                return next;
+            });
+        }
+        void handleFormSubmit();
     };
 
     const handleFormSubmit = async () => {
@@ -1042,7 +1063,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                     onValueChange={(changed, value, error) =>
                                                                                         handleValueChange(selectedModule.category, selectedModule.module, changed, value, error)}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
-                                                                                    onFormSubmit={handleFormSubmit}
+                                                                                    onFormSubmit={(savedName) =>
+                                                                                        handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName)}
                                                                                 />
                                                                             ))
                                                                         ) : (

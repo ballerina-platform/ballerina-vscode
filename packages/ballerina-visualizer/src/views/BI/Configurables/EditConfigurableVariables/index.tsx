@@ -41,7 +41,8 @@ export interface ConfigFormProps {
     filename: string;
     packageName: string;
     moduleName: string;
-    onSubmit?: () => void;
+    /** Called once the form is submitted, with the variable's name as saved when the update succeeded. */
+    onSubmit?: (savedName?: string) => void;
 }
 
 export function EditForm(props: ConfigFormProps) {
@@ -66,13 +67,18 @@ export function EditForm(props: ConfigFormProps) {
             };
         }
 
+        let savedName: string | undefined;
         await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
             configFilePath: props.filename,
             configVariable: data,
             packageName: props.packageName,
             moduleName: props.moduleName,
+        }).then((response) => {
+            if (!response?.errorMsg) {
+                savedName = String(data?.properties?.variable?.value ?? '');
+            }
         }).finally(() => {
-            onSubmit();
+            onSubmit?.(savedName);
         });
         setIsSaving(false);
         onClose();

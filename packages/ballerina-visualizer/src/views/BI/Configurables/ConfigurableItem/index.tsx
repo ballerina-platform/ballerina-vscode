@@ -121,7 +121,8 @@ interface ConfigurableItemProps {
     /** Reports an edit: undefined value once it is back to the stored one; error is its validation message. */
     onValueChange: (variable: ConfigVariable, value: string | undefined, error: string) => void;
     onDeleteConfigVariable?: (index: number) => void;
-    onFormSubmit: () => void;
+    /** Called after the Edit form saved the variable, with its name as saved (it may have been renamed). */
+    onFormSubmit: (savedName?: string) => void;
 }
 
 export function ConfigurableItem(props: ConfigurableItemProps) {
@@ -398,7 +399,9 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     isOpen={isEditConfigVariableFormOpen}
                     onClose={handleFormClose}
                     onSubmit={onFormSubmit}
-                    variable={configVariable}
+                    // The stored variable, not the edited one: a rename writes the value it carries to Config.toml,
+                    // and a pending edit must only be written by Save Changes.
+                    variable={variable}
                     title={`Edit Configurable Variable`}
                     filename={props.fileName}
                     packageName={packageName}

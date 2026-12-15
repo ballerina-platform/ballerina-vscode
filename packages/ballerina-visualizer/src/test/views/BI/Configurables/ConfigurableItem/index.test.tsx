@@ -39,13 +39,18 @@ jest.mock("@wso2/ui-toolkit", () => ({
         textArea = props;
         return <textarea value={props.value} readOnly />;
     },
-    Button: ({ children }: any) => <button>{children}</button>,
+    Button: ({ children, onClick, tooltip }: any) => <button title={tooltip} onClick={onClick}>{children}</button>,
     Codicon: (): null => null,
 }));
 
 jest.mock("react-markdown", () => ({ __esModule: true, default: ({ children }: any) => <>{children}</> }));
 jest.mock("remark-breaks", () => ({ __esModule: true, default: (): null => null }));
-jest.mock("../../../../../views/BI/Configurables/EditConfigurableVariables", () => ({ __esModule: true, default: (): null => null }));
+// The Edit form records the variable it is given.
+let editFormVariable: any;
+jest.mock("../../../../../views/BI/Configurables/EditConfigurableVariables", () => ({
+    __esModule: true,
+    default: (props: any): null => { editFormVariable = props.variable; return null; },
+}));
 jest.mock("../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor", () => ({ __esModule: true, default: (): null => null }));
 
 import { TestRpcContext } from "../../../../rpcHarness";
@@ -134,6 +139,16 @@ describe("ConfigurableItem value box", () => {
         await render({ variable: stored, pendingValue: '"hello"' });
         await act(async () => textArea.onTextChange("hi"));
         expect(stagedValues()).toEqual([undefined]);
+    });
+
+    it("opens the Edit form on the stored value, so a rename never writes the unsaved one", async () => {
+        const stored = { properties: { ...variable.properties, configValue: { value: '"hi"' } } };
+        await render({ variable: stored, pendingValue: '"hello"' });
+        await act(async () => {
+            container.querySelector("button[title='Edit Configurable Variable']")
+                .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        });
+        expect(editFormVariable.properties.configValue.value).toBe('"hi"');
     });
 
     it("reports the validation error with the edit", async () => {
