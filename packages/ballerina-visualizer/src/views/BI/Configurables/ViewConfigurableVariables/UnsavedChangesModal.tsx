@@ -43,7 +43,7 @@ const COPY: Record<UnsavedChangesAction, { message: string; skip: string; save: 
 const Overlay = styled.div`
     position: fixed;
     inset: 0;
-    background-color: rgba(0, 0, 0, 0.5);
+    background-color: var(--vscode-widget-shadow, rgba(0, 0, 0, 0.5));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -57,7 +57,7 @@ const ModalContainer = styled.div`
     width: 90%;
     max-width: 460px;
     padding: 20px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 4px 6px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
 `;
 
 const Title = styled.h3`
