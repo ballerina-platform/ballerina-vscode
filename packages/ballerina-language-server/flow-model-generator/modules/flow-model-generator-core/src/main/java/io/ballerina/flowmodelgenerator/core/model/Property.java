@@ -62,6 +62,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Represents an expression in the flow model.
@@ -865,7 +866,7 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
                                 .filter(pt -> !(pt.fieldType() == ValueType.REPEATABLE_LIST
                                         || pt.fieldType() == ValueType.REPEATABLE_MAP
                                         || pt.fieldType() == ValueType.SINGLE_SELECT))
-                                .collect(java.util.stream.Collectors.groupingBy(PropertyType::fieldType))
+                                .collect(Collectors.groupingBy(PropertyType::fieldType))
                                 .forEach((fieldType, groupedTypes) -> {
                                     if (groupedTypes.size() > 1) {
                                         // merge the ballerina types
@@ -1006,7 +1007,7 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
             // REPEATABLE_LIST types carry the array member signature (e.g. `T[]` for `T[]?`)
             Set<String> arrayTypeSignatures = matchingArrayTypes.stream()
                     .map(arrayType -> CommonUtils.getTypeSignature(arrayType, moduleInfo))
-                    .collect(java.util.stream.Collectors.toSet());
+                    .collect(Collectors.toSet());
 
             // Find and update the matching property type
             builder.types.stream()
