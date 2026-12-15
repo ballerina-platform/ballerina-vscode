@@ -100,8 +100,6 @@ public class TypeSymbolAnalyzerFromTypeModel {
         if (!(expressionNode instanceof MappingConstructorExpressionNode mapping)) {
             throw new IllegalArgumentException("Invalid expression");
         }
-        // Start from an empty cache, so what earlier calls built does not change this result.
-        Type.clearVisitedTypeMap();
         // Collapse `readonly & T` before the walk below: it descends into records, unions and arrays only, so an
         // intersection-typed field would keep neither the values nor the selection parsed out of the expression.
         // Then detach: the cache shares nodes, so a value written into one occurrence would leak into the others.
