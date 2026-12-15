@@ -16,24 +16,25 @@
  */
 
 import React, { useRef, useState } from "react";
-import { Confirm } from "@wso2/ui-toolkit";
+import { Confirm, ConfirmProps } from "@wso2/ui-toolkit";
+import { LineRange } from "@wso2/ballerina-core";
 import { CDComponent, useDiagramContext } from "../DiagramContext";
 import { DeleteCheck, getDeleteConfirmMessage } from "./deleteConfirmMessage";
 
 type Anchor = HTMLElement | SVGSVGElement;
 
-interface Origin {
-    vertical: "top" | "center" | "bottom";
-    horizontal: "left" | "center" | "right";
-}
+type Origin = NonNullable<ConfirmProps["anchorOrigin"]>;
 
 /** Room a confirm needs below its anchor before it opens above instead. */
 const CONFIRM_HEIGHT = 200;
 
+/** How long a usage check may take before the confirm stops waiting and asks plainly. */
+export const USAGE_CHECK_TIMEOUT_MS = 10000;
+
 /**
  * Puts a confirmation in front of deleting a component, the way the type diagram does: it opens at once while the
- * language server looks for usages, then either asks plainly or warns that the component is still in use. A failed
- * check asks plainly, as for an unused component.
+ * language server looks for usages, then either asks plainly or warns that the component is still in use. A check
+ * that fails, or takes longer than {@link USAGE_CHECK_TIMEOUT_MS}, asks plainly, as for an unused component.
  *
  * @param component the component the node renders
  * @param label     the name the node shows, used in the message
@@ -50,11 +51,7 @@ export function useDeleteConfirm(component: CDComponent, label: string, nodeType
     // Only the latest check may settle the message: an earlier one can answer after a cancel and a fresh Delete.
     const checkId = useRef(0);
 
-    const requestDelete = (anchor: Anchor | null) => {
-        if (!anchor) {
-            onDeleteComponent(component, nodeType);
-            return;
-        }
+    const requestDelete = (anchor: Anchor) => {
         const rect = anchor.getBoundingClientRect();
         const opensAbove = window.innerHeight - rect.bottom < CONFIRM_HEIGHT && rect.top > CONFIRM_HEIGHT;
         setAnchorOrigin({ vertical: opensAbove ? "top" : "bottom", horizontal: "left" });
@@ -67,9 +64,24 @@ export function useDeleteConfirm(component: CDComponent, label: string, nodeType
         }
         const id = ++checkId.current;
         setCheck({ status: "verifying" });
+        // Settles the confirm once: a check answering after the time limit, or after a newer check, is ignored.
+        const settle = (usages: LineRange[]) => {
+            clearTimeout(timer);
+            if (id === checkId.current) {
+                checkId.current++;
+                setCheck({ status: "verified", usages });
+            }
+        };
+        const timer = setTimeout(() => {
+            console.error(`Usage check for '${label}' timed out before delete`);
+            settle([]);
+        }, USAGE_CHECK_TIMEOUT_MS);
         verifyComponentDelete(component)
-            .then((usages) => id === checkId.current && setCheck({ status: "verified", usages }))
-            .catch(() => id === checkId.current && setCheck({ status: "verified", usages: [] }));
+            .then(settle)
+            .catch((error) => {
+                console.error(`Failed to check usages of '${label}' before delete`, error);
+                settle([]);
+            });
     };
 
     const handleConfirm = (confirmed: boolean) => {

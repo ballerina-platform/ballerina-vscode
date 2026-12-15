@@ -20,7 +20,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import "@testing-library/jest-dom";
 import { CDConnection, LineRange } from "@wso2/ballerina-core";
 import { CDComponent, DiagramContext, DiagramContextState } from "../components/DiagramContext";
-import { useDeleteConfirm } from "../components/DeleteConfirm/useDeleteConfirm";
+import { USAGE_CHECK_TIMEOUT_MS, useDeleteConfirm } from "../components/DeleteConfirm/useDeleteConfirm";
 
 const connection: CDConnection = {
     symbol: "weatherClient",
@@ -79,7 +79,7 @@ describe("useDeleteConfirm", () => {
         expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument();
     });
 
-    test("warns where a referenced component is used, and deletes once the person confirms", async () => {
+    test("warns that a referenced component is in use, and deletes once the person confirms", async () => {
         const { onDeleteComponent } = renderNode(() => Promise.resolve([usage]));
 
         openConfirm();
@@ -102,13 +102,59 @@ describe("useDeleteConfirm", () => {
     });
 
     test("asks plainly, as for an unused one, when the usage check fails", async () => {
-        const { onDeleteComponent } = renderNode(() => Promise.reject(new Error("LS down")));
+        const logged = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        const error = new Error("LS down");
+        const { onDeleteComponent } = renderNode(() => Promise.reject(error));
 
         openConfirm();
         await waitFor(() => expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument());
+        // The plain prompt hides the failure, so it must at least be logged for anyone debugging a broken check.
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("weatherClient"), error);
         fireEvent.click(confirmButton());
 
         expect(onDeleteComponent).toHaveBeenCalledWith(connection, "connection-node");
+        logged.mockRestore();
+    });
+
+    test("ignores a check that answers after the person cancelled and asked again", async () => {
+        const resolvers: Array<(usages: LineRange[]) => void> = [];
+        const verify = jest.fn(() => new Promise<LineRange[]>((r) => { resolvers.push(r); }));
+        renderNode(verify);
+
+        openConfirm();
+        fireEvent.click(cancelButton());
+        openConfirm();
+        await act(async () => resolvers[1]([]));
+        await act(async () => resolvers[0]([usage]));
+
+        expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument();
+        expect(screen.queryByText(/is currently in use/)).not.toBeInTheDocument();
+    });
+
+    describe("when the usage check never answers", () => {
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        test("stops waiting after the time limit, asks plainly and ignores a late answer", async () => {
+            const logged = jest.spyOn(console, "error").mockImplementation(() => undefined);
+            let resolve: (usages: LineRange[]) => void = () => undefined;
+            const { onDeleteComponent } = renderNode(() => new Promise<LineRange[]>((r) => { resolve = r; }));
+
+            openConfirm();
+            act(() => { jest.advanceTimersByTime(USAGE_CHECK_TIMEOUT_MS - 1); });
+            expect(screen.getByText("Checking usages of 'weatherClient'...")).toBeInTheDocument();
+
+            act(() => { jest.advanceTimersByTime(1); });
+            expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument();
+            expect(logged).toHaveBeenCalledWith(expect.stringContaining("timed out"));
+            logged.mockRestore();
+
+            await act(async () => resolve([usage]));
+            expect(screen.queryByText(/is currently in use/)).not.toBeInTheDocument();
+
+            fireEvent.click(confirmButton());
+            expect(onDeleteComponent).toHaveBeenCalledWith(connection, "connection-node");
+        });
     });
 
     test("asks plainly when the diagram has no way to check usages", () => {
