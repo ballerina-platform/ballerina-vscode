@@ -773,21 +773,28 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const getTestConfigVariables = async () => {
         setIsLoading(true);
-        const variables = await rpcClient
-            .getBIDiagramRpcClient()
-            .getConfigVariablesV2({
-                projectPath: ''
-            });
-        const data = (variables as any).configVariables as ConfigVariablesState;
-        setTestConfigVariables(data || {});
-        const categories = Object.keys(data || {}).map(category => ({
-            name: category,
-            modules: Object.keys(data[category])
-        }));
-        setTestCategoriesWithModules(categories);
-        const currentSelection = selectedModuleRef.current;
-        setSelectedModule(resolveNextSelectedModule(categories, currentSelection));
-        setIsLoading(false);
+        try {
+            const variables = await rpcClient
+                .getBIDiagramRpcClient()
+                .getConfigVariablesV2({
+                    projectPath: ''
+                });
+            const data = (variables as any).configVariables as ConfigVariablesState;
+            setTestConfigVariables(data || {});
+            const categories = Object.keys(data || {}).map(category => ({
+                name: category,
+                modules: Object.keys(data[category])
+            }));
+            setTestCategoriesWithModules(categories);
+            const currentSelection = selectedModuleRef.current;
+            setSelectedModule(resolveNextSelectedModule(categories, currentSelection));
+        } catch (error) {
+            // As in getConfigVariables: a failed reload must not leave the view hidden behind the loader,
+            // nor fail a save whose values were written.
+            console.error(">>> Error fetching test config variables", error);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const isTestsIntegrationModule = isTestsContext && selectedModule?.category === integrationCategory.current;

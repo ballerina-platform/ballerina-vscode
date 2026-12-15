@@ -299,13 +299,17 @@ describe("ViewConfigurableVariables save changes", () => {
     let updateConfigVariablesV2: jest.Mock;
     // What the language server returns; a test changes it to stand for an edit made elsewhere.
     let served: Fixture;
+    // Makes the next reloads fail.
+    let failReload: boolean;
 
     const mount = async () => {
         const client = {
             ...rpcClient,
             getBIDiagramRpcClient: () => ({
                 ...rpcClient.getBIDiagramRpcClient(),
-                getConfigVariablesV2: () => Promise.resolve({ configVariables: served }),
+                getConfigVariablesV2: () => failReload
+                    ? Promise.reject(new Error("reload failed"))
+                    : Promise.resolve({ configVariables: served }),
                 updateConfigVariablesV2,
             }),
             OpenConfigTomlRequest: jest.fn(),
@@ -323,6 +327,7 @@ describe("ViewConfigurableVariables save changes", () => {
     beforeEach(async () => {
         updateConfigVariablesV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } });
         served = CONFIG_VARIABLES;
+        failReload = false;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -456,6 +461,18 @@ describe("ViewConfigurableVariables save changes", () => {
 
         expect(items.apiKey.pendingValue).toBeUndefined();
         expect(saveLabel()).toBe("Save Changes"); // no Saved: nothing was written
+    });
+
+    it("finishes a save in the Test environment, and moves on, even when the reload fails", async () => {
+        await toTests();
+        await edit("apiKey", '"secret"');
+        failReload = true;
+        const answer = await askFromExtension("navigate");
+        await click(button("Save"));
+
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(saveButton()).not.toBeNull(); // not hidden behind the loader
     });
 
     it("counts a value as saved when the language server wrote it despite reporting an error", async () => {
