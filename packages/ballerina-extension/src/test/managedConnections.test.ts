@@ -49,7 +49,7 @@ describe("managed connections", () => {
         jest.restoreAllMocks();
     });
 
-    it("asks WSO2 Integrator for the service by name, with the path below its prefix", async () => {
+    it("asks Choreo Integrator for the service by name, with the path below its prefix", async () => {
         request.mockResolvedValueOnce({ libraries: [] });
         await expect(getManagedLibraries()).resolves.toEqual({ libraries: [] });
         expect(request).toHaveBeenCalledWith({

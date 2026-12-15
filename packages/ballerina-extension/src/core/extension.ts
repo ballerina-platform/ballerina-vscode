@@ -17,7 +17,7 @@
  */
 
 import {
-    workspace, window, commands, languages, Uri, ConfigurationChangeEvent, extensions, Extension, ExtensionContext,
+    workspace, window, commands, languages, Uri, extensions, Extension, ExtensionContext,
     IndentAction, OutputChannel, StatusBarItem, StatusBarAlignment, env, TextEditor, ThemeColor,
     ConfigurationTarget, ProgressLocation, EventEmitter, Event
 } from "vscode";
@@ -32,6 +32,7 @@ import { join, sep } from 'path';
 import { exec, spawnSync, execSync } from 'child_process';
 import { LanguageClientOptions, State as LS_STATE, RevealOutputChannelOn, ServerOptions } from "vscode-languageclient/node";
 import { forwardWorkDoneProgress } from "../utils/module-pull-state";
+import { getProductMode } from "../utils/config";
 import { getServerOptions, getJdkMajorVersion, resolveLanguageServerJdkDir, usesBundledLanguageServer, REQUIRED_JDK_MAJOR_VERSION } from '../utils/server/server';
 import { ExtendedLangClient } from './extended-language-client';
 import {
@@ -52,19 +53,18 @@ import {
 import { AssertionError } from "assert";
 import {
     BALLERINA_HOME, ENABLE_ALL_CODELENS, ENABLE_TELEMETRY, ENABLE_SEMANTIC_HIGHLIGHTING, OVERRIDE_BALLERINA_HOME,
-    ENABLE_PERFORMANCE_FORECAST, ENABLE_DEBUG_LOG, ENABLE_BALLERINA_LS_DEBUG,
+    ENABLE_PERFORMANCE_FORECAST, ENABLE_BALLERINA_LS_DEBUG,
     ENABLE_EXPERIMENTAL_FEATURES, ENABLE_NOTEBOOK_DEBUG, ENABLE_RUN_FAST, ENABLE_ADDITIONAL_TRIGGER_SEARCH,
     ENABLE_INLAY_HINTS, FILE_DOWNLOAD_PATH,
     ENABLE_LIVE_RELOAD,
     ENABLE_AI_SUGGESTIONS,
     ENABLE_SEQUENCE_DIAGRAM_VIEW,
     ENABLE_BACKGROUND_DRIFT_CHECK,
-    ENABLE_BALLERINA_INTEGRATOR,
-    DEFINE_BALLERINA_INTEGRATOR_SCOPE,
     SHOW_LIBRARY_CONFIG_VARIABLES,
     LANG_SERVER_PATH,
     USE_BALLERINA_CLI_LANG_SERVER,
-    SHOW_ADVANCED_AI_NODES
+    SHOW_ADVANCED_AI_NODES,
+    onRestartRequiredSettingChange
 }
     from "./preferences";
 import TelemetryReporter from "vscode-extension-telemetry";
@@ -83,6 +83,7 @@ import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import AdmZip from 'adm-zip';
 import fs from 'fs';
 import path from 'path';
+import { findLauncherDirOnPath, resolveDistributionFromFiles } from "../utils/ballerina-distribution";
 import * as glob from 'glob';
 import { RPCLayer } from "../RPCLayer";
 import { VisualizerWebview } from "../views/visualizer/webview";
@@ -166,6 +167,8 @@ export class BallerinaExtension {
     public telemetryReporter: TelemetryReporter;
     public ballerinaHome: string;
     private ballerinaCmd: string;
+    // Home resolved from the distribution files by the last getBallerinaVersion, so autoDetectBallerinaHome needn't run `bal home`.
+    private resolvedDistributionHome: string | undefined;
     public ballerinaVersion: string;
     public biSupported: boolean;
     public isNPSupported: boolean;
@@ -304,7 +307,8 @@ export class BallerinaExtension {
                         "enableInlayHints": <string>workspace.getConfiguration().get(ENABLE_INLAY_HINTS),
                         "supportBalaScheme": "true",
                         "supportQuickPick": "true",
-                        "supportPositionalRenamePopup": "true"
+                        "supportPositionalRenamePopup": "true",
+                        "productMode": getProductMode()
                     },
                     middleware: {
                         handleWorkDoneProgress: forwardWorkDoneProgress
@@ -1793,23 +1797,7 @@ export class BallerinaExtension {
 
     registerPreInitHandlers(): any {
         // We need to restart VSCode if we change plugin configurations.
-        workspace.onDidChangeConfiguration((params: ConfigurationChangeEvent) => {
-            if (params.affectsConfiguration(BALLERINA_HOME)
-                || params.affectsConfiguration(OVERRIDE_BALLERINA_HOME)
-                || params.affectsConfiguration(ENABLE_ALL_CODELENS)
-                || params.affectsConfiguration(ENABLE_DEBUG_LOG)
-                || params.affectsConfiguration(ENABLE_BALLERINA_LS_DEBUG)
-                || params.affectsConfiguration(ENABLE_EXPERIMENTAL_FEATURES)
-                || params.affectsConfiguration(ENABLE_NOTEBOOK_DEBUG)
-                || params.affectsConfiguration(ENABLE_LIVE_RELOAD)
-                || params.affectsConfiguration(ENABLE_BALLERINA_INTEGRATOR)
-                || params.affectsConfiguration(DEFINE_BALLERINA_INTEGRATOR_SCOPE)
-                || params.affectsConfiguration(LANG_SERVER_PATH)
-                || params.affectsConfiguration(USE_BALLERINA_CLI_LANG_SERVER)
-            ) {
-                this.showMsgAndRestart(CONFIG_CHANGED);
-            }
-        });
+        onRestartRequiredSettingChange(() => this.showMsgAndRestart(CONFIG_CHANGED));
 
         languages.setLanguageConfiguration('ballerina', {
             onEnterRules: [
@@ -1836,6 +1824,7 @@ export class BallerinaExtension {
     async getBallerinaVersion(ballerinaHome: string, overrideBallerinaHome: boolean): Promise<string> {
         debug("[VERSION] Starting Ballerina version detection...");
         debug(`[VERSION] Input parameters - ballerinaHome: '${ballerinaHome}', overrideBallerinaHome: ${overrideBallerinaHome}`);
+        this.resolvedDistributionHome = undefined;
 
         // Use WSO2_INTEGRATOR_BALLERINA_HOME in WSO2 Integrator if set, otherwise fallback to system PATH
         if (process.env.WSO2_INTEGRATOR_RUNTIME && process.env.WSO2_INTEGRATOR_BALLERINA_HOME) {
@@ -1949,7 +1938,9 @@ export class BallerinaExtension {
             // PATH is locked, or where VSCode's inherited PATH is still stale), we run a
             // proactive directory search here so that we can use an absolute path instead
             // of relying on PATH resolution.
-            const detectedBinPath = findWindowsBallerinaPath();
+            // The synced PATH already holds the registry entries, so the registry search is the fallback.
+            const onPath = findLauncherDirOnPath("bal.bat");
+            const detectedBinPath = onPath ? onPath + sep : findWindowsBallerinaPath();
             if (detectedBinPath) {
                 distPath = detectedBinPath;
                 debug(`[VERSION] Windows fallback search found Ballerina bin: ${distPath}`);
@@ -2003,6 +1994,19 @@ export class BallerinaExtension {
                 balExecutablePath = 'bal';
                 debug("[VERSION] WSL detected with native Linux installation, using 'bal version'");
             }
+        }
+
+        // `bal version` and `bal home` each start a JVM; reading the launcher's files avoids both.
+        if (!isWSL()) {
+            const launcherDir = distPath || findLauncherDirOnPath('bal' + exeExtension);
+            const distribution = launcherDir ? await resolveDistributionFromFiles(launcherDir) : undefined;
+            if (distribution) {
+                this.ballerinaCmd = (distPath + 'bal' + exeExtension).trim();
+                this.resolvedDistributionHome = distribution.home;
+                debug(`[VERSION] Resolved from distribution files: '${distribution.version}' at ${distribution.home}`);
+                return distribution.version;
+            }
+            debug("[VERSION] Distribution files not recognised; running 'bal version'");
         }
 
         // Quote the executable path to handle spaces in directory names
@@ -2268,6 +2272,10 @@ export class BallerinaExtension {
 
     autoDetectBallerinaHome(): { home: string, isOldBallerinaDist: boolean, isBallerinaNotFound: boolean } {
         debug("[AUTO_DETECT] Starting Ballerina home auto-detection...");
+        if (this.resolvedDistributionHome) {
+            debug(`[AUTO_DETECT] Using the home resolved from distribution files: ${this.resolvedDistributionHome}`);
+            return { home: this.resolvedDistributionHome, isOldBallerinaDist: false, isBallerinaNotFound: false };
+        }
 
         let balHomeOutput = "",
             isBallerinaNotFound = false,

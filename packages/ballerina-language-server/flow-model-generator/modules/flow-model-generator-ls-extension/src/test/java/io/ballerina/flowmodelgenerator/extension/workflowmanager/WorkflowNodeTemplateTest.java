@@ -74,7 +74,8 @@ public class WorkflowNodeTemplateTest extends AbstractLSTest {
                 {Path.of("workflow_node_template.json")},
                 {Path.of("workflow_run_node_template.json")},
                 {Path.of("workflow_run_node_template_many_workflows.json")},
-                {Path.of("workflow_run_from_function_call.json")}
+                {Path.of("workflow_run_from_function_call.json")},
+                {Path.of("workflow_run_no_error_return.json")}
         };
     }
 

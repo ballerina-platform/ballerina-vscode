@@ -17,14 +17,15 @@
  */
 
 import React from "react";
-import { Codicon, ProgressRing } from "@wso2/ui-toolkit";
+import styled from "@emotion/styled";
+import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
+import { Codicon, ProgressRing, ThemeColors } from "@wso2/ui-toolkit";
 import { useQuery } from "@tanstack/react-query";
 import { GetMarketplaceItemsParams, MarketplaceItem } from "@wso2/wso2-platform-core";
 import ButtonCard from "../../../../components/ButtonCard";
-import { BodyTinyInfo } from "../../../styles";
 import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
-import { ConnectorsGrid, Section, SectionHeader, SectionTitle } from "../AddConnectionPopup/styles";
+import { ConnectorsGrid } from "../AddConnectionPopup/styles";
 import { CloudAccessNotice, useCloudAccessRefresh } from "./CloudAccessNotice";
 import { MARKETPLACE_ITEM_UNAVAILABLE } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { cardSubtitle, errorMessageOf, isKnowledgeBaseService, knowledgeBaseName, ProgressWrap } from "./utils";
@@ -33,26 +34,65 @@ import { listAllMarketplaceItems } from "./devant-kb-utils";
 // Every page is read, since knowledge bases are found by tag only after the host pages the list.
 const KB_MARKETPLACE_FETCH_LIMIT = 50;
 
+const Page = styled.div<{ inset?: boolean }>`
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: 24px;
+    padding-inline: ${({ inset }: { inset?: boolean }) => (inset ? "16px" : "0")};
+`;
+
+const Intro = styled.p`
+    margin: 0;
+    max-width: 62ch;
+    font-size: 13px;
+    line-height: 1.5;
+    color: ${ThemeColors.ON_SURFACE_VARIANT};
+`;
+
+const Group = styled.section`
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+`;
+
+const GroupLabel = styled.h4`
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: ${ThemeColors.ON_SURFACE};
+`;
+
+const GroupText = styled.p`
+    margin: 0;
+    max-width: 62ch;
+    font-size: 13px;
+    line-height: 1.5;
+    color: ${ThemeColors.ON_SURFACE_VARIANT};
+`;
+
 interface CloudKnowledgeBasePageProps {
+    inset?: boolean;
     // Opens a blank CloudKnowledgeBase create form (manual entry, no WSO2 Cloud service pre-selected).
     onCreateNew: () => void;
     // Selecting an existing knowledge base service connects to it and opens the pre-filled form.
-    onSelectExisting: (item: MarketplaceItem) => void;
+    onSelectExisting?: (item: MarketplaceItem) => void;
 }
 
 /**
  * Intermediate page shown when the "WSO2 Cloud Knowledge Base" box is selected. Offers creating a
- * new knowledge base manually, and lists the existing WSO2 Cloud knowledge bases to connect to.
+ * new knowledge base manually.
  */
 export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
-    const { onCreateNew, onSelectExisting } = props;
-    const { platformExtState, platformRpcClient } = usePlatformExtContext();
+    const { inset, onCreateNew, onSelectExisting } = props;
+    const { platformExtState, platformRpcClient, handleLinkWorkspace } = usePlatformExtContext();
     // Access allowed from the Accounts menu is not announced by VS Code: read the sign-in again on open.
     useCloudAccessRefresh();
 
     const isSignedIn = hasCloudProject(platformExtState);
-    // A connection is made for a deployed integration, as in the services list.
-    const notDeployed = !platformExtState?.selectedIntegration;
+    // Cloud-v2 lists resources at project level, but creates a connection for a cloud integration.
+    const notCreated = !platformExtState?.selectedIntegration;
 
     const getMarketPlaceParams: GetMarketplaceItemsParams = {
         limit: KB_MARKETPLACE_FETCH_LIMIT,
@@ -77,72 +117,104 @@ export function CloudKnowledgeBasePage(props: CloudKnowledgeBasePageProps) {
         ],
         queryFn: () =>
             listAllMarketplaceItems(platformRpcClient, platformExtState?.session?.org.handle, getMarketPlaceParams),
-        enabled: isSignedIn,
+        enabled: isSignedIn && !!onSelectExisting,
         select: (data) => ({ ...data, data: (data?.data || []).filter(isKnowledgeBaseService) }),
     });
 
     const items: MarketplaceItem[] = knowledgeBases?.data || [];
 
     return (
-        <>
-            <Section>
-                <ConnectorsGrid>
-                    <ButtonCard
-                        id="create-new-cloud-kb"
-                        title="Manually Config Choreo Cloud Knowledge Base"
-                        description="Add configurations for the Knowledge Base connection."
-                        icon={<Codicon name="add" />}
-                        onClick={onCreateNew}
-                    />
-                </ConnectorsGrid>
-            </Section>
+        <Page inset={inset}>
+            <Intro>
+                A knowledge base gives the agent documents to retrieve from. Connect one managed in Choreo Cloud, or
+                configure the connection yourself.
+            </Intro>
 
-            <div style={{ height: 16 }} />
+            <Group>
+                <GroupLabel>Configure manually</GroupLabel>
+                <ButtonCard
+                    id="create-new-cloud-kb"
+                    title="Manually Config Choreo Cloud Knowledge Base"
+                    description="Add configurations for the Knowledge Base connection."
+                    icon={<Codicon name="add" />}
+                    onClick={onCreateNew}
+                />
+            </Group>
 
             <CloudAccessNotice purpose="to use Choreo Cloud knowledge bases" />
 
-            {isSignedIn && (
-                <Section>
-                    <SectionHeader>
-                        <SectionTitle variant="h4">Existing Choreo Cloud Knowledge Bases</SectionTitle>
-                    </SectionHeader>
-                    {isLoading ? (
-                        <ProgressWrap>
-                            <ProgressRing />
-                        </ProgressWrap>
-                    ) : error ? (
-                        <BodyTinyInfo style={{ paddingBottom: "10px" }}>
-                            Could not load Choreo Cloud knowledge bases: {errorMessageOf(error)}
-                        </BodyTinyInfo>
-                    ) : items.length === 0 ? (
-                        <BodyTinyInfo style={{ paddingBottom: "10px" }}>
-                            No knowledge bases found that this integration can connect to.
-                        </BodyTinyInfo>
+            {!!onSelectExisting && platformExtState?.isLoggedIn && !isSignedIn && (
+                <Group>
+                    <GroupLabel>Existing in Choreo Cloud</GroupLabel>
+                    {platformExtState.selectedContext?.foreignOrg ? (
+                        <GroupText>
+                            This workspace is linked to the Choreo Cloud organization{" "}
+                            {platformExtState.selectedContext.orgHandle}. Sign in to that organization, or{" "}
+                            <VSCodeLink onClick={handleLinkWorkspace}>associate the workspace</VSCodeLink> with a
+                            project of yours, to see existing knowledge bases.
+                        </GroupText>
                     ) : (
-                        <ConnectorsGrid>
-                            {items.map((item) => {
-                                // As in the services list: a knowledge base the integration can't connect to
-                                // now is shown with the reason, not hidden, and can't be picked.
-                                const unavailable = item.properties?.[MARKETPLACE_ITEM_UNAVAILABLE];
-                                const blocked = !!unavailable || notDeployed;
-                                return (
-                                    <div key={item.serviceId || item.resourceId} style={blocked ? { opacity: 0.6 } : undefined}>
-                                        <ButtonCard
-                                            id={`kb-connector-${item.resourceId}`}
-                                            title={knowledgeBaseName(item)}
-                                            description={cardSubtitle(item, unavailable)}
-                                            icon={<Codicon name="database" />}
-                                            onClick={() => onSelectExisting(item)}
-                                            disabled={blocked}
-                                            tooltip={unavailable ?? (blocked ? "Deploy this integration to Choreo Cloud first." : undefined)}
-                                        />
-                                    </div>
-                                );
-                            })}
-                        </ConnectorsGrid>
+                        <GroupText>
+                            <VSCodeLink onClick={handleLinkWorkspace}>Associate the workspace</VSCodeLink> with a Choreo
+                            Cloud project to see existing knowledge bases.
+                        </GroupText>
                     )}
-                </Section>
+                </Group>
             )}
-        </>
+
+            {isSignedIn && (
+                <Group>
+                    <GroupLabel>Existing in Choreo Cloud</GroupLabel>
+                    {!onSelectExisting ? (
+                        <GroupText>
+                            Picking an existing Choreo Cloud knowledge base is not available yet. Configure the connection manually above.
+                        </GroupText>
+                    ) : (
+                        <>
+                            {notCreated && !error && (
+                                <GroupText>
+                                    <VSCodeLink onClick={() => platformRpcClient?.deployIntegrationInDevant()}>
+                                        Create this integration
+                                    </VSCodeLink>{" "}
+                                    in Choreo Cloud to connect it to these knowledge bases. It doesn't have to be
+                                    deployed.
+                                </GroupText>
+                            )}
+                            {isLoading ? (
+                                <ProgressWrap>
+                                    <ProgressRing />
+                                </ProgressWrap>
+                            ) : error ? (
+                                <GroupText>Could not load Choreo Cloud knowledge bases: {errorMessageOf(error)}</GroupText>
+                            ) : items.length === 0 ? (
+                                <GroupText>No knowledge bases found that this integration can connect to.</GroupText>
+                            ) : (
+                                <ConnectorsGrid>
+                                    {items.map((item) => {
+                                        // As in the services list: a knowledge base the integration can't connect to
+                                        // now is shown with the reason, not hidden, and can't be picked.
+                                        const unavailable = item.properties?.[MARKETPLACE_ITEM_UNAVAILABLE];
+                                        const blocked = !!unavailable || notCreated;
+                                        return (
+                                            <div key={item.serviceId || item.resourceId} style={blocked ? { opacity: 0.6 } : undefined}>
+                                                <ButtonCard
+                                                    id={`kb-connector-${item.resourceId}`}
+                                                    title={knowledgeBaseName(item)}
+                                                    description={cardSubtitle(item, unavailable)}
+                                                    icon={<Codicon name="database" />}
+                                                    onClick={() => onSelectExisting(item)}
+                                                    disabled={blocked}
+                                                    tooltip={unavailable ?? (blocked ? "Create this integration in Choreo Cloud first." : undefined)}
+                                                />
+                                            </div>
+                                        );
+                                    })}
+                                </ConnectorsGrid>
+                            )}
+                        </>
+                    )}
+                </Group>
+            )}
+        </Page>
     );
 }

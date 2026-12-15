@@ -20,10 +20,11 @@ import React, { useEffect, useRef, useState } from "react";
 import styled from "@emotion/styled";
 import { keyframes } from "@emotion/react";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { AgentRunStatus, ChatNotify, GetRunStatusResponse, UIChatMessage } from "@wso2/ballerina-core";
+import { AgentRunStatus, ChatNotify, GetRunStatusResponse, ProductMode, ThreadSummary, UIChatMessage, shortAssistantName } from "@wso2/ballerina-core";
 import { Codicon, Icon } from "@wso2/ui-toolkit";
 import MarkdownRenderer from "../../views/AIPanel/components/MarkdownRenderer";
 import CodeContextCard from "../../views/AIPanel/components/CodeContextCard";
+import { SessionHistoryDropdown } from "../../views/AIPanel/components/SessionHistory";
 import { StreamItem, ThinkingItem } from "../../views/AIPanel/components/AgentStreamView/types";
 import { upsertToolResult,
     serializeStream,
@@ -47,6 +48,8 @@ import {
     ORB_SIZE,
     subscribeAgentRunStatus,
     subscribeCopilotChatNotify,
+    awaitingInputLabel,
+    isMiniChatShortcut,
 } from "./shared";
 import {
     buildFullChatHandoffPrompt,
@@ -54,7 +57,9 @@ import {
     createMiniChatPrompt,
     MiniChatPrompt,
 } from "./promptHandoff";
-import { useAssistantName } from "../../hooks/useProductMode";
+import { useAssistantName, useProductMode } from "../../hooks/useProductMode";
+import { SEND_ICON, SendButton } from "../CopilotPromptBox";
+import { useProductTerms } from "../../views/BI/ProjectForm/useProductTerms";
 
 /**
  * Minimized Copilot chat — a compact overlay opened by clicking the floating
@@ -153,7 +158,7 @@ type UnmodelledNotifyType =
     | "generation_status";
 
 /** Friendly one-line label for a tool call (mirrors the status-bar phrasing). */
-function describeTool(toolName: string, toolInput: any): string {
+function describeTool(toolName: string, toolInput: any, workUnit: string): string {
     // The file tools emit `toolInput: { fileName }` (emitFileToolCall, host-side
     // agent/tools/text-editor.ts). `file_path` is the raw-Zod-input spelling carried by
     // pass-through tools; `filePath` matches neither emitter and is kept only as a
@@ -176,7 +181,7 @@ function describeTool(toolName: string, toolInput: any): string {
         case "runTests":
             return "Running tests";
         case "runBallerinaPackage":
-            return "Running the integration";
+            return `Running the ${workUnit}`;
         case "TaskWrite":
             return "Updating the plan";
         case "Clarify":
@@ -602,13 +607,13 @@ const FooterInput = styled.input`
     &::placeholder {
         color: var(--vscode-input-placeholderForeground);
     }
-    &:disabled {
+    &:read-only {
         opacity: 0.6;
         cursor: not-allowed;
     }
 `;
 
-const SendButton = styled.button`
+const FooterIconButton = styled.button`
     flex: none;
     display: flex;
     align-items: center;
@@ -681,7 +686,7 @@ function thinkingRowNode(key: string, item: ThinkingItem, streaming: boolean): R
  * with no `<agentstream>` blob (plain text) renders as a single markdown block.
  * Non-happy-path items (plan/config/…) are skipped — they escalate to the panel.
  */
-function renderTranscript(msgs: MiniMsg[], streaming: boolean): React.ReactNode[] {
+function renderTranscript(msgs: MiniMsg[], streaming: boolean, workUnit: string): React.ReactNode[] {
     const nodes: React.ReactNode[] = [];
     msgs.forEach((m, mi) => {
         if (m.role === "user") {
@@ -712,12 +717,12 @@ function renderTranscript(msgs: MiniMsg[], streaming: boolean): React.ReactNode[
                         );
                     }
                 } else if (item.kind === "tool_call") {
-                    nodes.push(toolRowNode(key, describeTool(item.toolName ?? "", item.toolInput), streaming ? "running" : "pending"));
+                    nodes.push(toolRowNode(key, describeTool(item.toolName ?? "", item.toolInput, workUnit), streaming ? "running" : "pending"));
                 } else if (item.kind === "tool_result" && isToolResultInProgress(item)) {
                     // A partial result (progress report): still running, worded with what it is doing right now.
                     nodes.push(toolRowNode(key, getToolResultDisplay(item.toolName, item.toolOutput).label, streaming ? "running" : "pending"));
                 } else if (item.kind === "tool_result") {
-                    nodes.push(toolRowNode(key, describeTool(item.toolName ?? "", undefined), item.failed ? "failed" : "done"));
+                    nodes.push(toolRowNode(key, describeTool(item.toolName ?? "", undefined, workUnit), item.failed ? "failed" : "done"));
                 } else if (item.kind === "thinking") {
                     // Only the last message can still be streaming; an older block left open stays still.
                     nodes.push(thinkingRowNode(key, item, streaming && mi === msgs.length - 1));
@@ -728,8 +733,75 @@ function renderTranscript(msgs: MiniMsg[], streaming: boolean): React.ReactNode[
     return nodes;
 }
 
+interface ChatSessionsButtonProps {
+    readOnly: boolean;
+    onThreadChange: () => void;
+}
+
+function ChatSessionsButton({ readOnly, onThreadChange }: ChatSessionsButtonProps) {
+    const { rpcClient } = useRpcContext();
+    const [open, setOpen] = useState(false);
+    const [threads, setThreads] = useState<ThreadSummary[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const client = rpcClient?.getAiPanelRpcClient();
+    const fail = (e: unknown) => console.error("[MiniChat] Chat session action failed:", e);
+
+    const loadThreads = () => {
+        setLoading(true);
+        setError(null);
+        client?.listThreads()
+            .then(setThreads)
+            .catch(() => setError("Could not load chat sessions."))
+            .finally(() => setLoading(false));
+    };
+
+    const toggle = () => {
+        if (!open) {
+            loadThreads();
+        }
+        setOpen(!open);
+    };
+
+    const switchThread = (threadId: string) => {
+        client?.switchThread({ threadId }).then((switched) => switched && onThreadChange()).catch(fail);
+    };
+
+    const deleteThread = (threadId: string) => {
+        const wasActive = threads.some((thread) => thread.id === threadId && thread.isActive);
+        client?.deleteThread({ threadId }).then(wasActive ? onThreadChange : loadThreads).catch(fail);
+    };
+
+    const renameThread = (threadId: string, name: string) => {
+        client?.renameThread({ threadId, name }).then(loadThreads).catch(fail);
+    };
+
+    return (
+        <div style={{ position: "relative" }}>
+            <HeaderButton title="Chats" aria-label="Chat sessions" aria-expanded={open} onClick={toggle}>
+                <Codicon name="comment-discussion" />
+            </HeaderButton>
+            {open && (
+                <SessionHistoryDropdown
+                    threads={threads}
+                    loading={loading}
+                    error={error}
+                    readOnly={readOnly}
+                    onNewChat={() => client?.clearChat().then(onThreadChange).catch(fail)}
+                    onSwitch={switchThread}
+                    onDelete={deleteThread}
+                    onRename={renameThread}
+                    onClose={() => setOpen(false)}
+                />
+            )}
+        </div>
+    );
+}
+
 interface MiniChatProps {
     anchor: Anchor;
+    /** Each change, and the first render, moves focus to the input. */
+    focusRequest?: number;
     onClose: () => void;
     /**
      * One-shot accessor for an orb or diagram launch prompt. The source clears
@@ -738,9 +810,12 @@ interface MiniChatProps {
     takeInitialPrompt?: () => MiniChatPrompt | undefined;
 }
 
-export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) {
+export function MiniChat({ anchor, focusRequest, onClose, takeInitialPrompt }: MiniChatProps) {
     const { rpcClient } = useRpcContext();
     const assistantName = useAssistantName();
+    const productMode = useProductMode();
+    const shortName = shortAssistantName(productMode);
+    const workUnit = useProductTerms().integrationNoun;
     // The transcript, in the persisted store's own shape (ground truth).
     const [msgs, setMsgs] = useState<MiniMsg[]>([]);
     // Transient run signals (stop/error/review) that aren't part of the store.
@@ -748,8 +823,10 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
     const [input, setInput] = useState("");
     const [draftPrompt, setDraftPrompt] = useState<MiniChatPrompt>(() => createMiniChatPrompt());
     const [streaming, setStreaming] = useState(false);
+    const [threadVersion, setThreadVersion] = useState(0);
     const [status, setStatus] = useState<AgentRunStatus | null>(null);
     const bodyRef = useRef<HTMLDivElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
     /**
      * Replay/live high-water mark, scoped per generation: the run-event store
      * resets `seq` to 0 on every new run, so a cross-run mark would silently
@@ -904,6 +981,12 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
             return;
         }
         let disposed = false;
+        seqRef.current = 0;
+        generationRef.current = undefined;
+        replayDoneRef.current = false;
+        pendingRef.current = [];
+        setTail([]);
+        setStreaming(false);
         // Subscribe before loading so no live event is lost; queue until the
         // history load / replay establishes the seq high-water mark, then drain.
         const unsubscribe = subscribeCopilotChatNotify(rpcClient, (msg) => {
@@ -924,13 +1007,16 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
         };
 
         const initialPrompt = takeInitialPrompt?.();
+        // A prompt handed off from a form asks for a fresh thread, so its run doesn't carry the earlier conversation.
+        const cleared: Promise<void> = initialPrompt?.newThread
+            ? rpcClient.getAiPanelRpcClient().clearChat().catch((): void => undefined)
+            : Promise.resolve();
 
         // Both reads are independent — fire them together so open latency is one
         // round trip, not two. Each carries its own fallback (older host). The
         // buffer read is skipped entirely on the initial-prompt path (fresh turn).
-        const historyPromise: Promise<MiniMsg[]> = rpcClient
-            .getAiPanelRpcClient()
-            .getChatMessages()
+        const historyPromise: Promise<MiniMsg[]> = cleared
+            .then(() => rpcClient.getAiPanelRpcClient().getChatMessages())
             .then((loaded: UIChatMessage[]): MiniMsg[] => loaded ?? [])
             .catch((): MiniMsg[] => []);
         const runPromise: Promise<GetRunStatusResponse | null> = initialPrompt
@@ -996,7 +1082,7 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
             disposed = true;
             unsubscribe();
         };
-    }, [rpcClient]);
+    }, [rpcClient, threadVersion]);
 
     useEffect(() => {
         const body = bodyRef.current;
@@ -1025,14 +1111,39 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
         sendPrompt(prompt);
     };
 
-    const transcript = renderTranscript(msgs, streaming);
+    const stop = () => {
+        rpcClient?.getAiPanelRpcClient().abortAIGeneration({});
+        setStreaming(false);
+    };
+
+    useEffect(() => {
+        inputRef.current?.focus();
+    }, [focusRequest]);
+
+    const transcript = renderTranscript(msgs, streaming, workUnit);
 
     return (
-        <Panel style={panelPosition(anchor)} role="dialog" aria-label={`${assistantName} mini chat`}>
+        <Panel
+            style={panelPosition(anchor)}
+            role="dialog"
+            aria-label={`${assistantName} mini chat`}
+            onKeyDown={(event) => {
+                if (event.defaultPrevented || event.repeat) {
+                    return;
+                }
+                if (event.key === "Escape" || isMiniChatShortcut(event)) {
+                    // Keeps a form behind the mini chat and the orb's shortcut listener from handling it too.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onClose();
+                }
+            }}
+        >
             <Header>
                 <Icon name="bi-ai-chat" sx={{ width: 16, height: 16, flex: "none" }} iconSx={{ fontSize: "16px" }} />
                 <HeaderTitle>{assistantName}</HeaderTitle>
-                <HeaderButton title="Open full chat" aria-label="Open the full Copilot chat" onClick={openFullChat}>
+                <ChatSessionsButton readOnly={runActive} onThreadChange={() => setThreadVersion((version) => version + 1)} />
+                <HeaderButton title="Open full chat" aria-label={productMode === ProductMode.AGENT_BUILDER ? `Open the full ${shortName} chat` : "Open the full Copilot chat"} onClick={openFullChat}>
                     <Codicon name="screen-full" />
                 </HeaderButton>
                 <HeaderButton title="Close" aria-label="Close the mini chat" onClick={onClose}>
@@ -1046,7 +1157,7 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
                         <div>
                             {draftPrompt.codeContext?.type === "addition"
                                 ? "What would you like to add here?"
-                                : "How can I help with your integration?"}
+                                : `How can I help with your ${workUnit}?`}
                         </div>
                         <div style={{ fontSize: 11 }}>You can continue this conversation in the full chat.</div>
                     </EmptyState>
@@ -1072,7 +1183,7 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
             {awaitingInput && (
                 <EscalationBanner>
                     <Codicon name="warning" />
-                    <span style={{ flex: 1 }}>Copilot needs your input</span>
+                    <span style={{ flex: 1 }}>{awaitingInputLabel()}</span>
                     <BannerButton onClick={openFullChat}>Open full chat</BannerButton>
                 </EscalationBanner>
             )}
@@ -1086,6 +1197,7 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
             )}
             <Footer>
                 <FooterInput
+                    ref={inputRef}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={(event) => {
@@ -1101,11 +1213,22 @@ export function MiniChat({ anchor, onClose, takeInitialPrompt }: MiniChatProps) 
                                 : "What should we work on?"
                     }
                     aria-label={`Message ${assistantName}`}
-                    disabled={runActive}
+                    // Read-only rather than disabled, so focus and the close keys stay in the panel during a run.
+                    readOnly={runActive}
                 />
-                <SendButton title="Send" aria-label="Send message" onClick={send} disabled={runActive || !input.trim()}>
-                    <Codicon name="send" />
-                </SendButton>
+                {runActive ? (
+                    <FooterIconButton title="Stop" aria-label="Stop generating" onClick={stop}>
+                        <Codicon name="stop-circle" />
+                    </FooterIconButton>
+                ) : productMode === ProductMode.AGENT_BUILDER ? (
+                    <SendButton type="button" title="Send" aria-label="Send message" onClick={send} disabled={!input.trim()}>
+                        {SEND_ICON}
+                    </SendButton>
+                ) : (
+                    <FooterIconButton type="button" title="Send" aria-label="Send message" onClick={send} disabled={!input.trim()}>
+                        <Codicon name="send" />
+                    </FooterIconButton>
+                )}
             </Footer>
         </Panel>
     );

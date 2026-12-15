@@ -78,7 +78,8 @@ export async function fillUnderLabel(scope: Locator, label: string, value: strin
 // popup is rendered outside the panel, so it is looked for in the frame when one is given. A popup that still
 // stands is left to the caller, which clicks Save through the DOM rather than the pointer.
 export async function dismissTypeHelper(scope: Locator, frame?: Frame): Promise<void> {
-    const popup = (frame ?? scope).getByText('to cancel', { exact: false }).first();
+    const host = frame ?? scope;
+    const popup = host.getByText('to cancel', { exact: false }).or(host.locator('[role="listbox"][aria-label="Types"]')).first();
     if (!await popup.isVisible().catch(() => false)) {
         return;
     }

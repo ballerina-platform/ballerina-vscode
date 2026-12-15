@@ -16,8 +16,9 @@
  * under the License.
  */
 
-import { ELineRange, NodeProperties, Property, RecordTypeField, ToolParameters,
-    ValueTypeConstraint, getPrimaryInputType } from "@wso2/ballerina-core";
+import { cloneDeep } from "lodash";
+import { ELineRange, NodeProperties, Property, RecordTypeField, ToolParameterItem, ToolParameters,
+    ToolParametersValue, ValueTypeConstraint, getPrimaryInputType } from "@wso2/ballerina-core";
 import {
     ApprovalFunctionParam, FormField, FormImports, FormValues, PARAMETER_KINDS, Parameter, isNodeTypeField
 } from "@wso2/ballerina-side-panel";
@@ -48,7 +49,7 @@ function getToolParameterType(field: FormField): { fieldType?: string; ballerina
 
 export function createToolInputFields(filteredNodeParameterFields: FormField[]): FormField[] {
     const paramManagerValues = filteredNodeParameterFields
-        .filter(field => !(field.optional && field.advanced)
+        .filter(field => !field.optional
             && !(field.key === "targetType" && isInferredResultTypeField(field))
             && !isSqlParameterizedField(field)
             // A tool's inputs come from the model as JSON, and the AI compiler plugin rejects a parameter that is no
@@ -145,6 +146,7 @@ export function createToolInputFields(filteredNodeParameterFields: FormField[]):
             paramManagerProps: {
                 paramValues: paramManagerValues,
                 formFields: paramManagerFormFields,
+                inScope: true,
                 handleParameter: function (parameter: Parameter): Parameter {
                     return parameter;
                 }
@@ -153,6 +155,10 @@ export function createToolInputFields(filteredNodeParameterFields: FormField[]):
     ];
 }
 
+
+/** A tool's mappings use its inputs, so the inputs are in scope of the form's other fields. */
+export const withInputsInScope = (fields: FormField[]): FormField[] => fields.map((field) =>
+    field.paramManagerProps ? { ...field, paramManagerProps: { ...field.paramManagerProps, inScope: true } } : field);
 
 export function createDefaultParameterValue({ value, parameterDescription, type }: { value: string, parameterDescription?: string, type?: string }): ValueTypeConstraint {
     const defaultMetadata = {
@@ -262,6 +268,39 @@ export function createToolParameters(): ToolParameters {
     };
 }
 
+export const updateToolParameters = (params: ToolParameterItem[], baseParams?: ToolParameters): ToolParameters => {
+    const newToolParameters = baseParams ? cloneDeep(baseParams) : createToolParameters();
+    const paramKeys = params.map((param: ToolParameterItem) => param.formValues.variable);
+
+    if (newToolParameters.value && typeof newToolParameters.value === "object" && !Array.isArray(newToolParameters.value)) {
+        // Remove keys that are no longer present
+        Object.keys(newToolParameters.value).forEach((key) => {
+            if (!paramKeys.includes(key)) {
+                delete (newToolParameters.value as ToolParametersValue)[key];
+            }
+        });
+
+        // Add or update parameters
+        paramKeys.forEach((key: string) => {
+            const paramData = params.find((param: ToolParameterItem) => param.formValues.variable === key)?.formValues;
+            const existingParam = (newToolParameters.value as ToolParametersValue)[key];
+
+            if (existingParam?.value?.variable) {
+                existingParam.value.variable.value = paramData?.variable || key;
+                existingParam.value.parameterDescription.value = paramData?.parameterDescription || "";
+                existingParam.value.type.value = paramData?.type || "";
+            } else {
+                (newToolParameters.value as ToolParametersValue)[key] = createDefaultParameterValue({
+                    value: paramData?.variable || key,
+                    parameterDescription: paramData?.parameterDescription,
+                    type: paramData?.type,
+                });
+            }
+        });
+    }
+    return newToolParameters;
+};
+
 export const cleanServerUrl = (url: string): string | null => {
     if (url === null || url === undefined) return null;
     return url.replace(/^"|"$/g, '').trim();
@@ -333,7 +372,7 @@ export const stripCodeFences = (text: string): string => text.replace(CODE_FENCE
 
 // Same, for fields that must stay on a single line (tool descriptions are written into source).
 export const stripCodeFencesInline = (text: string): string =>
-    text.replace(CODE_FENCE_REGEX, "").replace(/\n/g, " ").trim();
+    text.replace(CODE_FENCE_REGEX, "").replace(/\r?\n/g, " ").trim();
 
 // Form keys of the "Requires Approval" control. The checkbox is the field itself; these two are
 // registered by the side-panel ApprovalEditor.

@@ -26,6 +26,7 @@ import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
+import { useProductTerms } from "../../ProjectForm/useProductTerms";
 
 const Container = styled.div`
     width: 100%;
@@ -77,12 +78,20 @@ const SearchContainer = styled.div`
 
 const searchIcon = (<Codicon name="search" sx={{ cursor: "auto" }} />);
 
+// Every row keeps a border, so selecting one changes only its outline colour and never shifts its content.
+const rowOutline = (selected: boolean) => ({
+    border: `1px solid ${selected ? 'var(--vscode-focusBorder)' : 'transparent'}`,
+    borderRadius: '4px',
+    boxSizing: 'border-box' as const,
+});
+
 export interface ConfigProps {
     projectPath: string;
     fileName: string;
     testsConfigTomlPath?: string;
     org: string;
     addNew?: boolean;
+    initialModuleIdentifier?: string;
 }
 
 interface CategoryWithModules {
@@ -122,6 +131,7 @@ const environmentOptions = [
 export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const { rpcClient } = useRpcContext();
+    const terms = useProductTerms();
     const [configVariables, setConfigVariables] = useState<ConfigVariablesState>({});
     const [errorMessage, setErrorMessage] = useState<string>('');
     const [isAddConfigVariableFormOpen, setAddConfigVariableFormOpen] = useState<boolean>(props?.addNew || false);
@@ -135,6 +145,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const selectedModuleRef = useRef<PackageModuleState>(null);
     const [testConfigVariables, setTestConfigVariables] = useState<ConfigVariablesState>({});
     const [testCategoriesWithModules, setTestCategoriesWithModules] = useState<CategoryWithModules[]>([]);
+
+    useEffect(() => {
+        if (props.initialModuleIdentifier) {
+            setSelectedModule({ category: props.initialModuleIdentifier, module: '' });
+        }
+    }, []);
 
     useEffect(() => {
         rpcClient
@@ -162,7 +178,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     }, [selectedModule]);
 
     useEffect(() => {
-        rpcClient.onProjectContentUpdated(() => {
+        return rpcClient.onProjectContentUpdated(() => {
             if (isTestsContextRef.current) {
                 getTestConfigVariables();
             } else {
@@ -464,8 +480,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const isTestsImportedLib = isTestsContext && selectedModule?.category && selectedModule.category !== integrationCategory.current;
 
     const categoryDisplay = !isTestsContext
-        ? (selectedModule?.category === integrationCategory.current ? 'Integration' : selectedModule?.category)
-        : isTestsIntegrationModule ? 'Tests : Integration'
+        ? (selectedModule?.category === integrationCategory.current ? terms.integrationLabel : selectedModule?.category)
+        : isTestsIntegrationModule ? `Tests : ${terms.integrationLabel}`
             : isTestsImportedLib ? `Tests : ${selectedModule?.category}`
                 : 'Tests';
 
@@ -543,8 +559,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         backgroundColor: 'transparent',
                         paddingLeft: '35px',
                         height: '25px',
-                        border: isLibraryRowCurrent ? '1px solid var(--vscode-focusBorder)' : 'none',
-                        boxSizing: 'border-box'
+                        ...rowOutline(isLibraryRowCurrent)
                     }}
                 >
                     {libraryLabel}
@@ -565,8 +580,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     ...ellipsis,
                     cursor: 'pointer',
                     height: '25px', // same row height as the flat rows
-                    boxSizing: 'border-box',
-                    border: isLibraryRowCurrent ? '1px solid var(--vscode-focusBorder)' : 'none'
+                    ...rowOutline(isLibraryRowCurrent)
                 }}
                 content={libraryLabel}
             >
@@ -579,7 +593,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                             backgroundColor: 'transparent',
                             paddingLeft: '35px',
                             height: '25px',
-                            border: isSelected(moduleName) ? '1px solid var(--vscode-focusBorder)' : 'none'
+                            ...rowOutline(isSelected(moduleName))
                         }}
                     >
                         {label(moduleName, moduleName, isSelected(moduleName), moduleWarningCount(category.name, moduleName))}
@@ -656,10 +670,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                     handleModuleSelect(category.name, category.modules[0]);
                                                 }
                                             }}
+                                            sx={{ '& > div:first-of-type > div': { paddingTop: 0 } }}
                                             treeViewElementSX={{
-                                                border: selectedModule?.category === category.name && selectedModule?.module === ""
-                                                    ? '1px solid var(--vscode-focusBorder)'
-                                                    : 'none'
+                                                height: '25px',
+                                                ...rowOutline(selectedModule?.category === category.name && selectedModule?.module === "")
                                             }}
                                             content={
                                                 <div
@@ -675,7 +689,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                 ? 'bold' : 'normal'
                                                         }}
                                                     >
-                                                        Integration
+                                                        {terms.integrationLabel}
                                                     </Typography>
                                                     {renderWarningCount(categoryWarningCount(category.name), "integration-warning-count")}
                                                 </div>
@@ -689,9 +703,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                         backgroundColor: 'transparent',
                                                         paddingLeft: '35px',
                                                         height: '25px',
-                                                        border: selectedModule?.category === category.name && selectedModule?.module === moduleName
-                                                            ? '1px solid var(--vscode-focusBorder)'
-                                                            : 'none'
+                                                        ...rowOutline(selectedModule?.category === category.name && selectedModule?.module === moduleName)
                                                     }}
                                                     selectedId={`${category.name}-${moduleName}`}
                                                 >

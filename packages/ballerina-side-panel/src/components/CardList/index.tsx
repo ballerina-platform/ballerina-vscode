@@ -19,7 +19,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Codicon, ProgressRing, SearchBox, SidePanelBody, ThemeColors } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
-import { BackIcon, CloseIcon, LogIcon } from "../../resources";
+import { CloseIcon, LogIcon } from "../../resources";
+import { PanelHeader } from "../Panel";
 import { Category, Item, Node } from "../NodeList/types";
 import { matchesWithinGroups } from "../../utils/searchWords";
 import { cloneDeep, debounce } from "lodash";
@@ -70,9 +71,9 @@ namespace S {
         font-size: 14px;
         font-family: GilmerBold;
         margin-bottom: 12px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     `;
 
     export const CategoryDescription = styled.div<{}>`
@@ -94,6 +95,7 @@ namespace S {
         align-items: center;
         gap: 12px;
         padding: 12px;
+        font-family: "GilmerRegular";
         border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
         border-radius: 8px;
         cursor: ${({ enabled }) => (enabled ? "pointer" : "not-allowed")};
@@ -501,14 +503,6 @@ namespace S {
         width: 100%;
     `;
 
-    export const LeftAlignRow = styled(Row)`
-        justify-content: flex-start;
-    `;
-
-    export const BackButton = styled(Button)`
-        border-radius: 5px;
-    `;
-
     export const CloseButton = styled(Button)`
         position: absolute;
         right: 10px;
@@ -542,6 +536,7 @@ namespace S {
 }
 
 export interface CardListProps {
+    titleIcon?: React.ReactNode;
     categories: Category[];
     title?: string;
     searchPlaceholder?: string;
@@ -554,17 +549,19 @@ export interface CardListProps {
     onExpandedGroupChange?: (groupId: string | null) => void;
     // Optional extra content rendered below the categories (e.g. a WSO2 Cloud section).
     extraSection?: React.ReactNode;
+    // Optional content rendered at the top of the first category, under its title.
+    leadingSection?: React.ReactNode;
     fillContainerHeight?: boolean;
 }
 
 // Joins nested group ids; a control character is not expected in a title or description.
 const GROUP_ID_SEPARATOR = "\u001f";
 
-const isCategory = (item: Item): item is Category => "items" in item && "title" in item;
+export const isCategory = (item: Item): item is Category => "items" in item && "title" in item;
 
-const GROUP_PATH_SEPARATOR = " › ";
+export const GROUP_PATH_SEPARATOR = " › ";
 
-interface DrillPath {
+export interface DrillPath {
     section: Category;
     trail: Category[];
     ids: string[];
@@ -572,8 +569,11 @@ interface DrillPath {
 
 const groupKey = (category: Category) => `${category.title}:${category.description}`;
 
+export const getGroupId = (category: Category, parentId?: string) =>
+    parentId ? `${parentId}${GROUP_ID_SEPARATOR}${groupKey(category)}` : groupKey(category);
+
 // A drill path is the package group followed by at least one subgroup; anything else renders the accordion.
-function resolveDrillPath(categories: Category[], expandedGroupId: string | null): DrillPath | null {
+export function resolveDrillPath(categories: Category[], expandedGroupId: string | null): DrillPath | null {
     const parts = expandedGroupId?.split(GROUP_ID_SEPARATOR);
     if (!parts || parts.length < 2) {
         return null;
@@ -598,7 +598,7 @@ function resolveDrillPath(categories: Category[], expandedGroupId: string | null
 }
 
 // Follows a subgroup down while its only child is another subgroup, so sparse chains render as one row.
-function subgroupChain(category: Category): Category[] {
+export function subgroupChain(category: Category): Category[] {
     const chain = [category];
     let last = category;
     while (last.items?.length === 1 && last.items[0] && isCategory(last.items[0])) {
@@ -615,7 +615,7 @@ function packageSegmentTitle(packageTitle: string, sectionTitle: string): string
 }
 
 // Path segments with each single-subgroup chain shown as one segment, as its row was.
-function pathSegments(drill: DrillPath): { title: string; id: string }[] {
+export function pathSegments(drill: DrillPath): { title: string; id: string }[] {
     const segments = [{ title: packageSegmentTitle(drill.trail[0].title, drill.section.title), id: drill.ids[0] }];
     let index = 1;
     while (index < drill.trail.length) {
@@ -627,18 +627,23 @@ function pathSegments(drill: DrillPath): { title: string; id: string }[] {
     return segments;
 }
 
-function flattenLeaves(items: Item[], path: string[] = []): { node: Node; path: string[] }[] {
+export function flattenLeaves(items: Item[], path: string[] = []): { node: Node; path: string[] }[] {
     return items.filter(Boolean).flatMap((item) => isCategory(item)
         ? flattenLeaves(item.items, [...path, item.title])
         : [{ node: item as Node, path }]);
 }
 
-const countLeaves = (category: Category): number =>
+export const countLeaves = (category: Category): number =>
     category.items.reduce((count, item) => !item ? count : count + (isCategory(item) ? countLeaves(item) : 1), 0);
 
+export const getCountLabel = (category: Category) => {
+    const itemCount = countLeaves(category);
+    return `${itemCount} ${itemCount === 1 ? "option" : "options"}`;
+};
+
 function CardList(props: CardListProps) {
-    const { categories, title, searchPlaceholder, onSelect, onSearch, onBack, onClose,
-        expandedGroupId: controlledExpandedGroupId, onExpandedGroupChange, extraSection,
+    const { categories, title, titleIcon, searchPlaceholder, onSelect, onSearch, onBack, onClose,
+        expandedGroupId: controlledExpandedGroupId, onExpandedGroupChange, extraSection, leadingSection,
         fillContainerHeight } = props;
 
     const [searchText, setSearchText] = useState<string>("");
@@ -683,9 +688,6 @@ function CardList(props: CardListProps) {
         onSelect(node.id, { node: node.metadata });
     };
 
-    const getGroupId = (category: Category, parentId?: string) =>
-        parentId ? `${parentId}${GROUP_ID_SEPARATOR}${groupKey(category)}` : groupKey(category);
-
     // The expanded id is the drilled-into group's path, so its package accordion counts as open too.
     const isGroupExpanded = (groupId: string) =>
         Boolean(searchText) || expandedGroupId === groupId
@@ -721,11 +723,6 @@ function CardList(props: CardListProps) {
                 .find((element) => element.dataset.groupId === target.groupId);
         row?.focus();
     }, [expandedGroupId]);
-
-    const getCountLabel = (category: Category) => {
-        const itemCount = countLeaves(category);
-        return `${itemCount} ${itemCount === 1 ? "option" : "options"}`;
-    };
 
     // Filter items based on search text (only if no onSearch prop - local filtering)
     const filterItems = (items: Item[], groupTexts: (string | undefined)[] = []): Item[] => {
@@ -959,28 +956,21 @@ function CardList(props: CardListProps) {
         });
 
     const hasContent = filteredCategories.some((category) => category?.items && category.items.length > 0);
+    // A search can empty the first category, so the leading section goes with the first one that still has items.
+    const leadingIndex = filteredCategories.findIndex((category) => category?.items?.length > 0);
     const drill = searchText ? null : resolveDrillPath(filteredCategories, expandedGroupId);
     const headerTitle = title;
     const canGoBack = Boolean(onBack);
-    const shouldShowHeaderActions = (canGoBack && headerTitle) || onClose;
+    const hasPageHeader = canGoBack && Boolean(headerTitle);
     return (
         <S.Container ref={containerRef} fillContainerHeight={fillContainerHeight}>
+            {hasPageHeader && <PanelHeader title={headerTitle} titleIcon={titleIcon} onBack={onBack} onClose={onClose} />}
             <S.HeaderContainer>
-                {shouldShowHeaderActions && (
+                {!hasPageHeader && onClose && (
                     <S.Row>
-                        {canGoBack && headerTitle && (
-                            <S.LeftAlignRow>
-                                <S.BackButton appearance="icon" onClick={() => onBack?.()}>
-                                    <BackIcon />
-                                </S.BackButton>
-                                {headerTitle}
-                            </S.LeftAlignRow>
-                        )}
-                        {onClose && (
-                            <S.CloseButton appearance="icon" onClick={onClose}>
-                                <CloseIcon />
-                            </S.CloseButton>
-                        )}
+                        <S.CloseButton appearance="icon" onClick={onClose}>
+                            <CloseIcon />
+                        </S.CloseButton>
                     </S.Row>
                 )}
                 <S.Row>
@@ -989,7 +979,7 @@ function CardList(props: CardListProps) {
                         placeholder={searchPlaceholder || "Search"}
                         autoFocus={true}
                         onChange={handleOnSearch}
-                        size={60}
+                        sx={{ width: "100%" }}
                     />
                 </S.Row>
             </S.HeaderContainer>
@@ -1009,13 +999,14 @@ function CardList(props: CardListProps) {
                             {renderDrillView(drill)}
                             {extraSection}
                         </>
-                    ) : !hasContent && !extraSection ? (
+                    ) : !hasContent && !extraSection && !leadingSection ? (
                         <S.EmptyState>
                             <S.EmptyStateText>No results found</S.EmptyStateText>
                             <S.EmptyStateSubText>Try adjusting your search terms</S.EmptyStateSubText>
                         </S.EmptyState>
                     ) : (
                         <>
+                            {leadingIndex === -1 && leadingSection}
                             {filteredCategories.map((category, index) => {
                                 if (!category?.items || category.items.length === 0) {
                                     return null;
@@ -1023,10 +1014,11 @@ function CardList(props: CardListProps) {
 
                                 return (
                                     <S.CategorySection key={category.title + index}>
-                                        <S.CategoryTitle>{category.title}</S.CategoryTitle>
+                                        <S.CategoryTitle title={category.title}>{category.title}</S.CategoryTitle>
                                         {category.description && (
                                             <S.CategoryDescription>{category.description}</S.CategoryDescription>
                                         )}
+                                        {index === leadingIndex && leadingSection}
                                         {renderCards(category.items)}
                                     </S.CategorySection>
                                 );

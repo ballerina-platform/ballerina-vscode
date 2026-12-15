@@ -52,7 +52,6 @@ import java.util.function.Function;
  */
 public class TypesGenerator {
 
-    private final Map<String, TypeSymbol> typeSymbolMap;
     private final Map<String, CompletionItem> completionItemMap;
     private final Map<String, List<CompletionItem>> subtypeItemsMap;
     private volatile boolean initialized = false;
@@ -154,7 +153,6 @@ public class TypesGenerator {
     }
 
     private TypesGenerator() {
-        this.typeSymbolMap = new LinkedHashMap<>();
         this.completionItemMap = new LinkedHashMap<>();
         this.subtypeItemsMap = new LinkedHashMap<>();
     }
@@ -328,9 +326,7 @@ public class TypesGenerator {
                 return;
             }
 
-            // Obtain the type symbols for the builtin types
-            Types types = semanticModel.types();
-            BUILTIN_TYPE_BUILDERS.forEach((name, builder) -> typeSymbolMap.put(name, builder.apply(types)));
+            Map<String, TypeSymbol> typeSymbolMap = builtinTypes(semanticModel);
 
             // Build the completion items for the builtin types
             categoryMap.forEach((category, typeNames) -> {
@@ -352,6 +348,14 @@ public class TypesGenerator {
 
             initialized = true;
         }
+    }
+
+    // Built from each request's own semantic model: a symbol kept across requests would pin its whole compilation.
+    private static Map<String, TypeSymbol> builtinTypes(SemanticModel semanticModel) {
+        Map<String, TypeSymbol> typeSymbolMap = new LinkedHashMap<>();
+        Types types = semanticModel.types();
+        BUILTIN_TYPE_BUILDERS.forEach((name, builder) -> typeSymbolMap.put(name, builder.apply(types)));
+        return typeSymbolMap;
     }
 
     public static TypesGenerator getInstance() {

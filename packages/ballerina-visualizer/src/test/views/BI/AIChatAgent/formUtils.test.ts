@@ -30,12 +30,14 @@ import {
     buildApprovalToolData,
     createRequiresApprovalField,
     createToolInputFields,
+    withInputsInScope,
     defaultApprovalFunctionName,
     existingApprovalConfig,
     initialApproval,
     isInferredResultTypeField,
     prepareToolInputFields,
     readToolParameters,
+    stripCodeFencesInline,
     upsertApprovalField,
     withMappedValue,
 } from "../../../../views/BI/AIChatAgent/formUtils";
@@ -208,6 +210,13 @@ describe("edit save of requiresApproval", () => {
     });
 });
 
+describe("stripCodeFencesInline", () => {
+    it.each([["LF", "\n"], ["CRLF", "\r\n"]])("joins %s lines into one line", (_, eol) => {
+        const text = `Sends a message.${eol}Returns the reply.${eol}\`\`\`ballerina${eol}check send();${eol}\`\`\``;
+        expect(stripCodeFencesInline(text)).toBe("Sends a message. Returns the reply.");
+    });
+});
+
 // A typedesc parameter as the language server sends it: the type editor, stating the constraint and marked with the
 // typedesc itself, then the expression mode.
 const typedescParam = (key: string, constraint?: string, typedesc = `typedesc<${constraint ?? "any|error"}>`): FormField =>
@@ -302,6 +311,12 @@ describe("createToolInputFields", () => {
 
     it("leaves every typedesc parameter out of the tool inputs", () => {
         expect(parameterKeys([...typedescParams(), stringParam("query")])).toEqual(["query"]);
+    });
+
+    it("puts a tool's inputs in scope of its mappings, whichever way they are built", () => {
+        expect(createToolInputFields([stringParam("query")])[0].paramManagerProps.inScope).toBe(true);
+        const fromFunction = { key: "parameters", paramManagerProps: { paramValues: [], formFields: [], handleParameter: (param: any) => param } } as unknown as FormField;
+        expect(withInputsInScope([fromFunction, stringParam("query")]).map((field) => field.paramManagerProps?.inScope)).toEqual([true, undefined]);
     });
 });
 

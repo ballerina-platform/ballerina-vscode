@@ -25,13 +25,14 @@ import { ErrorBanner, RequiredFormInput } from "@wso2/ui-toolkit";
 import { Codicon } from "@wso2/ui-toolkit/lib/components/Codicon/Codicon";
 import { ScrollableList, ScrollableListRef } from "@wso2/ui-toolkit/lib/components/ScrollableList/ScrollableList";
 import ModeSwitcher from "../ModeSwitcher";
+import { useStructuredFieldAssist } from "./FieldAssist/StructuredFieldAssist";
 import { getMapEntryValues, getMapKeyField, getMapSubFormFieldFromTypes, normalizeDiagnostics, getRepeatableErrorMessages, buildStringMap, toMapKeySource, stringToRawObjectEntries, getRecordTypeFields, mapDiagnosticsServerityToFormSeverity, getPropertyFromFormField } from "./utils";
 import { InputMode } from "./MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { getInputModeFromTypes } from "./MultiModeExpressionEditor/ChipExpressionEditor/utils";
 import { FieldTypeChip } from "./FieldTypeChip";
 
 export const FormMapEditorNew = (props: FormFieldEditorProps & {
-    onChange: (value: any) => void;
+    onChange: (value: any, isUserEdit?: boolean) => void;
     value: any;
     error?: string;
 }) => {
@@ -112,9 +113,9 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
     /**
      * Emits the entries of the map, or clears the value when the map has no entries left.
      */
-    const emitChange = (fields: FormField[][]) => {
+    const emitChange = (fields: FormField[][], isUserEdit?: boolean) => {
         const output = processToOutputFormat(fields);
-        props.onChange(Object.keys(output).length > 0 ? output : "");
+        props.onChange(Object.keys(output).length > 0 ? output : "", isUserEdit);
     }
 
     const processToInputFormat = (input: Record<string, unknown>): FormField[][] => {
@@ -204,7 +205,7 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
         }, 100);
     }
 
-    const handleFormOnChange = (fieldKey: string, value: any, _allValues: FormValues, _parentKey: string) => {
+    const handleFormOnChange = (fieldKey: string, value: any, _allValues: FormValues, _parentKey: string, isFieldDirty?: boolean) => {
         setFieldDiagnostics([]);
         const newRepeatableFields = repeatableFields.map((formFields) => {
             // Check if any field in this array matches the fieldKey
@@ -217,7 +218,8 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
             return formFields;
         });
         setRepeatableFields(newRepeatableFields);
-        emitChange(newRepeatableFields);
+        // An entry form also reports the values it opened with; only an edit makes the map dirty.
+        emitChange(newRepeatableFields, isFieldDirty);
         if (fieldKey.startsWith("mp-key-")) {
             validateFieldDebounced();
         }
@@ -323,11 +325,14 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
 
     const errorMessages = getRepeatableErrorMessages(fieldDiagnostics, props.error);
 
+    const assist = useStructuredFieldAssist(props.field, handleModeSwitchValueChange,
+        () => (repeatableFields.length ? buildStringMap(repeatableFields) : ""));
+
     return (
         <S.Container>
             <S.Header>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '8px' }}>
-                    <div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         <S.HeaderContainer>
                             <S.LabelContainer>
                                 <S.Label>{props.field.label}</S.Label>
@@ -335,9 +340,11 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
                                 <FieldTypeChip types={props.field.types} />
                             </S.LabelContainer>
                         </S.HeaderContainer>
-                        <S.EditorMdContainer>
-                            <S.Description>{props.field.documentation}</S.Description>
-                        </S.EditorMdContainer>
+                        {props.field.documentation && (
+                            <S.EditorMdContainer>
+                                <S.Description>{props.field.documentation}</S.Description>
+                            </S.EditorMdContainer>
+                        )}
                     </div>
                     {modeSwitcherContext?.isModeSwitcherEnabled && (
                         <S.FieldInfoSection>
@@ -350,11 +357,13 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
                                     modeSwitcherContext.onModeChange(value);
                                 }}
                                 types={modeSwitcherContext.types}
+                                assist={assist.button}
                             />
                         </S.FieldInfoSection>
                     )}
                 </div>
             </S.Header>
+            {assist.panel}
             <ScrollableList
                 ref={scrollableListRef}
                 itemCount={repeatableFields.length}
@@ -387,8 +396,8 @@ export const FormMapEditorNew = (props: FormFieldEditorProps & {
                                     formFields={formField}
                                     recordTypeFields={getRecordTypeFields(formField)}
                                     openRecordEditor={props.openRecordEditor}
-                                    onChange={(fieldKey: string, value: any, allValues: FormValues) => {
-                                        handleFormOnChange(fieldKey, value, allValues, formField[0].key);
+                                    onChange={(fieldKey: string, value: any, allValues: FormValues, isFieldDirty?: boolean) => {
+                                        handleFormOnChange(fieldKey, value, allValues, formField[0].key, isFieldDirty);
                                     }}
                                     onFormValidation={handleElementFormValidation}
                                     expressionEditor={{

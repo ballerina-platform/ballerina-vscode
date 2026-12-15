@@ -20,8 +20,8 @@ import { NodePosition } from "@wso2/syntax-tree";
 import { LinePosition } from "./common";
 import { Diagnostic as VSCodeDiagnostic } from "vscode-languageserver-types";
 import { ValueTypeConstraint } from "../rpc-types/ai-agent/interfaces";
-import { Type } from "./extended-lang-client";
-import { ValidationResult, ValidationRule } from "./service";
+import { IconDescriptor, Type } from "./extended-lang-client";
+import { AgentTriggerDeletionScope, ValidationResult, ValidationRule } from "./service";
 
 export type { NodePosition };
 
@@ -123,6 +123,8 @@ export type NodeMetadata = {
     agentInfo?: AgentNodeInfo;
     // The workflow context method a palette node stands for, e.g. "awaitHumanTask"; shown in its tooltip
     method?: string;
+    // AI component whose package is not downloaded yet; opening its form pulls it first
+    pullRequired?: boolean;
     // The agent tools that use this function as their requiresApproval function
     approvalFunctionFor?: string[];
     // Whether anything besides agent tool annotations refers to this function; absent from an older language server
@@ -153,8 +155,19 @@ export type ToolData = {
     // True when the tool's @ai:AgentTool annotation gates it for human-in-the-loop approval
     // (requiresApproval: true, or a predicate function). Surfaced by the language server.
     requiresApproval?: boolean;
+    targetAgent?: AgentToolTarget;
     // MCP toolkit's module-qualified class name, used to match dev-time trace spans.
     className?: string;
+    // Name to show instead of `name` (the variable): an MCP toolkit's server name, from its class's @display label.
+    label?: string;
+    // Drawn before its save reaches the source; the canvas shows it dimmed and offers no actions on it.
+    pending?: boolean;
+};
+
+export type AgentToolTarget = {
+    name: string;
+    documentUri: string;
+    position: NodePosition;
 };
 
 export type AgentData = {
@@ -168,6 +181,65 @@ export type AgentNodeInfo = {
     tools?: ToolData[];
     modelProvider?: AgentModelProviderInfo;
     memory?: AgentMemoryInfo;
+    usages?: AgentUsage[];
+    // Keys (agentUsageKey) of the usages that were not drawn before, which fade in
+    enteringUsages?: string[];
+};
+
+export type AgentUsage = {
+    label: string; // "POST /chat" or the function name
+    serviceLabel?: string; // "/mathService"
+    serviceName?: string; // raw path, matched against a trace's entrypoint
+    functionName?: string; // raw path or remote function name, matched against a trace's entrypoint
+    type?: string; // "http:Service", "automation", ...
+    typeLabel?: string; // "GraphQL Service", "AI Chat Service", ...
+    icon?: IconDescriptor | string; // the service's icon descriptor; a bare string is a legacy icon URL
+    documentUri: string;
+    position: NodePosition;
+    trigger?: AgentUsageTrigger;
+    tryIt?: AgentUsageTryIt;
+    editLabel?: string;
+    parentAgent?: boolean;
+    // A parent agent's role and the tools it runs this agent with, matched against a traced call
+    agentRole?: string;
+    toolNames?: string[];
+    channel?: string;
+};
+
+export const agentUsageKey = (usage: AgentUsage): string => JSON.stringify(usage);
+
+export type AgentUsageTryIt = {
+    basePath: string;
+    listener: string;
+    resource?: AgentUsageTryItResource;
+};
+
+export type AgentUsageTryItResource = {
+    method: string;
+    path: string;
+};
+
+export type AgentUsageTrigger = {
+    serviceName: string;
+    documentUri: string;
+    position: NodePosition;
+    listeners: AgentUsageTriggerListener[];
+    entryPoint?: AgentUsageTriggerEntryPoint;
+    orphansService?: boolean;
+    scope?: AgentTriggerDeletionScope;
+    helpers?: AgentUsageTriggerListener[];
+};
+
+export type AgentUsageTriggerEntryPoint = {
+    label: string;
+    documentUri: string;
+    position: NodePosition;
+};
+
+export type AgentUsageTriggerListener = {
+    symbol: string;
+    documentUri: string;
+    position: NodePosition;
 };
 
 export type AgentModelProviderInfo = {
@@ -462,6 +534,7 @@ export type ProjectDirectoryMap = {
     [DIRECTORY_MAP.LOCAL_CONNECTORS]: ProjectStructureArtifactResponse[];
     [DIRECTORY_MAP.WORKFLOW]?: ProjectStructureArtifactResponse[];
     [DIRECTORY_MAP.ACTIVITY]?: ProjectStructureArtifactResponse[];
+    [DIRECTORY_MAP.AGENT_TOOL]?: ProjectStructureArtifactResponse[];
 };
 
 /**
@@ -495,10 +568,10 @@ export interface ProjectStructureResponse {
 
 /**
  * `triggerKind` is the canonical semantic integration kind from trigger metadata. `kind` is retained
- * for compatibility with older language-server responses.
+ * for compatibility with older language-server responses; for a connection it is its AI component kind.
  * `iconColor` is an optional tint for a monochrome brand glyph (e.g. "#f60"); `iconLight`/`iconDark`
  * are theme-specific raw SVG documents paired with each other, used when `icon` alone isn't
- * theme-aware.
+ * theme-aware. `iconUrl` is the artifact's image URL (e.g. its Central package icon).
  */
 export interface ProjectStructureArtifactResponse {
     id: string;
@@ -511,6 +584,7 @@ export interface ProjectStructureArtifactResponse {
     iconColor?: string;
     iconLight?: string;
     iconDark?: string;
+    iconUrl?: string;
     context?: string;
     moduleName?: string;
     position?: NodePosition;
@@ -678,6 +752,9 @@ export type NodeKind =
     | "VECTOR_STORES"
     | "KNOWLEDGE_BASE"
     | "KNOWLEDGE_BASE_CALL"
+    | "A2A_TASK_UPDATE"
+    | "A2A_TASK_STORE"
+    | "A2A_HANDLER_CALL"
     | "KNOWLEDGE_BASES"
     | "EMBEDDING_PROVIDER"
     | "EMBEDDING_PROVIDERS"
@@ -686,6 +763,7 @@ export type NodeKind =
     | "CHUNKER"
     | "CHUNKERS"
     | "MCP_TOOL_KIT"
+    | "A2A_TOOL_KIT"
     | "NEW_CONNECTION"
     | "NEW_DATA"
     | "NP_FUNCTION"

@@ -76,6 +76,12 @@ import type {
     AddDevantTempConfigReq,
     AddDevantTempConfigResp,
     CloudAccess,
+    CloudDeployActionRequest,
+    CloudDeployForm,
+    CloudDeployRequest,
+    CloudDeployResponse,
+    CloudDeploySourceCheck,
+    CloudDeployStatus,
     CloudIntegrationStatus,
     CloudIntegrationStatusReq,
     CreateInternalConnectionReq,
@@ -96,6 +102,7 @@ import { StateMachine } from "../../../stateMachine";
 import { updateSourceCode } from "../../../utils";
 import { BiDiagramRpcManager } from "../../bi-diagram/rpc-manager";
 import { promptToAddConstruct } from "../../../features/devant/add-construct-prompt";
+import * as cloudDeploy from "../../../features/devant/cloud-deploy";
 import { confirmListenerAlongside } from "../../../features/devant/integration-type";
 import {
     type CloudSessionOptions,
@@ -817,6 +824,26 @@ export class DevantPlatformExtRpcManager implements PlatformExtManager {
             }],
         };
         vscode.commands.executeCommand(WICommandIds.CreateNewComponent, deployementParams);
+    }
+
+    getCloudDeployStatus(params: { projectPath: string; preparation?: boolean }): Promise<CloudDeployStatus> {
+        return cloudDeploy.getCloudDeployStatus(params.projectPath, params.preparation);
+    }
+
+    inspectCloudDeploySource(params: { projectPath: string; gitRemote?: string; branch?: string }): Promise<CloudDeploySourceCheck> {
+        return cloudDeploy.inspectCloudDeploySource(params.projectPath, params.gitRemote, params.branch);
+    }
+
+    getCloudDeployForm(params: { projectPath: string }): Promise<CloudDeployForm> {
+        return cloudDeploy.getCloudDeployForm(params.projectPath);
+    }
+
+    startCloudDeploy(params: CloudDeployRequest): Promise<CloudDeployResponse> {
+        return cloudDeploy.startCloudDeploy(params);
+    }
+
+    runCloudDeployAction(params: CloudDeployActionRequest): Promise<CloudDeployResponse> {
+        return cloudDeploy.runCloudDeployAction(params);
     }
 
     /** The selected component's connections, then the project's. */

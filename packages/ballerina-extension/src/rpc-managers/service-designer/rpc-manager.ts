@@ -84,6 +84,7 @@ import {
 import { writeBallerinaFileDidOpen } from "../../utils/modification";
 import { updateSourceCode } from "../../utils/source-utils";
 import { generateExamplePayload } from "../../features/ai/payload-generator/payload_json";
+import { isBlockingSeverity, withNamedSeverity } from "./validationSeverity";
 
 /** The JSON-RPC error code of a request the language server does not implement. */
 const JSON_RPC_METHOD_NOT_FOUND = -32601;
@@ -93,21 +94,8 @@ const JSON_RPC_METHOD_NOT_FOUND = -32601;
  * refused to generate source; WARNINGs accompany a successful generation and must not block it.
  */
 function getBlockingValidationErrors(validationErrors?: ValidationResult[]): ValidationResult[] {
-    return normalizeValidationSeverities(validationErrors).filter((error) => error.severity === "ERROR");
-}
-
-/**
- * Older language servers serialize the severity enum by ordinal (0 = ERROR, 1 = WARNING) rather
- * than by name; map those back so a refused save is never mistaken for an empty success.
- */
-function normalizeValidationSeverities(validationErrors?: ValidationResult[]): ValidationResult[] {
-    return (validationErrors ?? []).map((error) => {
-        const severity: unknown = error.severity;
-        if (typeof severity !== "number") {
-            return error;
-        }
-        return { ...error, severity: severity === 1 ? "WARNING" : "ERROR" };
-    });
+    return (validationErrors ?? []).filter((error) => isBlockingSeverity(error.severity))
+        .map(withNamedSeverity);
 }
 
 /**
@@ -116,7 +104,16 @@ function normalizeValidationSeverities(validationErrors?: ValidationResult[]): V
  * rather than being dropped once the ERROR check passes.
  */
 function getValidationWarnings(validationErrors?: ValidationResult[]): ValidationResult[] {
-    return normalizeValidationSeverities(validationErrors).filter((error) => error.severity !== "ERROR");
+    return (validationErrors ?? []).filter((error) => !isBlockingSeverity(error.severity))
+        .map(withNamedSeverity);
+}
+
+// An agent's Automation writes main and an Edit Schedule save rewrites only its listener, so neither reports a service.
+function createdArtifactType(model?: ServiceInitSourceRequest["serviceInitModel"]): DIRECTORY_MAP {
+    if (model?.moduleName === "automation") {
+        return DIRECTORY_MAP.AUTOMATION;
+    }
+    return model?.properties?.editListener ? DIRECTORY_MAP.LISTENER : DIRECTORY_MAP.SERVICE;
 }
 
 export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
@@ -194,8 +191,8 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                 const targetFile = path.join(projectPath, `main.bal`);
                 await this.ensureFileExists(targetFile);
                 params.filePath = targetFile;
-                const res: ListenerSourceCodeResponse = await context.langClient.addListenerSourceCode(params);
-                const artifacts = await updateSourceCode({ textEdits: res.textEdits, resolveMissingDependencies: true, artifactData: { artifactType: DIRECTORY_MAP.LISTENER }, description: params.listener.name + ' Creation' });
+                const res: ListenerSourceCodeResponse = await context.langClient.addListenerSourceCode({ ...params, formatted: true });
+                const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, resolveMissingDependencies: true, artifactData: { artifactType: DIRECTORY_MAP.LISTENER }, description: params.listener.name + ' Creation' });
                 const result: UpdatedArtifactsResponse = {
                     artifacts: artifacts
                 };
@@ -232,8 +229,8 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                 const targetFile = path.join(projectPath, `main.bal`);
                 await this.ensureFileExists(targetFile);
                 params.filePath = targetFile;
-                const res: ListenerSourceCodeResponse = await context.langClient.updateListenerSourceCode(params);
-                const artifacts = await updateSourceCode({ textEdits: res.textEdits, description: params.listener.name + ' Update' });
+                const res: ListenerSourceCodeResponse = await context.langClient.updateListenerSourceCode({ ...params, formatted: true });
+                const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, description: params.listener.name + ' Update' });
                 const result: UpdatedArtifactsResponse = {
                     artifacts: artifacts
                 };
@@ -291,13 +288,13 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                 const targetFile = path.join(projectPath, `main.bal`);
                 await this.ensureFileExists(targetFile);
                 params.filePath = targetFile;
-                const res: ListenerSourceCodeResponse = await context.langClient.updateServiceSourceCode(params);
+                const res: ListenerSourceCodeResponse = await context.langClient.updateServiceSourceCode({ ...params, formatted: true });
                 const blockingErrors = getBlockingValidationErrors(res.validationErrors);
                 if (blockingErrors.length > 0) {
                     resolve({ artifacts: [], validationErrors: blockingErrors });
                     return;
                 }
-                const artifacts = await updateSourceCode({ textEdits: res.textEdits, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: params.service.name + ' Update' });
+                const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: params.service.name + ' Update' });
                 const result: UpdatedArtifactsResponse = {
                     artifacts: artifacts,
                     validationErrors: getValidationWarnings(res.validationErrors)
@@ -346,8 +343,8 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                     await this.ensureFileExists(targetFile);
                     params.filePath = targetFile;
                 }
-                const res: ResourceSourceCodeResponse = await context.langClient.addResourceSourceCode(params);
-                const artifacts = await updateSourceCode({ textEdits: res.textEdits, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: 'Resource Creation' });
+                const res: ResourceSourceCodeResponse = await context.langClient.addResourceSourceCode({ ...params, formatted: true });
+                const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: 'Resource Creation' });
                 const result: UpdatedArtifactsResponse = {
                     artifacts: artifacts
                 };
@@ -362,12 +359,12 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
     async updateResourceSourceCode(params: FunctionSourceCodeRequest): Promise<UpdatedArtifactsResponse> {
         const context = StateMachine.context();
         try {
-            const res: ResourceSourceCodeResponse = await context.langClient.updateResourceSourceCode(params);
+            const res: ResourceSourceCodeResponse = await context.langClient.updateResourceSourceCode({ ...params, formatted: true });
             const blockingErrors = getBlockingValidationErrors(res.validationErrors);
             if (blockingErrors.length > 0) {
                 return { artifacts: [], validationErrors: blockingErrors };
             }
-            const artifacts = await updateSourceCode({ textEdits: res.textEdits, artifactData: params.artifactType ? { artifactType: params.artifactType } : null, description: 'Resource Update' });
+            const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, artifactData: params.artifactType ? { artifactType: params.artifactType } : null, description: 'Resource Update' });
             return {
                 artifacts: artifacts,
                 validationErrors: getValidationWarnings(res.validationErrors)
@@ -391,7 +388,7 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
     async addFunctionSourceCode(params: FunctionSourceCodeRequest): Promise<UpdatedArtifactsResponse> {
         const context = StateMachine.context();
         try {
-            const res: ResourceSourceCodeResponse = await context.langClient.addFunctionSourceCode(params);
+            const res: ResourceSourceCodeResponse = await context.langClient.addFunctionSourceCode({ ...params, formatted: true });
             if (res.errorMsg) {
                 // A builder threw (e.g. the AI decision-resource builder failing to resolve the
                 // agent's `run` call) rather than refusing at the save-time gate: `textEdits` is
@@ -405,7 +402,7 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
             if (blockingErrors.length > 0) {
                 return { artifacts: [], validationErrors: blockingErrors };
             }
-            const artifacts = await updateSourceCode({ textEdits: res.textEdits, artifactData: params.artifactType ? { artifactType: params.artifactType } : { artifactType: DIRECTORY_MAP.FUNCTION }, description: 'Function Creation' });
+            const artifacts = await updateSourceCode({ textEdits: res.textEdits, preformatted: res.formatted, artifactData: params.artifactType ? { artifactType: params.artifactType } : { artifactType: DIRECTORY_MAP.FUNCTION }, description: 'Function Creation' });
             return {
                 artifacts: artifacts,
                 validationErrors: getValidationWarnings(res.validationErrors)
@@ -547,7 +544,7 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                 const targetFile = path.join(projectDir, `main.bal`);
                 await this.ensureFileExists(targetFile);
                 params.filePath = targetFile;
-                const res: SourceEditResponse = await context.langClient.createServiceAndListener(params);
+                const res: SourceEditResponse = await context.langClient.createServiceAndListener({ ...params, formatted: true });
 
                 if (res.errorMsg) {
                     // A builder threw (e.g. MCP OpenAPI generation) rather than refusing at the
@@ -563,13 +560,19 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
                 // failures instead of reporting an empty success.
                 const blockingErrors = getBlockingValidationErrors(res.validationErrors);
                 if (blockingErrors.length > 0) {
+                    // The form's own banner renders above every field, so it is off screen for a user
+                    // who has scrolled to Create, and a CHOICE-nested field cannot receive the error at
+                    // all (collectFieldKeys does not walk `choices`, and DropdownEditor renders none).
+                    // A notification is the only channel that is certain to be seen.
+                    window.showErrorMessage(blockingErrors.map((error) => error.message).join("\n"));
                     resolve({ artifacts: [], validationErrors: blockingErrors });
                     return;
                 }
 
-                const edits = { textEdits: res.textEdits, resolveMissingDependencies: false };
+                const edits = { textEdits: res.textEdits, preformatted: res.formatted, resolveMissingDependencies: false };
 
-                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: 'Service and Listener Creation' });
+                const artifactType = createdArtifactType(params.serviceInitModel);
+                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType }, description: 'Service and Listener Creation' });
                 let result: UpdatedArtifactsResponse = {
                     artifacts: artifacts,
                     validationErrors: getValidationWarnings(res.validationErrors)

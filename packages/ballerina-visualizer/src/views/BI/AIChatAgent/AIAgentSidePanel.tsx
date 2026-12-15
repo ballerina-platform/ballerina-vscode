@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription, isNodeTypeField } from "@wso2/ballerina-side-panel";
+import { NodeList, Category as PanelCategory, FormField, FormImports, FormValues, MarkdownDescription, isNodeTypeField, UnsavedChangesContext, useUnsavedChangesScope, AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import {
     BIAvailableNodesRequest,
     Category,
@@ -47,7 +47,7 @@ import {
     getPrimaryInputType,
     FieldType,
 } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, TextField, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
 import {
     convertBICategoriesToSidePanelCategories,
@@ -61,13 +61,15 @@ import { RelativeLoader } from "../../../components/RelativeLoader";
 import styled from "@emotion/styled";
 import { URI, Utils } from "vscode-uri";
 import { cloneDeep } from "lodash";
-import { buildAgentToolFields, buildApprovalToolData, createDefaultParameterValue, createRequiresApprovalField, createToolInputFields, createToolParameters, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, isInferredResultTypeField, prepareToolInputFields, stripCodeFences, stripCodeFencesInline, withMappedValue } from "./formUtils";
+import { buildAgentToolFields, buildApprovalToolData, createRequiresApprovalField, createToolInputFields, withInputsInScope, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, prepareToolInputFields, isInferredResultTypeField, stripCodeFences, stripCodeFencesInline, updateToolParameters, withMappedValue } from "./formUtils";
 import { createApprovalFunctionActions } from "./approvalFunctionActions";
 import { ImplementationBadge } from "../../../components/ImplementationBadge";
-import { FUNCTION_CALL, METHOD_CALL, REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
+import { FUNCTION_CALL, KNOWLEDGE_BASE_CALL, METHOD_CALL, REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
 import { NewToolSelectionMode } from "./NewTool";
-import { buildOAuthFields, fetchOAuthConfigProperties, ZERO_LINE_RANGE } from "./utils";
-import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE } from "../../../utils/function-pagination";
+import { buildOAuthFields, fetchOAuthConfigProperties, toAgentToolReference, toAgentToolsCategory } from "./utils";
+import { useEndOfFile } from "../../../hooks/useEndOfFile";
+import { assertFunctionSearchSuccess, FUNCTIONS_PAGE_SIZE, PAGINATED_LIBRARY_SECTIONS } from "../../../utils/function-pagination";
+import { settleLibrarySection, withLibrarySections } from "../../../utils/useFunctionPagination";
 import { useFunctionPaginationController } from "../../../utils/useFunctionPaginationController";
 import { countSectionLeafNodes, findFunctionByName, mergePanelCategories } from "../FlowDiagram/utils";
 import { updateResourcePathProperty } from "./agentTools";
@@ -80,6 +82,8 @@ import {
     buildConnectionSelectField,
     displayResourcePath,
 } from "../Connection/ConnectorBrowser";
+import { KnowledgeBaseBrowser } from "./KnowledgeBaseBrowser";
+import { DependencyNameField } from "./DependencyNameField";
 import {
     INCLUDE_CONTEXT_KEY,
     RESULT_TYPE_GROUP,
@@ -104,6 +108,7 @@ import {
     PopupSubtitle,
     PopupTitle,
 } from "../Connection/styles";
+import { PopupModalStep } from "../../../components/PopupModal";
 
 const LoaderContainer = styled.div`
     display: flex;
@@ -296,36 +301,6 @@ const ConnectionMethodChevron = styled.div`
     color: ${ThemeColors.ON_SURFACE_VARIANT};
 `;
 
-const ConnectionModalStep = styled.div<{
-    $animate: boolean;
-    $direction: "forward" | "backward";
-}>`
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    --connection-step-offset: ${(props: { $animate: boolean; $direction: "forward" | "backward" }) => props.$direction === "forward" ? "8px" : "-8px"};
-    animation: ${(props: { $animate: boolean; $direction: "forward" | "backward" }) => props.$animate
-        ? "connection-step 150ms ease-out both"
-        : "none"};
-
-    @keyframes connection-step {
-        from {
-            opacity: 0;
-            transform: translateX(var(--connection-step-offset));
-        }
-
-        to {
-            opacity: 1;
-            transform: translateX(0);
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        animation: none;
-    }
-`;
-
 const AgentConnectionPopupContainer = styled(PopupContainer) <{ $compact?: boolean }>`
     width: ${(props: { $compact?: boolean }) => props.$compact ? "calc(100vw - 64px) !important" : "80%"};
     max-width: ${(props: { $compact?: boolean }) => props.$compact ? "680px !important" : "800px"};
@@ -375,6 +350,7 @@ export interface BIFlowDiagramProps {
     mode?: NewToolSelectionMode;
     onViewChange?: (view: SidePanelView, navigateBack?: () => void) => void;
     onAgentToolCreated?: (functionName: string) => void;
+    onExistingToolSelect?: (toolName: string, imports?: Record<string, string>) => void | Promise<void>;
     onCancel?: () => void;
     connectionDependency?: ConnectionDependencyConfig;
 }
@@ -425,7 +401,7 @@ function reorderFunctionCategories(categories: PanelCategory[]): PanelCategory[]
 const getConnectionFieldName = (name: string): string =>
     name.startsWith("self.") ? name.slice("self.".length) : name;
 
-// Tool Name + Description are shared with the "Use Connection"/"Create Custom Tool" flows via
+// Tool Name + Description are shared with the "Use Connector"/"Create Custom Tool" flows via
 // buildAgentToolFields; Requires Approval (createRequiresApprovalField, shared across all three
 // tool-creation paths) is appended here, scoped to this form only.
 const INITIAL_FIELDS: FormField[] = [
@@ -434,14 +410,17 @@ const INITIAL_FIELDS: FormField[] = [
 ];
 
 export function AIAgentSidePanel(props: BIFlowDiagramProps) {
-    const { agentNode, projectPath, onSubmit, mode = NewToolSelectionMode.ALL, onViewChange, onAgentToolCreated, onCancel, connectionDependency } = props;
+    const { scope: connectionPopupScope, confirmDiscard: confirmConnectionPopupDiscard } = useUnsavedChangesScope();
+    const { agentNode, projectPath, onSubmit, mode = NewToolSelectionMode.ALL, onViewChange, onAgentToolCreated, onExistingToolSelect, onCancel, connectionDependency } = props;
     const { rpcClient } = useRpcContext();
     const dependencyMode = Boolean(connectionDependency);
 
     const connectorFirst = mode === NewToolSelectionMode.CONNECTION && !dependencyMode;
+    const wizardFirst = !dependencyMode
+        && (mode === NewToolSelectionMode.CONNECTION || mode === NewToolSelectionMode.KNOWLEDGE_BASE);
 
     const [sidePanelView, setSidePanelView] = useState<SidePanelView>(
-        connectorFirst ? SidePanelView.CONNECTOR_WIZARD : SidePanelView.NODE_LIST
+        wizardFirst ? SidePanelView.CONNECTOR_WIZARD : SidePanelView.NODE_LIST
     );
     const [categories, setCategories] = useState<PanelCategory[]>([]);
     const wizardBackRef = useRef<(() => void) | undefined>(undefined);
@@ -487,10 +466,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         loadingSections: loadingFunctionSections,
         reset: resetFunctionPagination,
         seed: seedFunctionSections,
+        setSectionCursor: setFunctionSectionCursor,
         loadSection: loadFunctionSection,
     } = useFunctionPaginationController();
     const selectedNodeRef = useRef<AvailableNode>(undefined);
     const agentFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), agentNode?.codedata?.lineRange?.fileName || "agents.bal").fsPath);
+    const agentFileEnd = useEndOfFile(agentFilePath.current);
     const functionFilePath = useRef<string>(Utils.joinPath(URI.file(projectPath), "functions.bal").fsPath);
     const parameterFieldsRef = useRef<ToolParameterItem[]>([]);
     const oauthConfigPropertiesRef = useRef<{ key: string; property: Property }[]>([]);
@@ -532,10 +513,10 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
     useEffect(() => {
         if (sidePanelView === SidePanelView.TOOL_FORM) {
             onViewChange?.(SidePanelView.TOOL_FORM, () => {
-                const target = connectorFirst ? SidePanelView.CONNECTOR_WIZARD : SidePanelView.NODE_LIST;
+                const target = wizardFirst ? SidePanelView.CONNECTOR_WIZARD : SidePanelView.NODE_LIST;
                 resetToolForm();
                 setSidePanelView(target);
-                onViewChange?.(target, connectorFirst ? wizardBackRef.current : undefined);
+                onViewChange?.(target, wizardFirst ? wizardBackRef.current : undefined);
             });
         } else if (sidePanelView === SidePanelView.CONNECTOR_WIZARD) {
             onViewChange?.(SidePanelView.CONNECTOR_WIZARD, wizardBackRef.current);
@@ -572,6 +553,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
             case FUNCTION_CALL:
                 return `${codeData.symbol}`;
             case METHOD_CALL:
+            case KNOWLEDGE_BASE_CALL:
                 return `${receiver} -> ${codeData.symbol}`;
             default:
                 return "";
@@ -599,7 +581,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         const settleLoading = () => { if (!silent) setLoading(false); };
         if (!silent) setLoading(true);
 
-        if (mode === NewToolSelectionMode.CUSTOM_TOOL) {
+        if (mode === NewToolSelectionMode.CUSTOM_TOOL || mode === NewToolSelectionMode.KNOWLEDGE_BASE) {
             settleLoading();
             return;
         }
@@ -607,13 +589,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         // FUNCTION mode: skip getAvailableNodes entirely — connections are not needed
         if (mode === NewToolSelectionMode.FUNCTION) {
             try {
-                const filteredFunctions = await handleSearchFunction("", FUNCTION_TYPE.REGULAR, false);
-                if (filteredFunctions === undefined) {
-                    return;
-                }
-                const categories = reorderFunctionCategories(filteredFunctions);
-                setCategories(categories);
-                initialCategoriesRef.current = categories;
+                await loadDefaultFunctionList();
             } catch { } finally {
                 settleLoading();
             }
@@ -735,11 +711,10 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         });
     }, [agentNode, dependencyMode]);
 
-    // Drops agent tools, which cannot become tools again, and converts the rest for the panel.
+    // Agent tools cannot become tools again, so they are listed only when they can be attached as they are.
     const toToolCandidateCategories = (response: BISearchResponse, functionType: FUNCTION_TYPE): PanelCategory[] => {
-        const filteredResponse = response.categories.filter((category) => {
-            return category.metadata.label !== "Agent Tools";
-        });
+        const isAgentToolsCategory = (category: Category | AvailableNode) => category.metadata.label === "Agent Tools";
+        const filteredResponse = response.categories.filter((category) => !isAgentToolsCategory(category));
 
         // Remove agent tool functions from integration category
         const currentIntegrationCategory = filteredResponse[0];
@@ -748,7 +723,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                 return !(item.metadata?.data as NodeMetadata)?.isAgentTool;
             });
         }
-        return convertFunctionCategoriesToSidePanelCategories(filteredResponse as Category[], functionType);
+        if (onExistingToolSelect) {
+            filteredResponse.splice(1, 0, ...response.categories.filter(isAgentToolsCategory)
+                .map(toAgentToolsCategory).filter((category) => category.items.length > 0));
+        }
+        return convertFunctionCategoriesToSidePanelCategories(filteredResponse as Category[], functionType,
+            Boolean(onExistingToolSelect));
     };
 
     // Returns the default view's categories when not searching, or undefined when a newer search superseded it.
@@ -791,6 +771,59 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         }
         initialFunctionPaginationRef.current = response.functionPagination;
         return categories;
+    };
+
+    // The library sections come from Ballerina Central, so they load after the panel opens.
+    const loadDefaultFunctionList = async () => {
+        const searchSeq = ++functionSearchSeqRef.current;
+        resetFunctionPagination();
+        const search = (queryMap: BISearchRequest["queryMap"]) => rpcClient.getBIDiagramRpcClient().search({
+            position: { startLine: targetRef.current.startLine, endLine: targetRef.current.endLine },
+            filePath: agentFilePath.current,
+            queryMap: { q: "", limit: FUNCTIONS_PAGE_SIZE, offset: 0, includeAvailableFunctions: "true", ...queryMap },
+            searchKind: "FUNCTION",
+        });
+        const response = await search({ excludeLibrary: "true" });
+        if (searchSeq !== functionSearchSeqRef.current) {
+            return;
+        }
+        assertFunctionSearchSuccess(response);
+        const { categories, pagination, pending, fillSection } = withLibrarySections(`use-function|${projectPath}`,
+            toToolCandidateCategories(response, FUNCTION_TYPE.REGULAR));
+        initialCategoriesRef.current = reorderFunctionCategories(ensureStandardLibModules(categories));
+        initialFunctionPaginationRef.current = pagination;
+        functionQueryRef.current = "";
+        setCategories(initialCategoriesRef.current);
+        seedFunctionSections(pagination, title => countSectionLeafNodes(categories, title));
+        // A section fills the default list, which a newer default list replaces and an active search keeps hidden.
+        const setDefaultCategories = (update: (prev: PanelCategory[]) => PanelCategory[]) => {
+            if (initialFunctionPaginationRef.current !== pagination) {
+                return;
+            }
+            initialCategoriesRef.current = ensureStandardLibModules(update(initialCategoriesRef.current));
+            if (!functionQueryRef.current) {
+                setCategories(initialCategoriesRef.current);
+            }
+        };
+        for (const title of pending) {
+            const { org } = PAGINATED_LIBRARY_SECTIONS.find((section) => section.title === title);
+            search({ orgName: org })
+                .then((page) => {
+                    assertFunctionSearchSuccess(page);
+                    const cursor = fillSection(title, page, toToolCandidateCategories(page, FUNCTION_TYPE.REGULAR),
+                        setDefaultCategories);
+                    if (initialFunctionPaginationRef.current === pagination) {
+                        pagination[org] = cursor;
+                        if (!functionQueryRef.current) {
+                            setFunctionSectionCursor(title, cursor);
+                        }
+                    }
+                })
+                .catch((error) => {
+                    console.error(">>> Error loading a library section", error);
+                    setDefaultCategories((prev) => settleLibrarySection(prev, title));
+                });
+        }
     };
 
     // Appends the next page of one library section. The page belongs to the query and list it was requested for.
@@ -861,14 +894,18 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
             if (funcDef?.properties !== undefined) {
                 funcDef.properties.parameters.metadata.label = "Tool Inputs";
                 funcDef.properties.parameters.metadata.description = "Define the inputs the agent must provide when invoking this tool.";
-                toolInputFields = convertConfig(funcDef.properties, ["functionName", "functionNameDescription", "isIsolated", "type", "typeDescription", "isPublic"]);
+                toolInputFields = withInputsInScope(convertConfig(funcDef.properties, ["functionName", "functionNameDescription", "isIsolated", "type", "typeDescription", "isPublic"]));
             }
 
-            const functionNodeTemplate = await rpcClient.getBIDiagramRpcClient().getNodeTemplate({
-                position: funcDef?.codedata.lineRange.startLine || { line: 0, offset: 0 },
-                filePath,
-                id: node.codedata,
-            });
+            const position = funcDef?.codedata.lineRange.startLine || { line: 0, offset: 0 };
+            const [functionNodeTemplate, oauthProperties] = await Promise.all([
+                rpcClient.getBIDiagramRpcClient().getNodeTemplate({
+                    position,
+                    filePath,
+                    id: node.codedata,
+                }),
+                fetchOAuthConfigProperties(rpcClient, filePath, position),
+            ]);
 
             // Remove imports from optional+advanced properties to avoid unnecessary imports in genTool
             if (functionNodeTemplate.flowNode?.properties) {
@@ -907,8 +944,6 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
 
             const templateDescription = stripCodeFences(functionNodeTemplate.flowNode?.metadata?.description || "");
 
-            const position = funcDef?.codedata.lineRange.startLine || { line: 0, offset: 0 };
-            const oauthProperties = await fetchOAuthConfigProperties(rpcClient, filePath, position);
             oauthConfigPropertiesRef.current = oauthProperties;
             const oauthFields = buildOAuthFields(oauthProperties);
             setShowOAuthConfig(oauthFields.length > 0);
@@ -945,11 +980,14 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         options?: { connectionName?: string; suggestedToolName?: string; connector?: AvailableNode }
     ): Promise<void> => {
         try {
-            const nodeTemplate = await rpcClient.getBIDiagramRpcClient().getNodeTemplate({
-                position: { line: 0, offset: 0 },
-                filePath: agentFilePath.current,
-                id: node.codedata,
-            });
+            const [nodeTemplate, oauthProperties] = await Promise.all([
+                rpcClient.getBIDiagramRpcClient().getNodeTemplate({
+                    position: { line: 0, offset: 0 },
+                    filePath: agentFilePath.current,
+                    id: node.codedata,
+                }),
+                fetchOAuthConfigProperties(rpcClient, agentFilePath.current),
+            ]);
 
             const connectionProperty = nodeTemplate.flowNode?.properties?.connection as Property | undefined;
             if (options?.connectionName && connectionProperty) {
@@ -985,7 +1023,8 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                 connectionField = buildConnectionSelectField(
                     options.connector.codedata,
                     ballerinaType,
-                    options.connectionName ?? String(connectionProperty?.value ?? "")
+                    options.connectionName ?? String(connectionProperty?.value ?? ""),
+                    mode === NewToolSelectionMode.KNOWLEDGE_BASE ? "knowledgeBase" : "connection"
                 ) as unknown as FormField;
                 if (connectionIndex >= 0) {
                     nodeParameterFields.splice(connectionIndex, 1);
@@ -994,7 +1033,6 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
             const templateDescription = stripCodeFences(
                 nodeTemplate.flowNode?.metadata?.description || node.metadata?.description || ""
             );
-            const oauthProperties = await fetchOAuthConfigProperties(rpcClient, agentFilePath.current);
             oauthConfigPropertiesRef.current = oauthProperties;
             const oauthFields = buildOAuthFields(oauthProperties);
             setShowOAuthConfig(oauthFields.length > 0);
@@ -1006,7 +1044,6 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
             setRecordTypeFields([...nodeRecordTypeFields, ...oauthRecordTypeFields]);
 
             const groupedInputFields = buildGroupedInputFields(toolInputFields, nodeParameterFields);
-
 
             setFields((prevFields) => {
                 const baseFields = prevFields.map((field) => {
@@ -1054,6 +1091,16 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
 
         try {
             const { node } = metadata as { node: AvailableNode };
+            if (onExistingToolSelect && (node.metadata?.data as NodeMetadata)?.isAgentTool) {
+                const { toolName, imports } = toAgentToolReference(node.codedata);
+                // The agent rejects two tools with one name, so a clash goes through the tool form to pick another.
+                const clashes = getExistingToolNames(agentNode)
+                    .some((name) => name !== toolName && name.split(":").pop() === node.codedata.symbol);
+                if (!clashes) {
+                    await onExistingToolSelect(toolName, imports);
+                    return;
+                }
+            }
             setToolNodeId(nodeId);
             selectedNodeRef.current = node;
             setSelectedNodeCodeData(node.codedata);
@@ -1283,39 +1330,6 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         });
     };
 
-    const updateToolParameters = (params: ToolParameterItem[], baseParams?: ToolParameters): ToolParameters => {
-        const newToolParameters = baseParams ? cloneDeep(baseParams) : createToolParameters();
-        const paramKeys = params.map((param: ToolParameterItem) => param.formValues.variable);
-
-        if (newToolParameters.value && typeof newToolParameters.value === "object" && !Array.isArray(newToolParameters.value)) {
-            // Remove keys that are no longer present
-            Object.keys(newToolParameters.value).forEach((key) => {
-                if (!paramKeys.includes(key)) {
-                    delete (newToolParameters.value as ToolParametersValue)[key];
-                }
-            });
-
-            // Add or update parameters
-            paramKeys.forEach((key: string) => {
-                const paramData = params.find((param: ToolParameterItem) => param.formValues.variable === key)?.formValues;
-                const existingParam = (newToolParameters.value as ToolParametersValue)[key];
-
-                if (existingParam?.value?.variable) {
-                    existingParam.value.variable.value = paramData?.variable || key;
-                    existingParam.value.parameterDescription.value = paramData?.parameterDescription || "";
-                    existingParam.value.type.value = paramData?.type || "";
-                } else {
-                    (newToolParameters.value as ToolParametersValue)[key] = createDefaultParameterValue({
-                        value: paramData?.variable || key,
-                        parameterDescription: paramData?.parameterDescription,
-                        type: paramData?.type,
-                    });
-                }
-            });
-        }
-        return newToolParameters;
-    };
-
     const handleToolSubmit = async (data: FormValues, formImports?: FormImports) => {
         if (submittingTool) {
             return;
@@ -1371,7 +1385,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                     }
                 });
             }
-        } else if (toolNodeId === REMOTE_ACTION_CALL || toolNodeId === RESOURCE_ACTION_CALL || toolNodeId === METHOD_CALL) {
+        } else if (
+            toolNodeId === REMOTE_ACTION_CALL
+            || toolNodeId === RESOURCE_ACTION_CALL
+            || toolNodeId === METHOD_CALL
+            || toolNodeId === KNOWLEDGE_BASE_CALL
+        ) {
             clonedFlowNode = flowNode.current ? cloneDeep(flowNode.current) : null;
             if (Array.isArray(data["parameters"])) {
                 toolParameters = updateToolParameters(data["parameters"]);
@@ -1494,6 +1513,44 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
         }]
         : categories;
 
+    const handleWizardStepChange = (step: WizardStep, goBack?: () => void) => {
+        wizardBackRef.current = goBack;
+        onViewChange?.(
+            step === WizardStep.CONNECTOR_LIST ? SidePanelView.NODE_LIST : SidePanelView.CONNECTOR_WIZARD,
+            goBack
+        );
+    };
+
+    const renderWizardBrowser = () => (
+        <div
+            style={{
+                display: sidePanelView === SidePanelView.CONNECTOR_WIZARD && !loading ? "contents" : "none",
+            }}
+        >
+            {connectorFirst ? (
+                <ConnectorBrowser
+                    filePath={agentFilePath.current}
+                    target={targetRef.current.startLine}
+                    existingConnectionCategories={categories}
+                    connectorSet="GROUPED"
+                    description={categories.some((category) => category.items?.length > 0)
+                        ? "Pick an existing connection or a connector to browse its actions."
+                        : "Pick a connector to browse its actions."}
+                    noActionsHint="You can still add it as a connection and create the tool from an action later."
+                    onSelect={handleWizardSelect}
+                    onStepChange={handleWizardStepChange}
+                />
+            ) : (
+                <KnowledgeBaseBrowser
+                    filePath={agentFilePath.current}
+                    target={targetRef.current.startLine}
+                    onSelect={handleWizardSelect}
+                    onStepChange={handleWizardStepChange}
+                />
+            )}
+        </div>
+    );
+
     return (
         <>
             {loading && (
@@ -1501,55 +1558,30 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                     <RelativeLoader />
                 </LoaderContainer>
             )}
-            {connectorFirst && (
-                <div
-                    style={{
-                        display: sidePanelView === SidePanelView.CONNECTOR_WIZARD && !loading ? "contents" : "none",
-                    }}
-                >
-                    <ConnectorBrowser
-                        filePath={agentFilePath.current}
-                        target={targetRef.current.startLine}
-                        existingConnectionCategories={categories}
-                        connectorSet="GROUPED"
-                        description="Pick an existing connection or a connector to browse its actions."
-                        noActionsHint="You can still add it as a connection and create the tool from an action later."
-                        onSelect={handleWizardSelect}
-                        onStepChange={(step, goBack) => {
-                            wizardBackRef.current = goBack;
-                            onViewChange?.(
-                                step === WizardStep.CONNECTOR_LIST
-                                    ? SidePanelView.NODE_LIST
-                                    : SidePanelView.CONNECTOR_WIZARD,
-                                goBack
-                            );
-                        }}
-                    />
-                </div>
-            )}
-            {!loading && !connectorFirst && sidePanelView !== SidePanelView.TOOL_FORM
+            {wizardFirst && renderWizardBrowser()}
+            {!loading && !wizardFirst && sidePanelView !== SidePanelView.TOOL_FORM
                 && displayedCategories.length > 0 && (
-                <NodeList
-                    categories={displayedCategories}
-                    onSelect={handleOnSelectNode}
-                    onAddConnection={dependencyMode ? handleAddDependency : handleOnAddConnection}
-                    connectionAddLabel={dependencyMode ? "Add Connection" : undefined}
-                    onAddFunction={() => handleOnAddFunction(MACHINE_VIEW.BIFunctionForm, DIRECTORY_MAP.FUNCTION)}
-                    onSearchTextChange={mode !== NewToolSelectionMode.CONNECTION ? (searchText) => handleSearchFunction(searchText, FUNCTION_TYPE.REGULAR, true).catch((error) => console.error(">>> Error searching functions", error)) : undefined}
-                    {...(mode !== NewToolSelectionMode.CONNECTION ? {
-                        onLoadMoreSection: loadMoreFunctionSection,
-                        sectionsWithMore: functionSectionsWithMore,
-                        loadingSections: loadingFunctionSections,
-                    } : {})}
-                    title={"Functions"}
-                    description={listDescription}
-                    searchPlaceholder={searchPlaceholder}
-                    panelBodySx={{ height: "calc(100vh - 140px)" }}
-                    alwaysCollapsedCategories={["Imported Functions"]}
-                />
-            )}
+                    <NodeList
+                        categories={displayedCategories}
+                        onSelect={handleOnSelectNode}
+                        onAddConnection={dependencyMode ? handleAddDependency : handleOnAddConnection}
+                        connectionAddLabel={dependencyMode ? "Add Connection" : undefined}
+                        onAddFunction={() => handleOnAddFunction(MACHINE_VIEW.BIFunctionForm, DIRECTORY_MAP.FUNCTION)}
+                        onSearchTextChange={mode !== NewToolSelectionMode.CONNECTION ? (searchText) => handleSearchFunction(searchText, FUNCTION_TYPE.REGULAR, true).catch((error) => console.error(">>> Error searching functions", error)) : undefined}
+                        {...(mode !== NewToolSelectionMode.CONNECTION ? {
+                            onLoadMoreSection: loadMoreFunctionSection,
+                            sectionsWithMore: functionSectionsWithMore,
+                            loadingSections: loadingFunctionSections,
+                        } : {})}
+                        title={"Functions"}
+                        description={listDescription}
+                        searchPlaceholder={searchPlaceholder}
+                        panelBodySx={{ height: "calc(100vh - 140px)" }}
+                        alwaysCollapsedCategories={["Imported Functions"]}
+                    />
+                )}
             {isConnectionPopupOpen && createPortal(
-                <>
+                <UnsavedChangesContext.Provider value={connectionPopupScope}>
                     <PopupOverlay
                         sx={{
                             background: ThemeColors.SURFACE_CONTAINER,
@@ -1561,7 +1593,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                         $compact={sidePanelView === SidePanelView.CONNECTION_METHOD}
                         style={{ zIndex: 2051 }}
                     >
-                        <ConnectionModalStep
+                        <PopupModalStep
                             key={sidePanelView}
                             $animate={shouldAnimateConnectionStep}
                             $direction={connectionModalDirection}
@@ -1572,12 +1604,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                     sidePanelView === SidePanelView.CONNECTION_CONFIG) && (
                                         <BackButton
                                             appearance="icon"
-                                            onClick={() => navigateConnectionModal(
+                                            onClick={() => confirmConnectionPopupDiscard(() => navigateConnectionModal(
                                                 sidePanelView === SidePanelView.CONNECTOR_SELECT
                                                     ? SidePanelView.CONNECTION_METHOD
                                                     : SidePanelView.CONNECTOR_SELECT,
                                                 "backward"
-                                            )}
+                                            ))}
                                             disabled={depSaving || depConnectorLoading}
                                         >
                                             <Codicon name="arrow-left" />
@@ -1602,9 +1634,10 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                             && "Configure connection settings for this agent."}
                                     </PopupSubtitle>
                                 </HeaderTitleContainer>
+                                <AssistHeaderButton />
                                 <CloseButton
                                     appearance="icon"
-                                    onClick={() => setSidePanelView(SidePanelView.NODE_LIST)}
+                                    onClick={() => confirmConnectionPopupDiscard(() => setSidePanelView(SidePanelView.NODE_LIST))}
                                     disabled={depSaving || depConnectorLoading}
                                 >
                                     <Codicon name="close" />
@@ -1707,11 +1740,12 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                                     </Typography>
                                                     <ReadOnlyValue>{depClientType}</ReadOnlyValue>
                                                 </ReadOnlyField>
-                                                <TextField
-                                                    label="Input Name"
+                                                <DependencyNameField
+                                                    location={{ fileName: agentFilePath.current, startLine: targetRef.current.startLine }}
+                                                    clientType={depClientType}
                                                     value={depName}
-                                                    errorMsg={depNameError}
-                                                    onTextChange={(value: string) => { setDepName(value); setDepNameError(""); }}
+                                                    error={depNameError}
+                                                    onChange={(value: string) => { setDepName(value); setDepNameError(""); }}
                                                 />
                                             </DependencyFormContainer>
                                         )}
@@ -1757,23 +1791,23 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
                                     onSaveConfiguredConnection={handleSaveAgentConnection}
                                 />
                             )}
-                        </ConnectionModalStep>
+                        </PopupModalStep>
                     </AgentConnectionPopupContainer>
-                </>,
+                </UnsavedChangesContext.Provider>,
                 document.body
             )}
             {sidePanelView === SidePanelView.TOOL_FORM && (
                 <ArtifactForm
                     preserveFieldOrder={false}
                     fileName={agentFilePath.current}
-                    targetLineRange={ZERO_LINE_RANGE}
+                    targetLineRange={agentFileEnd}
                     fields={fields}
                     recordTypeFields={recordTypeFields}
                     onSubmit={handleToolSubmit}
                     onCreateNode={handleCreateNode}
                     groups={toolFormGroups}
                     opensPrefilled
-                    submitText={"Save Tool"}
+                    submitText={submittingTool ? "Saving..." : "Save Tool"}
                     isSaving={submittingTool}
                     helperPaneSide="left"
                     customDiagnosticFilter={customDiagnosticFilter}

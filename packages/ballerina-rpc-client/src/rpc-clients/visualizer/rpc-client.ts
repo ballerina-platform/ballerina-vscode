@@ -33,6 +33,7 @@ import {
     UndoRedoStateResponse,
     UpdatedArtifactsResponse,
     VisualizerAPI,
+    VisualizerLocation,
     addToHistory,
     addToUndoStack,
     getHistory,
@@ -42,10 +43,13 @@ import {
     goSelected,
     handleApprovalPopupClose,
     joinProjectPath,
+    mergeHistoryLocation,
     openView,
     redo,
     reopenApprovalView,
     resetUndoRedoStack,
+    beginUndoGroup,
+    endUndoGroup,
     saveEvalThread,
     undo,
     undoRedoState,
@@ -74,6 +78,10 @@ export class VisualizerRpcClient implements VisualizerAPI {
 
     addToHistory(entry: HistoryEntry): void {
         return this._messenger.sendNotification(addToHistory, HOST_EXTENSION, entry);
+    }
+
+    mergeHistoryLocation(location: VisualizerLocation): void {
+        return this._messenger.sendNotification(mergeHistoryLocation, HOST_EXTENSION, location);
     }
 
     goBack(params?: GoBackRequest): void {
@@ -106,6 +114,14 @@ export class VisualizerRpcClient implements VisualizerAPI {
 
     resetUndoRedoStack(): void {
         return this._messenger.sendNotification(resetUndoRedoStack, HOST_EXTENSION);
+    }
+
+    beginUndoGroup(): Promise<void> {
+        return this._messenger.sendRequest(beginUndoGroup, HOST_EXTENSION);
+    }
+
+    endUndoGroup(description?: string): Promise<void> {
+        return this._messenger.sendRequest(endUndoGroup, HOST_EXTENSION, description);
     }
 
     joinProjectPath(params: JoinProjectPathRequest): Promise<JoinProjectPathResponse> {

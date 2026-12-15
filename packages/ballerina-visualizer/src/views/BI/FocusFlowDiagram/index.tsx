@@ -43,16 +43,33 @@ import {
     UpdatedArtifactsResponse,
     NodePosition,
     NodeMetadata,
+    AgentUsage,
     FOCUS_FLOW_DIAGRAM_VIEW,
-    FocusFlowDiagramView
+    FocusFlowDiagramView,
+    ProductMode,
 } from "@wso2/ballerina-core";
-import { PanelContainer } from "@wso2/ballerina-side-panel";
+import { PanelContainer, useConfirmDiscard } from "@wso2/ballerina-side-panel";
 import { ConnectionConfig, ConnectionCreator, ConnectionSelectionList } from "../../../components/ConnectionSelector";
+import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
 import { AgentEditorPanelContent, getAgentEditorPanelTitle } from "../AIChatAgent/AgentEditorPanelContent";
-import { AgentEditorView, useAgentEditorController } from "../AIChatAgent/useAgentEditorController";
-import { goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, startAgentChat } from "../AIChatAgent/utils";
-import { buildAgentRenderNode } from "./agent";
+import { AgentEditorView, useAgentEditorController, useStableFlow } from "../AIChatAgent/useAgentEditorController";
+import { confirmTriggerRemoval, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat, startEditAgentTrigger } from "../AIChatAgent/utils";
+import { buildAgentRenderNode, withAgentUsages } from "./agent";
+import {
+    agentCallerProtocols,
+    enteringUsageKeys,
+    findAgentUsages,
+    getAgentTriggerScopes,
+    findAgentToolTargets,
+    getCachedToolTargets,
+    getCachedUsages,
+    resolveTriggerScopes,
+    setCachedToolTargets,
+    setCachedUsages,
+    usageCacheKey,
+} from "./agentUsages";
+
 import { AgentPromptDisplay } from "./AgentPromptDisplay";
 
 import {
@@ -67,11 +84,16 @@ import { getNodeTemplateForConnection } from "../FlowDiagram/utils";
 import { View, ProgressRing, ProgressIndicator, ThemeColors, CompletionItem } from "@wso2/ui-toolkit";
 import { EXPRESSION_EXTRACTION_REGEX } from "../../../constants";
 import { ConnectionKind } from "../../../components/ConnectionSelector";
-import { SidePanelView } from "../FlowDiagram/PanelManager";
+import { SidePanelView, useHeldWhileClosing } from "../FlowDiagram/PanelManager";
 import { PanelOverlayProvider } from "../FlowDiagram/context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "../FlowDiagram/PanelOverlayRenderer";
+import { AgentScopeProvider, scopeOf } from "../AIChatAgent/agentScope";
 import { createPromptHelperPane } from "./utils";
+import { useAssistantName, useProductMode } from "../../../hooks/useProductMode";
+import { useAgentDeletion } from "../AgentBuilderOverview/DeleteAgentDialog";
+import { createRequestGate } from "../../../utils/request-gate";
 
+const USAGE_REFETCH_WINDOW_MS = 600;
 
 const Container = styled.div<{ embedded?: boolean }>`
     width: 100%;
@@ -106,13 +128,27 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
 
     const agentDeclRef = useRef<FlowNode>();
     const [agentPanel, setAgentPanel] = useState<AgentPanel>("NONE");
-    const suppressAgentTypeReloadRef = useRef(false);
-    const suppressAgentReloadRef = useRef(false);
-    const [agentFormKey, setAgentFormKey] = useState(0);
+    const agentPanelRef = useRef(agentPanel);
+    const usageFetchTimerRef = useRef<ReturnType<typeof setTimeout>>();
+    const usageRequestIdRef = useRef(0);
+    const lastUsageFetchAtRef = useRef(0);
+    const usagesDirtyRef = useRef(true);
+    const usagesContentRef = useRef(0);
+    const deletingTriggerRef = useRef(false);
+    const focusFetchRef = useRef({ running: false, again: false });
+    const agentEditorViewRef = useRef("NONE");
+    const editorLoadingRef = useRef(false);
+    const deferredRefreshRef = useRef(false);
+    const backgroundSaveRef = useRef(false);
+    // The declaration the agent form opened with; a refetch while it is open must not reset what the user typed.
+    const [agentFormNode, setAgentFormNode] = useState<FlowNode>();
+    const [savingAgentForm, setSavingAgentForm] = useState(false);
+    const [connectionLoading, setConnectionLoading] = useState<{ node?: AvailableNode }>();
 
     const [model, setModel] = useState<Flow>();
     const [suggestedModel, setSuggestedModel] = useState<Flow>();
     const [showProgressIndicator, setShowProgressIndicator] = useState(false);
+    const [usagesLoading, setUsagesLoading] = useState(false);
     const [breakpointInfo, setBreakpointInfo] = useState<BreakpointInfo>();
     const [showConnectionPanel, setShowConnectionPanel] = useState(false);
     const [selectedConnectionKind, setSelectedConnectionKind] = useState<ConnectionKind>();
@@ -130,11 +166,19 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     const showEditForm = useRef<boolean>(false);
 
     const prevCompletionFetchText = useRef<string>();
+    // completionNow is not cancelled by a newer request, so only the newest response may publish.
+    const completionsGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const triggerCompletionOnNextRequest = useRef<boolean>(false);
     const [selectedNode, setSelectedNode] = useState<FunctionNode | undefined>();
     const expressionOffsetRef = useRef<number>(0); // To track the expression offset on adding import statements
+
+    useEffect(() => {
+        if (embedded && props.position) {
+            embeddedPositionRef.current = props.position;
+        }
+    }, [embedded, props.position?.startLine, props.position?.endLine]);
 
     useEffect(() => {
         if (isAgent) {
@@ -149,24 +193,30 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     useEffect(() => {
         const unsubscribeContentUpdated = rpcClient.onProjectContentUpdated((state: boolean) => {
             console.log(">>> on project content updated", state);
-            if (isAgent) {
-                debouncedGetAgentModel();
+            if (deletingTriggerRef.current) {
                 return;
             }
-            if (isAgentType) {
-                debouncedGetAgentTypeModel();
+            usagesDirtyRef.current = true;
+            usagesContentRef.current++;
+            if (isAgent || isAgentType) {
+                // An editor operation refetches once at the agent's new position when it closes.
+                if (agentEditorViewRef.current !== "NONE" || agentPanelRef.current !== "NONE" || editorLoadingRef.current
+                    || backgroundSaveRef.current) {
+                    deferredRefreshRef.current = true;
+                    return;
+                }
+                refreshFocusModel();
                 return;
             }
             fetchNodes(topNodeRef.current, targetRef.current, true);
         });
         rpcClient.onParentPopupSubmitted((parent: ParentPopupData) => {
             console.log(">>> on parent popup submitted", parent);
-            if (isAgent) {
-                debouncedGetAgentModel();
+            if (!parent?.recentIdentifier && !parent?.artifactType) {
                 return;
             }
-            if (isAgentType) {
-                debouncedGetAgentTypeModel();
+            if (isAgent || isAgentType) {
+                refreshFocusModel();
                 return;
             }
             const toNode = topNodeRef.current;
@@ -185,19 +235,22 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         [rpcClient]
     );
 
-    const debouncedGetAgentModel = useCallback(
-        debounce(() => {
-            getAgentModel();
-        }, 300),
-        [rpcClient]
-    );
-
-    const debouncedGetAgentTypeModel = useCallback(
-        debounce(() => {
-            getAgentTypeModel();
-        }, 300),
-        [rpcClient]
-    );
+    // One fetch at a time; changes that land during it get exactly one more fetch.
+    const refreshFocusModel = useCallback(() => {
+        const state = focusFetchRef.current;
+        if (state.running) {
+            state.again = true;
+            return;
+        }
+        state.running = true;
+        void (isAgentType ? getAgentTypeModel() : getAgentModel()).finally(() => {
+            state.running = false;
+            if (state.again) {
+                state.again = false;
+                refreshFocusModel();
+            }
+        });
+    }, [rpcClient]);
 
     const getFlowModel = () => {
         setShowProgressIndicator(true);
@@ -258,15 +311,126 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     };
 
 
-    const getAgentFocusModel = async (kind: "AGENT" | "TYPED_AGENT", posOverride?: NodePosition) => {
-        const suppressRef = kind === "AGENT" ? suppressAgentReloadRef : suppressAgentTypeReloadRef;
-        const logLabel = kind === "AGENT" ? "agent focus" : "agent-type focus";
-        if (suppressRef.current) {
-            suppressRef.current = false;
+    const loadAgentUsages = (renderNode: FlowNode, flow: Flow, pos: NodePosition, projectKey: string) => {
+        const key = usageCacheKey(projectKey, filePath, String(renderNode.properties?.variable?.value ?? ""));
+        const cached = getCachedUsages(key);
+        if (!usagesDirtyRef.current && cached) {
+            return;
+        }
+        clearTimeout(usageFetchTimerRef.current);
+        const requestId = ++usageRequestIdRef.current;
+        // Block the spinner only when there's nothing cached to show yet.
+        if (!cached) {
+            setUsagesLoading(true);
+        }
+        // Leading edge: a single change refetches at once; only bursts wait out the window.
+        const inBurst = cached && Date.now() - lastUsageFetchAtRef.current < USAGE_REFETCH_WINDOW_MS;
+        usageFetchTimerRef.current = setTimeout(async () => {
+            lastUsageFetchAtRef.current = Date.now();
+            const contentAtStart = usagesContentRef.current;
+            try {
+                const location = await rpcClient.getVisualizerLocation();
+                const [response, localScopes] = await Promise.all([
+                    rpcClient.getBIDiagramRpcClient().getDesignModel({ projectPath: location?.projectPath }),
+                    getAgentTriggerScopes(rpcClient),
+                ]);
+                if (requestId !== usageRequestIdRef.current || usagesContentRef.current !== contentAtStart) {
+                    return;
+                }
+                if (!response?.designModel) {
+                    console.error(">>> agent focus: design model unavailable, keeping the previous usages");
+                    setUsagesLoading(false);
+                    return;
+                }
+                const agentRef = {
+                    filePath,
+                    startLine: pos.startLine,
+                    symbol: typeof renderNode.properties?.variable?.value === "string"
+                        ? renderNode.properties.variable.value.trim()
+                        : undefined,
+                };
+                const triggerScopes = await resolveTriggerScopes(
+                    rpcClient, localScopes, agentCallerProtocols(response.designModel, agentRef));
+                if (requestId !== usageRequestIdRef.current || usagesContentRef.current !== contentAtStart) {
+                    return;
+                }
+                const usages = findAgentUsages(response.designModel, agentRef, triggerScopes);
+                const toolTargets = findAgentToolTargets(response.designModel, agentRef);
+                usagesDirtyRef.current = false;
+                const previous = getCachedUsages(key);
+                const sameTargets = JSON.stringify(getCachedToolTargets(key)) === JSON.stringify(toolTargets);
+                setCachedUsages(key, usages);
+                setCachedToolTargets(key, toolTargets);
+                setUsagesLoading(false);
+                if (previous && sameTargets && JSON.stringify(previous) === JSON.stringify(usages)) {
+                    return;
+                }
+                setModel({
+                    ...flow,
+                    nodes: [withAgentUsages(renderNode, usages, enteringUsageKeys(previous, usages), toolTargets)],
+                });
+            } catch (error) {
+                console.error(">>> agent focus: failed to load agent usages", error);
+                if (requestId === usageRequestIdRef.current) {
+                    setUsagesLoading(false);
+                }
+            }
+        }, inBurst ? USAGE_REFETCH_WINDOW_MS : 0);
+    };
+
+    useEffect(() => () => clearTimeout(usageFetchTimerRef.current), []);
+
+    const tryAgentTrigger = async (usage: AgentUsage) => {
+        const tryIt = usage.tryIt;
+        if (!tryIt) {
+            return;
+        }
+        const resource = tryIt.resource
+            ? { methodValue: tryIt.resource.method, pathValue: tryIt.resource.path }
+            : undefined;
+        try {
+            await rpcClient.getCommonRpcClient().executeCommand({
+                commands: ["ballerina.tryIt", false, resource, { basePath: tryIt.basePath, listener: tryIt.listener }],
+            });
+        } catch (error) {
+            console.error(">>> agent focus: failed to open try it", error);
+            rpcClient.getCommonRpcClient().showErrorMessage({ message: "Failed to open Try It." });
+        }
+    };
+
+    const deleteAgentTrigger = async (usage: AgentUsage) => {
+        const removal = await confirmTriggerRemoval(rpcClient, usage);
+        if (!removal) {
             return;
         }
         setShowProgressIndicator(true);
-        onUpdate();
+        deletingTriggerRef.current = true;
+        try {
+            // Queued with the tool edits, so its changes never join a tool deletion's undo step.
+            await serializeAgentToolsEdit(removal.run);
+            usagesDirtyRef.current = true;
+            usagesContentRef.current++;
+            refreshFocusModel();
+        } catch (error) {
+            console.error(">>> agent focus: failed to delete trigger", error);
+            rpcClient.getCommonRpcClient().showErrorMessage({
+                message: `Unable to delete the ${removal.noun}. `
+                    + "Some changes may have been applied. Review the source before retrying.",
+            });
+        } finally {
+            deletingTriggerRef.current = false;
+            setShowProgressIndicator(false);
+        }
+    };
+
+    const getAgentFocusModel = async (kind: "AGENT" | "TYPED_AGENT", posOverride?: NodePosition) => {
+        const logLabel = kind === "AGENT" ? "agent focus" : "agent-type focus";
+        // A refresh of an agent already on screen must not blank the title bar actions or touch the canvas lock
+        const isInitialLoad = !agentDeclRef.current;
+        if (isInitialLoad) {
+            setShowProgressIndicator(true);
+            onUpdate();
+        }
         try {
             const location = await rpcClient.getVisualizerLocation();
             const pos = posOverride ?? (embedded ? embeddedPositionRef.current : location?.position) ?? location?.position;
@@ -290,10 +454,11 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 return;
             }
             agentDeclRef.current = agentDecl;
-            setAgentFormKey((key) => key + 1);
 
             const connections = fetchedFlow?.connections || [];
-            const renderNode: FlowNode = kind === "AGENT"
+            const projectKey = location?.projectPath ?? projectPath ?? "";
+            const cacheKey = usageCacheKey(projectKey, filePath, String(agentDecl.properties?.variable?.value ?? ""));
+            const baseNode: FlowNode = kind === "AGENT"
                 ? buildAgentRenderNode(agentDecl, connections)
                 : {
                     ...agentDecl,
@@ -302,8 +467,10 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                     flags: agentDecl.flags ?? 0,
                     returning: true,
                 };
+            const renderNode = withAgentUsages(baseNode, getCachedUsages(cacheKey) ?? [], [], getCachedToolTargets(cacheKey));
             const flow: Flow = { fileName: filePath, nodes: [renderNode], connections };
             setModel(flow);
+            loadAgentUsages(renderNode, flow, pos, projectKey);
 
             const breakpointResponse = await rpcClient.getBIDiagramRpcClient().getBreakpointInfo();
             setBreakpointInfo(breakpointResponse);
@@ -311,7 +478,9 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         } catch (error) {
             console.error(`>>> ${logLabel}: error building model`, error);
         } finally {
-            setShowProgressIndicator(false);
+            if (isInitialLoad) {
+                setShowProgressIndicator(false);
+            }
             onReady(undefined, undefined, undefined);
         }
     };
@@ -324,6 +493,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         if (!agentDeclRef.current) {
             return;
         }
+        setAgentFormNode(agentDeclRef.current);
         setAgentPanel("FORM");
     };
 
@@ -362,22 +532,23 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             return;
         }
         setShowConnectionPanel(false);
+        setAgentFormNode(agentDecl);
         setAgentPanel("FORM");
     };
 
-    const handleSubmitAgentForm = async (updatedNode?: FlowNode) => {
+    const handleSubmitAgentForm = async (updatedNode: FlowNode | undefined) => {
         if (!updatedNode) {
             return;
         }
-        suppressAgentTypeReloadRef.current = false;
-        setShowProgressIndicator(true);
+        setSavingAgentForm(true);
         try {
             const fileName = model?.fileName;
-            await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: fileName, flowNode: updatedNode });
+            await saveAgentDeclaration(updatedNode, agentFormNode, rpcClient, (flowNode) =>
+                rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: fileName, flowNode }));
         } catch (error) {
             console.error(">>> agent focus: error saving agent form", error);
         } finally {
-            setShowProgressIndicator(false);
+            setSavingAgentForm(false);
             handleCloseAgentPanel();
         }
     };
@@ -559,11 +730,11 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 setShowProgressIndicator(false);
                 showEditForm.current = false;
                 return;
-                }
+            }
 
-                nodeTemplateRef.current = response.flowNode;
-                showEditForm.current = true;
-            })
+            nodeTemplateRef.current = response.flowNode;
+            showEditForm.current = true;
+        })
             .finally(() => {
                 setShowProgressIndicator(false);
             });
@@ -636,6 +807,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 offset: number,
                 triggerCharacter?: string
             ) => {
+                const request = completionsGate.begin();
                 let expressionCompletions: CompletionItem[] = [];
                 const { parentContent, currentContent } = value
                     .slice(0, offset)
@@ -655,7 +827,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                         .sort((a, b) => a.sortText.localeCompare(b.sortText));
                 } else {
                     const { lineOffset, charOffset } = calculateExpressionOffsets(value, offset);
-                    let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions({
+                    let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow({
                         filePath: filePath,
                         context: {
                             expression: value,
@@ -683,6 +855,9 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                             convertedCompletions.push(convertBalCompletion(completion));
                         }
                     });
+                    if (!completionsGate.isCurrent(request)) {
+                        return;
+                    }
                     setCompletions(convertedCompletions);
 
                     if (triggerCharacter) {
@@ -702,7 +877,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 prevCompletionFetchText.current = parentContent ?? "";
                 setFilteredCompletions(expressionCompletions);
             },
-            250
+            250,
+            { leading: true } // The first keystroke fetches at once; keystrokes after it are coalesced.
         ),
         [rpcClient, completions, filePath, selectedNode]
     );
@@ -774,7 +950,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     };
 
     const handleSelectConnection = async (nodeId: string, metadata?: any) => {
-        setShowProgressIndicator(true);
+        setConnectionLoading({ node: (metadata as { node?: AvailableNode })?.node });
 
         try {
             const { flowNode, connectionKind } = await getNodeTemplateForConnection(
@@ -789,24 +965,22 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             setSelectedConnectionKind(connectionKind as ConnectionKind);
             setConnectionView(SidePanelView.CONNECTION_CREATE);
         } finally {
-            setShowProgressIndicator(false);
+            setConnectionLoading(undefined);
         }
     };
 
     const handleUpdateNodeWithConnection = async (selectedNode: FlowNode) => {
-        setShowProgressIndicator(true);
-
         const clonedNode = structuredClone(selectedNode);
 
         const isNpFunction = clonedNode.codedata.node === "NP_FUNCTION";
         if (isNpFunction)
             clonedNode.codedata.node = "NP_FUNCTION_DEFINITION";
 
-        await rpcClient
+        // The connection panel cannot change the agent's tools, so the agent keeps the ones it has now.
+        await saveAgentDeclaration(clonedNode, undefined, rpcClient, (flowNode) => rpcClient
             .getBIDiagramRpcClient()
-            .getSourceCode({ filePath: model?.fileName, flowNode: clonedNode, isFunctionNodeUpdate: isNpFunction });
+            .getSourceCode({ filePath: model?.fileName, flowNode, isFunctionNodeUpdate: isNpFunction }));
         handleCloseConnectionPanel();
-        setShowProgressIndicator(false);
     };
 
     const createHelperPane = useCallback<GetHelperPaneFunction>((
@@ -849,27 +1023,61 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         });
     }, [model, projectPath, completions, filteredCompletions, debouncedRetrieveCompletions, rpcClient, selectedNode]);
 
+    const productMode = useProductMode();
     const agentEditor = useAgentEditorController({
         projectPath,
         filePath,
         onModelSelect: handleEditAgentModel,
-        onRefresh: (position) => { void (isAgentType ? getAgentTypeModel(position) : getAgentModel(position)); },
-        onLoadingChange: setShowProgressIndicator,
-        onAgentCreated: () => { (isAgentType ? suppressAgentTypeReloadRef : suppressAgentReloadRef).current = true; },
+        onRefresh: (position) => {
+            deferredRefreshRef.current = false;
+            return isAgentType ? getAgentTypeModel(position) : getAgentModel(position);
+        },
+        onLoadingChange: (loading) => {
+            editorLoadingRef.current = loading;
+            setShowProgressIndicator(loading);
+        },
+        // Tool deletions save without the progress bar or the canvas lock; content updates wait for them to finish.
+        onBackgroundSaveChange: (saving) => {
+            backgroundSaveRef.current = saving;
+        },
         resolveAgentNode: (node) => agentDeclRef.current ?? node,
-        onChat: (node) => startAgentChat(node, filePath, rpcClient),
+        onChat: productMode === ProductMode.AGENT_BUILDER ? undefined : (node) => startAgentChat(node, filePath, rpcClient),
+        onAddTrigger: (node) => startAddAgentTrigger(node, rpcClient),
+        onEditTrigger: (usage, node) => void startEditAgentTrigger(node, usage, rpcClient),
+        onDeleteTrigger: (usage) => void deleteAgentTrigger(usage),
+        onTryTrigger: (usage) => void tryAgentTrigger(usage),
     });
 
+    agentEditorViewRef.current = agentEditor.view;
+    const { syncToolEdits } = agentEditor;
+    useEffect(() => {
+        syncToolEdits(model);
+    }, [model, syncToolEdits]);
+
+    const { deletingTools, addingTools } = agentEditor;
+    const shownModel = useMemo(() => drawToolEdits(flowModel, deletingTools, addingTools), [flowModel, deletingTools, addingTools]);
+    const drawnModel = useStableFlow(shownModel);
+    agentPanelRef.current = agentPanel;
+    useEffect(() => {
+        if (agentEditor.view === "NONE" && agentPanel === "NONE" && deferredRefreshRef.current) {
+            deferredRefreshRef.current = false;
+            refreshFocusModel();
+        }
+    }, [agentEditor.view, agentPanel]);
+
     const isAgentPanelOpen = agentPanel !== "NONE" || showConnectionPanel || agentEditor.view !== "NONE";
+    const confirmDiscard = useConfirmDiscard();
     const handleOverlayClick = () => {
         if (showConnectionPanel) {
             handleCloseConnectionPanel();
         } else if (agentPanel !== "NONE") {
             handleCloseAgentPanel();
         } else {
-            agentEditor.close();
+            agentEditor.cancel();
         }
     };
+
+    const assistantName = useAssistantName();
 
     const memoizedDiagramProps = useMemo(
         () => ({
@@ -897,18 +1105,35 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             aiNodes: {
                 onModelSelect: handleOnEditNPFunctionModel,
             },
+            aiAssistantName: assistantName,
         }),
-        [flowModel, projectPath, breakpointInfo, filteredCompletions, createHelperPane, handleGetExpressionTokens]
+        [flowModel, projectPath, breakpointInfo, filteredCompletions, createHelperPane, handleGetExpressionTokens, assistantName]
     );
 
     const noop = () => { };
 
+    const onAgentDeleted = useCallback((deleted: boolean) => {
+        if (deleted && !embedded) {
+            rpcClient.getVisualizerRpcClient().goHome({ isPackageOverview: true });
+        }
+    }, [rpcClient, embedded]);
+    const agentDeletion = useAgentDeletion(rpcClient, projectPath, onAgentDeleted);
+    const requestAgentDeletion = (node: FlowNode) => {
+        const agent = agentDeclRef.current ?? node;
+        void agentDeletion.request({
+            path: filePath,
+            startLine: agent.codedata.lineRange.startLine.line,
+            name: String(agent.properties?.variable?.value ?? ""),
+            kind: "agent",
+        });
+    };
+
     const agentFocusDiagramProps = useMemo(
         () => ({
-            model: flowModel,
+            model: drawnModel,
             onNodeSelect: isAgentType ? handleEditAgentTypeForm : handleEditAgentForm,
             onAddNode: noop,
-            onDeleteNode: noop,
+            onDeleteNode: requestAgentDeletion,
             goToSource: handleOnGoToSource,
             openView: handleOpenView,
             goToAgent: handleGoToAgent,
@@ -921,12 +1146,13 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             embedded,
             overlay: {
                 visible: isAgentPanelOpen,
-                onClickOverlay: handleOverlayClick,
+                onClickOverlay: () => confirmDiscard(handleOverlayClick),
             },
             agentNode: agentEditor.diagramCallbacks,
+            aiAssistantName: assistantName,
         }),
-        [flowModel, projectPath, breakpointInfo, showProgressIndicator, embedded, isAgentPanelOpen,
-            showConnectionPanel, agentPanel, agentEditor.diagramCallbacks, isAgentType]
+        [projectPath, breakpointInfo, showProgressIndicator, embedded, isAgentPanelOpen,
+            showConnectionPanel, agentPanel, agentEditor.diagramCallbacks, drawnModel, isAgentType, assistantName, agentDeletion.request]
     );
 
     const diagramProps = isAgentType || isAgent ? agentFocusDiagramProps : memoizedDiagramProps;
@@ -963,10 +1189,16 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             return undefined;
         }
         const backViews: AgentEditorView[] =
-            ["NEW_TOOL_CUSTOM", "NEW_TOOL_CONNECTION", "NEW_TOOL_FUNCTION", "ADD_MCP", "NEW_TOOL_AGENT",
-                "NEW_TOOL_AGENT_FORM"];
+            ["NEW_TOOL_CUSTOM", "NEW_TOOL_CONNECTION", "NEW_TOOL_FUNCTION", "ADD_MCP", "ADD_A2A", "USE_AGENT", "NEW_TOOL_AGENT",
+                "NEW_TOOL_AGENT_FORM", "NEW_TOOL_KNOWLEDGE_BASE"];
         return backViews.includes(agentEditor.view) ? agentEditor.back : undefined;
     })();
+
+    const closeAgentPanel = showConnectionPanel ? handleCloseConnectionPanel
+        : agentPanel !== "NONE" ? handleCloseAgentPanel : () => agentEditor.cancel();
+    const providerPart = connectionView === SidePanelView.CONNECTION_CREATE ? "NEW_MODEL_PROVIDER" : "MODEL_PROVIDER";
+    const agentScope = scopeOf(agentDeclRef.current ?? agentEditor.agentNode,
+        showConnectionPanel ? providerPart : agentPanel === "FORM" ? "AGENT" : agentEditor.view, closeAgentPanel);
 
     const renderAgentPanelContent = () => {
         if (showConnectionPanel) {
@@ -984,7 +1216,10 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                             onNavigateToSelectionList={handleNavigateToSelectionList}
                         />
                     )}
-                    {connectionView === SidePanelView.CONNECTION_SELECT && (
+                    {connectionView === SidePanelView.CONNECTION_SELECT && connectionLoading && (
+                        <ComponentFormLoader node={connectionLoading.node} />
+                    )}
+                    {connectionView === SidePanelView.CONNECTION_SELECT && !connectionLoading && (
                         <ConnectionSelectionList
                             connectionKind={selectedConnectionKind}
                             selectedNode={selectedNodeRef.current}
@@ -1004,62 +1239,62 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                 </>
             );
         }
-        if (agentPanel === "FORM" && agentDeclRef.current) {
-            const node = agentDeclRef.current;
+        if (agentPanel === "FORM" && agentFormNode) {
+            const node = agentFormNode;
             const fieldOverrides = isAgentType
-                ? buildAgentTypeFieldOverrides(agentDeclRef.current)
+                ? buildAgentTypeFieldOverrides(node)
                 : { model: { hidden: true }, type: { hidden: true }, variable: { label: "Agent Name", documentation: "Name of the agent" } };
             return (
                 <FlowNodeForm
-                    key={agentFormKey}
                     fileName={model?.fileName || ""}
                     node={node}
                     nodeFormTemplate={node}
-                    targetLineRange={agentDeclRef.current.codedata?.lineRange as any}
+                    targetLineRange={node.codedata?.lineRange as any}
                     projectPath={projectPath}
                     editForm={true}
                     onSubmit={handleSubmitAgentForm}
-                    submitText={showProgressIndicator ? "Saving..." : "Save"}
-                    showProgressIndicator={showProgressIndicator}
-                    disableSaveButton={showProgressIndicator}
+                    submitText={savingAgentForm ? "Saving..." : "Save"}
+                    showProgressIndicator={savingAgentForm}
+                    disableSaveButton={savingAgentForm}
                     fieldOverrides={fieldOverrides}
                     injectedComponents={isAgentType ? agentTypePromptInjection : undefined}
                     hideInfoBanner={isAgentType && Boolean(agentTypePromptInjection)}
-                    onConnectionCreated={isAgentType ? () => { suppressAgentTypeReloadRef.current = true; } : undefined}
                 />
             );
         }
         return agentEditor.view !== "NONE" ? <AgentEditorPanelContent controller={agentEditor} /> : null;
     };
 
+    const heldPanel = useHeldWhileClosing({ title: agentPanelTitle, content: isAgentPanelOpen ? renderAgentPanelContent() : null }, isAgentPanelOpen);
+
     return (
         <PanelOverlayProvider>
             <View>
-                {(showProgressIndicator) && model && (
+                {(showProgressIndicator || connectionLoading) && model && (
                     <ProgressIndicator color={ThemeColors.PRIMARY} />
                 )}
                 <Container embedded={embedded}>
-                    {!model && (
+                    {(!model || usagesLoading) && (
                         <SpinnerContainer>
                             <ProgressRing color={ThemeColors.PRIMARY} />
                         </SpinnerContainer>
                     )}
-                    {model && <MemoizedDiagram {...diagramProps} />}
+                    {model && !usagesLoading && <MemoizedDiagram {...diagramProps} />}
                 </Container>
             </View>
 
-            {isAgentPanelOpen && (
+            <AgentScopeProvider value={agentScope}>
                 <PanelContainer
-                    title={agentPanelTitle}
-                    show={true}
-                    onClose={showConnectionPanel ? handleCloseConnectionPanel
-                        : agentPanel !== "NONE" ? handleCloseAgentPanel : () => agentEditor.close()}
+                    title={heldPanel.title}
+                    show={isAgentPanelOpen}
+                    onClose={closeAgentPanel}
                     onBack={agentPanelOnBack}
                 >
-                    {renderAgentPanelContent()}
+                    {heldPanel.content}
                 </PanelContainer>
-            )}
-            <PanelOverlayRenderer />
+                <PanelOverlayRenderer />
+            </AgentScopeProvider>
+            {agentDeletion.dialog}
         </PanelOverlayProvider>
     );
 }

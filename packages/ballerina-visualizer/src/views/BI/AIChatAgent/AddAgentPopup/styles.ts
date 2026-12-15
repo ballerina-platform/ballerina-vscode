@@ -21,25 +21,26 @@ import { Typography, ThemeColors, SearchBox } from "@wso2/ui-toolkit";
 
 export const PopupContent = styled.div`
     flex: 1;
+    box-sizing: border-box;
+    min-height: 100%;
     overflow-y: auto;
-    padding: 16px 20px;
+    // On top of the modal body's 16px, this lines content up with the 20px header and leaves room for focus rings.
+    padding: 0 4px 4px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 24px;
 `;
 
 export const FormContainer = styled.div`
-    flex: 1;
+    height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    padding: 16px 20px;
+    overflow: hidden;
 `;
 
 export const AgentDefinitionFormContainer = styled(FormContainer)`
     overflow: hidden;
-    padding: 0;
 `;
 
 export const LoaderWrapper = styled.div`
@@ -47,6 +48,8 @@ export const LoaderWrapper = styled.div`
     justify-content: center;
     align-items: center;
     flex: 1;
+    // A modal level sits in a plain block scroller, where flex-grow alone would not fill it.
+    height: 100%;
 `;
 
 export const EmptyState = styled.div`
@@ -74,11 +77,18 @@ export const StyledSearchBox = styled(SearchBox)`
 export const Section = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
 `;
 
 export const ResultsSection = styled(Section)`
     flex: 1;
+    gap: 12px;
+`;
+
+export const CreateOptionsGrid = styled.div`
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
 `;
 
 export const SectionTitle = styled(Typography)`
@@ -97,32 +107,67 @@ export const SectionHeader = styled.div`
 `;
 
 export const AgentOptionCard = styled.div`
+    --option-card-bg: ${ThemeColors.SURFACE_DIM};
     position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px;
+    padding: 12px 16px;
     border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
     border-radius: 8px;
-    background-color: ${ThemeColors.SURFACE_DIM};
+    background-color: var(--option-card-bg);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 150ms ease, border-color 150ms ease;
 
     &:hover {
-        background-color: ${ThemeColors.PRIMARY_CONTAINER};
+        --option-card-bg: ${ThemeColors.PRIMARY_CONTAINER};
         border-color: ${ThemeColors.PRIMARY};
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--vscode-focusBorder);
+        outline-offset: 1px;
     }
 `;
 
 export const AgentOptionIcon = styled.div`
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 40px;
     height: 40px;
     border-radius: 8px;
-    background-color: ${ThemeColors.SURFACE_CONTAINER};
+    // inactiveSelectionBackground (SURFACE_CONTAINER) is blue in some themes, such as Dark 2026.
+    background-color: var(--vscode-toolbar-hoverBackground);
     flex-shrink: 0;
+`;
+
+export const AgentOptionIconBadge = styled.div`
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
+    // Same tint as the icon tile, made opaque over the card.
+    background: linear-gradient(var(--vscode-toolbar-hoverBackground), var(--vscode-toolbar-hoverBackground)) var(--option-card-bg);
+    color: ${ThemeColors.ON_SURFACE_VARIANT};
+    box-shadow: 0 0 0 2px var(--option-card-bg);
+    transition: box-shadow 0.2s ease;
+
+    /* The glyph's own bearing offsets it inside the circle. */
+    & i,
+    & svg {
+        display: block;
+        line-height: 1;
+        position: relative;
+        top: 1px;
+    }
 `;
 
 export const AgentOptionContent = styled.div`
@@ -140,9 +185,13 @@ export const AgentOptionTitle = styled(Typography)`
 `;
 
 export const AgentOptionDescription = styled(Typography)`
-    font-size: 12px;
+    font-size: 12.5px;
     color: ${ThemeColors.ON_SURFACE_VARIANT};
     margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 `;
 
 export const ArrowIcon = styled.div`
@@ -169,7 +218,7 @@ export const FilterButton = styled.button<{ active?: boolean }>`
         props.active ? ThemeColors.PRIMARY : "transparent"};
     color: ${(props: { active?: boolean }) =>
         props.active ? ThemeColors.ON_PRIMARY : ThemeColors.ON_SURFACE_VARIANT};
-    transition: all 0.2s ease;
+    transition: background-color 150ms ease, color 150ms ease;
 
     &:hover {
         background-color: ${(props: { active?: boolean }) =>
@@ -183,7 +232,6 @@ export const AgentsGrid = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 12px;
-    margin-top: 8px;
 `;
 
 export const AgentsLoadingCard = styled.div`

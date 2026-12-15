@@ -112,7 +112,7 @@ export const PlatformExtContextProvider: FC<{ children: ReactNode }> = ({ childr
             rpcClient
                 .getCommonRpcClient()
                 .showInformationModal({
-                    message: `Please login to WSO2 Integration Platform in order to use ${cloud} connections`,
+                    message: `Please login to Choreo Integration Platform in order to use ${cloud} connections`,
                     items: ["Login"],
                 })
                 .then((resp) => {

@@ -53,6 +53,7 @@ import { EditorContext, StackItem } from "@wso2/type-editor";
 import DynamicModal from "../../components/Modal";
 import { BreadcrumbContainer, BreadcrumbItem, BreadcrumbSeparator } from "../BI/Forms/FlowNodeForm";
 import React from "react";
+import { useProjectContentRefresh } from "../BI/PackageOverview/utils";
 import { RequestContextPanel } from "./RequestContext/RequestContextPanel";
 import { GRAPHQL_CONTEXT_QUERY_KEY, useGraphqlContext } from "./RequestContext/useGraphqlContext";
 
@@ -227,16 +228,12 @@ export function GraphQLDiagram(props: GraphQLDiagramProps) {
     } = useGraphqlContext(filePath, position);
     const contextSupported = !!requestContext?.supported;
 
-    // Registered once per mount and removed on unmount: a listener that outlives the view would refetch, and redraw,
-    // once more for every time the view was opened.
-    useEffect(() => rpcClient?.onProjectContentUpdated((state: boolean) => {
-        if (state) {
-            // Instead of calling getGraphqlDesignModel directly, invalidate the query
-            queryClient.invalidateQueries({ queryKey: ["graphqlTypeModel"] });
-            // An edit made anywhere, including in source and in the Request Context panel, can change the context.
-            queryClient.invalidateQueries({ queryKey: [GRAPHQL_CONTEXT_QUERY_KEY] });
-        }
-    }), [rpcClient, queryClient]);
+    useProjectContentRefresh(rpcClient, () => {
+        // Instead of calling getGraphqlDesignModel directly, invalidate the query
+        queryClient.invalidateQueries({ queryKey: ["graphqlTypeModel"] });
+        // An edit made anywhere, including in source and in the Request Context panel, can change the context.
+        queryClient.invalidateQueries({ queryKey: [GRAPHQL_CONTEXT_QUERY_KEY] });
+    });
 
     const openRequestContext = () => {
         setIsServiceEditorOpen(false);

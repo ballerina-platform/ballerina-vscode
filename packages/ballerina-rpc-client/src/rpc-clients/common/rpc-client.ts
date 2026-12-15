@@ -37,6 +37,7 @@ import {
     RunExternalCommandResponse,
     SampleDownloadRequest,
     ShowErrorMessageRequest,
+    ShowWarningMessageRequest,
     TypeResponse,
     WorkspaceFileRequest,
     WorkspaceRootResponse,
@@ -59,6 +60,7 @@ import {
     hasCentralPATConfigured,
     isNPSupported,
     additionalTriggerSearchEnabled,
+    agentBuilderModeEnabled,
     openExternalUrl,
     publishToCentral,
     runBackgroundTerminalCommand,
@@ -67,6 +69,7 @@ import {
     selectFileOrFolderPath,
     setPreferredTryItOption,
     showErrorMessage,
+    showWarningMessage,
     SetWebviewCacheRequestParam,
     SetWebviewCache,
     RestoreWebviewCache,
@@ -143,6 +146,10 @@ export class CommonRpcClient implements CommonRPCAPI {
         return this._messenger.sendRequest(additionalTriggerSearchEnabled, HOST_EXTENSION);
     }
 
+    agentBuilderModeEnabled(): Promise<boolean> {
+        return this._messenger.sendRequest(agentBuilderModeEnabled, HOST_EXTENSION);
+    }
+
     isNPSupported(): Promise<boolean> {
         return this._messenger.sendRequest(isNPSupported, HOST_EXTENSION);
     }
@@ -153,6 +160,10 @@ export class CommonRpcClient implements CommonRPCAPI {
 
     showErrorMessage(params: ShowErrorMessageRequest): void {
         return this._messenger.sendNotification(showErrorMessage, HOST_EXTENSION, params);
+    }
+
+    showWarningMessage(params: ShowWarningMessageRequest): void {
+        return this._messenger.sendNotification(showWarningMessage, HOST_EXTENSION, params);
     }
 
     showInformationModal(params: ShowInfoModalRequest): Promise<string> {

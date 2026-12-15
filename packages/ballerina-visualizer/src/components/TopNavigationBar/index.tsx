@@ -20,15 +20,19 @@ import React, { useEffect, useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { Icon } from "@wso2/ui-toolkit";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { DIRECTORY_MAP, EVENT_TYPE, HistoryEntry, isSamePath, MACHINE_VIEW, VisualizerLocation, WorkspaceTypeResponse, toDisplayPath } from "@wso2/ballerina-core";
+import { useConfirmDiscard } from "@wso2/ballerina-side-panel";
+import { DIRECTORY_MAP, EVENT_TYPE, HistoryEntry, isSamePath, MACHINE_VIEW, ProductMode, VisualizerLocation, WorkspaceTypeResponse, toDisplayPath } from "@wso2/ballerina-core";
+import { useProductMode } from "../../hooks/useProductMode";
 
-const NavContainer = styled.div`
+const NavContainer = styled.div<{ bordered?: boolean }>`
     display: flex;
     align-items: center;
     min-height: 48px;
     padding: 0 16px;
     gap: 8px;
     background-color: var(--vscode-editor-background);
+    border-bottom: ${(props: { bordered?: boolean }) =>
+        props.bordered ? "1px solid var(--vscode-dropdown-border)" : "none"};
     z-index: 1000;
 `;
 
@@ -98,20 +102,23 @@ interface BreadcrumbDisplayItem {
      * Holds a documentUri from the package so we can open its PackageOverview.
      */
     virtualPackageUri?: string;
+    virtualPackageProjectPath?: string;
 }
 
 interface TopNavigationBarProps {
     projectPath: string;
     onBack?: () => void;
     onHome?: () => void;
+    bordered?: boolean;
 }
 
 export function TopNavigationBar(props: TopNavigationBarProps) {
-    const { projectPath, onBack, onHome } = props;
+    const { projectPath, onBack, onHome, bordered } = props;
     const { rpcClient } = useRpcContext();
     const [history, setHistory] = useState<HistoryEntry[]>([]);
     const [workspaceType, setWorkspaceType] = useState<WorkspaceTypeResponse>(null);
     const [currentLocation, setCurrentLocation] = useState<VisualizerLocation | null>(null);
+    const isAgentBuilder = useProductMode() === ProductMode.AGENT_BUILDER;
 
     useEffect(() => {
         Promise.all([
@@ -147,7 +154,7 @@ export function TopNavigationBar(props: TopNavigationBarProps) {
         refreshCurrentLocation();
 
         // Then keep breadcrumbs in sync with backend updates.
-        rpcClient.onProjectContentUpdated(() => {
+        const unsubscribeProjectContent = rpcClient.onProjectContentUpdated(() => {
             refreshHistory();
             refreshCurrentLocation();
         });
@@ -157,9 +164,12 @@ export function TopNavigationBar(props: TopNavigationBarProps) {
         });
 
         return () => {
+            unsubscribeProjectContent();
             unsubscribeIdentifierUpdated?.();
         };
     }, [rpcClient, projectPath]);
+
+    const confirmDiscard = useConfirmDiscard();
 
     const handleBack = () => {
         rpcClient.getVisualizerRpcClient()?.goBack();
@@ -178,11 +188,12 @@ export function TopNavigationBar(props: TopNavigationBarProps) {
         }
 
         // Synthetic workspace package item: navigate directly to that package's overview.
-        if (item.virtualPackageUri) {
+        if (item.virtualPackageProjectPath || item.virtualPackageUri) {
             rpcClient.getVisualizerRpcClient().openView({
                 type: EVENT_TYPE.OPEN_VIEW,
                 location: {
                     view: MACHINE_VIEW.PackageOverview,
+                    projectPath: item.virtualPackageProjectPath,
                     documentUri: item.virtualPackageUri,
                 },
                 resetHistory: true,
@@ -266,18 +277,25 @@ export function TopNavigationBar(props: TopNavigationBarProps) {
 
     // Build the dedicated breadcrumb trail from the history.
     const breadcrumbItems = useMemo(
-        () => buildBreadcrumbItems(history, skippedViews, hasMultiplePackages),
-        [history, skippedViews, hasMultiplePackages]
+        () => {
+            const activeView = history[history.length - 1]?.location.view;
+            // The overview shows the project title, and history may hold a stale trail beneath it.
+            if (isAgentBuilder && activeView === MACHINE_VIEW.PackageOverview) {
+                return [];
+            }
+            return buildBreadcrumbItems(history, skippedViews, hasMultiplePackages);
+        },
+        [history, skippedViews, hasMultiplePackages, isAgentBuilder]
     );
 
     return (
-        <NavContainer>
+        <NavContainer bordered={bordered}>
             {onBack && (
-                <IconButton onClick={handleBack}>
+                <IconButton onClick={() => confirmDiscard(handleBack)}>
                     <Icon name="bi-arrow-back" iconSx={{ color: "var(--vscode-foreground)" }} />
                 </IconButton>
             )}
-            <IconButton onClick={handleHome} data-testid="home-button">
+            <IconButton onClick={() => confirmDiscard(handleHome)} data-testid="home-button">
                 <Icon name="bi-home" iconSx={{ color: "var(--vscode-foreground)" }} />
             </IconButton>
             <BreadcrumbContainer>
@@ -314,7 +332,7 @@ export function TopNavigationBar(props: TopNavigationBarProps) {
                                 <BreadcrumbText
                                     clickable={!isLast}
                                     title={labelToRender}
-                                    onClick={() => !isLast && handleCrumbClick(item)}
+                                    onClick={() => !isLast && confirmDiscard(() => handleCrumbClick(item))}
                                 >
                                     {labelToRender}
                                 </BreadcrumbText>
@@ -406,6 +424,7 @@ function buildBreadcrumbItems(
                     label: pkg,
                     historyIndex: null,
                     virtualPackageUri: firstWithPkg.location.documentUri,
+                    virtualPackageProjectPath: firstWithPkg.location.projectPath,
                 });
                 seenLabels.add(pkg);
             }
@@ -581,6 +600,8 @@ function getDisplayLabel(location: VisualizerLocation): string {
             return "Configurable Variables";
         case MACHINE_VIEW.EvalsetViewer:
             return "Evalset Viewer";
+        case MACHINE_VIEW.EvalsetList:
+            return "Evalsets";
         case MACHINE_VIEW.AddAgent:
             return "Agent";
         case MACHINE_VIEW.AddAgentDefinition:

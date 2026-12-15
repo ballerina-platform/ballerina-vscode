@@ -17,21 +17,21 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { FormField, FormValues, FormImports } from "@wso2/ballerina-side-panel";
+import { FormField, FormLoadingState, FormValues, FormImports } from "@wso2/ballerina-side-panel";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { PanelOverlayContext } from "../../views/BI/FlowDiagram/context/PanelOverlayContext";
 import { ArtifactForm } from "../../views/BI/Forms/ArtifactForm";
-import { RelativeLoader } from "../RelativeLoader";
 import { InfoBox } from "../InfoBox";
 import { ConnectionCreatorProps } from "./types";
 import { getConnectionSpecialConfig } from "./config";
 import { convertConnectionConfig } from "./connectionFormFields";
+import { useCreateNode } from "./useCreateNode";
 import { updateFormFieldsWithData, updateNodeTemplateProperties, updateNodeWithConnectionVariable, updateNodeLineRange } from "./utils";
 import { cloneDeep } from "lodash";
 import { GET_DEFAULT_EMBEDDING_PROVIDER, GET_DEFAULT_MODEL_PROVIDER, LineRange, RecordTypeField, getPrimaryInputType, PropertyTypeMemberInfo } from "@wso2/ballerina-core";
-import { LoaderContainer } from "../RelativeLoader/styles";
 import { URI, Utils } from "vscode-uri";
 import { CONNECTIONS_FILE } from "../../constants";
+import { settlePendingSetup } from "../../views/BI/FlowDiagram/utils";
 
 export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
     const { connectionKind, selectedNode, nodeFormTemplate, onSave } = props;
@@ -44,12 +44,22 @@ export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
     const isInPopup = !useContext(PanelOverlayContext);
     const [connectionFields, setConnectionFields] = useState<FormField[]>([]);
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
-    const [loading, setLoading] = useState<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(true);
     const [savingForm, setSavingForm] = useState<boolean>(false);
 
     const projectPath = useRef<string>("");
+    const templateRef = useRef(nodeFormTemplate);
+    // Closing without saving undoes what the picker set up; after a save this finds nothing left to undo.
+    useEffect(() => () => void settlePendingSetup(templateRef.current, false), []);
     const connectionsFilePath = useRef<string>("");
     const targetLineRangeRef = useRef<LineRange | undefined>(undefined);
+
+    const onCreateNode = useCreateNode(
+        connectionsFilePath.current || projectPath.current,
+        targetLineRangeRef.current,
+        undefined,
+        { preferModal: true }
+    );
 
     useEffect(() => {
         initPanel();
@@ -120,26 +130,25 @@ export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
                     isConnector: nodeTemplate?.codedata?.node === "NEW_CONNECTION",
                 });
             // Update the selected node with the new connection variable
-            updateNodeWithConnectionVariable(connectionKind, selectedNode, nodeTemplate?.properties?.variable?.value as string);
+            const createdVariableName = nodeTemplate?.properties?.variable?.value as string;
+            updateNodeWithConnectionVariable(connectionKind, selectedNode, createdVariableName);
             // Update the line range for the selected node if it was updated
             updateNodeLineRange(selectedNode, response.artifacts);
             if (connectionSymbol === GET_DEFAULT_MODEL_PROVIDER || connectionSymbol === GET_DEFAULT_EMBEDDING_PROVIDER) {
                 const providerKind = connectionSymbol === GET_DEFAULT_EMBEDDING_PROVIDER ? "embedding" : "model";
                 await rpcClient.getAIAgentRpcClient().configureDefaultModelProvider(providerKind);
             }
-            onSave?.(selectedNode, response.artifacts);
+            const committed = settlePendingSetup(nodeFormTemplate, true);
+            onSave?.(selectedNode, response.artifacts, createdVariableName);
+            await committed;
         } catch (error) {
             console.error(`>>> Error creating ${connectionKind}`, error);
         }
-    }, [onSave, rpcClient, connectionKind, connectionFields, connectionSymbol]);
+    }, [onSave, rpcClient, connectionKind, connectionFields, connectionSymbol, nodeFormTemplate]);
 
     return (
         <>
-            {loading && (
-                <LoaderContainer>
-                    <RelativeLoader />
-                </LoaderContainer>
-            )}
+            {loading && <FormLoadingState />}
             {!loading && connectionFields?.length > 0 && (
                 <>
                     <ArtifactForm
@@ -147,6 +156,7 @@ export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
                         fields={connectionFields}
                         description={nodeFormTemplate?.metadata?.description}
                         onSubmit={handleOnSave}
+                        onCreateNode={onCreateNode}
                         submitText={savingForm ? "Saving..." : "Save"}
                         disableSaveButton={savingForm}
                         footerActionButton={isInPopup}
@@ -154,6 +164,7 @@ export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
                         helperPaneSide="left"
                         isSaving={savingForm}
                         recordTypeFields={recordTypeFields}
+                        nodeCodedata={nodeFormTemplate?.codedata}
                         injectedComponents={shouldShowInfo && specialConfig.infoMessage ? [
                             {
                                 component: <InfoBox

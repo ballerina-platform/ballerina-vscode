@@ -17,14 +17,16 @@
  */
 
 import React, { useEffect, useRef, useState } from "react";
-import { STNode } from "@wso2/syntax-tree";
 import { Button, Icon, Switch, View, ThemeColors, Tooltip } from "@wso2/ui-toolkit";
 import { BIFlowDiagram } from "../FlowDiagram";
 import { BISequenceDiagram } from "../SequenceDiagram";
+import { A2A_EXECUTE_CHANGED_WARNING, isA2aExecuteMethod } from "./a2aHandlerSteps";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { useProductMode, useTracingStatus } from "../../../hooks/useProductMode";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { TitleBar } from "../../../components/TitleBar";
-import { CodeData, DIRECTORY_MAP, EVENT_TYPE, FOCUS_FLOW_DIAGRAM_VIEW, FocusFlowDiagramView, FunctionModel, isSamePath, LineRange, ParentMetadata, ProjectStructureArtifactResponse, Protocol, SHARED_COMMANDS, toDisplayPath } from "@wso2/ballerina-core";
+import { CodeData, DIRECTORY_MAP, EVENT_TYPE, FOCUS_FLOW_DIAGRAM_VIEW, FocusFlowDiagramView, FunctionModel, isSamePath, LineRange, ParentMetadata, ProductMode, ProjectStructureArtifactResponse, Protocol, SHARED_COMMANDS, toDisplayPath } from "@wso2/ballerina-core";
+import { FlowInputs, useInputs } from "./FlowInputs";
 import { VisualizerLocation, NodePosition } from "@wso2/ballerina-core";
 import { MACHINE_VIEW } from "@wso2/ballerina-core";
 import styled from "@emotion/styled";
@@ -35,6 +37,8 @@ import { PanelContainer } from "@wso2/ballerina-side-panel";
 import { ResourceForm } from "../ServiceDesigner/Forms/ResourceForm";
 import { AddServiceElementDropdown, DropdownOptionProps } from "../ServiceDesigner/components/AddServiceElementDropdown";
 import { getTryItAIDefaultPromptResource, getTryItDropdownOptions, TryItOptionValue, TryItQuickPickItem } from "../shared/tryIt";
+import { AgentEvaluationsPopup } from "../AgentEvaluations/AgentEvaluationsPopup";
+import { ManagementApiButton } from "./ManagementApiButton";
 
 const ActionButton = styled(Button)`
     display: flex;
@@ -47,8 +51,8 @@ const TRACING_LABEL_BREAKPOINT = 600;
 
 const SubTitleWrapper = styled.div`
     display: flex;
-    align-items: center;
-    align-self: center;
+    align-items: baseline;
+    align-self: baseline;
     justify-content: flex-start;
     gap: 12px;
     width: 100%;
@@ -87,6 +91,7 @@ const Path = styled.span`
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     line-height: 1.3;
+    word-break: break-all;
 `;
 
 function servicePositionWithinArtifact(artifactPos: NodePosition | undefined, svcPos: NodePosition | undefined): boolean {
@@ -116,11 +121,11 @@ export interface DiagramWrapperProps {
     artifactType?: DIRECTORY_MAP;
     view?: FocusFlowDiagramView;
     breakpointState?: number;
-    syntaxTree?: STNode;
+    onDiagramReady?: () => void;
 }
 
 export function DiagramWrapper(param: DiagramWrapperProps) {
-    const { projectPath, filePath, artifactType, view, breakpointState, syntaxTree } = param;
+    const { projectPath, filePath, artifactType, view, breakpointState, onDiagramReady } = param;
     const { rpcClient } = useRpcContext();
 
     const [showSequenceDiagram, setShowSequenceDiagram] = useState(false);
@@ -131,6 +136,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
     const [serviceType, setServiceType] = useState("");
     const [serviceName, setServiceName] = useState("");
     const [agentName, setAgentName] = useState("");
+    const [showEvaluations, setShowEvaluations] = useState(false);
     const [basePath, setBasePath] = useState("");
     const [listener, setListener] = useState("");
     const [parentMetadata, setParentMetadata] = useState<ParentMetadata>();
@@ -138,11 +144,12 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
     const [parentCodedata, setParentCodedata] = useState<CodeData>();
 
     const [functionModel, setFunctionModel] = useState<FunctionModel>();
+    const flowInputs = useInputs(fileName, parentMetadata, parentCodedata);
     const [resources, setResources] = useState<ProjectStructureArtifactResponse[]>([]);
     const [servicePosition, setServicePosition] = useState<NodePosition>();
     const [isSaving, setIsSaving] = useState(false);
-    const [isTracingEnabled, setIsTracingEnabled] = useState(false);
-    const [isToggling, setIsToggling] = useState(false);
+    const { isTracingEnabled, isToggling, toggleTracing } = useTracingStatus(rpcClient, projectPath);
+    const productMode = useProductMode();
     const [isNarrowViewport, setIsNarrowViewport] = useState(
         typeof window !== "undefined" && window.innerWidth < TRACING_LABEL_BREAKPOINT
     );
@@ -150,11 +157,25 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
     const [isTryItInProgress, setIsTryItInProgress] = useState(false);
     const isMountedRef = useRef(true);
 
+    // Kept on the history entry so going back to this page reopens the modal.
+    const setEvaluationsOpen = (open: boolean) => {
+        setShowEvaluations(open);
+        rpcClient.getVisualizerRpcClient().mergeHistoryLocation({ evaluationsOpen: open });
+    };
+
     useEffect(() => {
         isMountedRef.current = true;
         return () => {
             isMountedRef.current = false;
         };
+    }, []);
+
+    useEffect(() => {
+        rpcClient.getVisualizerRpcClient().getHistory().then((history) => {
+            if (isMountedRef.current && history.at(-1)?.location.evaluationsOpen) {
+                setShowEvaluations(true);
+            }
+        });
     }, []);
 
     useEffect(() => {
@@ -245,46 +266,6 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         })();
     }, [rpcClient]);
 
-
-    useEffect(() => {
-        checkTracingStatus();
-    }, []);
-
-    // Re-query on every change so the button reflects this project's file,
-    // not whatever project triggered the broadcast.
-    useEffect(() => {
-        rpcClient.getAgentChatRpcClient().onTracingStatusChanged(() => {
-            checkTracingStatus();
-        });
-    }, [rpcClient]);
-
-    const checkTracingStatus = async () => {
-        try {
-            const status = await rpcClient.getAgentChatRpcClient().getTracingStatus({ projectPath });
-            setIsTracingEnabled(status.enabled);
-        } catch (error) {
-            setIsTracingEnabled(false);
-        }
-    };
-
-    const handleToggleTracing = async () => {
-        if (isToggling) {
-            return;
-        }
-
-        setIsToggling(true);
-        try {
-            const command = isTracingEnabled ? "ballerina.disableTracing" : "ballerina.enableTracing";
-            await rpcClient.getCommonRpcClient().executeCommand({ commands: [command] });
-            await checkTracingStatus();
-        } catch (error) {
-            console.error("Failed to toggle tracing:", error);
-            throw error;
-        } finally {
-            setIsToggling(false);
-        }
-    };
-
     const handleFunctionClose = () => {
         setFunctionModel(undefined);
     };
@@ -297,9 +278,19 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         setLoadingDiagram(true);
     };
 
+    const lastExecuteWarningRef = useRef(0);
+    const handleFlowSaved = () => {
+        if (!isA2aExecuteMethod(parentMetadata) || Date.now() - lastExecuteWarningRef.current < 5000) {
+            return;
+        }
+        lastExecuteWarningRef.current = Date.now();
+        rpcClient.getCommonRpcClient().showWarningMessage({ message: A2A_EXECUTE_CHANGED_WARNING, dismissLabel: "Dismiss" });
+    };
+
     const handleReadyDiagram = (fileName?: string, parentMetadata?: ParentMetadata, position?: NodePosition, parentCodedata?: CodeData) => {
         setLoadingDiagram(false);
         setHasLoadedTitleBar(true);
+        onDiagramReady?.();
         if (fileName) {
             setFileName(fileName);
         }
@@ -359,7 +350,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         setFunctionModel(undefined);
     };
 
-    const handleEdit = (fileUri?: string, position?: NodePosition) => {
+    const handleEdit = async (fileUri?: string, position?: NodePosition) => {
         const isTestFunction = parentCodedata?.sourceCode.includes("@test:Config");
         const isAIEvaluation = isTestFunction && parentCodedata?.sourceCode.includes('"evaluations"');
 
@@ -442,7 +433,9 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
             position: position || currentPosition,
             artifactType,
         };
-        rpcClient.getVisualizerRpcClient().openView({ type: EVENT_TYPE.OPEN_VIEW, location: context });
+        // A tool's flow opened from an agent passes that agent on to the tool's page.
+        const { agentMetadata } = await rpcClient.getVisualizerLocation();
+        rpcClient.getVisualizerRpcClient().openView({ type: EVENT_TYPE.OPEN_VIEW, location: { ...context, agentMetadata } });
     };
 
     let isAutomation = parentMetadata?.kind === "Function" && parentMetadata?.label === "main";
@@ -458,6 +451,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
     let isActivity = parentMetadata?.kind === "Activity";
     let isNPFunction = view === FOCUS_FLOW_DIAGRAM_VIEW.NP_FUNCTION;
     let isAgentFocus = view === FOCUS_FLOW_DIAGRAM_VIEW.AGENT || view === FOCUS_FLOW_DIAGRAM_VIEW.TYPED_AGENT;
+    const isDurableAgentPage = isDurableAgent && productMode === ProductMode.AGENT_BUILDER;
     // The sequence diagram knows nothing of the workflow model; artifactType covers the time before the model loads.
     const hasNoSequenceDiagram = isWorkflow || isDurableAgent
         || artifactType === DIRECTORY_MAP.WORKFLOW || artifactType === DIRECTORY_MAP.DURABLE_AGENT;
@@ -592,6 +586,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
     // Calculate title based on conditions
     const getTitle = () => {
         if (isAgentFocus) return agentName || "AI Agent";
+        if (isDurableAgentPage) return parentMetadata?.label || "Durable Agent";
         if (isNPFunction) return "Natural Function";
         if (isAutomation) return "Automation";
         const workflowTitle = getWorkflowTitleFromSource();
@@ -599,6 +594,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         if (parentCodedata?.sourceCode.includes("@ai:AgentTool")) return "Agent Tool";
         if ((parentCodedata?.sourceCode.includes("@test:Config")) && parentCodedata?.sourceCode.includes("\"evaluations\"")) return "AI Evaluation";
         if (parentCodedata?.sourceCode.includes("@test:Config")) return "Test";
+        if (isA2aExecuteMethod(parentMetadata)) return "agentExecutor";
         return parentMetadata?.kind || "";
     };
 
@@ -610,12 +606,27 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         isAutomation
     );
 
+    // An ai:Listener fixes a chat resource's signature, so it has nothing to configure.
+    const canConfigure = () => parentMetadata && !isResource && !isRemote && !isAgent && !isDurableAgent && !isA2aExecuteMethod(parentMetadata) &&
+        (!isInitFunction || artifactType === DIRECTORY_MAP.AGENT_DEFINITION);
+    const isHttpResource = () => isResource && serviceType === "http";
+
+    // The inputs list's edit link opens what the header's Configure button opens.
+    const renderFlowInputs = () => {
+        if (!flowInputs) {
+            return null;
+        }
+        const configure = canConfigure() ? () => handleEdit(fileName, currentPosition) : undefined;
+        const onEdit = isHttpResource() ? getFunctionModel : configure;
+        return <FlowInputs filePath={fileName} body={parentCodedata} inputs={flowInputs} returnType={parentMetadata?.return} onEdit={onEdit} />;
+    };
+
     // Calculate actions based on conditions
     const getActions = () => {
         const tracingButton = (
             <ActionButton
                 appearance={isTracingEnabled ? "primary" : "secondary"}
-                onClick={handleToggleTracing}
+                onClick={toggleTracing}
                 disabled={isToggling}
                 tooltip={isTracingEnabled ? "Tracing is on. Click to disable." : "Tracing is off. Click to enable."}
             >
@@ -652,10 +663,31 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         }
 
         if (isAgentFocus) {
-            return null;
+            return (
+                <>
+                    <ActionButton
+                        appearance="secondary"
+                        onClick={() => setEvaluationsOpen(true)}
+                        tooltip="View and run the evaluations of this agent"
+                    >
+                        <Icon name="beaker" isCodicon={true} sx={{ marginRight: 5, width: 16, height: 16, fontSize: 14 }} />
+                        Evaluations
+                    </ActionButton>
+                    {tracingButton}
+                </>
+            );
         }
 
-        if (isResource && serviceType === "http") {
+        if (isDurableAgentPage) {
+            return (
+                <>
+                    <ManagementApiButton projectPath={projectPath} compact={isNarrowViewport} />
+                    {tracingButton}
+                </>
+            );
+        }
+
+        if (isHttpResource()) {
             return (
                 <>
                     <ActionButton id="bi-edit" appearance="secondary" onClick={() => getFunctionModel()}>
@@ -686,8 +718,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
 
         // Durable agents hide the header Configure button — the gear on the agent box
         // opens the agent identifier side panel instead.
-        if (parentMetadata && !isResource && !isRemote && !isDurableAgent &&
-            (!isInitFunction || artifactType === DIRECTORY_MAP.AGENT_DEFINITION)) {
+        if (canConfigure()) {
             return (
                 <ActionButton id="bi-edit" appearance="secondary" onClick={() => handleEdit(fileName, currentPosition)}>
                     <Icon
@@ -713,9 +744,7 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
             ) : (
                 <TitleBar
                     title={getTitle()}
-                    {...(isAgentFocus
-                        ? { subtitle: "AI Agent" }
-                        : { subtitleElement: getSubtitleElement })}
+                    {...titleBarSubtitleProps(isAgentFocus, isDurableAgentPage, <>{getSubtitleElement}{renderFlowInputs()}</>)}
                     actions={loadingDiagram ? null : getActions()}
                 />
             )}
@@ -769,15 +798,22 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
                     />
                 ) : (
                     <BIFlowDiagram
-                        syntaxTree={syntaxTree}
                         breakpointState={breakpointState}
                         projectPath={projectPath}
                         onUpdate={handleUpdateDiagram}
+                        onFlowSaved={handleFlowSaved}
                         onReady={handleReadyDiagram}
                         hideAgentConfiguration={isDurableAgent}
                     />
                 )
             }
+            {showEvaluations && (
+                <AgentEvaluationsPopup
+                    projectPath={projectPath}
+                    agentName={agentName}
+                    onClose={() => setEvaluationsOpen(false)}
+                />
+            )}
             {/* This is for editing a http resource */}
             <PanelContainer
                 title={"Resource Configuration"}
@@ -808,6 +844,16 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
 }
 
 export default DiagramWrapper;
+
+function titleBarSubtitleProps(isAgentFocus: boolean, isDurableAgentPage: boolean, subtitleElement: React.ReactNode) {
+    if (isAgentFocus) {
+        return { subtitle: "AI Agent" };
+    }
+    if (isDurableAgentPage) {
+        return { subtitle: "Durable Agent" };
+    }
+    return { subtitleElement };
+}
 
 export function getTitleBarSubEl(label: string, accessor: string, isResource: boolean, isAutomation: boolean): React.ReactNode {
     return (

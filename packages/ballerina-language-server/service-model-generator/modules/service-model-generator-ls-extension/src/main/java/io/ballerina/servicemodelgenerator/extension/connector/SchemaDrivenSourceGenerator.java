@@ -167,48 +167,16 @@ public final class SchemaDrivenSourceGenerator {
 
     /**
      * The connector import plus any additional imports the model declares in {@code importStatements}
-     * (each an {@code org/module} reference). Each is emitted only when not already present in the file;
-     * when it is, the prefix that import binds is recorded in {@code boundPrefixes} against the module's
-     * natural prefix, so types the model authored as e.g. {@code http:Request} follow an existing
-     * {@code import ballerina/http as h;}.
+     * (each an {@code org/module} reference) and the modules of the handlers' parameter types. Each is
+     * emitted only when not already present in the file; when it is, the prefix that import binds is
+     * recorded in {@code boundPrefixes} against the module's natural prefix, so types the model authored
+     * as e.g. {@code http:Request} follow an existing {@code import ballerina/http as h;}.
      */
     private static String buildImports(ServiceInitModel filledInitForm, TriggerUISchemaModel triggerModel,
                                        ModulePartNode rootNode, String emitAlias,
                                        Map<String, String> boundPrefixes, Set<ModuleRef> declared) {
-        StringBuilder imports = new StringBuilder();
-        declared.add(new ModuleRef(filledInitForm.getOrgName(), filledInitForm.getModuleName()));
-        if (!Utils.importExists(rootNode, filledInitForm.getOrgName(), filledInitForm.getModuleName())) {
-            imports.append(Utils.getImportStmt(filledInitForm.getOrgName(), filledInitForm.getModuleName(),
-                    emitAlias));
-        }
-        if (triggerModel != null && triggerModel.importStatements() != null) {
-            for (String moduleRef : triggerModel.importStatements()) {
-                if (moduleRef == null) {
-                    continue;
-                }
-                int slash = moduleRef.indexOf('/');
-                if (slash <= 0 || slash == moduleRef.length() - 1) {
-                    continue;
-                }
-                String org = moduleRef.substring(0, slash);
-                String rest = moduleRef.substring(slash + 1).trim();
-                String module = rest;
-                String alias = null;
-                int asIndex = rest.lastIndexOf(" as ");
-                if (asIndex > 0) {
-                    module = rest.substring(0, asIndex).trim();
-                    alias = rest.substring(asIndex + 4).trim();
-                }
-                Optional<String> existing = existingPrefix(rootNode, org, module);
-                if (existing.isEmpty()) {
-                    imports.append(alias == null ? Utils.getImportStmt(org, module)
-                            : Utils.getImportStmt(org, module, alias));
-                } else if (alias == null) {
-                    boundPrefixes.put(ModuleAliasResolver.selfPrefix(module), existing.get());
-                }
-                declared.add(new ModuleRef(org, module));
-            }
-        }
+        StringBuilder imports = new StringBuilder(declaredImports(filledInitForm, triggerModel, rootNode,
+                emitAlias, List.of(), declared, boundPrefixes));
         for (ModuleRef moduleRef : handlerParameterModules(filledInitForm, triggerModel)) {
             if (!declared.add(moduleRef)) {
                 continue;
@@ -219,6 +187,59 @@ public final class SchemaDrivenSourceGenerator {
             } else {
                 boundPrefixes.put(ModuleAliasResolver.selfPrefix(moduleRef.module()), existing.get());
             }
+        }
+        return imports.toString();
+    }
+
+    /**
+     * The connector import and the {@code importStatements} imports, plus {@code extraModuleRefs} the
+     * caller's generated body needs. Each is emitted only when not already present in the file.
+     */
+    public static String buildImports(ServiceInitModel filledInitForm, TriggerUISchemaModel triggerModel,
+                                      ModulePartNode rootNode, String emitAlias, List<String> extraModuleRefs) {
+        return declaredImports(filledInitForm, triggerModel, rootNode, emitAlias, extraModuleRefs,
+                new LinkedHashSet<>(), new LinkedHashMap<>());
+    }
+
+    private static String declaredImports(ServiceInitModel filledInitForm, TriggerUISchemaModel triggerModel,
+                                          ModulePartNode rootNode, String emitAlias, List<String> extraModuleRefs,
+                                          Set<ModuleRef> declared, Map<String, String> boundPrefixes) {
+        StringBuilder imports = new StringBuilder();
+        declared.add(new ModuleRef(filledInitForm.getOrgName(), filledInitForm.getModuleName()));
+        if (!Utils.importExists(rootNode, filledInitForm.getOrgName(), filledInitForm.getModuleName())) {
+            imports.append(Utils.getImportStmt(filledInitForm.getOrgName(), filledInitForm.getModuleName(),
+                    emitAlias));
+        }
+        List<String> moduleRefs = new ArrayList<>();
+        if (triggerModel != null && triggerModel.importStatements() != null) {
+            moduleRefs.addAll(triggerModel.importStatements());
+        }
+        moduleRefs.addAll(extraModuleRefs);
+        for (String moduleRef : moduleRefs) {
+            if (moduleRef == null) {
+                continue;
+            }
+            int slash = moduleRef.indexOf('/');
+            if (slash <= 0 || slash == moduleRef.length() - 1) {
+                continue;
+            }
+            String org = moduleRef.substring(0, slash);
+            String rest = moduleRef.substring(slash + 1).trim();
+            String module = rest;
+            String alias = null;
+            int asIndex = rest.lastIndexOf(" as ");
+            if (asIndex > 0) {
+                module = rest.substring(0, asIndex).trim();
+                alias = rest.substring(asIndex + 4).trim();
+            }
+            Optional<String> existing = existingPrefix(rootNode, org, module);
+            if (existing.isEmpty()) {
+                imports.append(alias == null ? Utils.getImportStmt(org, module)
+                        : Utils.getImportStmt(org, module, alias));
+            } else if (alias == null) {
+                boundPrefixes.put(ModuleAliasResolver.selfPrefix(module), existing.get());
+            }
+            declared.add(new ModuleRef(org, module));
         }
         return imports.toString();
     }
@@ -338,11 +359,33 @@ public final class SchemaDrivenSourceGenerator {
     }
 
     /**
+     * The listener the filled form describes.
+     *
+     * @param varName     the listener variable the service attaches to
+     * @param declaration the {@code listener ... = new (...);} statement, or {@code null} when
+     *                    attaching to a listener the project already declares
+     */
+    public record ResolvedListener(String varName, String declaration) {
+    }
+
+    public static ResolvedListener resolveListener(ServiceInitModel filledInitForm, String emitAlias) {
+        String selfPrefix = getProtocol(filledInitForm.getModuleName());
+        requalifyValueQualifiers(filledInitForm.getProperties(), selfPrefix, emitAlias);
+        ListenerArgs collected = collectListenerArgs(filledInitForm);
+        return new ResolvedListener(collected.varName,
+                collected.declareListener ? renderListenerDeclaration(selfPrefix, emitAlias, collected) : null);
+    }
+
+    /**
      * The service-level annotation attachments (e.g. {@code @rabbitmq:ServiceConfig {...}}), built
      * entirely from {@code SERVICE_ANNOTATION} fields present in the filled {@code ServiceInitModel}.
      * Fields are grouped by annotation identity ({@code moduleName}/{@code originalName}) and merged
      * into one {@code @module:Name {...}} attachment.
      */
+    public static List<String> buildServiceAnnotations(ServiceInitModel filledInitForm, String emitAlias) {
+        return buildServiceAnnotations(filledInitForm, getProtocol(filledInitForm.getModuleName()), emitAlias);
+    }
+
     private static List<String> buildServiceAnnotations(ServiceInitModel filledInitForm, String selfPrefix,
                                                         String emitAlias) {
         Map<String, AnnotationFields> byAnnotation = new LinkedHashMap<>();
@@ -471,34 +514,42 @@ public final class SchemaDrivenSourceGenerator {
         }
         Set<String> declared = new LinkedHashSet<>();
         declareBranchFields(choiceField, declared);
-        carryUnmodeled(mapping, "", declared, nested, top);
+        carryUnmodeled(mapping, "", "", declared, nested, top);
     }
 
+    /**
+     * {@code prefix} is the dotted path of plain names the declared and overridden checks compare against;
+     * {@code writtenPrefix} is the same path as the source spells it, which is what is written back, so a quoted
+     * name (`'type`) keeps its quote.
+     */
     private static void carryUnmodeled(MappingConstructorExpressionNode mapping, String prefix,
-                                       Set<String> declared, List<Map.Entry<String, String>> nested,
-                                       List<String> top) {
+                                       String writtenPrefix, Set<String> declared,
+                                       List<Map.Entry<String, String>> nested, List<String> top) {
         mapping.fields().forEach(member -> {
             if (member instanceof SpecificFieldNode specific) {
-                String full = prefix + IdentifierUtil.toPlainName(
-                        TriggerSourceMerger.sourceText(specific.fieldName()));
+                String name = TriggerSourceMerger.sourceText(specific.fieldName());
+                String full = prefix + IdentifierUtil.toPlainName(name);
+                String written = writtenPrefix + name;
                 if (declared.contains(full)) {
                     return;
                 }
-                if (declared.stream().anyMatch(name -> name.startsWith(full + "."))) {
+                if (declared.stream().anyMatch(declaredName -> declaredName.startsWith(full + "."))) {
                     if (specific.valueExpr().orElse(null) instanceof MappingConstructorExpressionNode inner) {
-                        carryUnmodeled(inner, full + ".", declared, nested, top);
+                        carryUnmodeled(inner, full + ".", written + ".", declared, nested, top);
                         return;
                     }
                     // An opaque value (`auth: authConfig`) can't be merged with a branch's `auth.token`. It is
                     // kept unless the branch filled something under it, which then wins.
-                    boolean overridden = nested.stream().anyMatch(
-                            entry -> entry.getKey().equals(full) || entry.getKey().startsWith(full + "."));
+                    boolean overridden = nested.stream().anyMatch(entry -> {
+                        String key = plainPath(entry.getKey());
+                        return key.equals(full) || key.startsWith(full + ".");
+                    });
                     if (overridden) {
                         return;
                     }
                 }
                 if (!prefix.isEmpty() && specific.valueExpr().isPresent()) {
-                    nested.add(Map.entry(full, TriggerSourceMerger.sourceText(specific.valueExpr().get())));
+                    nested.add(Map.entry(written, TriggerSourceMerger.sourceText(specific.valueExpr().get())));
                     return;
                 }
             }
@@ -507,9 +558,14 @@ public final class SchemaDrivenSourceGenerator {
                 top.add(text);
             } else {
                 // A spread, shorthand or computed member of a nested mapping is written as is, inside it.
-                nested.add(Map.entry(prefix + RAW_MEMBER + nested.size(), text));
+                nested.add(Map.entry(writtenPrefix + RAW_MEMBER + nested.size(), text));
             }
         });
+    }
+
+    /** A dotted field path with each segment reduced to its plain name, so quoted and bare spellings compare equal. */
+    private static String plainPath(String path) {
+        return Arrays.stream(path.split("\\.")).map(IdentifierUtil::toPlainName).collect(Collectors.joining("."));
     }
 
     private static void declareBranchFields(Value field, Set<String> declared) {
@@ -521,8 +577,7 @@ public final class SchemaDrivenSourceGenerator {
                 if (leaf == null) {
                     return;
                 }
-                declared.add(Arrays.stream(branchFieldName(key, leaf).split("\\."))
-                        .map(IdentifierUtil::toPlainName).collect(Collectors.joining(".")));
+                declared.add(plainPath(branchFieldName(key, leaf)));
                 declareBranchFields(leaf, declared);
             });
         }
@@ -571,9 +626,17 @@ public final class SchemaDrivenSourceGenerator {
         return root;
     }
 
+    /**
+     * The nested mapping under {@code key}. A name that differs only in quoting from one already there
+     * (`'auth` and `auth`) is the same field, so it joins that mapping instead of becoming a duplicate key.
+     */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> childMap(Map<String, Object> node, String key) {
-        return (Map<String, Object>) node.computeIfAbsent(key, k -> new LinkedHashMap<String, Object>());
+        String plain = IdentifierUtil.toPlainName(key);
+        String existing = node.keySet().stream()
+                .filter(name -> node.get(name) instanceof Map && IdentifierUtil.toPlainName(name).equals(plain))
+                .findFirst().orElse(key);
+        return (Map<String, Object>) node.computeIfAbsent(existing, k -> new LinkedHashMap<String, Object>());
     }
 
     /** Renders a field tree built by {@link #buildFieldTree} as a mapping-constructor body. */
@@ -593,6 +656,12 @@ public final class SchemaDrivenSourceGenerator {
      * form (ftp/github carry an already-qualified value); otherwise reads the selected/first
      * {@code serviceTypes[]} entry (kafka carries the descriptor on the type, not the init form).
      */
+    public static String resolveServiceDescriptor(ServiceInitModel filledInitForm, TriggerUISchemaModel triggerModel,
+                                                 String emitAlias) {
+        return resolveServiceDescriptor(filledInitForm, triggerModel,
+                getProtocol(filledInitForm.getModuleName()), emitAlias);
+    }
+
     private static String resolveServiceDescriptor(ServiceInitModel filledInitForm, TriggerUISchemaModel triggerModel,
                                                    String selfPrefix, String emitAlias) {
         String fromForm = findServiceType(filledInitForm.getProperties());
@@ -680,8 +749,8 @@ public final class SchemaDrivenSourceGenerator {
      * import's prefix, else the model/default alias disambiguated against the prefixes the file has
      * already claimed. See {@link ImportPrefixReader#resolve}.
      */
-    private static String resolveEmitAlias(ModulePartNode rootNode, ServiceInitModel filledInitForm,
-                                           TriggerUISchemaModel triggerModel) {
+    public static String resolveEmitAlias(ModulePartNode rootNode, ServiceInitModel filledInitForm,
+                                          TriggerUISchemaModel triggerModel) {
         String moduleName = filledInitForm.getModuleName();
         String override = triggerModel != null && triggerModel.importPrefix() != null
                 && !triggerModel.importPrefix().isBlank() ? triggerModel.importPrefix() : null;
@@ -707,9 +776,17 @@ public final class SchemaDrivenSourceGenerator {
         return ModuleAliasResolver.allocate(moduleName, override, taken);
     }
 
-    /** @see ModuleAliasResolver#rewriteSelfPrefix(String, String, String) */
-    private static String rewriteSelfPrefix(String typeText, String selfPrefix, String emitAlias) {
-        return ModuleAliasResolver.rewriteSelfPrefix(typeText, selfPrefix, emitAlias);
+    public static String rewriteSelfPrefix(String typeText, String moduleName, String emitAlias) {
+        return ModuleAliasResolver.rewriteSelfPrefix(typeText, getProtocol(moduleName), emitAlias);
+    }
+
+    /** Re-qualifies only the connector's own natural prefix, onto {@code emitAlias}. */
+    private static Map<String, String> selfQualifier(String moduleName, String emitAlias) {
+        String selfPrefix = getProtocol(moduleName);
+        if (selfPrefix == null || selfPrefix.isBlank()) {
+            return Map.of();
+        }
+        return Map.of(selfPrefix, emitAlias == null ? selfPrefix : emitAlias);
     }
 
     /**
@@ -744,7 +821,7 @@ public final class SchemaDrivenSourceGenerator {
     }
 
     /** Picks the service type matching the init-form selection; else the enabled one; else the first. */
-    private static TriggerUISchemaModel.ServiceTypeModel selectServiceType(ServiceInitModel filledInitForm,
+    public static TriggerUISchemaModel.ServiceTypeModel selectServiceType(ServiceInitModel filledInitForm,
                                                                    TriggerUISchemaModel triggerModel) {
         if (triggerModel == null || triggerModel.serviceTypes() == null
                 || triggerModel.serviceTypes().isEmpty()) {
@@ -784,13 +861,15 @@ public final class SchemaDrivenSourceGenerator {
                                                              Map<String, String> qualifiers) {
         List<String> functions = new ArrayList<>();
         TriggerUISchemaModel.ServiceTypeModel serviceType = selectServiceType(filledInitForm, triggerModel);
-        if (serviceType == null || serviceType.functions() == null) {
+        if (serviceType == null) {
             return functions;
         }
-        for (TriggerUISchemaModel.FunctionModel function : serviceType.functions()) {
+        List<TriggerUISchemaModel.FunctionModel> present = serviceType.functions() == null
+                ? List.of() : serviceType.functions();
+        for (TriggerUISchemaModel.FunctionModel function : present) {
             if (function.enabled() && !Boolean.TRUE.equals(function.optional())) {
                 functions.add(TAB + buildFunctionSource(function, qualifiers)
-                        .replace(NEW_LINE, NEW_LINE_WITH_TAB));
+                        .replaceAll("\\R", NEW_LINE_WITH_TAB));
             }
         }
         return functions;
@@ -799,6 +878,11 @@ public final class SchemaDrivenSourceGenerator {
     /** Renders one handler, leaving module-qualified types exactly as the model authored them. */
     static String buildFunctionSource(TriggerUISchemaModel.FunctionModel function) {
         return buildFunctionSource(function, Map.of());
+    }
+
+    public static String buildHandlerSource(TriggerUISchemaModel.FunctionModel function, String moduleName,
+                                            String emitAlias) {
+        return buildFunctionSource(function, selfQualifier(moduleName, emitAlias));
     }
 
     /**
@@ -870,7 +954,7 @@ public final class SchemaDrivenSourceGenerator {
     }
 
     /** The emitted function name: a format-variant handler fans out to the selected variant's name. */
-    private static String effectiveFunctionName(TriggerUISchemaModel.FunctionModel function) {
+    public static String effectiveFunctionName(TriggerUISchemaModel.FunctionModel function) {
         if (function.parameters() != null) {
             for (TriggerUISchemaModel.Parameter parameter : function.parameters()) {
                 String variantName = selectedVariantOriginalName(parameter.type());
@@ -923,12 +1007,20 @@ public final class SchemaDrivenSourceGenerator {
         };
     }
 
-    private static String buildParameterList(TriggerUISchemaModel.FunctionModel function,
-                                             Map<String, String> qualifiers) {
+    public record HandlerParameter(String type, String name, boolean carries) {
+    }
+
+    public static List<HandlerParameter> emittedParameters(TriggerUISchemaModel.FunctionModel function,
+                                                           String moduleName, String emitAlias) {
+        return composeParameters(function, selfQualifier(moduleName, emitAlias));
+    }
+
+    private static List<HandlerParameter> composeParameters(TriggerUISchemaModel.FunctionModel function,
+                                                            Map<String, String> qualifiers) {
         if (function.parameters() == null) {
-            return "";
+            return List.of();
         }
-        List<String> params = new ArrayList<>();
+        List<HandlerParameter> params = new ArrayList<>();
         for (TriggerUISchemaModel.Parameter parameter : function.parameters()) {
             if (!isEmitted(parameter)) {
                 continue;
@@ -936,10 +1028,18 @@ public final class SchemaDrivenSourceGenerator {
             String type = ModuleAliasResolver.requalify(PayloadComposer.effectiveType(parameter.type()), qualifiers);
             String name = paramName(parameter);
             if (!type.isEmpty() && !name.isEmpty()) {
-                params.add(type + SPACE + name);
+                boolean flag = FIELD_TYPE_FLAG.equals(PayloadComposer.selectedFieldType(parameter.type()));
+                params.add(new HandlerParameter(type, name, !flag));
             }
         }
-        return String.join(", ", params);
+        return params;
+    }
+
+    private static String buildParameterList(TriggerUISchemaModel.FunctionModel function,
+                                             Map<String, String> qualifiers) {
+        return composeParameters(function, qualifiers).stream()
+                .map(parameter -> parameter.type() + SPACE + parameter.name())
+                .collect(Collectors.joining(", "));
     }
 
     /** Whether a handler parameter is written into the signature: a ticked flag, or a non-optional param. */
@@ -1212,7 +1312,7 @@ public final class SchemaDrivenSourceGenerator {
      * anywhere in the filled init form, emitted between the service descriptor and {@code on}. Empty
      * when the model ships no base-path field.
      */
-    private static String resolveBasePath(ServiceInitModel filledInitForm) {
+    public static String resolveBasePath(ServiceInitModel filledInitForm) {
         return findBasePath(filledInitForm.getProperties());
     }
 

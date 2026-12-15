@@ -20,13 +20,31 @@ import { useCallback, useState } from "react";
 import styled from "@emotion/styled";
 import { css, keyframes } from "@emotion/react";
 import { AgentRunState } from "@wso2/ballerina-core";
-import { Icon } from "@wso2/ui-toolkit";
+import { BotIcon } from "./BotIcon";
 import { ShaderOrb } from "./ShaderOrb";
-import { FALLBACK_ORB_THEME, Gloss, IconOverlay, ORB_ENERGY, OrbTheme, Sphere, useOrbTheme } from "./shared";
+import { useOrbColors } from "./orbTheme";
+import {
+    AGENT_BUILDER_ORB_COLORS,
+    FALLBACK_ORB_THEME,
+    Gloss,
+    IconOverlay,
+    ORB_ENERGY,
+    OrbTheme,
+    orbStateHues,
+    PulseRing,
+    Sphere,
+    useOrbTheme,
+} from "./shared";
 
 const rotate = keyframes`
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
+`;
+
+// Idle only breathes: a turning conic glow reads as a radar sweep.
+const idleBreath = keyframes`
+    0%, 100% { opacity: var(--aura-low); }
+    50% { opacity: var(--aura-high); }
 `;
 
 const haloPulse = keyframes`
@@ -35,6 +53,7 @@ const haloPulse = keyframes`
 `;
 
 const Holder = styled.div<{ $size: number }>`
+    ${orbStateHues}
     position: relative;
     width: ${(props: { $size: number }) => props.$size}px;
     height: ${(props: { $size: number }) => props.$size}px;
@@ -60,7 +79,20 @@ const Halo = styled.div<ColorsProps>`
 
 interface AuraProps extends ColorsProps {
     state: AgentRunState;
+    $subdued?: boolean;
 }
+
+// Inside a form, a light ground makes the full glow pull the eye from the fields.
+const subduedOnLight = css`
+    body.vscode-light &,
+    body.vscode-high-contrast-light & {
+        inset: -3px;
+        filter: blur(5px);
+        opacity: 0.35;
+        --aura-low: 0.12;
+        --aura-high: 0.2;
+    }
+`;
 
 const Aura = styled.div<AuraProps>`
     position: absolute;
@@ -71,56 +103,86 @@ const Aura = styled.div<AuraProps>`
         ${(props: AuraProps) => `${props.colors[0]}, ${props.colors[1]}, ${props.colors[2]}, ${props.colors[0]}`}
     );
     filter: blur(8px);
-    opacity: ${(props: AuraProps) => (props.state === "idle" ? 0.45 : props.state === "running" ? 1 : 0.85)};
+    --aura-low: 0.3;
+    --aura-high: 0.5;
+    opacity: ${(props: AuraProps) => (props.state === "idle" ? 0.45 : 0.85)};
     // The same saturated glow that reads as a soft shadow on a light ground turns into a hot ring
     // against near-black.
     body.vscode-dark &,
     body.vscode-high-contrast & {
-        opacity: ${(props: AuraProps) => (props.state === "idle" ? 0.26 : props.state === "running" ? 0.7 : 0.55)};
+        --aura-low: 0.16;
+        --aura-high: 0.3;
+        opacity: ${(props: AuraProps) => (props.state === "idle" ? 0.26 : 0.55)};
         filter: blur(11px);
     }
     ${(props: AuraProps) =>
-        props.state === "running"
-            ? css`animation: ${rotate} 2.8s linear infinite;`
-            : props.state === "idle"
-                ? css`animation: ${rotate} 14s linear infinite;`
-                : css`animation: ${rotate} 9s linear infinite;`}
+        props.state === "idle"
+            ? css`animation: ${idleBreath} 6s ease-in-out infinite;`
+            : css`animation: ${rotate} 9s linear infinite;`}
+    ${(props: AuraProps) => props.$subdued && subduedOnLight}
     @media (prefers-reduced-motion: reduce) {
         animation: none;
     }
 `;
 
-const BrandRing = styled.div`
+const BrandRing = styled.div<{ ringColor?: string }>`
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--vscode-button-foreground) 35%, transparent);
+    border: 1.5px solid ${(props: { ringColor?: string }) => props.ringColor ?? "color-mix(in srgb, var(--vscode-button-foreground) 35%, transparent)"};
     pointer-events: none;
 `;
 
-const SpinArc = styled.div`
-    position: absolute;
-    inset: -2px;
-    border-radius: 50%;
-    border: 2px solid transparent;
-    border-top-color: var(--vscode-button-foreground);
-    animation: ${rotate} 1.1s linear infinite;
-    pointer-events: none;
-    @media (prefers-reduced-motion: reduce) {
+// A glow can only tint a white ground, which reads as a smudge.
+const darkThemeOnly = css`
+    body.vscode-light &,
+    body.vscode-high-contrast-light & {
         display: none;
     }
 `;
 
+const SolidHalo = styled(Halo)`${darkThemeOnly}`;
+const SolidAura = styled(Aura)`${darkThemeOnly}`;
+
 export interface CopilotOrbProps {
     state: AgentRunState;
+    /** Ignored by the solid style, which always uses Agent Builder's palette. */
     colors: [string, string, string];
     size: number;
     iconSize?: number;
     /** Pins a theme instead of following the shared preference. */
     theme?: OrbTheme;
+    /** A quieter glow on light themes, for an orb that sits among form fields. */
+    subdued?: boolean;
 }
 
-export function CopilotOrb({ state, colors, size, iconSize = 26, theme }: CopilotOrbProps) {
+// A working orb keeps its idle look; the breathing ring alone says it is working.
+const lookOf = (state: AgentRunState): AgentRunState => (state === "running" ? "idle" : state);
+
+/** Agent Builder's own look: a flat sphere in its palette in a soft breathing glow, with a white icon. */
+function SolidOrb({ state, size, iconSize, subdued }: { state: AgentRunState; size: number; iconSize: number; subdued?: boolean }) {
+    const look = lookOf(state);
+    const colors = AGENT_BUILDER_ORB_COLORS[look];
+    return (
+        <Holder $size={size}>
+            {look === "awaiting-input" && <SolidHalo colors={colors} />}
+            {look === "idle" ? (
+                // One hue: the idle triple's dark shade would show as a dirty patch in a still glow.
+                <Aura colors={[colors[0], colors[0], colors[0]]} state={look} $subdued={subdued} />
+            ) : (
+                <SolidAura colors={colors} state={look} />
+            )}
+            <Sphere colors={colors} energy={ORB_ENERGY[look]} />
+            {look !== "idle" && <BrandRing ringColor={`color-mix(in srgb, ${colors[0]} 55%, transparent)`} />}
+            {state === "running" && <PulseRing />}
+            <IconOverlay>
+                <BotIcon size={iconSize} color="#ffffff" />
+            </IconOverlay>
+        </Holder>
+    );
+}
+
+export function CopilotOrb({ state, colors, size, iconSize = 26, theme, subdued }: CopilotOrbProps) {
     const preferred = useOrbTheme();
     const [webglFailed, setWebglFailed] = useState(false);
     // Must be referentially stable: ShaderOrb re-creates (and loses) its GL context whenever this changes.
@@ -129,12 +191,17 @@ export function CopilotOrb({ state, colors, size, iconSize = 26, theme }: Copilo
     const requested = theme ?? preferred;
     // The animated orb needs WebGL; fall back to the simple one when it can't render.
     const resolved: OrbTheme = requested === "animated" && webglFailed ? FALLBACK_ORB_THEME : requested;
-    const energy = ORB_ENERGY[state];
+    const look = lookOf(state);
+    const energy = ORB_ENERGY[look];
+
+    if (resolved === "solid") {
+        return <SolidOrb state={state} size={size} iconSize={iconSize} subdued={subdued} />;
+    }
 
     return (
         <Holder $size={size}>
-            {(state === "running" || state === "awaiting-input") && <Halo colors={colors} />}
-            <Aura colors={colors} state={state} />
+            {look === "awaiting-input" && <Halo colors={colors} />}
+            <Aura colors={colors} state={look} $subdued={subdued} />
             {resolved === "animated" ? (
                 <ShaderOrb colors={colors} energy={energy} size={size} onContextFailed={handleWebglFailed} />
             ) : (
@@ -142,14 +209,15 @@ export function CopilotOrb({ state, colors, size, iconSize = 26, theme }: Copilo
             )}
             <Gloss />
             {resolved === "animated" && <BrandRing />}
-            {state === "running" && <SpinArc />}
+            {state === "running" && <PulseRing />}
             <IconOverlay>
-                <Icon
-                    name="bi-ai-chat"
-                    sx={{ width: iconSize, height: iconSize, display: "flex", alignItems: "center", justifyContent: "center" }}
-                    iconSx={{ fontSize: `${iconSize}px`, lineHeight: 1, color: "var(--vscode-button-foreground)", cursor: "inherit" }}
-                />
+                <BotIcon size={iconSize} color="var(--vscode-button-foreground)" />
             </IconOverlay>
         </Holder>
     );
+}
+
+/** The diagram's orb at a form header's size, so both show the same states the same way. */
+export function FormCopilotOrb({ state }: { state: AgentRunState }) {
+    return <CopilotOrb state={state} colors={useOrbColors(state)} size={28} iconSize={16} subdued />;
 }

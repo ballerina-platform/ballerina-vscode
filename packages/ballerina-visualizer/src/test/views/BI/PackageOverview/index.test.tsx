@@ -29,6 +29,7 @@
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
+import type { TraceStatus } from "@wso2/ballerina-core";
 
 // The core barrel pulls in ESM-only LS transport modules that jest cannot load. Only the
 // enum-like values this view reads are needed; DIRECTORY_MAP keys must match the real ones
@@ -43,7 +44,14 @@ jest.mock("@wso2/ballerina-core", () => ({
     DIRECTORY_MAP: jest.requireActual("../../../../../../ballerina-core/src/interfaces/bi").DIRECTORY_MAP,
     hasWorkflowArtifacts: jest.requireActual(
         "../../../../../../ballerina-core/src/utils/identifier-utils").hasWorkflowArtifacts,
+    // The real check, read by DeploymentPanel to tell MCP services apart.
+    isMcpModule: jest.requireActual("../../../../../../ballerina-core/src/utils/identifier-utils").isMcpModule,
     isSamePath: (a: string, b: string) => a === b,
+    ProductMode: { INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
+    assistantName: () => "Choreo Integrator Copilot",
+    shortAssistantName: () => "Integrator Copilot",
+    // Read by DeploymentPanel's useProductMode; a seeded mode skips its RPC fallback.
+    seededProductMode: () => "integrator",
     // Reached through `getIntegrationTypes`, which the view derives its deployment options
     // from. Irrelevant to which add-artifact button renders; undefined means "no scope",
     // which the caller already filters out.
@@ -68,10 +76,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
     Codicon: (): null => null,
     Icon: (): null => null,
     Divider: (): null => null,
-    CheckBox: ({ checked, onChange, label }: any) => (
-        <input type="checkbox" aria-label={label} checked={checked}
-            onChange={(e) => onChange(e.target.checked)} />
-    ),
+    CheckBox: (): null => null,
     Tooltip: ({ children }: any) => <>{children}</>,
     ProgressIndicator: (): null => null,
     ProgressRing: () => <div data-testid="progress-ring" />,
@@ -138,18 +143,18 @@ jest.mock("../../../../views/BI/ComponentDiagram", () => ({
 }));
 
 import { TestRpcContext } from "../../../rpcHarness";
+import { PackageOverview } from "../../../../views/BI/PackageOverview/index";
 import {
     CONFIGURE_RUNTIME_LABEL,
     IN_MEMORY_RUNTIME,
     MANAGED_RUNTIME,
     NO_RUNTIME_TITLE,
-    PackageOverview,
     RUNTIME_CHECK_FAILED,
     RUNTIME_DETECTED,
     SWITCH_FAILED,
     USE_IN_MEMORY_LABEL,
     USE_LOCAL_LABEL,
-} from "../../../../views/BI/PackageOverview/index";
+} from "../../../../components/DeploymentControl/WorkflowSection";
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -164,11 +169,6 @@ function emptyDirectoryMap(): Record<string, unknown[]> {
     };
 }
 
-interface ICPRpc {
-    addICPResponse?: { enabled?: boolean; errorMsg?: string };
-    enabledOnDisk?: boolean;
-}
-
 interface WorkflowRpc {
     workflowImported?: boolean;
     runtime?: { mode: string; url: string; reachable?: boolean };
@@ -177,7 +177,7 @@ interface WorkflowRpc {
     switchRejects?: boolean;
 }
 
-function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc = {}, icp: ICPRpc = {}) {
+function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc = {}) {
     // Typed argument so `mock.calls[0][0]` is a real element rather than an empty tuple.
     const openView = jest.fn(async (_request: { type: string; location: { view: string } }): Promise<void> => undefined);
     const runtime = workflow.runtime ?? { mode: "LOCAL", url: "localhost:7233", reachable: true };
@@ -198,12 +198,6 @@ function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc 
         }
         return runtime;
     });
-    const icpRpc = {
-        isIcpEnabled: jest.fn(async (_request: { projectPath: string }) => ({ enabled: icp.enabledOnDisk ?? false })),
-        addICP: jest.fn(async (_request: { projectPath: string }) => icp.addICPResponse ?? { enabled: true }),
-        disableICP: jest.fn(async (_request: { projectPath: string }) => ({ enabled: false })),
-        isICPServerRunning: jest.fn(async () => ({ enabled: false })),
-    };
     const rpcClient = {
         getVisualizerRpcClient: () => ({ openView, goBack: jest.fn() }),
         getBIDiagramRpcClient: () => ({
@@ -213,8 +207,8 @@ function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc 
             }),
             handleReadmeContent: async () => ({ content: "" }),
         }),
-        getCommonRpcClient: () => ({ isNPSupported: async () => false }),
-        getICPRpcClient: () => icpRpc,
+        getCommonRpcClient: () => ({ isNPSupported: async () => false, agentBuilderModeEnabled: async () => false }),
+        getICPRpcClient: () => ({ isIcpEnabled: async () => ({ enabled: false }) }),
         getWorkflowManagementRpcClient: () => ({
             isWorkflowManagementEnabled: async () => ({ enabled: false, workflowImported: workflow.workflowImported }),
             getWorkflowRuntimeStatus,
@@ -222,9 +216,15 @@ function makeRpc(directoryMap: Record<string, unknown[]>, workflow: WorkflowRpc 
             useLocalWorkflowRuntime,
         }),
         getAiPanelRpcClient: () => ({ showSignInAlert: async () => false }),
+        getPlatformRpcClient: () => ({}),
+        getAgentManagerRpcClient: () => ({}),
+        getAgentChatRpcClient: () => ({
+            getTracingStatus: async (): Promise<TraceStatus> => ({ enabled: false, provider: undefined }),
+            onTracingStatusChanged: jest.fn(),
+        }),
         onProjectContentUpdated: jest.fn(() => (): void => undefined),
     };
-    return { rpcClient, openView, useInMemoryWorkflowRuntime, useLocalWorkflowRuntime, getWorkflowRuntimeStatus, icpRpc };
+    return { rpcClient, openView, useInMemoryWorkflowRuntime, useLocalWorkflowRuntime, getWorkflowRuntimeStatus };
 }
 
 describe("PackageOverview add-artifact entry point", () => {
@@ -351,6 +351,11 @@ describe("PackageOverview workflow section", () => {
         for (let i = 0; i < 10; i++) {
             await act(async () => undefined);
         }
+        // The section sits in a collapsed item of the Deployment drawer.
+        await act(async () => {
+            Array.from(container.querySelectorAll("button"))
+                .find((b) => (b.textContent ?? "").startsWith("Workflow Management"))?.click();
+        });
     };
 
     const text = () => container.textContent ?? "";
@@ -482,81 +487,5 @@ describe("PackageOverview workflow section", () => {
         }
         expect(text()).toContain(SWITCH_FAILED);
         expect(text()).toContain(NO_RUNTIME_TITLE);
-    });
-});
-
-// ICP is toggled per integration. The overview must name the integration it shows rather than
-// leave the extension to fall back to its last-known project, which in a multi-integration
-// project can be another integration, so the build options landed in the wrong Ballerina.toml.
-describe("PackageOverview ICP toggle", () => {
-    let container: HTMLDivElement;
-    let root: Root;
-
-    beforeEach(() => {
-        container = document.createElement("div");
-        document.body.appendChild(container);
-        root = createRoot(container);
-    });
-
-    afterEach(() => {
-        act(() => root.unmount());
-        container.remove();
-    });
-
-    const renderOverview = async (rpcClient: any) => {
-        await act(async () => {
-            root.render(
-                <TestRpcContext.Provider value={{ rpcClient }}>
-                    <PackageOverview projectPath={PROJECT_PATH} isInDevant={false} isICPSupported />
-                </TestRpcContext.Provider>
-            );
-        });
-        for (let i = 0; i < 10; i++) {
-            await act(async () => undefined);
-        }
-    };
-
-    const icpCheckbox = () =>
-        container.querySelector<HTMLInputElement>('input[aria-label="Enable ICP monitoring"]')!;
-
-    const toggle = async () => {
-        await act(async () => {
-            icpCheckbox().click();
-        });
-        for (let i = 0; i < 5; i++) {
-            await act(async () => undefined);
-        }
-    };
-
-    it.each([true, false])("reads the ICP state of the integration on screen (enabled: %s)", async enabled => {
-        const { rpcClient, icpRpc } = makeRpc(emptyDirectoryMap(), {}, { enabledOnDisk: enabled });
-        await renderOverview(rpcClient);
-
-        expect(icpRpc.isIcpEnabled).toHaveBeenCalledWith({ projectPath: PROJECT_PATH });
-        expect(icpCheckbox().checked).toBe(enabled);
-    });
-
-    it("enables and disables ICP for the integration on screen", async () => {
-        const { rpcClient, icpRpc } = makeRpc(emptyDirectoryMap());
-        await renderOverview(rpcClient);
-
-        await toggle();
-        expect(icpRpc.addICP).toHaveBeenCalledWith({ projectPath: PROJECT_PATH });
-        expect(icpCheckbox().checked).toBe(true);
-
-        await toggle();
-        expect(icpRpc.disableICP).toHaveBeenCalledWith({ projectPath: PROJECT_PATH });
-        expect(icpCheckbox().checked).toBe(false);
-    });
-
-    // A missing Ballerina.toml is caught before main.bal is touched, so the extension reports
-    // the untouched state, off (icpFiles.test.ts covers that check). The box must follow it.
-    it("unticks the box when the extension could not enable ICP", async () => {
-        const { rpcClient } = makeRpc(emptyDirectoryMap(), {},
-            { addICPResponse: { enabled: false, errorMsg: "Failed to enable ICP: Ballerina.toml not found in /p" } });
-        await renderOverview(rpcClient);
-
-        await toggle();
-        expect(icpCheckbox().checked).toBe(false);
     });
 });

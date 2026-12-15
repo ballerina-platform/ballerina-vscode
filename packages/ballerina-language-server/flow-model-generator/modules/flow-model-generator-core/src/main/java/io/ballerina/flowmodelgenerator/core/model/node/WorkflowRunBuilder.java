@@ -40,7 +40,6 @@ import org.ballerinalang.langserver.common.utils.NameUtil;
 import org.eclipse.lsp4j.TextEdit;
 
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -191,6 +190,7 @@ public class WorkflowRunBuilder extends NodeBuilder {
                 .editable(true)
                 .stepOut()
                 .addProperty(Property.VARIABLE_KEY);
+        properties().checkError(!CallBuilder.checkHasNowhereToGo(context), Property.CHECK_ERROR_DOC, false);
     }
 
     @Override
@@ -241,27 +241,20 @@ public class WorkflowRunBuilder extends NodeBuilder {
                 .build();
     }
 
-    // Writes `<type> <variable> = check ` for the started instance's id. The template has neither a type nor a
-    // checkError property, so a new node is written as `string <variable> = check `; a node read back from source
+    // Writes `<type> <variable> = check ` for the started instance's id. The template has no type property, so a new
+    // node is declared as `string`, and it is checked unless its checkError is false; a node read back from source
     // carries both, so re-saving keeps the declared type and whether the call was checked. The read-back drops
     // `error` from the declared type, so an unchecked call gets `|error` back to keep the statement compiling.
     protected static void startAssignment(SourceBuilder sourceBuilder) {
         String variableName = propertyValue(sourceBuilder, Property.VARIABLE_KEY).orElse("workflowId");
         String type = propertyValue(sourceBuilder, Property.TYPE_KEY).orElse(SyntaxKind.STRING_KEYWORD.stringValue());
-        boolean checked = sourceBuilder.getProperty(Property.CHECK_ERROR_KEY)
-                .map(p -> Boolean.TRUE.equals(p.value()))
-                .orElse(true);
-        String errorType = SyntaxKind.ERROR_KEYWORD.stringValue();
-        if (!checked && Arrays.stream(type.split("\\|")).map(String::trim).noneMatch(errorType::equals)) {
-            type = type + "|" + errorType;
-        }
         SourceBuilder.TokenBuilder tokens = sourceBuilder.token()
-                .name(type)
+                .name(FlowNodeUtil.withErrorWhenUnchecked(sourceBuilder.flowNode, type))
                 .whiteSpace()
                 .name(variableName)
                 .whiteSpace()
                 .keyword(SyntaxKind.EQUAL_TOKEN);
-        if (checked) {
+        if (!FlowNodeUtil.isUnchecked(sourceBuilder.flowNode)) {
             tokens.keyword(FlowNodeUtil.checkKeyword(sourceBuilder.flowNode));
         }
     }

@@ -492,6 +492,11 @@ const aiMachine = createMachine<AIMachineContext, AIMachineSendableEvent>({
     }
 });
 
+const isInSsoFlow = (): boolean => {
+    const state = aiStateService.getSnapshot().value;
+    return typeof state === 'object' && 'Authenticating' in state && (state as any).Authenticating === 'ssoFlow';
+};
+
 const completeSsoSignIn = async (): Promise<void> => {
     // The person chose to sign in with WSO2 Cloud: ask for access to the session if this extension has none yet.
     const secrets = await exchangeForCopilotToken({ askAccess: true });
@@ -521,8 +526,11 @@ const openLogin = async () => {
             const status = await initiateDevantAuth();
             if (!status) {
                 aiStateService.send(AIMachineEventType.CANCEL_LOGIN);
+            } else if (isInSsoFlow() && await isDevantUserLoggedIn()) {
+                // The session event comes before WSO2 Integrator records the sign-in, so the listener can miss it;
+                // the sign-in command returns after.
+                await completeSsoSignIn();
             }
-            // Auth completion will be handled by platform extension login state listener
             resolve(status);
         } catch (error) {
             reject(error);
@@ -660,11 +668,7 @@ const setupPlatformExtensionListener = () => {
                     if (copilotCreds && copilotCreds.loginMethod !== LoginMethod.BI_INTEL) { return; }
 
                     const copilotUnauthenticated = copilotState === 'Unauthenticated';
-                    const copilotInSsoFlow =
-                        typeof copilotState === 'object' &&
-                        'Authenticating' in copilotState &&
-                        (copilotState as any).Authenticating === 'ssoFlow';
-                    if (!copilotUnauthenticated && !copilotInSsoFlow) { return; }
+                    if (!copilotUnauthenticated && !isInSsoFlow()) { return; }
 
                     if (copilotUnauthenticated) {
                         // Nobody asked Copilot to sign in here, so a deployment without a token exchange stays quiet.

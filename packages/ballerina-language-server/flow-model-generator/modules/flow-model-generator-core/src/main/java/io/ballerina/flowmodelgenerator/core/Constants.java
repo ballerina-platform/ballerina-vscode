@@ -46,6 +46,9 @@ public class Constants {
 
     // Codedata data keys
     public static final String FILE_PATH_KEY = "filePath";
+    public static final String EXPLICIT_NEW_TYPE_KEY = "explicitNewType";
+    // Marks a connection built without its constructor parameters, which cannot be saved back.
+    public static final String CONNECTION_SUMMARY_KEY = "summary";
 
     // Constants used for Natural functions
     public static final class NaturalFunctions {
@@ -58,7 +61,7 @@ public class Constants {
         public static final String MODEL_PROVIDER_DESCRIPTION = "The large language model (LLM) to use";
 
         // Model selection choices
-        public static final String DEFAULT_MODEL_PROVIDER_WSO2 = "Default Model Provider (WSO2)";
+        public static final String DEFAULT_MODEL_PROVIDER_WSO2 = "Default Model Provider (Choreo)";
         public static final String ACCEPT_AS_PARAMETER = "Accept as a parameter";
 
         public static final String MODEL_PROVIDER_AS_PARAMETER_KEY = "modelProviderAsParameter";
@@ -297,6 +300,7 @@ public class Constants {
         public static final String BALLERINA_ORG = "ballerina";
         public static final String AI_PACKAGE = "ai";
         public static final String MCP_PACKAGE = "mcp";
+        public static final String MCP_V2_MODULE = "mcp.v2";
         public static final String LOG_PACKAGE = "log";
         public static final String HTTP_PACKAGE = "http";
 

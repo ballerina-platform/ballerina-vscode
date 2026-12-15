@@ -28,6 +28,8 @@ import {
     Command,
     GetRunStatusRequest,
     GetRunStatusResponse,
+    PrepareKeyedThreadRequest,
+    PrepareKeyedThreadResponse,
     DocGenerationRequest,
     GenerateAgentCodeRequest,
     GenerateOpenAPIRequest,
@@ -36,8 +38,11 @@ import {
     LoginMethod,
     OpenFileDiffRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
+    ExpressionAssistRequest,
+    ExpressionAssistResponse,
+    AbortExpressionAssistRequest,
+    FormAssistRequest,
+    FormAssistResponse,
     RequirementSpecification,
     RestoreCheckpointRequest,
     RevertGenerationRequest,
@@ -72,6 +77,7 @@ import {
     ParseSkillFileResponse,
     McpServerStatusDTO,
     SetMcpServerEnabledRequest,
+    SignInMcpServerRequest,
     AddMcpServerRequest,
     AddMcpServerResponse,
     OpenMcpConfigRequest,
@@ -134,7 +140,9 @@ import { sendSaveChatNotification, sendSkillEnableNotification } from "../../fea
 import { submitFeedback as submitFeedbackUtil } from "../../features/ai/utils/feedback";
 import { sendGenerationDiscardTelemetry } from "../../features/ai/utils/generation-response";
 import { getLLMDiagnosticArrayAsString } from "../../features/natural-programming/utils";
-import { enhancePrompt as enhancePromptService } from "../../features/ai/service/prompt-enhancement/promptEnhancement";
+import { assistExpression } from "../../features/ai/expression-assist";
+import { abortAssist } from "../../features/ai/expression-assist/run";
+import { assistForm } from "../../features/ai/expression-assist/form";
 import { StateMachine, updateView } from "../../stateMachine";
 import { isInDevant, isInWI } from "../../utils";
 import { getLoginMethod, isPlatformExtensionAvailable, loginGithubCopilot } from "../../utils/ai/auth";
@@ -221,6 +229,10 @@ const CONNECTION_FAILURE_MESSAGE: Record<ConnectionSettleReason, string> = {
     cancelled: "Connection cancelled.",
     superseded: "Connection cancelled — a newer connection attempt was started.",
 };
+
+const KEYED_THREADS_STATE = "copilot.keyedThreads";
+// Past this, a keyed request starts a new thread: the old one likely no longer matches the code.
+const KEYED_THREAD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A run owns the active thread until it ends, so reparenting it mid-turn would strand the
@@ -504,8 +516,16 @@ export class AiPanelRpcManager implements AIPanelAPI {
         }
     }
 
-    async enhancePrompt(params: PromptEnhancementRequest): Promise<PromptEnhancementResponse> {
-        return await enhancePromptService(params);
+    async assistExpression(params: ExpressionAssistRequest): Promise<ExpressionAssistResponse> {
+        return assistExpression(params);
+    }
+
+    abortExpressionAssist(params: AbortExpressionAssistRequest): void {
+        abortAssist(params.requestId);
+    }
+
+    async assistForm(params: FormAssistRequest): Promise<FormAssistResponse> {
+        return assistForm(params);
     }
 
     promptForLogin(): void {
@@ -901,6 +921,25 @@ User reverted the last made changes. The files have been restored to the state b
         if (refuseWhileBusy(projectRootPath, 'switchThread')) { return false; }
         chatStateStorage.switchToThread(projectRootPath, params.threadId);
         return true;
+    }
+
+    async prepareKeyedThread(params: PrepareKeyedThreadRequest): Promise<PrepareKeyedThreadResponse> {
+        const projectRootPath = resolveProjectRootPath();
+        if (refuseWhileBusy(projectRootPath, 'prepareKeyedThread')) {
+            window.showInformationMessage('Copilot is still working on another request. Try again when it finishes.');
+            return { status: 'busy' };
+        }
+        const mapKey = `${projectRootPath}::${params.key}`;
+        const keyed = extension.context.workspaceState.get<Record<string, string>>(KEYED_THREADS_STATE, {});
+        const thread = chatStateStorage.listThreadsSummary(projectRootPath).find((summary) => summary.id === keyed[mapKey]);
+        if (thread && Date.now() - thread.updatedAt < KEYED_THREAD_MAX_AGE_MS) {
+            chatStateStorage.switchToThread(projectRootPath, thread.id);
+            return { status: 'reused' };
+        }
+        const threadId = chatStateStorage.createNewThread(projectRootPath);
+        clearCompactionDisabledWarning(projectRootPath, threadId);
+        await extension.context.workspaceState.update(KEYED_THREADS_STATE, { ...keyed, [mapKey]: threadId });
+        return { status: 'created' };
     }
 
     async deleteThread(params: DeleteThreadRequest): Promise<void> {
@@ -1492,6 +1531,17 @@ User reverted the last made changes. The files have been restored to the state b
         }
         const scope = params.scope ?? "user";
         await manager.setEnabled(scope, params.name, params.enabled);
+        notifyMcpServersChanged(manager.listServers());
+    }
+
+    async signInMcpServer(params: SignInMcpServerRequest): Promise<void> {
+        const manager = getMcpClientManager();
+        if (!manager) {
+            return;
+        }
+        const signIn = manager.signIn(params.scope ?? "user", params.name);
+        notifyMcpServersChanged(manager.listServers());
+        await signIn;
         notifyMcpServersChanged(manager.listServers());
     }
 

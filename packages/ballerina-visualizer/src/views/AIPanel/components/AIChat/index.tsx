@@ -330,6 +330,9 @@ function scaffoldKeyHash(text: string, hiddenContext: string | undefined): strin
     return (h >>> 0).toString(36);
 }
 
+const CONTINUED_THREAD_CONTEXT = "This continues an earlier conversation about the same request, which did not resolve it. "
+    + "Check what was already tried and why it did not work before trying something else.";
+
 const AIChat: React.FC = () => {
     const { rpcClient } = useRpcContext();
     const [messages, setMessages] = useState<PanelMessage[]>([]);
@@ -700,9 +703,28 @@ const AIChat: React.FC = () => {
                                     }
                                     activeScaffoldKeyRef.current = key;
                                 }
-                                // A prompt handed off from another surface (e.g. the overview) can ask
-                                // for a fresh thread; clear first, then re-apply its mode (clear resets it).
-                                if (defaultPrompt.newThread) {
+                                if (defaultPrompt.threadKey) {
+                                    await reconnectSettledRef.current;
+                                    const { status } = await rpcClient.getAiPanelRpcClient()
+                                        .prepareKeyedThread({ key: defaultPrompt.threadKey });
+                                    if (status === "busy") {
+                                        hiddenContextRef.current = undefined;
+                                        rpcClient.getAiPanelRpcClient().clearInitialPrompt();
+                                        return;
+                                    }
+                                    if (status === "reused") {
+                                        await showActiveThread();
+                                        const existing = hiddenContextRef.current ? `${hiddenContextRef.current}\n` : "";
+                                        hiddenContextRef.current = existing + CONTINUED_THREAD_CONTEXT;
+                                    } else {
+                                        showEmptyThread();
+                                        loadThreads();
+                                    }
+                                    setAgentMode(defaultPrompt.planMode ? AgentMode.Plan : AgentMode.Edit);
+                                } else if (defaultPrompt.newThread) {
+                                    // A prompt handed off from another surface (e.g. the overview) can ask
+                                    // for a fresh thread; clear first, then re-apply its mode (clear resets it).
+                                    await reconnectSettledRef.current;
                                     await handleClearChat().catch((): void => { /* best-effort: still submit */ });
                                     setAgentMode(defaultPrompt.planMode ? AgentMode.Plan : AgentMode.Edit);
                                 }
@@ -2398,13 +2420,17 @@ const AIChat: React.FC = () => {
         pushPanel("settings");
     }
 
-    async function handleClearChat(): Promise<void> {
+    function showEmptyThread(): void {
         setMessages([]);
         repinToBottom();
         setApprovalRequest(null);
         setContextUsage(null);
         setFollowupSuggestions([]);
         setAgentMode(AgentMode.Edit);
+    }
+
+    async function handleClearChat(): Promise<void> {
+        showEmptyThread();
         await rpcClient.getAiPanelRpcClient().clearChat();
         loadThreads();
     }
@@ -2435,7 +2461,11 @@ const AIChat: React.FC = () => {
         if (!switched) {
             return false;
         }
+        await showActiveThread();
+        return true;
+    }
 
+    async function showActiveThread(): Promise<void> {
         // Reload messages and checkpoints for the newly active thread in parallel
         const [msgs, checkpoints] = await Promise.all([
             rpcClient.getAiPanelRpcClient().getChatMessages(),
@@ -2455,7 +2485,6 @@ const AIChat: React.FC = () => {
         setContextUsage(null);
         await refreshFollowupSuggestions();
         loadThreads();
-        return true;
     }
 
     async function handleDeleteThread(threadId: string): Promise<void> {

@@ -302,6 +302,15 @@ public class CommonUtils {
         return classSymbol != null && hasAiTypeInclusion(classSymbol, DEPENDENTLY_TYPED_AGENT_TYPE_NAME);
     }
 
+    // ai:McpToolKit itself is a plain class matched by name and module; a user's toolkit includes ai:McpBaseToolKit.
+    public static boolean isAiMcpToolKit(TypeSymbol typeSymbol) {
+        TypeSymbol rawType = getRawType(typeSymbol);
+        boolean builtIn = rawType.nameEquals("McpToolKit") && rawType.getModule()
+                .map(module -> BALLERINA_ORG_NAME.equals(module.id().orgName()) && AI.equals(module.id().moduleName()))
+                .orElse(false);
+        return builtIn || io.ballerina.modelgenerator.commons.CommonUtils.isAiMcpBaseToolKit(rawType);
+    }
+
     public static boolean isAiMemory(Symbol symbol) {
         ClassSymbol classSymbol = getClassSymbol(symbol);
         return classSymbol != null && (hasAiTypeInclusion(classSymbol, MEMORY_TYPE_NAME));
@@ -353,15 +362,30 @@ public class CommonUtils {
 
     public static ConnectionKind getConnectionKind(TypeSymbol typeSymbol) {
         String typeName = getTypeName(typeSymbol);
-        return CONNECTION_KIND_MAP.getOrDefault(typeName, ConnectionKind.CONNECTION);
+        ConnectionKind mapped = CONNECTION_KIND_MAP.get(typeName);
+        if (mapped != null) {
+            return mapped;
+        }
+        if (isAiFixedTypedAgent(typeSymbol) || isAiDependentlyTypedAgent(typeSymbol)) {
+            return ConnectionKind.AGENT;
+        }
+        // Providers outside ballerina/ai (OpenAI, Anthropic, Azure, ...) include the ai:ModelProvider type.
+        if (io.ballerina.modelgenerator.commons.CommonUtils.isAiModelProvider(typeSymbol)) {
+            return ConnectionKind.MODEL_PROVIDER;
+        }
+        if (io.ballerina.modelgenerator.commons.CommonUtils.isAiEmbeddingProvider(typeSymbol)) {
+            return ConnectionKind.EMBEDDING_PROVIDER;
+        }
+        return ConnectionKind.CONNECTION;
     }
 
     /**
      * Extracts a field value from a service annotation. Traverses the annotation's mapping constructor expression to
-     * find the specified field.
+     * find the specified field; a dotted name follows nested mapping constructors (e.g. {@code info.name} reads
+     * {@code name} inside the {@code info} record).
      *
      * @param serviceNode the service declaration node
-     * @param fieldName   the field name to extract (e.g., "queueName", "topicName")
+     * @param fieldName   the field name to extract (e.g., "queueName", "topicName", "info.name")
      * @return Optional containing the field value if found, empty otherwise
      */
     public static Optional<String> extractServiceAnnotationField(ServiceDeclarationNode serviceNode,
@@ -370,6 +394,7 @@ public class CommonUtils {
         if (metadata.isEmpty()) {
             return Optional.empty();
         }
+        String[] path = fieldName.split("\\.");
 
         // Iterate through annotations to find the service config annotation
         for (AnnotationNode annotation : metadata.get().annotations()) {
@@ -377,37 +402,48 @@ public class CommonUtils {
             if (annotValue.isEmpty()) {
                 continue;
             }
+            Optional<ExpressionNode> valueExpr = fieldValue(annotValue.get(), path);
+            if (valueExpr.isEmpty()) {
+                continue;
+            }
+            String value;
+            ExpressionNode expr = valueExpr.get();
+            if (expr instanceof BasicLiteralNode literalNode) {
+                value = literalNode.literalToken().text().trim();
+                // Removes quotes
+                value = value.replaceAll("^\"|\"$", "");
+            } else {
+                // Handles variables etc
+                value = expr.toSourceCode().trim();
+            }
+            if (!value.isEmpty()) {
+                return Optional.of(value);
+            }
+            // So - doesnt get appended when value is empty
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
 
-            MappingConstructorExpressionNode mappingNode = annotValue.get();
-
-            // Parse the mapping constructor to find the specified field
-            for (MappingFieldNode field : mappingNode.fields()) {
-                if (field instanceof SpecificFieldNode specificField) {
-                    String currentFieldName = specificField.fieldName().toString().trim();
-
-                    if (fieldName.equals(currentFieldName)) {
-                        Optional<ExpressionNode> valueExpr = specificField.valueExpr();
-                        if (valueExpr.isEmpty()) {
-                            return Optional.empty();
-                        }
-                        String value = "";
-                        ExpressionNode expr = valueExpr.get();
-                        if (expr instanceof BasicLiteralNode literalNode) {
-                            value = literalNode.literalToken().text().trim();
-                            // Removes quotes
-                            value = value.replaceAll("^\"|\"$", "");
-                        } else {
-                            // Handles variables etc
-                            value = expr.toSourceCode().trim();
-                        }
-                        if (!value.isEmpty()) {
-                            return Optional.of(value);
-                        }
-                        // So - doesnt get appended when value is empty
-                        return Optional.empty();
-                    }
+    /** The value of the field at {@code path} in {@code mapping}, descending into nested mapping constructors. */
+    private static Optional<ExpressionNode> fieldValue(MappingConstructorExpressionNode mapping, String[] path) {
+        MappingConstructorExpressionNode current = mapping;
+        for (int i = 0; i < path.length; i++) {
+            Optional<ExpressionNode> value = Optional.empty();
+            for (MappingFieldNode field : current.fields()) {
+                if (field instanceof SpecificFieldNode specificField
+                        && path[i].equals(specificField.fieldName().toString().trim())) {
+                    value = specificField.valueExpr();
+                    break;
                 }
             }
+            if (value.isEmpty() || i == path.length - 1) {
+                return value;
+            }
+            if (!(value.get() instanceof MappingConstructorExpressionNode nested)) {
+                return Optional.empty();
+            }
+            current = nested;
         }
         return Optional.empty();
     }

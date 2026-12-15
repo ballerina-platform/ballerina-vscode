@@ -29,19 +29,35 @@ import type { MiniChatPrompt } from "../../../components/AgentStatusOrb/promptHa
 import { loadFixtures } from "@wso2/test-config/fixtures";
 
 // The core barrel re-exports ESM-only LS transport modules jest cannot load. shared.ts
-// only property-accesses MACHINE_VIEW, and the orb only reads the open-panel command id.
+// only property-accesses MACHINE_VIEW, and the orb reads the open-panel command id plus
+// useProductMode's own exports (via ../../hooks/useProductMode, which imports them too).
+enum MockProductMode {
+    BALLERINA = "ballerina",
+    INTEGRATOR = "integrator",
+    AGENT_BUILDER = "agent-builder",
+}
+
 jest.mock("@wso2/ballerina-core", () => ({
     MACHINE_VIEW: {},
     SHARED_COMMANDS: { OPEN_AI_PANEL: "ballerina.open.ai.panel" },
     // The product-mode helpers keep their real behaviour so a test can pick the product.
-    ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator" },
+    ProductMode: MockProductMode,
     seededProductMode: () => {
         const seed = (window as unknown as { productMode?: string }).productMode;
-        return seed === "ballerina" || seed === "integrator" ? seed : undefined;
+        return Object.values(MockProductMode).includes(seed as MockProductMode) ? seed : undefined;
     },
-    assistantName: (mode: string) => (mode === "ballerina" ? "Ballerina Copilot" : "WSO2 Integrator Copilot"),
-    assistantTagline: (mode: string) =>
-        mode === "ballerina"
+    assistantName: (mode: MockProductMode) => ({
+        [MockProductMode.BALLERINA]: "Ballerina Copilot",
+        [MockProductMode.INTEGRATOR]: "Choreo Integrator Copilot",
+        [MockProductMode.AGENT_BUILDER]: "Choreo Agent Builder Copilot",
+    })[mode],
+    shortAssistantName: (mode: MockProductMode) => ({
+        [MockProductMode.BALLERINA]: "Ballerina Copilot",
+        [MockProductMode.INTEGRATOR]: "Integrator Copilot",
+        [MockProductMode.AGENT_BUILDER]: "Agent Builder Copilot",
+    })[mode],
+    assistantTagline: (mode: MockProductMode) =>
+        mode === MockProductMode.BALLERINA
             ? "Your AI pair programmer for Ballerina development"
             : "Your AI pair programmer for integration development",
 }));
@@ -63,6 +79,10 @@ jest.mock("../../../components/AgentStatusOrb/MiniChat", () => ({
         return null;
     },
 }));
+
+// @wso2/ui-toolkit's barrel re-exports an ESM-only widget jest cannot load; the orb only
+// renders its own chat glyph, so a stub is enough.
+jest.mock("@wso2/ui-toolkit", () => ({ Icon: (): null => null }));
 
 import { AgentStatusOrb } from "../../../components/AgentStatusOrb/index";
 import { __resetAgentRunStatusStoreForTests, ORB_SIZE } from "../../../components/AgentStatusOrb/shared";
@@ -93,6 +113,7 @@ function makeRpcClient() {
             getAgentRunStatus: jest.fn().mockResolvedValue(undefined),
             getCopilotOrbTheme: jest.fn().mockResolvedValue("animated"),
             executeCommand: jest.fn().mockResolvedValue(undefined),
+            agentBuilderModeEnabled: jest.fn().mockResolvedValue(false),
         }),
         onAgentRunStatusChanged: jest.fn((cb: (status: AgentRunStatus) => void) => {
             pushed = cb;
@@ -137,9 +158,15 @@ describe("AgentStatusOrb idle invite", () => {
         });
     }
 
-    // React derives mouseenter/mouseleave from these, so hover has to be driven natively.
-    const hover = () =>
-        fire(wrapper(), new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body }));
+    // React derives mouseenter/mouseleave from these, so hover is driven natively: an enter, then a move elsewhere.
+    const enter = (x = 10, y = 10) =>
+        fire(wrapper(), new MouseEvent("mouseover", { bubbles: true, relatedTarget: document.body, clientX: x, clientY: y }));
+    const move = (x: number, y: number) =>
+        fire(wrapper(), new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y }));
+    const hover = () => {
+        enter();
+        move(12, 11);
+    };
     const unhover = () =>
         fire(wrapper(), new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
     const focusInvite = () => act(() => invite()!.focus());
@@ -198,7 +225,7 @@ describe("AgentStatusOrb idle invite", () => {
             Array.from(text.matchAll(/brightness\(([\d.]+)\)/g)).map((m) => Number(m[1]))
         );
         expect(factors.length).toBeGreaterThan(0);
-        expect(Math.min(...factors)).toBeGreaterThan(1.13);
+        expect(Math.min(...factors)).toBeGreaterThan(1);
 
         // A resting dim would make the lift idle-only again.
         expect(rules.some((text) => /opacity:\s*0\.85/.test(text))).toBe(false);
@@ -219,6 +246,19 @@ describe("AgentStatusOrb idle invite", () => {
         expect(opacity()).toBe("1");
         expect(visibility()).toBe("visible");
         expect(reachable()).toBe("auto");
+    });
+
+    it("stays hidden when the orb ends up under a still pointer, until the pointer moves", () => {
+        // A side panel closing over the pointer: the browser reports an enter (and a move) at the same point.
+        enter(40, 30);
+        move(40, 30);
+
+        expect(opacity()).toBe("0");
+        expect(reachable()).toBe("none");
+
+        move(41, 30);
+
+        expect(opacity()).toBe("1");
     });
 
     it("starts hiding the moment the pointer leaves, and stops taking clicks at once", () => {

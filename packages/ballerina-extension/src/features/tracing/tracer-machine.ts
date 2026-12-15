@@ -19,10 +19,13 @@
 import { createMachine, assign, interpret } from 'xstate';
 import type { Interpreter } from 'xstate';
 import { TraceServer } from './trace-server';
+import * as path from 'path';
+import * as fs from 'fs';
 import { createTraceServerTask } from './trace-server-task';
 import * as vscode from 'vscode';
-import { setTracingConfig, removeTracingConfig, isTracingEnabled } from './utils';
+import { setTracingConfig, removeTracingConfig, getActiveTracingProvider, isTracingEnabled } from './utils';
 import { OTLP_PORT } from './constants';
+import { TracingProvider } from '@wso2/ballerina-core';
 
 
 
@@ -56,9 +59,12 @@ export interface TracerMachineContext {
     currentProjectPath?: string;
     childProjectPaths?: string[];
     isDisabling?: boolean;
+    restartRequested?: boolean;
+    stopRequested?: boolean;
     traceServer?: TraceServer;
     taskExecution?: vscode.TaskExecution;
     taskTerminationListener?: vscode.Disposable;
+    provider?: TracingProvider;
 }
 
 /**
@@ -80,13 +86,29 @@ function isTraceEnabledInProject(context: TracerMachineContext): Promise<{ isTra
     });
 }
 
+function resolveProvider(event?: any): TracingProvider {
+    return event?.useAmpProvider === true ? 'amp' : 'idetraceprovider';
+}
+
+// No ENABLE event on (re)init to read useAmpProvider from, so read the active provider from disk instead.
+function resolveInitialProvider(context: TracerMachineContext): TracingProvider {
+    const projectPaths = [context.currentProjectPath, ...(context.childProjectPaths ?? [])];
+    for (const projectPath of projectPaths) {
+        const provider = projectPath && getActiveTracingProvider(projectPath);
+        if (provider) {
+            return provider;
+        }
+    }
+    return 'idetraceprovider';
+}
+
 function enableTracingInProject(context: TracerMachineContext, event?: any): void {
     if (!event?.projectPath) {
         return;
     }
 
     try {
-        setTracingConfig(event.projectPath);
+        setTracingConfig(event.projectPath, resolveProvider(event));
     } catch (error) {
         console.error(`Failed to enable tracing in ${event.projectPath}:`, error);
     }
@@ -122,6 +144,31 @@ function hasOtherEnabledProjects(context: TracerMachineContext, event?: any): bo
         }
     }
     return false;
+}
+
+// True when another known project still relies on the shared local dev-time server.
+function hasOtherIdeTracingProjects(context: TracerMachineContext, event?: any): boolean {
+    const targetPath = event?.projectPath;
+    const candidates = new Set<string>();
+    if (context.currentProjectPath) {
+        candidates.add(context.currentProjectPath);
+    }
+    context.childProjectPaths?.forEach(p => candidates.add(p));
+    candidates.delete(targetPath);
+    for (const projectPath of candidates) {
+        if (getActiveTracingProvider(projectPath) === 'idetraceprovider') {
+            return true;
+        }
+    }
+    return false;
+}
+
+function resolveProjectDir(projectPath: string): string {
+    try {
+        return fs.statSync(projectPath).isFile() ? path.dirname(projectPath) : projectPath;
+    } catch {
+        return projectPath;
+    }
 }
 
 function startServer(context: TracerMachineContext, event?: any): Thenable<vscode.TaskExecution> {
@@ -163,6 +210,8 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                 currentProjectPath: projectPath,
                 childProjectPaths: childProjectPaths,
                 isDisabling: false,
+                restartRequested: false,
+                stopRequested: false,
                 taskExecution: undefined,
                 taskTerminationListener: undefined
             },
@@ -183,7 +232,10 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                 cond: (context, event) => {
                                     const traceEnabled = (event as any).data?.isTraceEnabledInProject;
                                     return traceEnabled === true;
-                                }
+                                },
+                                actions: assign({
+                                    provider: (context) => resolveInitialProvider(context),
+                                }),
                             },
                             {
                                 target: 'disabled'
@@ -219,7 +271,12 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                     on: {
                         // ENABLE while already enabled: write the tracing config for the new project, stay in enabled.
                         ENABLE: {
-                            actions: [enableTracingInProject],
+                            actions: [
+                                enableTracingInProject,
+                                assign({
+                                    provider: (context, event) => resolveProvider(event),
+                                }),
+                            ],
                         },
                         DISABLE: [
                             // Other projects still have tracing enabled — remove this project's config and stay in enabled.
@@ -283,23 +340,44 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                         serverStarting: {
                             invoke: {
                                 src: startServer,
-                                onDone: {
-                                    target: "serverStarted",
-                                    actions: assign({
-                                        error: undefined,
-                                        taskExecution: (context, event) => (event as any).data,
-                                    }),
-                                },
+                                onDone: [
+                                    {
+                                        target: "serverStopping",
+                                        cond: (context) => context.stopRequested === true,
+                                        actions: assign({
+                                            error: undefined,
+                                            taskExecution: (context, event) => (event as any).data,
+                                            stopRequested: false,
+                                        }),
+                                    },
+                                    {
+                                        target: "serverStarted",
+                                        actions: assign({
+                                            error: undefined,
+                                            taskExecution: (context, event) => (event as any).data,
+                                        }),
+                                    },
+                                ],
                                 onError: {
                                     target: "serverFailedToStart",
                                     actions: assign({
                                         error: (context, event) => {
                                             const err = (event as any).data;
                                             return err instanceof Error ? err.message : String(err);
-                                        }
+                                        },
+                                        stopRequested: false,
                                     })
                                 }
-                            }
+                            },
+                            on: {
+                                STOP_SERVER: {
+                                    actions: [
+                                        assign({
+                                            stopRequested: true,
+                                        }),
+                                    ],
+                                },
+                            },
                         },
                         /**
                          * Server start failed
@@ -361,7 +439,22 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                             taskExecution: undefined,
                                         }),
                                     ],
-                                }
+                                },
+                                // amp needs no local receiver, unless another project still depends on it.
+                                ENABLE: {
+                                    target: "serverStopping",
+                                    cond: (context, event) =>
+                                        resolveProvider(event) === 'amp'
+                                        && !!(event as any)?.projectPath
+                                        && getActiveTracingProvider((event as any).projectPath) !== 'amp'
+                                        && !hasOtherIdeTracingProjects(context, event),
+                                    actions: [
+                                        enableTracingInProject,
+                                        assign({
+                                            provider: (context, event) => resolveProvider(event),
+                                        }),
+                                    ],
+                                },
                             }
                         },
 
@@ -376,6 +469,16 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                         actions: [
                                             assign({
                                                 isDisabling: false,
+                                                restartRequested: false,
+                                            }),
+                                        ],
+                                    },
+                                    {
+                                        target: "serverStarting",
+                                        cond: (context) => context.restartRequested === true,
+                                        actions: [
+                                            assign({
+                                                restartRequested: false,
                                             }),
                                         ],
                                     },
@@ -392,6 +495,7 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                                 return err instanceof Error ? err.message : String(err);
                                             },
                                             isDisabling: false,
+                                            restartRequested: false,
                                         }),
                                     ],
                                 }
@@ -401,6 +505,20 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                     actions: [
                                         assign({
                                             isDisabling: true,
+                                        }),
+                                    ],
+                                },
+                                START_SERVER: {
+                                    actions: [
+                                        assign({
+                                            restartRequested: true,
+                                        }),
+                                    ],
+                                },
+                                STOP_SERVER: {
+                                    actions: [
+                                        assign({
+                                            restartRequested: false,
                                         }),
                                     ],
                                 },
@@ -428,6 +546,7 @@ function createTracerMachine(projectPath?: string, childProjectPaths?: string[])
                                 enableTracingInProject,
                                 assign({
                                     currentProjectPath: (context, event) => (event as any).projectPath,
+                                    provider: (context, event) => resolveProvider(event),
                                 })
                             ]
                         },
@@ -517,7 +636,11 @@ export const TracerMachine = {
         return ensureInitialized().getSnapshot().value;
     },
 
-    startServer: () => {
+    // context.provider is machine-wide and can be stale, so fail open (start) when projectPath is unknown.
+    startServer: (projectPath?: string) => {
+        if (projectPath && getActiveTracingProvider(resolveProjectDir(projectPath)) !== 'idetraceprovider') {
+            return;
+        }
         ensureInitialized().send({ type: 'START_SERVER' });
     },
 
@@ -525,12 +648,17 @@ export const TracerMachine = {
         ensureInitialized().send({ type: 'STOP_SERVER' });
     },
 
-    enable: (projectPath: string) => {
-        ensureInitialized().send({ type: 'ENABLE', projectPath } as any);
+    enable: (projectPath: string, useAmpProvider?: boolean) => {
+        ensureInitialized().send({ type: 'ENABLE', projectPath, useAmpProvider } as any);
     },
 
     disable: (projectPath: string) => {
         ensureInitialized().send({ type: 'DISABLE', projectPath } as any);
+    },
+
+    getProvider: (): TracingProvider => {
+        const context = ensureInitialized().getSnapshot().context as TracerMachineContext;
+        return context.provider ?? 'idetraceprovider';
     },
 
     refresh: (projectPath?: string, childProjectPaths?: string[]) => {

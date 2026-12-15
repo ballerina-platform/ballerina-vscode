@@ -16,22 +16,34 @@
  * under the License.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
-import { ProductMode, assistantName, assistantTagline, seededProductMode } from "@wso2/ballerina-core";
+import { ProductMode, assistantName, assistantTagline, seededProductMode, shortAssistantName } from "@wso2/ballerina-core";
 
 /** Answer for a webview that loaded without the seed; the mode can't change without a reload. */
 let cached: ProductMode | undefined;
 let inFlight: Promise<ProductMode> | undefined;
 
-function askHost(rpcClient: BallerinaRpcClient): Promise<ProductMode> {
+/** The mode for callers outside a component, sharing the one fetch with the hook. */
+export function fetchProductMode(rpcClient: BallerinaRpcClient): Promise<ProductMode> {
+    const resolved = seededProductMode() ?? cached;
+    if (resolved !== undefined) {
+        return Promise.resolve(resolved);
+    }
     // Called inside the chain so a missing client or method rejects instead of throwing at the
     // call site, where nothing would catch it.
     inFlight ??= Promise.resolve()
-        .then(() => rpcClient.getAiPanelRpcClient().isPlatformExtensionAvailable())
-        .then((isAvailable) => {
-            cached = isAvailable ? ProductMode.INTEGRATOR : ProductMode.BALLERINA;
-            return cached;
+        .then(() => rpcClient.getCommonRpcClient().agentBuilderModeEnabled())
+        .then(async (isAgentBuilder) => {
+            if (isAgentBuilder) {
+                return ProductMode.AGENT_BUILDER;
+            }
+            const isAvailable = await rpcClient.getAiPanelRpcClient().isPlatformExtensionAvailable();
+            return isAvailable ? ProductMode.INTEGRATOR : ProductMode.BALLERINA;
+        })
+        .then((result) => {
+            cached = result;
+            return result;
         })
         .catch(() => {
             inFlight = undefined;
@@ -50,7 +62,7 @@ export function useProductMode(): ProductMode {
             return;
         }
         let active = true;
-        askHost(rpcClient).then((result) => {
+        fetchProductMode(rpcClient).then((result) => {
             if (active) {
                 setMode(result);
             }
@@ -67,6 +79,76 @@ export function useAssistantName(): string {
     return assistantName(useProductMode());
 }
 
+export function useShortAssistantName(): string {
+    return shortAssistantName(useProductMode());
+}
+
 export function useAssistantTagline(): string {
     return assistantTagline(useProductMode());
+}
+
+export const AGENT_MANAGER_TRACING_PROVIDER = "amp";
+
+export interface TracingStatus {
+    isTracingEnabled: boolean;
+    ampTracingEnabled: boolean;
+    isToggling: boolean;
+    toggleTracing: () => Promise<void>;
+    setAmpTracingEnabled: (enabled: boolean) => Promise<void>;
+}
+
+export function useTracingStatus(rpcClient: BallerinaRpcClient, projectPath: string): TracingStatus {
+    const [activeProvider, setActiveProvider] = useState<string | undefined>(undefined);
+    const [isToggling, setIsToggling] = useState(false);
+
+    const checkTracingStatus = useCallback(async () => {
+        try {
+            const status = await rpcClient.getAgentChatRpcClient().getTracingStatus({ projectPath });
+            setActiveProvider(status.enabled ? status.provider ?? "idetraceprovider" : undefined);
+        } catch (error) {
+            setActiveProvider(undefined);
+        }
+    }, [rpcClient, projectPath]);
+
+    useEffect(() => {
+        checkTracingStatus();
+    }, [checkTracingStatus]);
+
+    useEffect(() => {
+        rpcClient.getAgentChatRpcClient().onTracingStatusChanged(() => {
+            checkTracingStatus();
+        });
+    }, [rpcClient, checkTracingStatus]);
+
+    const setProvider = useCallback(async (provider: string | undefined) => {
+        if (isToggling) {
+            return;
+        }
+        setIsToggling(true);
+        try {
+            const commands = provider === undefined
+                ? ["ballerina.disableTracing"]
+                : ["ballerina.enableTracing", provider === AGENT_MANAGER_TRACING_PROVIDER];
+            await rpcClient.getCommonRpcClient().executeCommand({ commands });
+            await checkTracingStatus();
+        } catch (error) {
+            console.error("Failed to update tracing:", error);
+            throw error;
+        } finally {
+            setIsToggling(false);
+        }
+    }, [isToggling, rpcClient, checkTracingStatus]);
+
+    const isTracingEnabled = activeProvider === "idetraceprovider";
+    const ampTracingEnabled = activeProvider === AGENT_MANAGER_TRACING_PROVIDER;
+
+    const toggleTracing = useCallback(async () => {
+        await setProvider(isTracingEnabled ? undefined : "idetraceprovider");
+    }, [setProvider, isTracingEnabled]);
+
+    const setAmpTracingEnabled = useCallback(async (enabled: boolean) => {
+        await setProvider(enabled ? AGENT_MANAGER_TRACING_PROVIDER : undefined);
+    }, [setProvider]);
+
+    return { isTracingEnabled, ampTracingEnabled, isToggling, toggleTracing, setAmpTracingEnabled };
 }

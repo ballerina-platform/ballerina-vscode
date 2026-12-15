@@ -44,8 +44,12 @@ import {
     BIFlowModelResponse,
     BIGetEnclosedFunctionRequest,
     BIGetEnclosedFunctionResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
+    BILibraryActionsRequest,
+    BILibraryActionsResponse,
     BIModuleNodesResponse,
     BINodeTemplateRequest,
     BINodeTemplateResponse,
@@ -62,6 +66,12 @@ import {
     BISourceCodeRequest,
     BreakpointRequest,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    FoundryImageResponse,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
+    AgentCoreImageResponse,
     ClassFieldModifierRequest,
     ComponentRequest,
     ConfigVariableRequest,
@@ -145,6 +155,9 @@ import {
     UpdatePackageTitleRequest,
     updateProjectTitle,
     updatePackageTitle,
+    DeclarationReferencesRequest,
+    DeclarationReferencesResponse,
+    getDeclarationReferences,
     VerifyTypeDeleteRequest,
     VerifyTypeDeleteResponse,
     VisibleTypesRequest,
@@ -161,6 +174,10 @@ import {
     addFunction,
     addProjectToWorkspace,
     buildProject,
+    getFoundryImage,
+    buildFoundryImage,
+    getAgentCoreImage,
+    buildAgentCoreImage,
     createComponent,
     createGraphqlClassType,
     createProject,
@@ -195,12 +212,14 @@ import {
     getEnclosedFunction,
     getEndOfFile,
     getExpressionCompletions,
+    getExpressionCompletionsNow,
     getExpressionDiagnostics,
     getExpressionTokens,
     getFlowModel,
     getFormDiagnostics,
     getFunctionNames,
     getFunctionNode,
+    getLibraryActions,
     getSuggestedProjectDefaults,
     getModuleNodes,
     getNodeTemplate,
@@ -223,6 +242,7 @@ import {
     getTypeFromJson,
     getTypes,
     getVisibleTypes,
+    getTypeShape,
     getVisibleVariableTypes,
     getWorkspaces,
     handleReadmeContent,
@@ -304,6 +324,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendRequest(getAvailableVectorKnowledgeBases, HOST_EXTENSION, params);
     }
 
+    getLibraryActions(params: BILibraryActionsRequest): Promise<BILibraryActionsResponse> {
+        return this._messenger.sendRequest(getLibraryActions, HOST_EXTENSION, params);
+    }
+
     getAvailableDataLoaders(params: BIAvailableNodesRequest): Promise<BIAvailableNodesResponse> {
         return this._messenger.sendRequest(getAvailableDataLoaders, HOST_EXTENSION, params);
     }
@@ -368,8 +392,16 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
         return this._messenger.sendRequest(getVisibleVariableTypes, HOST_EXTENSION, params);
     }
 
+    getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return this._messenger.sendRequest(getTypeShape, HOST_EXTENSION, params);
+    }
+
     getExpressionCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
         return this._messenger.sendRequest(getExpressionCompletions, HOST_EXTENSION, params);
+    }
+
+    getExpressionCompletionsNow(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
+        return this._messenger.sendRequest(getExpressionCompletionsNow, HOST_EXTENSION, params);
     }
 
     getDataMapperCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
@@ -438,6 +470,22 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     buildProject(params: BuildMode): void {
         return this._messenger.sendNotification(buildProject, HOST_EXTENSION, params);
+    }
+
+    getFoundryImage(params: FoundryImageRequest): Promise<FoundryImageResponse> {
+        return this._messenger.sendRequest(getFoundryImage, HOST_EXTENSION, params);
+    }
+
+    buildFoundryImage(params: FoundryBuildRequest): Promise<void> {
+        return this._messenger.sendRequest(buildFoundryImage, HOST_EXTENSION, params);
+    }
+
+    getAgentCoreImage(params: AgentCoreImageRequest): Promise<AgentCoreImageResponse> {
+        return this._messenger.sendRequest(getAgentCoreImage, HOST_EXTENSION, params);
+    }
+
+    buildAgentCoreImage(params: AgentCoreBuildRequest): Promise<void> {
+        return this._messenger.sendRequest(buildAgentCoreImage, HOST_EXTENSION, params);
     }
 
     runProject(): void {
@@ -650,5 +698,9 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     updatePackageTitle(params: UpdatePackageTitleRequest): Promise<void> {
         return this._messenger.sendRequest(updatePackageTitle, HOST_EXTENSION, params);
+    }
+
+    getDeclarationReferences(params: DeclarationReferencesRequest): Promise<DeclarationReferencesResponse> {
+        return this._messenger.sendRequest(getDeclarationReferences, HOST_EXTENSION, params);
     }
 }

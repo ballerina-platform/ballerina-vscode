@@ -32,6 +32,7 @@ import {
     isSamePath,
     MigrateRequest,
     NodePosition,
+    ProductMode,
     ProjectMigrationResult,
     ProjectRequest,
     STModification,
@@ -47,12 +48,13 @@ import { ModulePart, STKindChecker } from "@wso2/syntax-tree";
 import { URI } from "vscode-uri";
 import { debug } from "./logger";
 import { parse } from "@iarna/toml";
-import { getProjectTomlValues, VALIDATOR_PACKAGE_NAME } from "./config";
+import { getProductMode, getProjectTomlValues, VALIDATOR_PACKAGE_NAME } from "./config";
 import { extension } from "../BalExtensionContext";
 import { scheduleMigrationEnhancement, writeEnhanceToml } from "../features/ai/migration/orchestrator";
 // Imported from `startup-progress` rather than `pending-artifact`: that module pulls in the
 // RPC managers, which import this file back.
 import { writePendingIntegrationPointer } from "../features/bi/startup-progress";
+import { detectEol } from "../features/ai/utils/eol-utils";
 import { runBackgroundTerminalCommand } from "./runCommand";
 import { stringify as stringifyYaml } from "yaml";
 
@@ -1020,12 +1022,23 @@ export async function refreshProjectInfoAndWait(): Promise<boolean> {
 }
 
 export function deleteProjectFromWorkspace(workspacePath: string, packagePath: string) {
+    if (!removeProjectFromWorkspaceToml(workspacePath, packagePath)) {
+        return;
+    }
+    try {
+        fs.rmdirSync(packagePath, { recursive: true });
+    } catch (error) {
+        console.error(">>> error deleting integration from project", error);
+    }
+}
+
+export function removeProjectFromWorkspaceToml(workspacePath: string, packagePath: string): boolean {
     const relativeProjectPath = path.relative(workspacePath, packagePath);
     console.log(">>> relative project path", relativeProjectPath);
 
     const ballerinaTomlPath = path.join(workspacePath, 'Ballerina.toml');
     if (!fs.existsSync(ballerinaTomlPath)) {
-        return;
+        return false;
     }
 
     try {
@@ -1035,7 +1048,7 @@ export function deleteProjectFromWorkspace(workspacePath: string, packagePath: s
 
         const matchedEntry = existingPackages.find(p => path.normalize(p) === relativeProjectPath);
         if (!matchedEntry) {
-            return; // Package not found
+            return false; // Package not found
         }
 
         const updatedContent = removePackageFromToml(ballerinaTomlContent, matchedEntry);
@@ -1053,11 +1066,10 @@ export function deleteProjectFromWorkspace(workspacePath: string, packagePath: s
                 version: 1
             }
         });
-
-        // delete the project directory
-        fs.rmdirSync(packagePath, { recursive: true });
+        return true;
     } catch (error) {
-        console.error(">>> error deleting integration from project", error);
+        console.error(">>> error removing integration from workspace", error);
+        return false;
     }
 }
 
@@ -1205,13 +1217,14 @@ function writeSingleProjectMigration(params: MigrateRequest, projectRoot: string
             content = content.replace(/org = ".*?"/, `org = "${orgHandle ?? finalOrgName}"`);
 
             // Remove any existing distribution line
-            content = content.replace(/^\s*distribution\s*=\s*".*?"\n?/m, '');
+            content = content.replace(/^[ \t]*distribution[ \t]*=[ \t]*".*?"(?:\r?\n)?/m, '');
 
             // Get the Ballerina distribution version
             const distribution = getBallerinaDistribution();
-            const distributionLine = distribution ? `\ndistribution = "${distribution}"` : '';
+            const eol = detectEol(content);
+            const distributionLine = distribution ? `${eol}distribution = "${distribution}"` : '';
 
-            content = content.replace(/version = ".*?"/, `version = "${finalVersion}"${distributionLine}\ntitle = "${integrationName}"`);
+            content = content.replace(/version = ".*?"/, `version = "${finalVersion}"${distributionLine}${eol}title = "${integrationName}"`);
         }
 
         writeMigratedFile(path.join(packageRoot, fileName), content);
@@ -1520,15 +1533,17 @@ export async function getSuggestedProjectDefaults(isInProject: boolean): Promise
     }
 }
 
-const DEFAULT_CREATION_DIRNAME = "WSO2Integrator";
-
 /** Default directory new projects are created under when no path is chosen. */
 export function getDefaultCreationPath(): string {
-    const dir = path.join(os.homedir(), DEFAULT_CREATION_DIRNAME);
+    const dirName = getProductMode() === ProductMode.AGENT_BUILDER ? "ChoreoAgentBuilder" : "ChoreoIntegrator";
+    const dir = path.join(os.homedir(), dirName);
     if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
     }
-    return dir;
+    // Case-insensitive filesystems can match a differently-cased existing folder; return its real casing.
+    const entries = fs.readdirSync(os.homedir());
+    const actual = entries.includes(dirName) ? dirName : entries.find((entry) => entry.toLowerCase() === dirName.toLowerCase());
+    return actual ? path.join(os.homedir(), actual) : dir;
 }
 
 /** Scaffolds the project/workspace, then opens it. */

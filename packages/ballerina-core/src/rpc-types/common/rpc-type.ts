@@ -36,6 +36,7 @@ import {
     ProjectFileResponse,
     WorkspaceRootResponse,
     ShowErrorMessageRequest,
+    ShowWarningMessageRequest,
     WorkspaceTypeResponse,
     SetWebviewCacheRequestParam,
     ShowInfoModalRequest,
@@ -61,9 +62,11 @@ export const selectFileOrFolderPath: RequestType<void, FileOrDirResponse> = { me
 export const experimentalEnabled: RequestType<void, boolean> = { method: `${_preFix}/experimentalEnabled` };
 export const getCopilotOrbTheme: RequestType<void, string> = { method: `${_preFix}/getCopilotOrbTheme` };
 export const additionalTriggerSearchEnabled: RequestType<void, boolean> = { method: `${_preFix}/additionalTriggerSearchEnabled` };
+export const agentBuilderModeEnabled: RequestType<void, boolean> = { method: `${_preFix}/agentBuilderModeEnabled` };
 export const isNPSupported: RequestType<void, boolean> = { method: `${_preFix}/isNPSupported` };
 export const getWorkspaceRoot: RequestType<void, WorkspaceRootResponse> = { method: `${_preFix}/getWorkspaceRoot` };
 export const showErrorMessage: NotificationType<ShowErrorMessageRequest> = { method: `${_preFix}/showErrorMessage` };
+export const showWarningMessage: NotificationType<ShowWarningMessageRequest> = { method: `${_preFix}/showWarningMessage` };
 export const showInformationModal: RequestType<ShowInfoModalRequest, string> = { method: `${_preFix}/showInformationModal` };
 export const showQuickPick: RequestType<ShowQuickPickRequest, QuickPickItem | undefined> = { method: `${_preFix}/showQuickPick` };
 export const getCurrentProjectTomlValues: RequestType<void, void> = { method: `${_preFix}/getCurrentProjectTomlValues` };

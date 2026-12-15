@@ -17,6 +17,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { UnsavedChangesContext, useUnsavedChangesScope } from "@wso2/ballerina-side-panel";
 import { AvailableNode, Category, LinePosition, MACHINE_VIEW, ParentPopupData } from "@wso2/ballerina-core";
 import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -27,7 +28,7 @@ import { ConnectorIcon } from "@wso2/bi-diagram";
 import APIConnectionPopup from "../APIConnectionPopup";
 import ConnectionConfigurationPopup from "../ConnectionConfigurationPopup";
 import DatabaseConnectionPopup from "../DatabaseConnectionPopup";
-import { PopupOverlay, PopupContainer, PopupHeader, PopupTitle, CloseButton } from "../styles";
+import { PopupOverlay, ConnectionPopupContainer, PopupHeader, PopupTitle, CloseButton } from "../styles";
 import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
 import { DevantConnectorPopup } from "../DevantConnections/DevantConnectorPopup";
@@ -71,6 +72,7 @@ export function AddConnectionPopup(props: AddConnectionPopupProps) {
 }
 
 function AddBIConnectionPopup(props: AddConnectionPopupProps) {
+    const { scope: unsavedChangesScope, confirmDiscard } = useUnsavedChangesScope();
     const { projectPath, fileName, target, onClose, onNavigateToOverview, isPopup } = props;
     const { rpcClient } = useRpcContext();
     const [wizardStep, setWizardStep] = useState<"database" | "api" | "connector" | null>(null);
@@ -177,12 +179,12 @@ function AddBIConnectionPopup(props: AddConnectionPopupProps) {
     };
 
     return (
-        <>
+        <UnsavedChangesContext.Provider value={unsavedChangesScope}>
             <PopupOverlay sx={{ background: `${ThemeColors.SURFACE_CONTAINER}`, opacity: `0.5` }} />
-            <PopupContainer>
+            <ConnectionPopupContainer>
                 <PopupHeader>
                     <PopupTitle variant="h2">Add Connection</PopupTitle>
-                    <CloseButton appearance="icon" onClick={() => handleClosePopup()}>
+                    <CloseButton appearance="icon" onClick={() => confirmDiscard(() => handleClosePopup())}>
                         <Codicon name="close" />
                     </CloseButton>
                 </PopupHeader>
@@ -197,8 +199,8 @@ function AddBIConnectionPopup(props: AddConnectionPopupProps) {
                         }}
                     />
                 </PopupContent>
-            </PopupContainer>
-        </>
+            </ConnectionPopupContainer>
+        </UnsavedChangesContext.Provider>
     );
 }
 

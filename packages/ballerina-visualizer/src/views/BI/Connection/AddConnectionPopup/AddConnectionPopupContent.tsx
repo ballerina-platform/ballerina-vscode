@@ -33,6 +33,7 @@ import { CloudAccessNotice, isCloudAccessMissing, useCloudAccessRefresh } from "
 import { DevantSignInIntro } from "../DevantLegacyConnections/DevantSignInIntro";
 import { hasDevantProject } from "../DevantLegacyConnections/utils";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
+import { useProjectContentRefresh } from "../../PackageOverview/utils";
 
 interface Props extends AddConnectionPopupProps {
     handleDatabaseConnection?: () => void;
@@ -160,13 +161,7 @@ export function AddConnectionPopupContent(props: Props) {
         fetchConnectors();
     }, [filterType, fetchConnectors]);
 
-    useEffect(() => {
-        rpcClient?.onProjectContentUpdated((state: boolean) => {
-            if (state) {
-                fetchConnectors();
-            }
-        });
-    }, [rpcClient, fetchConnectors]);
+    useProjectContentRefresh(rpcClient, fetchConnectors);
 
     const handleOnSearch = (text: string) => {
         setSearchText(text);

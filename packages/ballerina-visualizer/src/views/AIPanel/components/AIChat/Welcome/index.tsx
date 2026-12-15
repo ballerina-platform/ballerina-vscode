@@ -22,7 +22,15 @@ import { Icon, Typography } from "@wso2/ui-toolkit";
 import React from "react";
 import { CopilotOrb } from "../../../../../components/AgentStatusOrb/CopilotOrb";
 import { useOrbColors } from "../../../../../components/AgentStatusOrb/orbTheme";
-import { useAssistantName } from "../../../../../hooks/useProductMode";
+import {
+    AGENT_BUILDER_ORB_COLORS,
+    IconOverlay,
+    ORB_ENERGY,
+    Sphere,
+} from "../../../../../components/AgentStatusOrb/shared";
+import { BotIcon } from "../../../../../components/AgentStatusOrb/BotIcon";
+import { useAssistantName, useProductMode } from "../../../../../hooks/useProductMode";
+import { ProductMode } from "@wso2/ballerina-core";
 
 const WELCOME_ORB_SIZE = 58;
 
@@ -53,7 +61,7 @@ const Content = styled.div`
     align-self: center;
 `;
 
-const WelcomeOrbHalo = styled.div`
+const WelcomeOrbHalo = styled.div<{ accent?: boolean }>`
     position: relative;
     width: 86px;
     height: 86px;
@@ -66,11 +74,10 @@ const WelcomeOrbHalo = styled.div`
         position: absolute;
         inset: -14px;
         border-radius: 50%;
-        background: radial-gradient(
-            circle,
-            color-mix(in srgb, var(--vscode-button-background) 28%, transparent),
-            transparent 70%
-        );
+        background: ${(props: { accent?: boolean }) =>
+        props.accent
+            ? "none"
+            : "radial-gradient(circle, color-mix(in srgb, var(--vscode-button-background) 28%, transparent), transparent 70%)"};
         filter: blur(8px);
         pointer-events: none;
     }
@@ -124,16 +131,27 @@ interface WelcomeMessageProps {
 
 const WelcomeMessage: React.FC<WelcomeMessageProps> = ({ isOnboarding = false }) => {
     const { rpcClient } = useRpcContext();
-    const idleColors = useOrbColors("idle");
+    const productMode = useProductMode();
+    const agentBuilder = productMode === ProductMode.AGENT_BUILDER;
     const assistantName = useAssistantName();
+    const idleColors = useOrbColors("idle");
 
     return (
         <PanelWrapper>
             <TopSpacer />
             <Content>
-                <WelcomeOrbHalo>
+                <WelcomeOrbHalo accent={agentBuilder}>
                     <WelcomeOrb role="img" aria-label={assistantName}>
-                        <CopilotOrb state="idle" colors={idleColors} size={WELCOME_ORB_SIZE} iconSize={24} />
+                        {agentBuilder ? (
+                            <>
+                                <Sphere colors={AGENT_BUILDER_ORB_COLORS.idle} energy={ORB_ENERGY.idle} />
+                                <IconOverlay>
+                                    <BotIcon size={24} color="var(--vscode-button-foreground)" />
+                                </IconOverlay>
+                            </>
+                        ) : (
+                            <CopilotOrb state="idle" colors={idleColors} size={WELCOME_ORB_SIZE} iconSize={24} />
+                        )}
                     </WelcomeOrb>
                 </WelcomeOrbHalo>
                 <Typography
@@ -155,7 +173,11 @@ const WelcomeMessage: React.FC<WelcomeMessageProps> = ({ isOnboarding = false })
                         marginTop: "16px",
                     }}
                 >
-                    Build integrations faster with AI. Describe what you need and get working integrations instantly.
+                    {agentBuilder ? (
+                        <>I can help you build, update, and understand your agent. Tell me what you’d like to do.</>
+                    ) : (
+                        <>Build integrations faster with AI. Describe what you need and get working integrations instantly.</>
+                    )}
                 </Typography>
                 <Typography
                     variant="body1"

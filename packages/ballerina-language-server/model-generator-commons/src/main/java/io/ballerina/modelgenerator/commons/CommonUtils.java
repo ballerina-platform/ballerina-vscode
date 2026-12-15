@@ -47,15 +47,18 @@ import io.ballerina.compiler.api.symbols.VariableSymbol;
 import io.ballerina.compiler.api.values.ConstantValue;
 import io.ballerina.compiler.syntax.tree.BindingPatternNode;
 import io.ballerina.compiler.syntax.tree.BuiltinSimpleNameReferenceNode;
+import io.ballerina.compiler.syntax.tree.CheckExpressionNode;
 import io.ballerina.compiler.syntax.tree.ChildNodeList;
 import io.ballerina.compiler.syntax.tree.DefaultableParameterNode;
 import io.ballerina.compiler.syntax.tree.DoStatementNode;
+import io.ballerina.compiler.syntax.tree.ExplicitNewExpressionNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.compiler.syntax.tree.InterpolationNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.ModuleVariableDeclarationNode;
 import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.NonTerminalNode;
@@ -67,6 +70,7 @@ import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.compiler.syntax.tree.TemplateExpressionNode;
 import io.ballerina.compiler.syntax.tree.TypedBindingPatternNode;
+import io.ballerina.compiler.syntax.tree.VariableDeclarationNode;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
@@ -140,9 +144,17 @@ public class CommonUtils {
     private static final String UNKNOWN_TYPE = "Unknown Type";
     private static final String AI = "ai";
     private static final String AGENT = "Agent";
+    private static final String A2A_TOOL_KIT_CLASS_NAME = "A2aToolKit";
     private static final String AGENT_TOOL = "AgentTool";
     public static final String CONNECTOR_TYPE = "connectorType";
     public static final String PERSIST = "persist";
+    public static final String MODEL_PROVIDER = "modelProvider";
+    public static final String EMBEDDING_PROVIDER = "embeddingProvider";
+    public static final String VECTOR_STORE = "vectorStore";
+    public static final String KNOWLEDGE_BASE = "knowledgeBase";
+    public static final String MEMORY_STORE = "memoryStore";
+    public static final String CHUNKER = "chunker";
+    public static final String DATA_LOADER = "dataLoader";
     public static final String PERSIST_MODEL_FILE = "persistModelFile";
     public static final String PERSIST_DB_CLIENT_FIELD = "dbClient";
     public static final String DEFAULT_PERSIST_MODEL_FILE = "model.bal";
@@ -161,7 +173,6 @@ public class CommonUtils {
 
     private static final String DOUBLE_QUOTE = "\"";
     public static final Pattern STRING_TEMPLATE_PATTERN = Pattern.compile("string\\s*`.*`", Pattern.DOTALL);
-    private static final String LS = System.lineSeparator();
     private static final Pattern TYPE_MODULE_PREFIX_PATTERN =
             Pattern.compile("(?<![\\w'])([A-Za-z_]\\w*):(?=[A-Za-z_])");
     /**
@@ -501,6 +512,25 @@ public class CommonUtils {
      * @param typeDescriptor type descriptor to evaluate
      * @return {@link TypeSymbol} extracted type descriptor
      */
+    /**
+     * Returns the class an initializer constructs with an explicit {@code new}, unwrapping {@code check}.
+     *
+     * @param semanticModel the semantic model of the initializer's module
+     * @param initializer   the variable's initializer expression
+     * @return the constructed class, or empty when the initializer is not an explicit {@code new} of a class
+     */
+    public static Optional<ClassSymbol> explicitNewClass(SemanticModel semanticModel, ExpressionNode initializer) {
+        ExpressionNode expression = initializer instanceof CheckExpressionNode checkExpression
+                ? checkExpression.expression() : initializer;
+        if (!(expression instanceof ExplicitNewExpressionNode newExpression)) {
+            return Optional.empty();
+        }
+        return semanticModel.symbol(newExpression.typeDescriptor())
+                .map(symbol -> symbol instanceof TypeSymbol typeSymbol ? getRawType(typeSymbol) : symbol)
+                .filter(ClassSymbol.class::isInstance)
+                .map(ClassSymbol.class::cast);
+    }
+
     public static TypeSymbol getRawType(TypeSymbol typeDescriptor) {
         if (typeDescriptor.typeKind() == TypeDescKind.INTERSECTION) {
             return getRawType(((IntersectionTypeSymbol) typeDescriptor).effectiveTypeDescriptor());
@@ -517,6 +547,34 @@ public class CommonUtils {
             return rawType;
         }
         return typeDescriptor;
+    }
+
+    /**
+     * Returns the class a variable's initializer produces, such as {@code openai:ModelProvider} for
+     * {@code final ai:ModelProvider model = check new openai:ModelProvider(...)}. Falls back to the declared type.
+     *
+     * @param semanticModel the semantic model of the variable's module
+     * @param modulePart    the root node of the document declaring the variable, or null if unknown
+     * @param variable      the variable to resolve
+     * @return the constructed class, or the declared type descriptor
+     */
+    public static TypeSymbol getConstructedType(SemanticModel semanticModel, ModulePartNode modulePart,
+                                                VariableSymbol variable) {
+        TypeSymbol declaredType = variable.typeDescriptor();
+        if (modulePart == null || variable.getLocation().isEmpty()) {
+            return declaredType;
+        }
+        NonTerminalNode node = modulePart.findNode(variable.getLocation().get().textRange());
+        while (node != null && !(node instanceof ModuleVariableDeclarationNode)
+                && !(node instanceof VariableDeclarationNode)) {
+            node = node.parent();
+        }
+        Optional<ExpressionNode> initializer = node instanceof ModuleVariableDeclarationNode moduleVar
+                ? moduleVar.initializer()
+                : node instanceof VariableDeclarationNode localVar ? localVar.initializer() : Optional.empty();
+        return initializer.flatMap(semanticModel::typeOf)
+                .filter(type -> getRawType(type) instanceof ClassSymbol)
+                .orElse(declaredType);
     }
 
     /**
@@ -1510,6 +1568,20 @@ public class CommonUtils {
         return classSymbol != null && hasAiTypeInclusion(classSymbol, ST_MEMORY_STORE_TYPE_NAME);
     }
 
+    /**
+     * Checks if the symbol is the {@code ai:A2aToolKit} class, which connects an agent to a remote A2A agent.
+     *
+     * @param symbol the class or the type of a variable
+     * @return true if the symbol is the ai module's A2aToolKit class
+     */
+    public static boolean isAiA2aToolKit(Symbol symbol) {
+        ClassSymbol classSymbol = symbol instanceof TypeSymbol typeSymbol
+                && getRawType(typeSymbol) instanceof ClassSymbol rawClass ? rawClass : getClassSymbol(symbol);
+        return classSymbol != null && classSymbol.nameEquals(A2A_TOOL_KIT_CLASS_NAME)
+                && classSymbol.getModule()
+                .map(module -> isAiModule(module.id().orgName(), module.id().packageName())).orElse(false);
+    }
+
     public static boolean isAiMcpBaseToolKit(Symbol symbol) {
         ClassSymbol classSymbol = getClassSymbol(symbol);
         return classSymbol != null && hasAiTypeInclusion(classSymbol, MCP_BASE_TOOL_KIT_TYPE_NAME);
@@ -1551,15 +1623,10 @@ public class CommonUtils {
      */
     public static Optional<ClassSymbol> getClientClassSymbol(SemanticModel semanticModel, FunctionData functionData,
                                                              String name) {
-        Optional<Map<String, Symbol>> moduleTypesOpt = semanticModel.types()
-                .typesInModule(functionData.org(), functionData.moduleName(), functionData.version());
-        if (moduleTypesOpt.isEmpty()) {
-            return Optional.empty();
-        }
-
-        Map<String, Symbol> moduleTypes = moduleTypesOpt.get();
-        Symbol symbol = moduleTypes.get(name);
-        if (!(symbol instanceof ClassSymbol classSymbol)) {
+        // typesInModule builds every type's annotations, which asserts on annotations owned by BIR-loaded deps
+        Optional<Symbol> symbol = semanticModel.types()
+                .getTypeByName(functionData.org(), functionData.moduleName(), functionData.version(), name);
+        if (symbol.isEmpty() || !(symbol.get() instanceof ClassSymbol classSymbol)) {
             return Optional.empty();
         }
 
@@ -1843,7 +1910,7 @@ public class CommonUtils {
             return null;
         }
 
-        if (!STRING_TEMPLATE_PATTERN.matcher(value).matches() || value.contains(LS)) {
+        if (!STRING_TEMPLATE_PATTERN.matcher(value).matches() || value.contains("\n") || value.contains("\r")) {
             return value;
         }
 
@@ -1855,10 +1922,8 @@ public class CommonUtils {
             return value;
         }
 
-        String content = exprNode.content().size() == 1
-                ? exprNode.content().get(0).toString().trim()
-                : exprNode.toString().trim();
-
+        // The content is text as typed, so its leading and trailing spaces are kept.
+        String content = exprNode.content().stream().map(Node::toString).collect(Collectors.joining());
         return DOUBLE_QUOTE + escapeContent(content) + DOUBLE_QUOTE;
     }
 
@@ -2027,6 +2092,16 @@ public class CommonUtils {
         }
         Project project = pkg.project();
         Module defaultModule = pkg.getDefaultModule();
+        if (project.kind() == ProjectKind.BALA_PROJECT) {
+            // BalaProject.documentId walks the disk to the package root before this same name match.
+            for (DocumentId documentId : defaultModule.documentIds()) {
+                Document document = defaultModule.document(documentId);
+                if (document.name().equals(path)) {
+                    return document;
+                }
+            }
+            return null;
+        }
         String module = pkg.packageName().value();
         // TODO: Unify the supported for the submodules
         Path docPath = project.sourceRoot().resolve("modules").resolve(module).resolve(path);

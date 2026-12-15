@@ -19,14 +19,12 @@
 package io.ballerina.flowmodelgenerator.core;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import io.ballerina.centralconnector.RemoteCentral;
 import io.ballerina.centralconnector.response.DependentPackage;
 import io.ballerina.compiler.api.ModuleID;
 import io.ballerina.compiler.api.SemanticModel;
+import io.ballerina.compiler.api.symbols.Annotatable;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
-import io.ballerina.compiler.api.symbols.AnnotationSymbol;
 import io.ballerina.compiler.api.symbols.ClassFieldSymbol;
 import io.ballerina.compiler.api.symbols.ClassSymbol;
 import io.ballerina.compiler.api.symbols.Documentation;
@@ -80,13 +78,19 @@ import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
 import io.ballerina.flowmodelgenerator.core.utils.ParamUtils;
 import io.ballerina.modelgenerator.commons.ApprovalFunctionSync;
 import io.ballerina.modelgenerator.commons.CommonUtils;
+import io.ballerina.modelgenerator.commons.EvalTemplate;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.projects.DependenciesToml;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.Package;
 import io.ballerina.projects.PackageCompilation;
+import io.ballerina.projects.PackageDescriptor;
+import io.ballerina.projects.PackageManifest;
+import io.ballerina.projects.PackageResolution;
 import io.ballerina.projects.Project;
+import io.ballerina.projects.ResolvedPackageDependency;
+import io.ballerina.projects.SemanticVersion;
 import io.ballerina.projects.TomlDocument;
 import io.ballerina.tools.diagnostics.Location;
 import org.ballerinalang.langserver.common.utils.CommonUtil;
@@ -110,6 +114,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -152,7 +159,9 @@ public class AiUtils {
     private static final Logger LOGGER = Logger.getLogger(AiUtils.class.getName());
 
     private static final Map<String, Set<NodeKind>> versionToFeatures = new HashMap<>();
-    private static final Map<String, List<Module>> dependentModules = new HashMap<>();
+    static final String CATALOG_FALLBACK_FILE = "ai_catalog_fallback.json";
+    private static final CatalogFallback FALLBACK_CATALOG = loadFallbackCatalog();
+    private static volatile Map<String, List<Module>> dependentModules = FALLBACK_CATALOG.modules();
     private static final Map<String, List<AvailableNode>> cachedModelProviderMap = new HashMap<>();
     private static final Map<String, List<AvailableNode>> cachedEmbeddingProviderMap = new HashMap<>();
     private static final Map<String, List<AvailableNode>> cachedVectorStoreMap = new HashMap<>();
@@ -164,8 +173,46 @@ public class AiUtils {
     // Tracks which categories have been fully built for each AI version
     private static final Map<String, Set<NodeKind>> completedCategories = new HashMap<>();
 
-    // Whether dynamic resolution from Ballerina Central has been attempted
+    // Whether dynamic resolution from Ballerina Central has succeeded
     private static volatile boolean dependentModulesResolved = false;
+    // A failed resolution is retried after this long, so an offline catalog does not wait on Central each time.
+    private static final long CENTRAL_RETRY_AFTER_MILLIS = TimeUnit.MINUTES.toMillis(5);
+    private static long dependentModulesFailedAt = 0;
+
+    // Still resolvable for existing projects, but hidden from the AI component pickers.
+    private static final Set<String> DEPRECATED_AI_PACKAGES = Set.of("ai.devant");
+
+    // Picker descriptions for model providers, keyed by "org/package:class". The classes' doc comments are API docs
+    // ("X is a client class that..."), too long and too Ballerina-specific to show in the picker.
+    private static final Map<String, String> MODEL_PROVIDER_DESCRIPTIONS = Map.ofEntries(
+            Map.entry("ballerinax/ai.anthropic:ModelProvider", "Claude models through the Anthropic API."),
+            Map.entry("ballerinax/ai.azure:OpenAiModelProvider", "OpenAI models deployed on Azure OpenAI."),
+            Map.entry("ballerinax/ai.deepseek:ModelProvider", "DeepSeek models through the DeepSeek API."),
+            Map.entry("ballerinax/ai.google.gemini:ModelProvider", "Gemini models through the Gemini API."),
+            Map.entry("ballerinax/ai.googleapis.vertex:ModelProvider",
+                    "Gemini, Claude, Llama, DeepSeek and other models hosted on Google Vertex AI."),
+            Map.entry("ballerinax/ai.mistral:ModelProvider", "Mistral models through the Mistral AI API."),
+            Map.entry("ballerinax/ai.ollama:ModelProvider", "Open models running on an Ollama server."),
+            Map.entry("ballerinax/ai.openai:ModelProvider", "OpenAI models through the OpenAI API."),
+            Map.entry("ballerinax/ai.openrouter:ModelProvider",
+                    "Models from many providers through the OpenRouter API."),
+            Map.entry("ballerinax/ai.aws.bedrock:ConverseModelProvider",
+                    "Any Bedrock model, through the Converse API."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeAmazonModelProvider",
+                    "Amazon models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeAnthropicModelProvider",
+                    "Anthropic models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeDeepSeekModelProvider",
+                    "DeepSeek models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeGoogleModelProvider",
+                    "Google models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeMistralModelProvider",
+                    "Mistral models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeOpenAIModelProvider",
+                    "OpenAI models on the Bedrock Runtime endpoint."),
+            Map.entry("ballerinax/ai.aws.bedrock:RuntimeQwenModelProvider",
+                    "Qwen models on the Bedrock Runtime endpoint.")
+    );
 
     // Keyword cache: "org:name:version" -> list of keywords from Central
     private static final Map<String, List<String>> moduleKeywordsCache = new HashMap<>();
@@ -175,8 +222,8 @@ public class AiUtils {
             MODEL_PROVIDER, List.of("Model Provider", "model", "llm"),
             EMBEDDING_PROVIDER, List.of("Embedding Provider", "embedding", "openai", "openrouter", "azure"),
             VECTOR_STORE, List.of("Vector Store", "vector"),
-            CHUNKER, List.of("Chunker", "devant"),
-            DATA_LOADER, List.of("Data Loader", "loader", "devant"),
+            CHUNKER, List.of("Chunker"),
+            DATA_LOADER, List.of("Data Loader", "loader"),
             SHORT_TERM_MEMORY_STORE, List.of("Short Term Memory Store", "memory"),
             KNOWLEDGE_BASE, List.of("Knowledge Base", "knowledge", "azure")
     );
@@ -186,9 +233,10 @@ public class AiUtils {
     private static final String NAME = "name";
     private static final String VERSION = "version";
     private static final String INIT_METHOD = "init";
-    private static final String EVAL_PACKAGE = "ai.eval";
-    private static final String EVAL_TEMPLATE_ANNOTATION = "EvalTemplate";
+    // Tells the UI that opening the component's form downloads its package first.
+    private static final String PULL_REQUIRED_KEY = "pullRequired";
     private static final AiComponentDiskCache diskCache = new AiComponentDiskCache();
+    private static final AtomicBoolean catalogPrewarmed = new AtomicBoolean();
 
     public static final String MEMORY_DEFAULT_VALUE = "10";
     public static final String AI_PROMPT_TYPE = "ai:Prompt";
@@ -208,6 +256,8 @@ public class AiUtils {
     private static final String AGENT_TOOL_ANNOT = "AgentTool";
     private static final String REQUIRES_APPROVAL = "requiresApproval";
     private static final String DISPLAY_ANNOT = "display";
+    public static final String DISPLAY_LABEL = "label";
+    public static final String DISPLAY_ICON_PATH = "iconPath";
     private static final String DISPLAY_GROUPS = "groups";
     static final String AI_GROUP_PATH_KEY = "aiGroupPath";
     private static final String SYSTEM_PROMPT_ROLE = "role";
@@ -218,50 +268,25 @@ public class AiUtils {
                 Set.of(MODEL_PROVIDERS, EMBEDDING_PROVIDERS, VECTOR_STORES, KNOWLEDGE_BASES));
         versionToFeatures.put("1.3.0", Set.of(CHUNKERS, DATA_LOADERS));
         versionToFeatures.put("1.6.0", Set.of(SHORT_TERM_MEMORY_STORE));
-        initFallbackDependentModules();
     }
 
     public static boolean isEvalTemplateFunction(FunctionSymbol function) {
-        if (function == null || function.getModule().filter(AiUtils::isEvalModule).isEmpty()) {
-            return false;
-        }
-        for (AnnotationAttachmentSymbol attachment : function.annotAttachments()) {
-            AnnotationSymbol annotation = attachment.typeDescriptor();
-            if (EVAL_TEMPLATE_ANNOTATION.equals(annotation.getName().orElse(null))
-                    && annotation.getModule().filter(AiUtils::isEvalModule).isPresent()) {
-                return true;
-            }
-        }
-        return false;
+        return function != null && EvalTemplate.from(function).isPresent();
     }
 
-    private static boolean isEvalModule(ModuleSymbol module) {
-        return Ai.BALLERINA_ORG.equals(module.id().orgName()) && EVAL_PACKAGE.equals(module.id().moduleName());
-    }
-
-    private static void initFallbackDependentModules() {
-        InputStream is = AiUtils.class.getClassLoader()
-                .getResourceAsStream("dependent_modules_fallback.json");
+    private static CatalogFallback loadFallbackCatalog() {
+        InputStream is = AiUtils.class.getClassLoader().getResourceAsStream(CATALOG_FALLBACK_FILE);
         if (is == null) {
-            LOGGER.log(Level.WARNING, "dependent_modules_fallback.json not found on classpath");
-            return;
+            LOGGER.log(Level.WARNING, CATALOG_FALLBACK_FILE + " not found on classpath");
+            return new CatalogFallback(Map.of(), Map.of());
         }
         try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-            JsonObject json = new Gson().fromJson(reader, JsonObject.class);
-            for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
-                List<Module> modules = new ArrayList<>();
-                for (JsonElement elem : entry.getValue().getAsJsonArray()) {
-                    JsonObject obj = elem.getAsJsonObject();
-                    modules.add(new Module(
-                            obj.get("org").getAsString(),
-                            obj.get("name").getAsString(),
-                            obj.get("version").getAsString()
-                    ));
-                }
-                dependentModules.put(entry.getKey(), List.copyOf(modules));
-            }
+            CatalogFallback catalog = new Gson().fromJson(reader, CatalogFallback.class);
+            return new CatalogFallback(Map.copyOf(Objects.requireNonNullElse(catalog.modules(), Map.of())),
+                    Map.copyOf(Objects.requireNonNullElse(catalog.components(), Map.of())));
         } catch (IOException | RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Failed to load dependent_modules_fallback.json", e);
+            LOGGER.log(Level.WARNING, "Failed to load " + CATALOG_FALLBACK_FILE, e);
+            return new CatalogFallback(Map.of(), Map.of());
         }
     }
 
@@ -465,8 +490,11 @@ public class AiUtils {
             return original;
         }
         boolean isPromptValue = defaultToPrompt || isBacktickTemplateValue(original.value());
+        // A string template stays a string in Prompt mode, so it is checked as one; a bare template is an ai:Prompt
+        String promptType = !defaultToPrompt && isStringTemplateValue(original.value()) && acceptsString(original)
+                ? "string" : AI_PROMPT_TYPE;
         List<PropertyType> updatedTypes = new ArrayList<>();
-        updatedTypes.add(new PropertyType(Property.ValueType.PROMPT, AI_PROMPT_TYPE, null, null, null, null,
+        updatedTypes.add(new PropertyType(Property.ValueType.PROMPT, promptType, null, null, null, null,
                 null, isPromptValue));
         for (PropertyType type : original.types()) {
             updatedTypes.add(new PropertyType(type.fieldType(), type.ballerinaType(), type.scope(), type.options(),
@@ -495,12 +523,27 @@ public class AiUtils {
         );
     }
 
+    private static boolean isStringTemplateValue(Object value) {
+        return value instanceof String str && str.trim().matches("(?s)^string\\s*`.*`$");
+    }
+
+    private static boolean acceptsString(Property property) {
+        return property.types().stream().filter(type -> type.ballerinaType() != null)
+                .flatMap(type -> List.of(type.ballerinaType().split("\\|")).stream())
+                .map(String::trim)
+                .anyMatch(member -> member.equals("string") || member.equals("anydata"));
+    }
+
     private static boolean isBacktickTemplateValue(Object value) {
         if (!(value instanceof String str)) {
             return false;
         }
-        String trimmed = str.trim();
-        return trimmed.startsWith("`") || trimmed.matches("(?s)^string\\s*`.*`$");
+        return str.trim().startsWith("`") || isStringTemplateValue(str);
+    }
+
+    public static void setOptionalPropertiesAdvanced(NodeBuilder nodeBuilder) {
+        nodeBuilder.properties().build().replaceAll((key, property) -> property.optional() && !property.advanced()
+                ? Property.Builder.copyFrom(property).advanced(true).build() : property);
     }
 
     /**
@@ -669,6 +712,11 @@ public class AiUtils {
     public record Module(String org, String name, String version) {
     }
 
+    // Bundled with the LS: compatible modules per ballerina/ai version, and components per "org:name:version".
+    record CatalogFallback(Map<String, List<Module>> modules,
+                           Map<String, List<AiComponentDiskCache.CachedComponent>> components) {
+    }
+
     public record GroupSegment(String label, String description, String icon) {
     }
 
@@ -676,12 +724,91 @@ public class AiUtils {
     }
 
     public static String getBallerinaAiModuleVersion(Project project) {
+        return getBallerinaPackageVersion(project, AI);
+    }
+
+    /**
+     * Returns the version of a {@code ballerina/<packageName>} package recorded in the project's Dependencies.toml,
+     * or null when the project does not depend on it yet.
+     */
+    public static String getBallerinaPackageVersion(Project project, String packageName) {
         return project.currentPackage().dependenciesToml().map(DependenciesToml::tomlDocument).map(TomlDocument::toml)
                 .map(toml -> toml.getTables(PACKAGE)).orElse(List.of()).stream()
                 .filter(pkg -> BALLERINA.equals(pkg.get(ORG).map(Object::toString).orElse(""))
-                        && AI.equals(pkg.get(NAME).map(Object::toString).orElse("")))
-                .findFirst().flatMap(aiPackage -> aiPackage.get(VERSION).map(Objects::toString))
+                        && packageName.equals(pkg.get(NAME).map(Object::toString).orElse("")))
+                .findFirst().flatMap(matchedPackage -> matchedPackage.get(VERSION).map(Objects::toString))
                 .orElse(null);
+    }
+
+    /**
+     * Returns the version of {@code ballerina/<packageName>} the project resolves, or null when it does not depend
+     * on it. Checked like the service model's {@code ConnectorVersionResolver}: the locked Dependencies.toml entry,
+     * then the explicit Ballerina.toml pin, then the resolved dependency graph, which also covers a package the
+     * project depends on only transitively and a project that has not been built yet.
+     */
+    public static String getProjectPackageVersion(Project project, String packageName) {
+        String locked = getBallerinaPackageVersion(project, packageName);
+        if (locked != null) {
+            return locked;
+        }
+        try {
+            Package currentPackage = project.currentPackage();
+            PackageManifest manifest = currentPackage.manifest();
+            if (manifest != null && manifest.dependencies() != null) {
+                for (PackageManifest.Dependency dependency : manifest.dependencies()) {
+                    if (BALLERINA.equals(dependency.org().value()) && packageName.equals(dependency.name().value())
+                            && dependency.version() != null) {
+                        return dependency.version().value().toString();
+                    }
+                }
+            }
+            PackageResolution resolution = currentPackage.getResolution();
+            if (resolution == null || resolution.dependencyGraph() == null) {
+                return null;
+            }
+            for (ResolvedPackageDependency dependency : resolution.dependencyGraph().getNodes()) {
+                PackageDescriptor descriptor = dependency.packageInstance().descriptor();
+                if (BALLERINA.equals(descriptor.org().value()) && packageName.equals(descriptor.name().value())) {
+                    return descriptor.version().value().toString();
+                }
+            }
+        } catch (RuntimeException e) {
+            // Fall through: the project's resolution is unavailable
+        }
+        return null;
+    }
+
+    /**
+     * Returns the version of {@code ballerina/<packageName>} to load for a project that does not depend on it yet.
+     * Mirrors the service model's {@code ConnectorVersionResolver} for a new dependency: the latest version on
+     * Central, else the newest cached version, provided it is at least {@code minimumVersion}, and otherwise
+     * {@code minimumVersion} itself. An older cached version is never picked, and a minimum not yet on Central is
+     * loaded from the local repository.
+     */
+    public static String getNewPackageVersion(String packageName, String minimumVersion) {
+        if (!PackageUtil.isOffline()) {
+            try {
+                String centralLatest = RemoteCentral.getInstance().latestPackageVersion(BALLERINA, packageName);
+                if (isAtLeast(centralLatest, minimumVersion)) {
+                    return centralLatest;
+                }
+            } catch (RuntimeException e) {
+                // Fall back to the cache when Central cannot be reached
+            }
+        }
+        String cached = PackageUtil.cachedVersion(BALLERINA, packageName);
+        return isAtLeast(cached, minimumVersion) ? cached : minimumVersion;
+    }
+
+    private static boolean isAtLeast(String version, String minimumVersion) {
+        if (version == null || version.isBlank()) {
+            return false;
+        }
+        try {
+            return !SemanticVersion.from(version).lessThan(SemanticVersion.from(minimumVersion));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /**
@@ -704,16 +831,17 @@ public class AiUtils {
     }
 
     private static synchronized void ensureDependentModulesResolved() {
-        if (dependentModulesResolved) {
+        if (dependentModulesResolved
+                || System.currentTimeMillis() - dependentModulesFailedAt < CENTRAL_RETRY_AFTER_MILLIS) {
             return;
         }
         try {
             loadDependentModulesFromCentral();
+            dependentModulesResolved = true;
         } catch (RuntimeException e) {
+            dependentModulesFailedAt = System.currentTimeMillis();
             LOGGER.log(Level.WARNING,
                     "Failed to resolve dependent modules from Ballerina Central, using hardcoded fallback", e);
-        } finally {
-            dependentModulesResolved = true;
         }
     }
 
@@ -737,22 +865,25 @@ public class AiUtils {
             }
         }
 
-        // Replace the fallback map with fresh data from Central
-        dependentModules.clear();
-        dependentModules.putAll(resolved);
+        dependentModules = Map.copyOf(resolved);
     }
 
     public static List<Module> getLatestCompatibleModules(String version) {
         ensureDependentModulesResolved();
+        return latestCompatibleModules(version, dependentModules);
+    }
+
+    static List<Module> latestCompatibleModules(String version, Map<String, List<Module>> moduleMap) {
         Collection<List<Module>> candidateModules = (version == null)
-                ? dependentModules.values()
-                : dependentModules.entrySet().stream()
+                ? moduleMap.values()
+                : moduleMap.entrySet().stream()
                 .filter(entry -> compareMajorMinor(version, entry.getKey()) >= 0)
                 .map(Map.Entry::getValue)
                 .toList();
 
         Map<String, Module> latestModules = candidateModules.stream()
                 .flatMap(Collection::stream)
+                .filter(module -> !DEPRECATED_AI_PACKAGES.contains(module.name))
                 .collect(Collectors.toMap(
                         module -> module.org + ":" + module.name,
                         module -> module,
@@ -805,39 +936,37 @@ public class AiUtils {
         return 0;
     }
 
-    public static List<AvailableNode> getModelProviders(Project project) {
-        buildCategoryCache(project, MODEL_PROVIDER);
-        return cachedModelProviderMap.getOrDefault(getProjectCacheKey(project), List.of());
+    /**
+     * Fetches the Central metadata of the AI component catalog (dependent modules and their keywords) in the
+     * background, so the first catalog view (model providers, memory, knowledge bases) does not wait on Central.
+     *
+     * @param project The project whose ballerina/ai version selects the compatible modules
+     */
+    public static void prewarmCatalog(Project project) {
+        if (!PackageUtil.isOffline() && catalogPrewarmed.compareAndSet(false, true)) {
+            CompletableFuture.runAsync(() -> ensureKeywordsLoaded(pinUserDeclaredVersions(project,
+                    getLatestCompatibleModules(resolveAiModuleVersion(project)))));
+        }
     }
 
-    public static List<AvailableNode> getEmbeddingProviders(Project project) {
-        buildCategoryCache(project, EMBEDDING_PROVIDER);
-        return cachedEmbeddingProviderMap.getOrDefault(getProjectCacheKey(project), List.of());
-    }
-
-    public static List<AvailableNode> getVectorStores(Project project) {
-        buildCategoryCache(project, VECTOR_STORE);
-        return cachedVectorStoreMap.getOrDefault(getProjectCacheKey(project), List.of());
-    }
-
-    public static List<AvailableNode> getChunkers(Project project) {
-        buildCategoryCache(project, CHUNKER);
-        return cachedChunkerMap.getOrDefault(getProjectCacheKey(project), List.of());
-    }
-
-    public static List<AvailableNode> getDataLoaders(Project project) {
-        buildCategoryCache(project, DATA_LOADER);
-        return cachedDataLoaderMap.getOrDefault(getProjectCacheKey(project), List.of());
-    }
-
-    public static List<AvailableNode> getShortTermMemoryStores(Project project) {
-        buildCategoryCache(project, SHORT_TERM_MEMORY_STORE);
-        return cachedShortTermMemoryStoreMap.getOrDefault(getProjectCacheKey(project), List.of());
-    }
-
-    public static List<AvailableNode> getKnowledgeBases(Project project) {
-        buildCategoryCache(project, KNOWLEDGE_BASE);
-        return cachedKnowledgeBaseMap.getOrDefault(getProjectCacheKey(project), List.of());
+    /**
+     * Returns the AI components of a category that are compatible with the project's {@code ballerina/ai} version.
+     *
+     * @param project    the project whose dependencies select the compatible modules
+     * @param category   the AI component category
+     * @param cachedOnly when true, returns at once from the bundled catalog and the disk cache, without calling
+     *                   Ballerina Central or pulling packages
+     * @return the components of the category
+     */
+    public static List<AvailableNode> getComponents(Project project, NodeKind category, boolean cachedOnly) {
+        if (cachedOnly) {
+            String aiModuleVersion = resolveAiModuleVersion(project);
+            return collectComponents(project, category, aiModuleVersion,
+                    pinUserDeclaredVersions(project, latestCompatibleModules(aiModuleVersion, dependentModules)),
+                    false);
+        }
+        buildCategoryCache(project, category);
+        return getCategoryCache(category).getOrDefault(getProjectCacheKey(project), List.of());
     }
 
     private static String getProjectCacheKey(Project project) {
@@ -1039,76 +1168,98 @@ public class AiUtils {
 
     private static synchronized void buildCategoryCache(Project project, NodeKind category) {
         String cacheKey = getProjectCacheKey(project);
-        // Use resolveAiModuleVersion for internal resolution (falls back to local distribution)
-        String aiModuleVersion = resolveAiModuleVersion(project);
         Set<NodeKind> completed = completedCategories.computeIfAbsent(cacheKey, k -> new HashSet<>());
         if (completed.contains(category)) {
             return;
         }
-
-        List<Module> allModules = getLatestCompatibleModules(aiModuleVersion);
-        boolean hasDependenciesToml = project.currentPackage().dependenciesToml().isPresent();
-        allModules = pinUserDeclaredVersions(project, allModules);
-        ensureKeywordsLoaded(allModules);
-
-        List<ModuleInfo> modules = allModules.stream()
-                .filter(m -> moduleMatchesCategory(m, category))
-                .map(m -> new ModuleInfo(m.org(), m.name(), m.name(), m.version()))
-                .toList();
-
-        List<AvailableNode> categoryNodes = new ArrayList<>();
-
-        for (ModuleInfo module : modules) {
-            // Include version in codedata only if the project has a Dependencies.toml.
-            // Omitting version (null) means "use latest from Central".
-            String codedataVersion = hasDependenciesToml ? module.version() : null;
-
-            // Try disk cache first — avoids expensive semantic model loading
-            Optional<List<AiComponentDiskCache.CachedComponent>> cached =
-                    diskCache.load(module.org(), module.packageName(), module.version());
-            if (cached.isPresent()) {
-                for (AiComponentDiskCache.CachedComponent comp : cached.get()) {
-                    if (!category.name().equals(comp.category())) {
-                        continue;
-                    }
-                    categoryNodes.add(reconstructFromCache(comp, module, codedataVersion));
-                }
-                continue;
-            }
-
-            // Cache miss — load semantic model (expensive)
-            Optional<SemanticModel> semanticModel;
-            try {
-                semanticModel = getSemanticModel(module);
-            } catch (Exception e) {
-                continue;
-            }
-            if (semanticModel.isEmpty()) {
-                continue;
-            }
-
-            List<AiComponentDiskCache.CachedComponent> toCache = new ArrayList<>();
-            Stream<ClassSymbol> classSymbols = semanticModel.get().moduleSymbols().stream()
-                    .filter(ClassSymbol.class::isInstance).map(ClassSymbol.class::cast);
-
-            for (var classSymbol : classSymbols.toList()) {
-                NodeKind classKind = classifyComponent(classSymbol);
-                if (classKind == null) {
-                    continue;
-                }
-                AvailableNode node = buildAvailableNode(classSymbol, module, codedataVersion, classKind);
-                toCache.add(toCachedComponent(classSymbol, node, classKind));
-                if (classKind == category) {
-                    categoryNodes.add(node);
-                }
-            }
-
-            // Persist ALL discovered components to disk (even if empty — caches "no components")
-            diskCache.save(module.org(), module.packageName(), module.version(), toCache);
+        // Use resolveAiModuleVersion for internal resolution (falls back to local distribution)
+        String aiModuleVersion = resolveAiModuleVersion(project);
+        List<Module> modules = pinUserDeclaredVersions(project, getLatestCompatibleModules(aiModuleVersion));
+        ensureKeywordsLoaded(modules);
+        getCategoryCache(category).remove(cacheKey);
+        mergeIntoCache(getCategoryCache(category), cacheKey,
+                collectComponents(project, category, aiModuleVersion, modules, true));
+        // A list built from the fallback catalog is built again once Central answers.
+        if (dependentModulesResolved) {
+            completed.add(category);
         }
+    }
 
-        mergeIntoCache(getCategoryCache(category), cacheKey, categoryNodes);
-        completed.add(category);
+    // An unscanned or unscannable module falls back to its bundled version, so cached and refreshed lists agree.
+    private static List<AvailableNode> collectComponents(Project project, NodeKind category, String aiModuleVersion,
+                                                         List<Module> modules, boolean scan) {
+        boolean hasDependenciesToml = project.currentPackage().dependenciesToml().isPresent();
+        Map<String, Module> bundledVersions = pinUserDeclaredVersions(project,
+                latestCompatibleModules(aiModuleVersion, FALLBACK_CATALOG.modules())).stream()
+                .collect(Collectors.toMap(AiUtils::moduleKey, Function.identity(), (first, second) -> first));
+        List<AvailableNode> nodes = new ArrayList<>();
+        for (Module module : modules) {
+            Module bundled = bundledVersions.getOrDefault(moduleKey(module), module);
+            componentsOf(module, category, scan, hasDependenciesToml)
+                    .or(() -> componentsOf(bundled, category, false, hasDependenciesToml))
+                    .ifPresent(nodes::addAll);
+        }
+        nodes.sort(Comparator.comparing(n -> n.codedata().module()));
+        return nodes;
+    }
+
+    private static Optional<List<AvailableNode>> componentsOf(Module module, NodeKind category, boolean scan,
+                                                              boolean hasDependenciesToml) {
+        ModuleInfo moduleInfo = new ModuleInfo(module.org(), module.name(), module.name(), module.version());
+        // Omitting the version (null) in codedata means "use latest from Central".
+        String codedataVersion = hasDependenciesToml ? module.version() : null;
+        return cachedComponents(moduleInfo)
+                .or(() -> scan && moduleMatchesCategory(module, category) ? scanAndCache(moduleInfo) : Optional.empty())
+                .map(components -> {
+                    boolean pullRequired = module.version() == null
+                            || PackageUtil.isModuleUnresolved(module.org(), module.name(), module.version());
+                    return components.stream()
+                            .filter(component -> category.name().equals(component.category()))
+                            .map(component -> reconstructFromCache(component, moduleInfo, codedataVersion,
+                                    pullRequired))
+                            .toList();
+                });
+    }
+
+    private static String moduleKey(Module module) {
+        return module.org() + ":" + module.name();
+    }
+
+    static String componentKey(String org, String name, String version) {
+        return org + ":" + name + ":" + version;
+    }
+
+    private static Optional<List<AiComponentDiskCache.CachedComponent>> cachedComponents(ModuleInfo module) {
+        return Optional.ofNullable(FALLBACK_CATALOG.components()
+                        .get(componentKey(module.org(), module.packageName(), module.version())))
+                .or(() -> diskCache.load(module.org(), module.packageName(), module.version()));
+    }
+
+    private static Optional<List<AiComponentDiskCache.CachedComponent>> scanAndCache(ModuleInfo module) {
+        Optional<List<AiComponentDiskCache.CachedComponent>> components = scanModule(module);
+        // Saves an empty list too: "no components here" is as expensive to compute as a non-empty one.
+        components.ifPresent(found -> diskCache.save(module.org(), module.packageName(), module.version(), found));
+        return components;
+    }
+
+    // Pulls the package if it is not local; empty when it cannot be resolved or compiled.
+    static Optional<List<AiComponentDiskCache.CachedComponent>> scanModule(ModuleInfo module) {
+        Optional<SemanticModel> semanticModel;
+        try {
+            semanticModel = getSemanticModel(module);
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Failed to load AI module " + module.org() + "/" + module.packageName() + ":"
+                    + module.version(), e);
+            return Optional.empty();
+        }
+        return semanticModel.map(model -> model.moduleSymbols().stream()
+                .filter(ClassSymbol.class::isInstance)
+                .map(ClassSymbol.class::cast)
+                .flatMap(classSymbol -> Optional.ofNullable(classifyComponent(classSymbol))
+                        .map(kind -> toCachedComponent(classSymbol,
+                                buildAvailableNode(classSymbol, module, module.version(), kind), kind))
+                        .stream())
+                .toList());
     }
 
     private static NodeKind classifyComponent(ClassSymbol classSymbol) {
@@ -1282,11 +1433,18 @@ public class AiUtils {
     }
 
     private static AvailableNode reconstructFromCache(AiComponentDiskCache.CachedComponent comp,
-                                                      ModuleInfo moduleInfo, String codedataVersion) {
+                                                      ModuleInfo moduleInfo, String codedataVersion,
+                                                      boolean pullRequired) {
         String icon = (comp.icon() != null && !comp.icon().isEmpty()) ? comp.icon()
                 : CommonUtils.generateIcon(moduleInfo.org(), moduleInfo.packageName(), moduleInfo.version());
-        Metadata metadata = withGroupPath(new Metadata.Builder<>(null).label(comp.label())
-                .description(comp.description()).icon(icon), comp.groupPath()).build();
+        String description = MODEL_PROVIDER_DESCRIPTIONS.getOrDefault(
+                moduleInfo.org() + "/" + moduleInfo.packageName() + ":" + comp.className(), comp.description());
+        Metadata.Builder<Object> metadataBuilder = withGroupPath(new Metadata.Builder<>(null).label(comp.label())
+                .description(description).icon(icon), comp.groupPath());
+        if (pullRequired) {
+            metadataBuilder.data(PULL_REQUIRED_KEY, true);
+        }
+        Metadata metadata = metadataBuilder.build();
         NodeKind kind = NodeKind.valueOf(comp.category());
         Codedata.Builder<Object> codedataBuilder = new Codedata.Builder<>(null).version(codedataVersion)
                 .packageName(moduleInfo.packageName()).module(moduleInfo.moduleName()).org(moduleInfo.org())
@@ -1388,10 +1546,10 @@ public class AiUtils {
 
     private static String buildLabel(String moduleName, String className) {
         if (Ai.WSO2_MODEL_PROVIDER_NAME.equals(className)) {
-            return "Default Model Provider (WSO2)";
+            return "Default Model Provider (Choreo)";
         }
         if (Ai.WSO2_EMBEDDING_PROVIDER_NAME.equals(className)) {
-            return "Default Embedding Provider (WSO2)";
+            return "Default Embedding Provider (Choreo)";
         }
 
         int lastDot = moduleName.lastIndexOf('.');
@@ -1868,6 +2026,13 @@ public class AiUtils {
                         && packageName.equals(p.currentPackage().packageName().value()));
     }
 
+    static Optional<Project> findWorkspacePackage(ModuleID module, Project project) {
+        return getProjectsForModule(module.orgName(), module.packageName(), project).stream()
+                .filter(p -> module.orgName().equals(p.currentPackage().packageOrg().value())
+                        && module.packageName().equals(p.currentPackage().packageName().value()))
+                .findFirst();
+    }
+
     private static List<Project> getProjectsForModule(String org, String packageName, Project project) {
         List<Project> projects = new ArrayList<>();
         projects.add(project);
@@ -1925,14 +2090,40 @@ public class AiUtils {
     }
 
     private static String readDisplayIcon(MethodSymbol method) {
-        for (AnnotationAttachmentSymbol annot : method.annotAttachments()) {
+        return readDisplayField(method, DISPLAY_ICON_PATH);
+    }
+
+    /**
+     * Reads a field of a symbol's {@code @display} annotation, such as {@code label} or {@code iconPath}.
+     *
+     * @return the field's value, or {@code null} when the symbol has no {@code @display} or it leaves the field
+     * blank
+     */
+    public static String readDisplayField(Annotatable symbol, String field) {
+        for (AnnotationAttachmentSymbol annot : symbol.annotAttachments()) {
             if (annot.typeDescriptor() != null && annot.typeDescriptor().nameEquals(DISPLAY_ANNOT)
                     && annot.attachmentValue().isPresent()
                     && unwrapConstant(annot.attachmentValue().get()) instanceof Map<?, ?> map) {
-                return constantString(map.get("iconPath"));
+                return constantString(map.get(field));
             }
         }
         return null;
+    }
+
+    /**
+     * The icon an MCP toolkit's class carries in {@code @display {iconPath}}, written from the icon its MCP server
+     * advertises.
+     */
+    public static Optional<String> mcpToolKitIcon(TypeSymbol typeSymbol) {
+        return asMcpToolKitClass(typeSymbol).map(classSymbol -> readDisplayField(classSymbol, DISPLAY_ICON_PATH));
+    }
+
+    /**
+     * The name an MCP toolkit's class carries in {@code @display {label}}, written from the name its MCP server
+     * gives itself.
+     */
+    public static Optional<String> mcpToolKitLabel(TypeSymbol typeSymbol) {
+        return asMcpToolKitClass(typeSymbol).map(classSymbol -> readDisplayField(classSymbol, DISPLAY_LABEL));
     }
 
     /**
@@ -2001,6 +2192,36 @@ public class AiUtils {
             return true;
         }
         return asMcpToolKitClass(typeSymbol).isPresent();
+    }
+
+    private static final Set<String> A2A_TASK_UPDATE_METHODS =
+            Set.of("working", "addArtifact", "complete", "failed", "reject", "requireInput", "requireAuth");
+    private static final Set<String> A2A_RUN_OPERATIONS = Set.of("handleSendMessage", "handleSendStreamingMessage");
+
+    public static boolean isA2aTaskUpdate(ClassSymbol classSymbol, String methodName) {
+        return isA2aClass(classSymbol, "TaskUpdater") && A2A_TASK_UPDATE_METHODS.contains(methodName);
+    }
+
+    public static boolean isA2aTaskStore(ClassSymbol classSymbol) {
+        return isA2aClass(classSymbol, "InMemoryTaskStore");
+    }
+
+    public static boolean isA2aTaskStoreType(TypeSymbol typeSymbol) {
+        return typeSymbol != null && CommonUtils.getRawType(typeSymbol) instanceof ClassSymbol classSymbol
+                && isA2aTaskStore(classSymbol);
+    }
+
+    public static boolean isA2aDefaultHandler(ClassSymbol classSymbol) {
+        return isA2aClass(classSymbol, "DefaultHandler");
+    }
+
+    public static boolean isA2aRunOperation(String methodName) {
+        return A2A_RUN_OPERATIONS.contains(methodName);
+    }
+
+    private static boolean isA2aClass(ClassSymbol classSymbol, String name) {
+        return classSymbol.nameEquals(name)
+                && classSymbol.getModule().map(module -> "a2a".equals(module.id().moduleName())).orElse(false);
     }
 
     // Module-qualified so it matches the toolkit name the trace records at dev-time (ExecuteToolSpan.addToolKitName).
@@ -2385,17 +2606,17 @@ public class AiUtils {
     public record ModelData(String name, String path, String type) {
     }
 
-    public static ModelData getModelIconUrl(SemanticModel semanticModel, ExpressionNode expression) {
+    public static ModelData getModelIconUrl(SemanticModel semanticModel, Project project, ExpressionNode expression) {
         if (expression.kind() == SyntaxKind.SIMPLE_NAME_REFERENCE) {
-            return resolveComponent(semanticModel, expression, Ai.MODEL_PROVIDER_TYPE_NAME);
+            return resolveComponent(semanticModel, project, expression, Ai.MODEL_PROVIDER_TYPE_NAME);
         }
         if (expression.kind() == SyntaxKind.FIELD_ACCESS) {
-            return getModelIconUrl(semanticModel, ((FieldAccessExpressionNode) expression).fieldName());
+            return getModelIconUrl(semanticModel, project, ((FieldAccessExpressionNode) expression).fieldName());
         }
         return new ModelData(expression.toSourceCode().strip(), null, null);
     }
 
-    public static ModelData getMemoryStoreData(SemanticModel semanticModel,
+    public static ModelData getMemoryStoreData(SemanticModel semanticModel, Project project,
                                                SeparatedNodeList<FunctionArgumentNode> arguments) {
         for (FunctionArgumentNode argument : arguments) {
             ExpressionNode expression = switch (argument.kind()) {
@@ -2404,22 +2625,20 @@ public class AiUtils {
                 default -> null;
             };
             if (expression != null && semanticModel.symbol(expression)
+                    .map(symbol -> getComponentType(semanticModel, project, symbol))
+                    .map(CommonUtils::getRawType)
                     .filter(CommonUtils::isAiMemoryStore).isPresent()) {
-                return resolveComponent(semanticModel, expression, null);
+                return resolveComponent(semanticModel, project, expression, null);
             }
         }
         return null;
     }
 
-    private static ModelData resolveComponent(SemanticModel semanticModel, ExpressionNode expression,
+    private static ModelData resolveComponent(SemanticModel semanticModel, Project project, ExpressionNode expression,
                                               String genericTypeName) {
         Symbol symbol = semanticModel.symbol(expression).orElse(null);
-        TypeSymbol typeDescriptor;
-        if (symbol instanceof VariableSymbol variable) {
-            typeDescriptor = variable.typeDescriptor();
-        } else if (symbol instanceof ClassFieldSymbol field) {
-            typeDescriptor = field.typeDescriptor();
-        } else {
+        TypeSymbol typeDescriptor = getComponentType(semanticModel, project, symbol);
+        if (typeDescriptor == null) {
             return null;
         }
         Optional<ModuleID> optId = typeDescriptor.getModule().map(ModuleSymbol::id);
@@ -2432,6 +2651,19 @@ public class AiUtils {
                 ? id.packageName() : type;
         return new ModelData(symbol.getName().orElse(""),
                 CommonUtils.generateIcon(id.orgName(), id.packageName(), id.version()), iconType);
+    }
+
+    static TypeSymbol getComponentType(SemanticModel semanticModel, Project project, Symbol symbol) {
+        if (symbol instanceof VariableSymbol variable) {
+            return CommonUtils.getConstructedType(semanticModel, getModulePart(project, variable), variable);
+        }
+        return symbol instanceof ClassFieldSymbol field ? field.typeDescriptor() : null;
+    }
+
+    private static ModulePartNode getModulePart(Project project, Symbol symbol) {
+        Document document = project == null || symbol.getLocation().isEmpty() ? null
+                : CommonUtils.getDocument(project, symbol.getLocation().get());
+        return document == null ? null : document.syntaxTree().rootNode();
     }
 
 }

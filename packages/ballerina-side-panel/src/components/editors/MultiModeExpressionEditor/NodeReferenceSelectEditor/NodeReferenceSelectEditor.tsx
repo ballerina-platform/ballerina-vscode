@@ -27,6 +27,7 @@ import {
     Item,
     SearchNodesQuery,
     SearchNodesTypeConstraint,
+    withoutDuplicateDefaultProvider,
 } from "@wso2/ballerina-core";
 import { Button, Codicon, Icon, LinkButton, ProgressRing, ThemeColors } from "@wso2/ui-toolkit";
 import { FormField } from "../../../Form/types";
@@ -84,6 +85,44 @@ const AddButtons = styled.div`
 const emptyStateKindWord = (searchNodesKind?: string): string =>
     searchNodesKind && searchNodesKind !== "NEW_CONNECTION" ? formatMethodName(searchNodesKind) : "Connection";
 
+interface ConnectionLabels {
+    createNewLabel: string;
+    emptyTitle: string;
+    emptyAction: string;
+}
+
+const resolveConnectionLabels = (
+    field: FormField,
+    searchNodesKind: string | undefined,
+    showCreateNew: boolean,
+    agentCodeData: CodeData | undefined,
+    creationCodeData: CodeData | undefined
+): ConnectionLabels => {
+    const isAgentReference = !!agentCodeData;
+    const creationName = agentCodeData?.object
+        ?? (creationCodeData?.module ? formatMethodName(creationCodeData.module.split(".").pop() ?? "") : "");
+    const qualifier = creationName ? `${creationName} ` : "";
+    const kindWord = emptyStateKindWord(searchNodesKind);
+
+    const createNewLabel = !showCreateNew
+        ? ""
+        : (field.codedata?.createNewLabel as string | undefined)
+        ?? (agentCodeData?.object
+            ? agentCodeData.object
+            : creationCodeData?.module && creationCodeData?.object
+                ? `${formatMethodName(creationCodeData.module.split(".").pop() ?? "")} ${creationCodeData.object}`
+                : formatMethodName(searchNodesKind));
+
+    const emptyTitle = (field.codedata?.emptyStateTitle as string | undefined) ?? (isAgentReference
+        ? `No ${creationName || "agent"} in this project`
+        : `No ${qualifier}${kindWord.toLowerCase()} in this project`);
+    const emptyAction = (field.codedata?.emptyStateAction as string | undefined) ?? (isAgentReference
+        ? `Create ${creationName || "Agent"}`
+        : `Create ${qualifier}${kindWord}`);
+
+    return { createNewLabel, emptyTitle, emptyAction };
+};
+
 const flattenAvailableNodes = (items: Item[] | undefined): AvailableNode[] => {
     const out: AvailableNode[] = [];
     for (const item of items ?? []) {
@@ -119,7 +158,12 @@ export const NodeReferenceSelectEditor: React.FC<NodeReferenceSelectEditorProps>
     value, field, onChange, nodeReferenceFilters,
 }) => {
     const { rpcClient } = useRpcContext();
-    const { targetLineRange, fileName, onCreateNode, onRequestCreateConnection } = useFormContext();
+    const { targetLineRange, fileName, onCreateNode, onRequestCreateConnection, form } = useFormContext();
+    // A value picked for the user is where the field starts, not an edit to it.
+    const pickDefault = (picked: string) => {
+        onChange(picked, picked.length);
+        form?.resetField?.(field.key, { defaultValue: picked, keepError: true });
+    };
     const [loadingConnectorKey, setLoadingConnectorKey] = useState<string | null>(null);
 
     const searchNodesKind = field.codedata?.searchNodesKind;
@@ -179,7 +223,7 @@ export const NodeReferenceSelectEditor: React.FC<NodeReferenceSelectEditorProps>
             setSelectItems(resolved);
             // Required fields only, and never over the static default the mount effect picks.
             if (!value && !field.optional && staticItems.length === 0 && resolved.length > 0) {
-                onChange(resolved[0].value, resolved[0].value.length);
+                pickDefault(resolved[0].value);
             }
         }).finally(() => {
             if (requestId === requestIdRef.current) setLoading(false);
@@ -198,7 +242,7 @@ export const NodeReferenceSelectEditor: React.FC<NodeReferenceSelectEditorProps>
 
     useEffect(() => {
         if (!value && staticItems.length > 0) {
-            onChange(staticItems[0].value, staticItems[0].value.length);
+            pickDefault(staticItems[0].value);
         }
     }, []);
 
@@ -262,25 +306,8 @@ export const NodeReferenceSelectEditor: React.FC<NodeReferenceSelectEditorProps>
 
     const agentCodeData = field.codedata?.data?.agent as CodeData | undefined;
     const creationCodeData = agentCodeData ?? (field.codedata?.data?.connection as CodeData | undefined);
-    const createNewLabel = !showCreateNew
-        ? ""
-        : agentCodeData?.object
-            ? agentCodeData.object
-            : creationCodeData?.module && creationCodeData?.object
-                ? `${formatMethodName(creationCodeData.module.split(".").pop() ?? "")} ${creationCodeData.object}`
-                : formatMethodName(searchNodesKind);
-
-    const creationName = agentCodeData?.object
-        ?? (creationCodeData?.module ? formatMethodName(creationCodeData.module.split(".").pop() ?? "") : "");
-    const isAgentReference = !!agentCodeData;
-    const qualifier = creationName ? `${creationName} ` : "";
-    const kindWord = emptyStateKindWord(searchNodesKind);
-    const emptyTitle = isAgentReference
-        ? `No ${creationName || "agent"} in this project`
-        : `No ${qualifier}${kindWord.toLowerCase()} in this project`;
-    const emptyAction = isAgentReference
-        ? `Create ${creationName || "Agent"}`
-        : `Create ${qualifier}${kindWord}`;
+    const { createNewLabel, emptyTitle, emptyAction } =
+        resolveConnectionLabels(field, searchNodesKind, showCreateNew, agentCodeData, creationCodeData);
     const showEmptyPrompt = showCreateNew && !loading && !field.optional && selectItems.length === 0;
 
     const handleCreateNode = () => onCreateNode(
@@ -306,7 +333,7 @@ export const NodeReferenceSelectEditor: React.FC<NodeReferenceSelectEditorProps>
             <SelectRow>
                 <NodeReferenceSelect
                     id={field.key}
-                    items={selectItems}
+                    items={withoutDuplicateDefaultProvider(selectItems, value)}
                     value={value}
                     required={!field.optional}
                     disabled={!field.editable}

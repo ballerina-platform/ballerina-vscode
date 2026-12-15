@@ -52,8 +52,11 @@ import {
     WebToolApprovalRequest,
     CompactConversationRequest,
     CompactConversationResponse,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
+    ExpressionAssistRequest,
+    ExpressionAssistResponse,
+    AbortExpressionAssistRequest,
+    FormAssistRequest,
+    FormAssistResponse,
     ClarifyAnswerRequest,
     ClarifyCancelRequest,
     RunningServiceInfo,
@@ -70,6 +73,7 @@ import {
     SkillTier,
     McpServerStatusDTO,
     SetMcpServerEnabledRequest,
+    SignInMcpServerRequest,
     AddMcpServerRequest,
     AddMcpServerResponse,
     OpenMcpConfigRequest,
@@ -86,6 +90,8 @@ import {
     SelectAttachmentFilesRequest,
     ThreadSummary,
     SwitchThreadRequest,
+    PrepareKeyedThreadRequest,
+    PrepareKeyedThreadResponse,
     DeleteThreadRequest,
     RenameThreadRequest,
     // TODO(auto-memory): temporarily disabled for this release.
@@ -167,15 +173,16 @@ export interface AIPanelAPI {
     listThreads: () => Promise<ThreadSummary[]>;
     /** False when refused — a run or checkpoint restore is in progress. */
     switchThread: (params: SwitchThreadRequest) => Promise<boolean>;
+    /** Makes the thread last used for `key` active when it is still recent, or a new thread for it. */
+    prepareKeyedThread: (params: PrepareKeyedThreadRequest) => Promise<PrepareKeyedThreadResponse>;
     deleteThread: (params: DeleteThreadRequest) => Promise<void>;
     renameThread: (params: RenameThreadRequest) => Promise<void>;
     // TODO(auto-memory): memory management temporarily disabled for this release.
     // clearMemory: (params: ClearMemoryRequest) => Promise<void>;
     // openMemoryFiles: (params: OpenMemoryRequest) => void;
-    // ==================================
-    // Prompt Enhancement
-    // ==================================
-    enhancePrompt: (params: PromptEnhancementRequest) => Promise<PromptEnhancementResponse>;
+    assistExpression: (params: ExpressionAssistRequest) => Promise<ExpressionAssistResponse>;
+    abortExpressionAssist: (params: AbortExpressionAssistRequest) => void;
+    assistForm: (params: FormAssistRequest) => Promise<FormAssistResponse>;
     promptForLogin: () => void;
     submitClarifyAnswer: (params: ClarifyAnswerRequest) => Promise<void>;
     cancelClarify: (params: ClarifyCancelRequest) => Promise<void>;
@@ -204,6 +211,7 @@ export interface AIPanelAPI {
     // ==================================
     listMcpServers: () => Promise<McpServerStatusDTO[]>;
     setMcpServerEnabled: (params: SetMcpServerEnabledRequest) => Promise<void>;
+    signInMcpServer: (params: SignInMcpServerRequest) => Promise<void>;
     openMcpConfig: (params: OpenMcpConfigRequest) => Promise<void>;
     addMcpServer: (params: AddMcpServerRequest) => Promise<AddMcpServerResponse>;
     updateMcpServer: (params: UpdateMcpServerRequest) => Promise<AddMcpServerResponse>;

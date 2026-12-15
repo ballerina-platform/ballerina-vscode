@@ -16,13 +16,15 @@
  * under the License.
  */
 
-import { AvailableNode, CodeData, GetRecordConfigResponse, GetRecordConfigRequest, LineRange, RecordTypeField, TypeField, RecordSourceGenRequest, RecordSourceGenResponse, GetRecordModelFromSourceRequest, GetRecordModelFromSourceResponse, ExpressionProperty, NodeKind, getPrimaryInputType, getSecondaryInputType, InputType } from "@wso2/ballerina-core";
-import { Dropdown, HelperPane, Typography, HelperPaneHeight, FormExpressionEditorRef, ErrorBanner, ProgressRing, ThemeColors } from "@wso2/ui-toolkit";
+import { AvailableNode, CodeData, GetRecordConfigResponse, GetRecordConfigRequest, LineRange, RecordTypeField, TypeField, RecordSourceGenRequest, RecordSourceGenResponse, GetRecordModelFromSourceRequest, GetRecordModelFromSourceResponse, ExpressionProperty, NodeKind, getPrimaryInputType, getSecondaryInputType, InputType, Imports } from "@wso2/ballerina-core";
+import { Dropdown, HelperPane, Typography, HelperPaneHeight, FormExpressionEditorRef, ErrorBanner, ProgressRing, ThemeColors, Icon, Tooltip } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
-import { useEffect, useMemo, useReducer, useRef, useState, RefObject } from "react";
+import { useContext, useEffect, useMemo, useReducer, useRef, useState, RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { RecordConfigView } from "./RecordConfigView";
-import { ChipExpressionEditorComponent, Context as FormContext, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RecordConfigExpressionEditorConfig, ExpandedEditor, InputMode, ModeToggle } from "@wso2/ballerina-side-panel";
+import { ChipExpressionEditorComponent, Context as FormContext, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RecordConfigExpressionEditorConfig, ExpandedEditor, InputMode, DialogFieldAssist, FieldAssistContext, ModeToggle } from "@wso2/ballerina-side-panel";
+import { CloseButton, ModalHeaderSlot } from "../../../../components/Modal";
 import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs } from "../Components/RecordFormView";
 import { RecordFormSkeleton } from "../../../../components/Skeletons";
 import { ConfigurableLine } from "../Components/RecordFormView/ConfigurableLine";
@@ -64,7 +66,7 @@ import { ChipExpressionEditorDefaultConfiguration } from "@wso2/ballerina-side-p
 type ConfigureRecordPageProps = {
     fileName: string;
     targetLineRange?: LineRange;
-    onChange: (value: string, isRecordConfigureChange: boolean) => void;
+    onChange: (value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => void;
     currentValue: string;
     recordTypeField: RecordTypeField;
     onClose: () => void;
@@ -177,6 +179,33 @@ export const ExpressionEditorDocumentation = styled.div({
         marginBottom: '4px'
     }
 });
+
+// In a dialog whose header can hold it, the field Copilot button moves there, as in the expanded editor.
+function HeaderAssist({ children }: { children: React.ReactNode }) {
+    const slot = useContext(ModalHeaderSlot);
+    const assist = useContext(FieldAssistContext);
+    if (!slot || !assist) {
+        return <>{children}</>;
+    }
+    return (
+        <>
+            {createPortal(
+                <Tooltip content="Fill this field with Copilot" position="bottom">
+                    <CloseButton
+                        appearance="icon"
+                        aria-label="Fill this field with Copilot"
+                        aria-pressed={assist.isOpen}
+                        onClick={() => assist.open()}
+                    >
+                        <Icon name="bi-ai-chat" sx={{ fontSize: "16px", width: "16px" }} />
+                    </CloseButton>
+                </Tooltip>,
+                slot
+            )}
+            <FieldAssistContext.Provider value={undefined}>{children}</FieldAssistContext.Provider>
+        </>
+    );
+}
 
 export const RightColumnHeader = styled.div({
     display: 'flex',
@@ -345,7 +374,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [selectedMemberName, setSelectedMemberName] = useState<string>("");
     const firstRender = useRef<boolean>(true);
     const initialMountRef = useRef<boolean>(true);
+    // The value generated when the page opens on an empty field; the field starts from it rather than counting it as an edit.
+    const startValueRef = useRef<string>();
     const onChangeRef = useRef(onChange);
+    // Imports a Copilot value needs, handed to the form with that value.
+    const assistImports = useRef<Imports>();
     const sourceCode = useRef<string>(currentValue);
     // Loading from the start: the record is fetched as the modal opens, and the form shows a skeleton until then.
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -570,7 +603,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
             return;
         }
 
-        onChangeRef.current(localExpressionValue, true);
+        onChangeRef.current(localExpressionValue, true, localExpressionValue !== startValueRef.current, assistImports.current);
+        assistImports.current = undefined;
         deliveredRevisionRef.current = Math.max(deliveredRevisionRef.current, revisionOfLocalValueRef.current);
     }, [localExpressionValue]);
 
@@ -722,7 +756,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                 recordModelRef.current = newModel;
 
                 autoSelectFirstRecord(newModel);
-                await handleModelChange(newModel);
+                await handleModelChange(newModel, true);
             }
         } catch (error) {
             setHasTooManyFieldsError(false);
@@ -838,7 +872,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         void sendUnsentFormEditRef.current();
     }, []);
 
-    const handleModelChange = async (updatedModel: TypeField[]) => {
+    const handleModelChange = async (updatedModel: TypeField[], isStartValue = false) => {
         const requestId = ++modelChangeRequestIdRef.current;
         // The edits this source covers: an edit made while it is generated is not among them.
         const revision = editRevisionRef.current;
@@ -861,6 +895,9 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         if (recordSourceResponse.recordValue !== undefined) {
             const content = recordSourceResponse.recordValue;
             sourceCode.current = content;
+            if (isStartValue) {
+                startValueRef.current = content;
+            }
             // Update local expression value (which updates the ExpressionEditor on the right)
             // Also update latestExpressionToSyncRef to prevent outdated syncs
             latestExpressionToSyncRef.current = content;
@@ -1388,6 +1425,18 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         }
         : undefined;
 
+    // A Copilot value lands in the expression editor, which then selects the type and fields it sets.
+    const applyAssistValue = (expression: string, imports?: Imports) => {
+        assistImports.current = imports;
+        // As code typed here does, it replaces what the code view shows and every edit made in the form.
+        setCodeDraft(null);
+        modelChangeRequestIdRef.current++;
+        debouncedFormValueChange.cancel();
+        revisionOfLocalValueRef.current = editRevisionRef.current;
+        setLocalExpressionValue(expression);
+        fetchDiagnostics(expression);
+    };
+
     return (
         <>
             <HelperPane.Body sx={{ zIndex: 2001 }} >
@@ -1517,24 +1566,35 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                         minHeight: 0,
                                         gap: '8px'
                                     }}>
-                                        <ChipExpressionEditorComponent
-                                            completions={formContext.expressionEditor.completions}
-                                            onChange={handleExpressionChange}
-                                            value={codeViewValue}
-                                            fileName={fileName}
-                                            targetLineRange={targetLineRange}
-                                            extractArgsFromFunction={wrappedExtractArgsFromFunction}
-                                            getHelperPane={wrappedGetHelperPane}
-                                            sx={{
-                                                height: "100%",
-                                                minHeight: 0,
-                                                flex: 1
-                                            }}
-                                            configuration={new RecordConfigExpressionEditorConfig()}
-                                            isExpandedVersion={false}
-                                            hideFxButton={true}
-                                            containerRef={modalContainerRef}
-                                        />
+                                        <DialogFieldAssist
+                                            field={field}
+                                            value={localExpressionValue}
+                                            expressionEditor={formContext.expressionEditor}
+                                            errors={formDiagnostics.map((diagnostic: any) => diagnostic.message)}
+                                            onApply={applyAssistValue}
+                                        >
+                                            <HeaderAssist>
+                                                <ChipExpressionEditorComponent
+                                                    completions={formContext.expressionEditor.completions}
+                                                    onChange={handleExpressionChange}
+                                                    value={codeViewValue}
+                                                    fileName={fileName}
+                                                    targetLineRange={targetLineRange}
+                                                    extractArgsFromFunction={wrappedExtractArgsFromFunction}
+                                                    getHelperPane={wrappedGetHelperPane}
+                                                    sx={{
+                                                        height: "100%",
+                                                        // The Copilot thread opens below it; the value stays readable above.
+                                                        minHeight: "120px",
+                                                        flex: 1
+                                                    }}
+                                                    configuration={new RecordConfigExpressionEditorConfig()}
+                                                    isExpandedVersion={false}
+                                                    hideFxButton={true}
+                                                    containerRef={modalContainerRef}
+                                                />
+                                            </HeaderAssist>
+                                        </DialogFieldAssist>
                                         {activeConfigurables.length > 0 && (
                                             <ConfigurablesBox data-testid="record-code-configurables">
                                                 <ConfigurablesTitle>Configurables</ConfigurablesTitle>

@@ -24,6 +24,7 @@ import { Button, Icon, Item, Menu, MenuItem, Tooltip } from "@wso2/ui-toolkit";
 import { FlowNode } from "../../../utils/types";
 import { MoreVertIcon } from "../../../resources";
 import { useDiagramContext } from "../../DiagramContext";
+import { getNodeChartColor } from "../../NodeIcon";
 import { BreakpointMenu } from "../../BreakNodeMenu/BreakNodeMenu";
 import { DiagnosticsPopUp } from "../../DiagnosticsPopUp";
 import {
@@ -343,6 +344,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
     const sourceBoxY = svgMidY - SOURCE_BOX_SIZE / 2;
     const lineX1 = sourceBoxX + SOURCE_BOX_SIZE;
     const arrowColor = isHovered && !readOnly ? NODE_BORDER_SELECTED_COLOR : NODE_TEXT_COLOR;
+    const sourceBoxColor = isHovered && !readOnly ? NODE_BORDER_SELECTED_COLOR : NODE_BORDER_COLOR;
 
     const selectNode = () => {
         onClick && onClick(model.node);
@@ -437,7 +439,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
                     height={SOURCE_BOX_SIZE}
                     rx={12}
                     fill={NODE_BG_COLOR}
-                    stroke={arrowColor}
+                    stroke={sourceBoxColor}
                     strokeWidth={SOURCE_BOX_STROKE_WIDTH}
                 />
                 <foreignObject x={sourceBoxX} y={sourceBoxY} width={SOURCE_BOX_SIZE} height={SOURCE_BOX_SIZE}>
@@ -450,7 +452,10 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
                             justifyContent: "center",
                         }}
                     >
-                        <Icon name={sourceIconName} sx={{ width: 24, height: 24, fontSize: 24 }} />
+                        <Icon
+                            name={sourceIconName}
+                            sx={{ width: 24, height: 24, fontSize: 24, color: sourceName && !isHumanTask ? getNodeChartColor("DURABLE_AGENT_RUN") : undefined }}
+                        />
                     </div>
                 </foreignObject>
                 {sourceName && (

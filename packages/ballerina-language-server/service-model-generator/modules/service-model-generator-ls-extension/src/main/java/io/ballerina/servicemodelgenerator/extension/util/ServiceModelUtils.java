@@ -40,6 +40,7 @@ import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.modelgenerator.commons.ServiceDeclaration;
 import io.ballerina.modelgenerator.commons.ServiceTypeFunction;
 import io.ballerina.projects.Project;
+import io.ballerina.servicemodelgenerator.extension.connector.TriggerPropertiesRegistry;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.Function;
 import io.ballerina.servicemodelgenerator.extension.model.FunctionReturnType;
@@ -51,6 +52,7 @@ import io.ballerina.servicemodelgenerator.extension.model.PropertyTypeMemberInfo
 import io.ballerina.servicemodelgenerator.extension.model.Service;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceInitModel;
 import io.ballerina.servicemodelgenerator.extension.model.ServiceMetadata;
+import io.ballerina.servicemodelgenerator.extension.model.TriggerProperty;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
 import io.ballerina.servicemodelgenerator.extension.model.context.ModelFromSourceContext;
 
@@ -714,7 +716,10 @@ public class ServiceModelUtils {
         String serviceType = getServiceTypeIdentifier(context.serviceType());
 
         String protocol = getProtocol(context.moduleName());
-        String name = protocol.toUpperCase(Locale.ROOT) + SPACE + TYPE_SERVICE;
+        String label = TriggerPropertiesRegistry.getInstance().forModule(context.orgName(), context.moduleName())
+                .map(TriggerProperty::triggerName)
+                .orElse(protocol.toUpperCase(Locale.ROOT));
+        String name = label.endsWith(TYPE_SERVICE) ? label : label + SPACE + TYPE_SERVICE;
 
         Map<String, Value> properties = new LinkedHashMap<>();
         List<Function> functionsInSource = extractFunctionsFromSource(serviceNode);

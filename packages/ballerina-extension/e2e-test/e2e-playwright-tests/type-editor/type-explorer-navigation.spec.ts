@@ -20,7 +20,7 @@ import { expect, test } from '@playwright/test';
 import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME, getWebview, initTest, logStep, page, verifyGeneratedSource } from '../utils/helpers';
 import { waitForBISidebarTreeView } from '../utils/helpers/sidebar';
 import { ProjectExplorer } from '../utils/pages';
-import { TypeEditorUtils } from './TypeEditorUtils';
+import { TYPE_INPUT_CLICK, TypeEditorUtils } from './TypeEditorUtils';
 import path from 'path';
 
 /**
@@ -120,7 +120,8 @@ export default function createTests() {
             await expect(identifierFields).toHaveCount(priorFieldCount + 1, { timeout: 5000 });
             await typeUtils.fillIdentifierField(priorFieldCount, 'customer');
             const typeField = artifactWebView.locator('[data-testid="type-field"]').last();
-            await typeField.dblclick();
+            // Near the input's left edge: on hover the {} record toggle takes the field's centre.
+            await typeField.locator('input').dblclick({ position: TYPE_INPUT_CLICK });
 
             logStep('Clicking "Create New Type" in the helper panel');
             const createNewTypeBtn = artifactWebView.getByRole('button', { name: 'Create New Type' });
@@ -143,7 +144,7 @@ export default function createTests() {
             await expect(fieldTypeInput).toHaveValue(addressName, { timeout: 15000 });
 
             logStep('Reopening the helper panel and selecting the created type');
-            await typeField.dblclick();
+            await typeField.locator('input').dblclick({ position: TYPE_INPUT_CLICK });
             // Click only within the overlay — a bare getByText would hit the
             // Address node already rendered in the diagram behind the panel.
             const addressOption = artifactWebView.locator('.unq-modal-overlay').getByText(addressName, { exact: true }).first();

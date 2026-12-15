@@ -26,14 +26,14 @@ import { WebViewOptions, getComposerWebViewOptions, getLibraryWebViewContent } f
 import { extension } from "../../BalExtensionContext";
 import { StateMachine, undoRedoManager, updateView } from "../../stateMachine";
 import { BallerinaUpdateOutcome, LANGUAGE } from "../../core";
-import { MACHINE_VIEW, isPathInside, getIntegrationCreationCopy } from "@wso2/ballerina-core";
+import { MACHINE_VIEW, isPathInside, getIntegrationCreationCopy, ProductMode } from "@wso2/ballerina-core";
 import { refreshDataMapper } from "../../rpc-managers/data-mapper/utils";
 import { AiPanelWebview } from "../ai-panel/webview";
 import { approvalViewManager } from "../../features/ai/state/ApprovalViewManager";
 import { agentStatusManager } from "../../features/ai/state/AgentStatusManager";
 import { StateMachinePopup } from "../../stateMachinePopup";
 import { clearFormState } from "../../rpc-managers/bi-diagram/form-state";
-import { isInWI } from "../../utils/config";
+import { getProductMode, isInWI } from "../../utils/config";
 import { chatStateStorage } from "../ai-panel/chatStateStorage";
 import { isAiTouchedFile } from "../../rpc-managers/diagram-validity";
 import { setCompanionVisualizer } from "../ai-panel/activeFileContext";
@@ -58,8 +58,8 @@ function toInlineJson(value: unknown): string {
 }
 
 /** Linked from a failed dependency update. */
-const TROUBLESHOOTING_DOCS_URL = "https://wso2.com/integration-platform/docs/develop/troubleshooting/ide-troubleshooting";
-const MOVING_TO_2201_14_DOCS_URL = "https://wso2.com/integration-platform/docs/integrator/editor/editor-troubleshooting/moving-to-ballerina-2201-14";
+const TROUBLESHOOTING_DOCS_URL = "https://choreolabs.com/integration-platform/docs/develop/troubleshooting/ide-troubleshooting";
+const MOVING_TO_2201_14_DOCS_URL = "https://choreolabs.com/integration-platform/docs/integrator/editor/editor-troubleshooting/moving-to-ballerina-2201-14";
 /** Where each blocked screen sends users who want to stay on an earlier version. */
 const EARLIER_BALLERINA_DOCS_URL = `${MOVING_TO_2201_14_DOCS_URL}#keep-your-current-ballerina-version`;
 const EARLIER_DEPENDENCIES_DOCS_URL = `${MOVING_TO_2201_14_DOCS_URL}#keep-the-current-dependencies`;
@@ -91,7 +91,8 @@ export class VisualizerWebview {
     public static currentPanel: VisualizerWebview | undefined;
     public static readonly viewType = "ballerina.visualizer";
     public static readonly ballerinaTitle = "Ballerina Visualizer";
-    public static readonly biTitle = "WSO2 Integrator";
+    public static readonly biTitle = "Choreo Integrator";
+    public static readonly agentBuilderTitle = "Choreo Agent Builder";
     /** Set when the JRE is too old to start the server; the panel then explains why. */
     public static jdkIncompatibility: JdkIncompatibilityInfo | undefined;
     /** Set while a Dependencies.toml of the open project predates Java 25; the panel then offers the update. */
@@ -155,6 +156,9 @@ export class VisualizerWebview {
         }, 500);
 
         vscode.workspace.onDidChangeTextDocument(async (document) => {
+            // Read before awaiting the save: by then an edit the extension applied has finished and set ready mode.
+            const state = StateMachine.state();
+            const machineReady = typeof state === 'object' && 'viewActive' in state && state.viewActive === "viewReady";
             // A Copilot generation's own live edits already save themselves (persistLiveEdit ->
             // addToIntegration does workspace.applyEdit + saveAll) and shouldn't reset the
             // diagram's undo/redo history on every edit — only genuine, concurrent user edits
@@ -176,8 +180,6 @@ export class VisualizerWebview {
                 undoRedoManager.reset();
             }
 
-            const state = StateMachine.state();
-            const machineReady = typeof state === 'object' && 'viewActive' in state && state.viewActive === "viewReady";
             if (document?.contentChanges.length === 0 || !machineReady) { return; }
 
             const balFileModified = document?.document.languageId === LANGUAGE.BALLERINA;
@@ -253,6 +255,9 @@ export class VisualizerWebview {
     }
 
     public static get webviewTitle(): string {
+        if (getProductMode() === ProductMode.AGENT_BUILDER) {
+            return VisualizerWebview.agentBuilderTitle;
+        }
         const biExtension = isInWI() || vscode.extensions.getExtension('wso2.ballerina-integrator');
         return biExtension ? VisualizerWebview.biTitle : VisualizerWebview.ballerinaTitle;
     }
@@ -381,7 +386,7 @@ export class VisualizerWebview {
         const startupProgress = getStartupIntegrationProgress(
             StateMachine.context().workspacePath || StateMachine.context().projectPath
         );
-        const productTitle = biExtension ? VisualizerWebview.biTitle : VisualizerWebview.ballerinaTitle;
+        const productTitle = VisualizerWebview.webviewTitle;
         const creationCopy = startupProgress && getIntegrationCreationCopy(startupProgress);
         const title = creationCopy ? escapeHtml(creationCopy.title) : productTitle;
         const subtitle = creationCopy

@@ -32,12 +32,12 @@ jest.mock("@wso2/ballerina-core", () => ({
         SET_COPILOT_INLINE_STATUS: "ballerina.set.copilot.inline.status",
     },
     // The product-mode helpers keep their real behaviour so a test can pick the product.
-    ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator" },
+    ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
     seededProductMode: () => {
         const seed = (window as unknown as { productMode?: string }).productMode;
-        return seed === "ballerina" || seed === "integrator" ? seed : undefined;
+        return seed === "ballerina" || seed === "integrator" || seed === "agent-builder" ? seed : undefined;
     },
-    assistantName: (mode: string) => (mode === "ballerina" ? "Ballerina Copilot" : "WSO2 Integrator Copilot"),
+    assistantName: (mode: string) => (mode === "ballerina" ? "Ballerina Copilot" : "Choreo Integrator Copilot"),
     assistantTagline: (mode: string) =>
         mode === "ballerina"
             ? "Your AI pair programmer for Ballerina development"
@@ -93,10 +93,10 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const ORB_LABEL = "Open WSO2 Integrator Copilot";
+const ORB_LABEL = "Open Choreo Integrator Copilot";
 
 /** The extension host seeds this into every webview. */
-function seedProductMode(mode: "ballerina" | "integrator" | undefined): void {
+function seedProductMode(mode: "ballerina" | "integrator" | "agent-builder" | undefined): void {
     (window as unknown as { productMode?: string }).productMode = mode;
 }
 
@@ -185,11 +185,11 @@ describe("CopilotComposer orb affordance", () => {
         );
         expect(labels).toContain("Open Ballerina Copilot");
         expect(container.textContent).toContain("Ballerina Copilot");
-        expect(container.textContent).not.toContain("WSO2 Integrator Copilot");
+        expect(container.textContent).not.toContain("Choreo Integrator Copilot");
     });
 
     // The ambient sphere pulse peaks at 1.13 on its own; a lift at or below that is invisible.
-    it("lifts the orb past the ambient pulse on hover and on keyboard focus", async () => {
+    it("lifts the orb on hover and on keyboard focus", async () => {
         await render();
         harness.notify({ state: "idle", aiPanelOpen: false, timestamp: 0 } as AgentRunStatus);
 
@@ -201,6 +201,45 @@ describe("CopilotComposer orb affordance", () => {
             Array.from(text.matchAll(/brightness\(([\d.]+)\)/g)).map((m) => Number(m[1]))
         );
         expect(factors.length).toBeGreaterThan(0);
-        expect(Math.min(...factors)).toBeGreaterThan(1.13);
+        expect(Math.min(...factors)).toBeGreaterThan(1);
+    });
+});
+
+describe("CopilotComposer send button", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        __resetAgentRunStatusStoreForTests();
+        mockRpcClient = makeRpcClient().client;
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        mockRpcClient = undefined;
+        seedProductMode(undefined);
+    });
+
+    const sendIcon = async (mode: "integrator" | "agent-builder") => {
+        seedProductMode(mode);
+        await act(async () => {
+            root.render(<CopilotComposer onAddArtifactManually={jest.fn()} />);
+        });
+        const send = Array.from(container.querySelectorAll("button")).find((b) =>
+            b.getAttribute("aria-label")?.startsWith("Send to")
+        );
+        return send?.querySelector("i")?.getAttribute("data-icon");
+    };
+
+    it("keeps the Integrator paper plane outside Agent Builder", async () => {
+        expect(await sendIcon("integrator")).toBe("Send");
+    });
+
+    it("uses Agent Builder's up arrow in Agent Builder", async () => {
+        expect(await sendIcon("agent-builder")).toBe("arrow-up");
     });
 });

@@ -21,6 +21,8 @@ import { LinePosition } from "../../interfaces/common";
 import {
     BIAvailableNodesRequest,
     BIAvailableNodesResponse,
+    BILibraryActionsRequest,
+    BILibraryActionsResponse,
     BIFlowModelResponse,
     BINodeTemplateRequest,
     BINodeTemplateResponse,
@@ -33,6 +35,8 @@ import {
     ConfigVariableResponse,
     SignatureHelpRequest,
     SignatureHelpResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     VisibleTypesRequest,
@@ -137,6 +141,12 @@ import {
     EndOfFileRequest,
     RecordsInWorkspaceMentions,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    FoundryImageResponse,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
+    AgentCoreImageResponse,
     DevantMetadata,
     WorkspaceDevantMetadata,
     GeneratedClientSaveResponse,
@@ -148,7 +158,9 @@ import {
     ValidateProjectFormResponse,
     SuggestedProjectDefaultsResponse,
     UpdateProjectTitleRequest,
-    UpdatePackageTitleRequest
+    UpdatePackageTitleRequest,
+    DeclarationReferencesRequest,
+    DeclarationReferencesResponse
 } from "./interfaces";
 
 export interface BIDiagramAPI {
@@ -165,6 +177,7 @@ export interface BIDiagramAPI {
     getAvailableVectorKnowledgeBases: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;
     getAvailableDataLoaders: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;
     getAvailableChunkers: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;
+    getLibraryActions: (params: BILibraryActionsRequest) => Promise<BILibraryActionsResponse>;
     getEnclosedFunction: (params: BIGetEnclosedFunctionRequest) => Promise<BIGetEnclosedFunctionResponse>;
     getNodeTemplate: (params: BINodeTemplateRequest) => Promise<BINodeTemplateResponse>;
     getAiSuggestions: (params: BIAiSuggestionsRequest) => Promise<BIAiSuggestionsResponse>;
@@ -179,7 +192,9 @@ export interface BIDiagramAPI {
     createComponent: (params: ComponentRequest) => Promise<CreateComponentResponse>;
     handleReadmeContent: (params: ReadmeContentRequest) => Promise<ReadmeContentResponse>;
     getVisibleVariableTypes: (params: BIGetVisibleVariableTypesRequest) => Promise<BIGetVisibleVariableTypesResponse>;
+    getTypeShape: (params: BIGetTypeShapeRequest) => Promise<BIGetTypeShapeResponse>;
     getExpressionCompletions: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
+    getExpressionCompletionsNow: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
     getDataMapperCompletions: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
     getConfigVariablesV2: (params: ConfigVariableRequest) => Promise<ConfigVariableResponse>;
     updateConfigVariablesV2: (params: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>;
@@ -196,6 +211,10 @@ export interface BIDiagramAPI {
     cleanupAgentChatServices: () => Promise<boolean>;
     getSignatureHelp: (params: SignatureHelpRequest) => Promise<SignatureHelpResponse>;
     buildProject: (mode: BuildMode) => void;
+    getFoundryImage: (params: FoundryImageRequest) => Promise<FoundryImageResponse>;
+    buildFoundryImage: (params: FoundryBuildRequest) => Promise<void>;
+    getAgentCoreImage: (params: AgentCoreImageRequest) => Promise<AgentCoreImageResponse>;
+    buildAgentCoreImage: (params: AgentCoreBuildRequest) => Promise<void>;
     runProject: () => void;
     getVisibleTypes: (params: VisibleTypesRequest) => Promise<VisibleTypesResponse>;
     addBreakpointToSource: (params: BreakpointRequest) => void;
@@ -249,4 +268,5 @@ export interface BIDiagramAPI {
     OpenConfigTomlRequest: (params: OpenConfigTomlRequest) => Promise<void>;
     updateProjectTitle: (params: UpdateProjectTitleRequest) => Promise<void>;
     updatePackageTitle: (params: UpdatePackageTitleRequest) => Promise<void>;
+    getDeclarationReferences: (params: DeclarationReferencesRequest) => Promise<DeclarationReferencesResponse>;
 }

@@ -288,7 +288,7 @@
             "placeholder": "[]",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": true,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -326,7 +326,7 @@
             "placeholder": "\"INFER_TOOL_COUNT\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -354,7 +354,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -415,7 +415,7 @@
             "placeholder": "\"NO_FILTER\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -443,7 +443,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -962,7 +962,7 @@
             "placeholder": "[]",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": true,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -1000,7 +1000,7 @@
             "placeholder": "\"INFER_TOOL_COUNT\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -1028,7 +1028,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -1065,7 +1065,7 @@
             "placeholder": "\"NO_FILTER\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -1093,7 +1093,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -1248,38 +1248,29 @@
               "offset": 71
             }
           },
-          "sourceCode": "final ai:InMemoryShortTermMemoryStore chatMemoryStore = check new (20);"
+          "sourceCode": "final ai:InMemoryShortTermMemoryStore chatMemoryStore = check new (20);",
+          "data": {
+            "summary": true
+          }
         },
         "returning": false,
         "properties": {
-          "size": {
+          "scope": {
             "metadata": {
-              "label": "Size",
-              "description": "The maximum capacity for stored messages"
+              "label": "Connection Scope",
+              "description": "Scope of the connection, Global or Local"
             },
             "types": [
               {
-                "fieldType": "NUMBER",
-                "ballerinaType": "int",
+                "fieldType": "ENUM",
                 "selected": true
-              },
-              {
-                "fieldType": "EXPRESSION",
-                "ballerinaType": "int",
-                "selected": false
               }
             ],
-            "value": "20",
-            "placeholder": "0",
-            "optional": true,
+            "value": "Global",
+            "optional": false,
             "editable": true,
-            "advanced": false,
-            "hidden": false,
-            "codedata": {
-              "kind": "DEFAULTABLE",
-              "originalName": "size"
-            },
-            "defaultValue": "10"
+            "advanced": true,
+            "hidden": true
           },
           "checkError": {
             "metadata": {
@@ -1295,23 +1286,6 @@
             "value": true,
             "optional": false,
             "editable": false,
-            "advanced": true,
-            "hidden": true
-          },
-          "scope": {
-            "metadata": {
-              "label": "Connection Scope",
-              "description": "Scope of the connection, Global or Local"
-            },
-            "types": [
-              {
-                "fieldType": "ENUM",
-                "selected": true
-              }
-            ],
-            "value": "Global",
-            "optional": false,
-            "editable": true,
             "advanced": true,
             "hidden": true
           },

@@ -70,7 +70,7 @@ describe("durable agent run kinds in a caller's flow", () => {
     it("sizes and places run and runWithId boxes alike", () => {
         const layouts = RUN_KINDS.map(({ kind, symbol }) => {
             const node = callBox("call", kind, symbol);
-            visit(new SizingVisitor(true), "endVisit", kind, node);
+            visit(new SizingVisitor(undefined, true), "endVisit", kind, node);
             visit(new PositionVisitor(), "beginVisit", kind, node);
             return node.viewState;
         });

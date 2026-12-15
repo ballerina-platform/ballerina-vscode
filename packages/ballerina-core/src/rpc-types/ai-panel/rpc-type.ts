@@ -54,8 +54,11 @@ import {
     WebToolApprovalRequest,
     CompactConversationRequest,
     CompactConversationResponse,
-    PromptEnhancementRequest,
-    PromptEnhancementResponse,
+    ExpressionAssistRequest,
+    ExpressionAssistResponse,
+    AbortExpressionAssistRequest,
+    FormAssistRequest,
+    FormAssistResponse,
     ClarifyAnswerRequest,
     ClarifyCancelRequest,
     RunningServiceInfo,
@@ -69,6 +72,7 @@ import {
     SkillEnableCancelRequest,
     McpServerStatusDTO,
     SetMcpServerEnabledRequest,
+    SignInMcpServerRequest,
     AddMcpServerRequest,
     AddMcpServerResponse,
     OpenMcpConfigRequest,
@@ -87,6 +91,8 @@ import {
     ParseSkillFileResponse,
     ThreadSummary,
     SwitchThreadRequest,
+    PrepareKeyedThreadRequest,
+    PrepareKeyedThreadResponse,
     DeleteThreadRequest,
     RenameThreadRequest,
     // TODO(auto-memory): temporarily disabled for this release.
@@ -151,7 +157,9 @@ export const approveWebTool: RequestType<WebToolApprovalRequest, void> = { metho
 export const declineWebTool: RequestType<WebToolApprovalRequest, void> = { method: `${_preFix}/declineWebTool` };
 export const compactConversation: RequestType<CompactConversationRequest, CompactConversationResponse> = { method: `${_preFix}/compactConversation` };
 export const getShowContextUsage: RequestType<void, boolean> = { method: `${_preFix}/getShowContextUsage` };
-export const enhancePrompt: RequestType<PromptEnhancementRequest, PromptEnhancementResponse> = { method: `${_preFix}/enhancePrompt` };
+export const assistExpression: RequestType<ExpressionAssistRequest, ExpressionAssistResponse> = { method: `${_preFix}/assistExpression` };
+export const abortExpressionAssist: NotificationType<AbortExpressionAssistRequest> = { method: `${_preFix}/abortExpressionAssist` };
+export const assistForm: RequestType<FormAssistRequest, FormAssistResponse> = { method: `${_preFix}/assistForm` };
 export const promptForLogin: NotificationType<void> = { method: `${_preFix}/promptForLogin` };
 export const submitClarifyAnswer: RequestType<ClarifyAnswerRequest, void> = { method: `${_preFix}/submitClarifyAnswer` };
 export const cancelClarify: RequestType<ClarifyCancelRequest, void> = { method: `${_preFix}/cancelClarify` };
@@ -169,6 +177,7 @@ export const cancelSkillEnable: RequestType<SkillEnableCancelRequest, void> = { 
 export const parseSkillFile: RequestType<ParseSkillFileRequest, ParseSkillFileResponse> = { method: `${_preFix}/parseSkillFile` };
 export const listMcpServers: RequestType<void, McpServerStatusDTO[]> = { method: `${_preFix}/listMcpServers` };
 export const setMcpServerEnabled: RequestType<SetMcpServerEnabledRequest, void> = { method: `${_preFix}/setMcpServerEnabled` };
+export const signInMcpServer: RequestType<SignInMcpServerRequest, void> = { method: `${_preFix}/signInMcpServer` };
 export const openMcpConfig: RequestType<OpenMcpConfigRequest, void> = { method: `${_preFix}/openMcpConfig` };
 export const addMcpServer: RequestType<AddMcpServerRequest, AddMcpServerResponse> = { method: `${_preFix}/addMcpServer` };
 export const updateMcpServer: RequestType<UpdateMcpServerRequest, AddMcpServerResponse> = { method: `${_preFix}/updateMcpServer` };
@@ -189,6 +198,7 @@ export const openOrCreateAgentsMd: RequestType<void, void> = { method: `${_preFi
 export const agentsMdFileInfoChanged: NotificationType<AgentsMdFileInfoDTO> = { method: `${_preFix}/agentsMdFileInfoChanged` };
 export const listThreads: RequestType<void, ThreadSummary[]> = { method: `${_preFix}/listThreads` };
 export const switchThread: RequestType<SwitchThreadRequest, void> = { method: `${_preFix}/switchThread` };
+export const prepareKeyedThread: RequestType<PrepareKeyedThreadRequest, PrepareKeyedThreadResponse> = { method: `${_preFix}/prepareKeyedThread` };
 export const deleteThread: RequestType<DeleteThreadRequest, void> = { method: `${_preFix}/deleteThread` };
 export const renameThread: RequestType<RenameThreadRequest, void> = { method: `${_preFix}/renameThread` };
 // TODO(auto-memory): temporarily disabled for this release.

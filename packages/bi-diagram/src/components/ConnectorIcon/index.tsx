@@ -19,7 +19,7 @@
 import React, { CSSProperties } from "react";
 import { Icon, getAIModuleIcon, AI_MODULE_TYPES } from "@wso2/ui-toolkit";
 import { ApiIcon } from "../../resources";
-import { CodeData, isAgentCallNode } from "@wso2/ballerina-core";
+import { ChoreoIcon, CodeData, isAgentCallNode, resolveBrandIconFromUrl, resolveModuleFromIconUrl, VOICE_AGENT_MODULE } from "@wso2/ballerina-core";
 import { isWso2Module } from "../AIModelIcon";
 
 interface ConnectorIconProps {
@@ -55,12 +55,27 @@ export function ConnectorIcon(props: ConnectorIconProps): React.ReactElement {
 
     // use custom icon for wso2 module
     if (codedata && isWso2Module(codedata) || url?.includes("wso2_icon")) {
-        return <Icon name="bi-wso2" className={className} sx={{ width: 24, height: 24, fontSize: 24, ...style }} />;
+        return <ChoreoIcon className={className} style={style} />;
     }
 
     // use custom icon for ai agent calls
     if ((url?.includes("ballerinax_ai_") || url?.includes("ballerina_ai")) && codedata && isAgentCallNode(codedata.node)) {
         return <Icon name="bi-ai-agent" className={className} sx={{ width: 24, height: 24, fontSize: 24, ...style }} />;
+    }
+
+    // The Choreo integration package also ships the Choreo Cloud knowledge base, which keeps its Central
+    // image rather than taking the voice service's brand glyph.
+    const brand = resolveModuleFromIconUrl(url) === VOICE_AGENT_MODULE ? undefined : resolveBrandIconFromUrl(url);
+    if (brand) {
+        const color = brand.color ? { color: brand.color } : {};
+        return (
+            <Icon
+                name={brand.glyph}
+                className={className}
+                sx={{ width: 24, height: 24, fontSize: 24, ...color, ...style }}
+                iconSx={{ fontSize: 24, ...color }}
+            />
+        );
     }
 
     if (url && isValidUrl(url) && !imageError) {

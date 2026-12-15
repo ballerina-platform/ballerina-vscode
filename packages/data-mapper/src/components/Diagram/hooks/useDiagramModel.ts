@@ -109,6 +109,12 @@ export const useDiagramModel = (
         ],
         queryFn: genModel,
         networkMode: 'always',
+        // Never served from the cache. The key says which mappings the model was built for, not which
+        // model it is, and the engine changes the model it is given: a mapping that waits for its
+        // option is a link added to it. Going back to mappings seen a moment ago — map, then delete —
+        // would otherwise put that same model, pending link and its menu included, back on the canvas.
+        staleTime: 0,
+        gcTime: 0,
     });
 
     useEffect(() => {

@@ -41,11 +41,10 @@ import { InitVisitor } from "../visitors/InitVisitor";
 import { LinkTargetVisitor } from "../visitors/LinkTargetVisitor";
 import { NodeTypes } from "../resources/constants";
 import Controls from "./Controls";
-import { CurrentBreakpointsResponse as BreakpointInfo, JoinProjectPathRequest, JoinProjectPathResponse, traverseFlow, VisualizerLocation } from "@wso2/ballerina-core";
+import { CurrentBreakpointsResponse as BreakpointInfo, JoinProjectPathRequest, JoinProjectPathResponse, traverseFlow, VisualizerLocation, webviewAssistantName } from "@wso2/ballerina-core";
 import { BreakpointVisitor } from "../visitors/BreakpointVisitor";
 import { BaseNodeModel } from "./nodes/BaseNode";
-import { AgentCallNodeModel } from "./nodes/AgentCallNode/AgentCallNodeModel";
-import { AgentNodeModel } from "./nodes/AgentNode/AgentNodeModel";
+import { useAgentFocusFit } from "./nodes/AgentWidget/useAgentFocusFit";
 import { PopupOverlay } from "./PopupOverlay";
 import { AgentNodeActions } from "./AgentNodeActions";
 
@@ -65,6 +64,7 @@ export interface DiagramProps {
     goToSource?: (node: FlowNode) => void;
     openView?: (location: VisualizerLocation) => void;
     goToAgent?: (node: FlowNode) => void;
+    goToA2aHandler?: (node: FlowNode) => void;
     goToAgentDefinition?: (node: FlowNode) => void;
     getAgentDefinitionLocation?: (node: FlowNode) => Promise<VisualizerLocation | undefined>;
     draftNode?: DraftNodeConfig;
@@ -94,6 +94,7 @@ export interface DiagramProps {
         onClickOverlay: () => void;
     }
     isUserAuthenticated?: boolean;
+    aiAssistantName?: string;
     expressionContext?: ExpressionContextProps;
     entrypointContext?: {
         serviceName?: string;
@@ -116,6 +117,7 @@ export function Diagram(props: DiagramProps) {
         goToSource,
         openView,
         goToAgent,
+        goToA2aHandler,
         goToAgentDefinition,
         getAgentDefinitionLocation,
         draftNode,
@@ -130,11 +132,17 @@ export function Diagram(props: DiagramProps) {
         readOnly,
         overlay,
         isUserAuthenticated,
+        aiAssistantName,
         expressionContext,
         entrypointContext,
         isAgentFocusView,
         embedded,
     } = props;
+
+    const agentUsageOptions = {
+        canAddTrigger: Boolean(agentNode?.onAddTrigger),
+        canAddEventTrigger: Boolean(agentNode?.onAddEventTrigger),
+    };
 
     const [showErrorFlow, setShowErrorFlow] = useState(false);
     const [nodeComments, setNodeComments] = useState<Map<string, FlowNode[]>>(new Map());
@@ -142,9 +150,9 @@ export function Diagram(props: DiagramProps) {
     // would rebuild (and discard) an engine on every render of this component.
     const [diagramEngine] = useState<DiagramEngine>(() => generateEngine());
     const [diagramModel, setDiagramModel] = useState<DiagramModel | null>(null);
-    const [canvasVisible, setCanvasVisible] = useState(!(isAgentFocusView && embedded));
     const [showComponentPanel, setShowComponentPanel] = useState(false);
     const [expandedErrorHandler, setExpandedErrorHandler] = useState<string | undefined>(undefined);
+    const { canvasVisible, fitToContainer, positionAndFit } = useAgentFocusFit(diagramEngine, isAgentFocusView, embedded, diagramModel);
 
     useEffect(() => {
         if (diagramEngine) {
@@ -176,7 +184,7 @@ export function Diagram(props: DiagramProps) {
 
         const initVisitor = new InitVisitor(flowModel, currentExpandedErrorHandler);
         traverseFlow(flowModel, initVisitor);
-        const sizingVisitor = new SizingVisitor(agentNode?.durableAgentReference === true);
+        const sizingVisitor = new SizingVisitor(agentUsageOptions, agentNode?.durableAgentReference === true);
         traverseFlow(flowModel, sizingVisitor);
         const positionVisitor = new PositionVisitor();
         traverseFlow(flowModel, positionVisitor);
@@ -268,6 +276,7 @@ export function Diagram(props: DiagramProps) {
     };
 
     const drawDiagram = (nodes: NodeModel[], links: NodeLinkModel[]) => {
+        const previousModel = diagramEngine.getModel();
         const newDiagramModel = new DiagramModel();
         newDiagramModel.addLayer(new OverlayLayerModel());
         // add nodes and links to the diagram
@@ -294,51 +303,19 @@ export function Diagram(props: DiagramProps) {
             diagramEngine.getModel().removeLayer(overlayLayer);
         }
 
-        const isSingleAgentNode =
-            isAgentFocusView && nodes.length === 1 &&
-            (nodes[0].getType() === NodeTypes.AGENT_CALL_NODE ||
-                nodes[0].getType() === NodeTypes.TYPED_AGENT_NODE ||
-                nodes[0].getType() === NodeTypes.AGENT_NODE);
-        if (isSingleAgentNode) {
-            const agentNode = nodes[0] as AgentCallNodeModel | AgentNodeModel;
-            const { lw, y } = agentNode.node.viewState;
-            agentNode.setPosition(-lw, y);
-        }
-
-        // Fit only on first render per file; preserve zoom/pan on later updates.
-        if (!hasDiagramZoomAndPosition(model.fileName)) {
-            resetDiagramZoomAndPosition(model.fileName);
-        }
-        loadDiagramZoomAndPosition(diagramEngine);
-
-        if (isSingleAgentNode) {
-            const centerSingleAgentNode = () => {
-                const canvas = diagramEngine.getCanvas();
-                if (!canvas) {
-                    return false;
-                }
-                const agentNode = nodes[0] as AgentCallNodeModel | AgentNodeModel;
-                const diagramModel = diagramEngine.getModel();
-                const zoom = diagramModel.getZoomLevel() / 100;
-                const cardHeight = agentNode.node.viewState.ch || agentNode.node.viewState.h;
-                const { width: canvasWidth, height: canvasHeight } = canvas.getBoundingClientRect();
-                const offsetX = canvasWidth / 2;
-                const offsetY = canvasHeight / 2 - 40 - (agentNode.getY() + cardHeight / 2) * zoom;
-                diagramModel.setOffset(offsetX, offsetY);
-                return true;
-            };
-
-            if (!centerSingleAgentNode()) {
-                requestAnimationFrame(() => {
-                    if (centerSingleAgentNode()) {
-                        diagramEngine.repaintCanvas();
-                    }
-                    setCanvasVisible(true);
-                });
-            } else {
-                setCanvasVisible(true);
+        if (isAgentFocusView && previousModel) {
+            // Every webview of the extension shares the stored keys, so another one can overwrite them.
+            newDiagramModel.setZoomLevel(previousModel.getZoomLevel());
+            newDiagramModel.setOffset(previousModel.getOffsetX(), previousModel.getOffsetY());
+        } else {
+            // Fit only on first render per file; preserve zoom/pan on later updates.
+            if (!hasDiagramZoomAndPosition(model.fileName)) {
+                resetDiagramZoomAndPosition(model.fileName);
             }
+            loadDiagramZoomAndPosition(diagramEngine);
         }
+
+        positionAndFit(nodes);
 
         diagramEngine.repaintCanvas();
         // update the diagram model state
@@ -379,6 +356,7 @@ export function Diagram(props: DiagramProps) {
         goToSource: goToSource,
         openView: openView,
         goToAgent: goToAgent,
+        goToA2aHandler: goToA2aHandler,
         goToAgentDefinition: goToAgentDefinition,
         getAgentDefinitionLocation: getAgentDefinitionLocation,
         draftNode: draftNode,
@@ -389,6 +367,7 @@ export function Diagram(props: DiagramProps) {
         project: project,
         readOnly: onAddNode === undefined || onDeleteNode === undefined || onNodeSelect === undefined || readOnly,
         isUserAuthenticated: isUserAuthenticated,
+        aiAssistantName: aiAssistantName ?? webviewAssistantName(),
         nodeComments: nodeComments,
         expressionContext: expressionContext || {
             completions: [],
@@ -424,10 +403,15 @@ export function Diagram(props: DiagramProps) {
 
     const diagramContent = (
         <>
-            <Controls engine={diagramEngine} embedded={embedded} />
+            <Controls
+                engine={diagramEngine}
+                embedded={embedded}
+                onFitToScreen={isAgentFocusView ? () => fitToContainer(true) : undefined}
+            />
             {diagramEngine && diagramModel && (
                 <DiagramContextProvider value={context}>
-                    {overlay?.visible && <PopupOverlay onClose={overlay.onClickOverlay} />}
+                    {/* An open form's overlay covers the canvas controls and the Copilot orb (1800), under the side panel (1900+). */}
+                    {overlay && <PopupOverlay visible={!!overlay.visible} onClose={overlay.onClickOverlay} zIndex={1850} />}
                     <DiagramCanvas>
                         <NavigationWrapperCanvasWidget
                             diagramEngine={diagramEngine}
@@ -439,11 +423,10 @@ export function Diagram(props: DiagramProps) {
         </>
     );
 
-    if (isAgentFocusView && embedded) {
+    if (isAgentFocusView) {
         return (
             <div style={{
                 opacity: canvasVisible ? 1 : 0,
-                transition: canvasVisible ? "opacity 0.15s ease" : "none",
                 height: "100%",
                 width: "100%",
             }}>

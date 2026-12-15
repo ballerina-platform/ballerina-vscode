@@ -74,6 +74,7 @@ public record Artifact(String id, LineRange location, String type, String name, 
     private static final String CATEGORY_AGENT_DEFINITIONS = "Agent Definitions";
     private static final String CATEGORY_VARIABLES = "Variables";
     private static final String CATEGORY_WORKFLOWS = "Workflows";
+    private static final String CATEGORY_AGENT_TOOLS = "Agent Tools";
     private static final String CATEGORY_DEFAULT = "Others";
 
     private static final Map<String, String> typeCategoryMap = Map.ofEntries(
@@ -93,11 +94,13 @@ public record Artifact(String id, LineRange location, String type, String name, 
             Map.entry(Type.VARIABLE.name(), CATEGORY_VARIABLES),
             Map.entry(Type.WORKFLOW.name(), CATEGORY_WORKFLOWS),
             Map.entry(Type.DURABLE_AGENT.name(), CATEGORY_AGENTS),
-            Map.entry(Type.ACTIVITY.name(), CATEGORY_WORKFLOWS));
+            Map.entry(Type.ACTIVITY.name(), CATEGORY_WORKFLOWS),
+            Map.entry(Type.AGENT_TOOL.name(), CATEGORY_AGENT_TOOLS));
 
     private static final Map<String, String> entryPointMap = Map.ofEntries(
             Map.entry("ai", "AI Agent Services"),
             Map.entry("mcp", "MCP Service"),
+            Map.entry("mcp.v2", "MCP Service"),
             Map.entry("http", "HTTP Service"),
             Map.entry("graphql", "GraphQL Service"),
             Map.entry("tcp", "TCP Service"),
@@ -186,7 +189,8 @@ public record Artifact(String id, LineRange location, String type, String name, 
         VARIABLE,
         WORKFLOW,
         DURABLE_AGENT,
-        ACTIVITY
+        ACTIVITY,
+        AGENT_TOOL
     }
 
     public enum Scope {
@@ -360,7 +364,9 @@ public record Artifact(String id, LineRange location, String type, String name, 
                     }
                     for (String fieldName : resolver.fields()) {
                         Optional<String> value = CommonUtils.extractServiceAnnotationField(serviceNode, fieldName);
-                        if (value.isPresent()) {
+                        // A value that only repeats the label (an MCP server left at its default name "MCP Service")
+                        // would read "MCP Service - MCP Service"; let the next resolver or the fallback name it.
+                        if (value.isPresent() && !repeatsLabel(value.get(), artifactInfo.displayLabel())) {
                             this.name = artifactInfo.displayLabel()
                                     + artifactInfo.identifier().effectiveSeparator() + value.get();
                             return true;
@@ -425,6 +431,11 @@ public record Artifact(String id, LineRange location, String type, String name, 
      */
     public static boolean usesAttachPointAsName(String module) {
         return module != null && attachPointNamedModules.contains(module) && entryPointMap.containsKey(module);
+    }
+
+    /** Whether an identifier value is just the artifact's display label again, ignoring case and spacing. */
+    static boolean repeatsLabel(String value, String displayLabel) {
+        return value != null && displayLabel != null && value.trim().equalsIgnoreCase(displayLabel.trim());
     }
 
     static String unquote(String value) {

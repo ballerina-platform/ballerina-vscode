@@ -98,6 +98,7 @@ export { default as LabelEditIcon } from './LabelEditIcon';
 export { default as LabelRunIcon } from './LabelRunIcon';
 export { default as LabelTryIcon } from './LabelTryIcon';
 export { default as ShowMenuIcon } from './ShowMenuIcon';
+export { ChoreoIcon } from './ChoreoIcon';
 export { default as FileUploadIcon } from './FileUploadIcon';
 export { default as UndoIcon } from './UndoIcon';
 export { DesignViewIcon } from './DesignViewIcon';
@@ -106,6 +107,20 @@ export { GraphqlMutationIcon } from "./GraphqlMutationIcon";
 export { GraphqlSubscriptionIcon } from "./GraphqlSubscriptionIcon";
 export { default as BackArrow } from './BackArrow';
 export { TIcon } from './TIcon';
-export { BRAND_ICON_REGISTRY, resolveBrandIcon, KIND_DEFAULT_ICON, resolveKindDefaultIcon } from './brand-icon-registry';
+export {
+    BRAND_ICON_REGISTRY,
+    resolveBrandIcon,
+    resolveBrandIconFromUrl,
+    resolveModuleFromIconUrl,
+    VOICE_AGENT_MODULE,
+    isVoiceAgentService,
+    SCHEDULE_MODULE,
+    scheduledRunFunctions,
+    attachedListenerName,
+    ENTRY_TYPE_GLYPH,
+    resolveEntryTypeGlyph,
+    KIND_DEFAULT_ICON,
+    resolveKindDefaultIcon,
+} from './brand-icon-registry';
 export type { BrandIcon } from './brand-icon-registry';
 

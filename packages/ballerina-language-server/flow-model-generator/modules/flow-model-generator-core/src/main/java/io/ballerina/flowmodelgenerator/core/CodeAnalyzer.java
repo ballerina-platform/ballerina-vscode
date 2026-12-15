@@ -22,6 +22,7 @@ import com.google.gson.Gson;
 import io.ballerina.compiler.api.ModuleID;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
+import io.ballerina.compiler.api.symbols.ClassFieldSymbol;
 import io.ballerina.compiler.api.symbols.ClassSymbol;
 import io.ballerina.compiler.api.symbols.ConstantSymbol;
 import io.ballerina.compiler.api.symbols.Documentation;
@@ -125,6 +126,7 @@ import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.compiler.syntax.tree.TransactionStatementNode;
 import io.ballerina.compiler.syntax.tree.TupleTypeDescriptorNode;
 import io.ballerina.compiler.syntax.tree.TypedBindingPatternNode;
+import io.ballerina.compiler.syntax.tree.UnionTypeDescriptorNode;
 import io.ballerina.compiler.syntax.tree.VariableDeclarationNode;
 import io.ballerina.compiler.syntax.tree.WaitActionNode;
 import io.ballerina.compiler.syntax.tree.WaitFieldsListNode;
@@ -196,6 +198,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.builtin.BuiltinActivitySt
 import io.ballerina.flowmodelgenerator.core.model.node.builtin.EmailActivityStrategy;
 import io.ballerina.flowmodelgenerator.core.model.node.builtin.RestActivityStrategy;
 import io.ballerina.flowmodelgenerator.core.model.node.builtin.SoapActivityStrategy;
+import io.ballerina.flowmodelgenerator.core.utils.A2aUtil;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectorUtil;
 import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.ParamUtils;
@@ -206,9 +209,11 @@ import io.ballerina.modelgenerator.commons.FunctionData;
 import io.ballerina.modelgenerator.commons.FunctionDataBuilder;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.PackageModuleUtils;
+import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.modelgenerator.commons.ParameterData;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.Module;
+import io.ballerina.projects.Package;
 import io.ballerina.projects.Project;
 import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 import io.ballerina.tools.diagnostics.Location;
@@ -273,6 +278,7 @@ import static io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil.isWorkflow
 import static io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil.isWorkflowModule;
 import static io.ballerina.modelgenerator.commons.CommonUtils.BALLERINA_ORG_NAME;
 import static io.ballerina.modelgenerator.commons.CommonUtils.CONNECTOR_TYPE;
+import static io.ballerina.modelgenerator.commons.CommonUtils.DATA_LOADER;
 import static io.ballerina.modelgenerator.commons.CommonUtils.PERSIST;
 import static io.ballerina.modelgenerator.commons.CommonUtils.PERSIST_MODEL_FILE;
 import static io.ballerina.modelgenerator.commons.CommonUtils.getClientClassSymbol;
@@ -316,12 +322,15 @@ public class CodeAnalyzer extends NodeVisitor {
     private NodeBuilder nodeBuilder;
     private final List<FlowNode> flowNodeList;
     private final Stack<NodeBuilder> flowNodeBuilderStack;
+    // Each lookup walks the disk to the package root, and every call node with an inferred type needs it.
+    private Optional<Module> fileModule;
     private TypedBindingPatternNode typedBindingPatternNode;
     private static final String AI_AGENT = "ai";
     public static final String ICON_PATH = CommonUtils.generateIcon(BALLERINA_ORG_NAME, "mcp", "0.4.2");
     public static final String MCP_TOOL_KIT = "McpToolKit";
     public static final String MCP_SERVER = "MCP Server";
     public static final String AGENT_TOOL_TYPE = "Agent";
+    public static final String A2A_AGENT = "A2A Agent";
     private static final String RUN_METHOD = "run";
     public static final String NAME = "name";
 
@@ -342,6 +351,12 @@ public class CodeAnalyzer extends NodeVisitor {
 
     // Lazily gathered once per analysis; see workflowOptions().
     private List<Option> workflowOptions;
+    private boolean connectionSummaries;
+    // Kinds the diagram draws from their name, icon and type alone; any other kind keeps its parameters.
+    private static final Set<NodeKind> SUMMARIZABLE_KINDS = Set.of(
+            NodeKind.NEW_CONNECTION, NodeKind.MODEL_PROVIDER, NodeKind.EMBEDDING_PROVIDER, NodeKind.KNOWLEDGE_BASE,
+            NodeKind.VECTOR_STORE, NodeKind.DATA_LOADER, NodeKind.CHUNKER, NodeKind.CLASS_INIT,
+            NodeKind.MCP_TOOL_KIT, NodeKind.A2A_TOOL_KIT, NodeKind.MEMORY, NodeKind.SHORT_TERM_MEMORY_STORE);
     // Data mapper checks resolved once per analysis, keyed by the function's module and name
     private final Map<String, Boolean> dataMapperFunctions = new HashMap<>();
 
@@ -365,6 +380,16 @@ public class CodeAnalyzer extends NodeVisitor {
                 project.currentPackage().getCompilation().diagnosticResult().diagnostics());
         this.workspaceManager = workspaceManager;
         this.filePath = filePath;
+    }
+
+    /**
+     * Builds connections without their constructor parameters, for a caller that shows them but opens no form.
+     *
+     * @return this analyzer
+     */
+    public CodeAnalyzer summarizeConnections() {
+        this.connectionSummaries = true;
+        return this;
     }
 
     @Override
@@ -493,7 +518,8 @@ public class CodeAnalyzer extends NodeVisitor {
         NodeBuilder builder = startNode(NodeKind.RETURN, returnStatementNode);
         optExpr.ifPresent(expr -> builder
                 .metadata().description(String.format(ReturnBuilder.DESCRIPTION, expr)).stepOut()
-                .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true));
+                .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true,
+                        ReturnBuilder.enclosingReturnType(returnStatementNode).orElse(null)));
         nodeBuilder.returning();
         endNode(returnStatementNode);
     }
@@ -639,6 +665,14 @@ public class CodeAnalyzer extends NodeVisitor {
         dropInferredTypeParameter(props);
         WorkflowUtil.reorderProperties(props, ChildWorkflowRunBuilder.WORKFLOW_NAME_KEY,
                 ChildWorkflowRunBuilder.INPUT_KEY, Property.TYPE_KEY, Property.VARIABLE_KEY, WorkflowUtil.STEP_ID_KEY);
+        markUncheckedStep(callNode);
+    }
+
+    // The templates check a workflow step, so one read without check carries an explicit false.
+    private void markUncheckedStep(NonTerminalNode callNode) {
+        if (!isCheckedCall(callNode)) {
+            nodeBuilder.properties().checkError(false, Property.CHECK_ERROR_DOC, false);
+        }
     }
 
     /**
@@ -654,6 +688,7 @@ public class CodeAnalyzer extends NodeVisitor {
             // waitForChildWorkflow infers its result type; the template offers the field, so the
             // re-read form does too.
             dropInferredTypeParameter(props);
+            markUncheckedStep(callNode);
             return;
         }
         String handle = argumentExpression(callNode.arguments(), 0, ChildWorkflowSendDataBuilder.CHILD_WORKFLOW_ID_KEY)
@@ -773,13 +808,17 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private Optional<ImplicitNewExpressionNode> getInstanceNewExpr(ExpressionNode expressionNode) {
+        return getInstanceInitializer(expressionNode).flatMap(this::getNewExpr);
+    }
+
+    private Optional<ExpressionNode> getInstanceInitializer(ExpressionNode expressionNode) {
         if (isClassField(expressionNode)) {
             FieldAccessExpressionNode fieldAccess = (FieldAccessExpressionNode) expressionNode;
             Optional<Symbol> fieldSymbol = semanticModel.symbol(fieldAccess.fieldName());
             if (fieldSymbol.isEmpty() || fieldSymbol.get().kind() != SymbolKind.CLASS_FIELD) {
                 return Optional.empty();
             }
-            return findFieldInitAssignment(fieldSymbol.get()).flatMap(assign -> getNewExpr(assign.expression()));
+            return findFieldInitAssignment(fieldSymbol.get()).map(AssignmentStatementNode::expression);
         }
         Optional<Symbol> symbol = semanticModel.symbol(expressionNode);
         if (symbol.isEmpty() || !(symbol.get() instanceof VariableSymbol variableSymbol)) {
@@ -797,8 +836,17 @@ public class CodeAnalyzer extends NodeVisitor {
         if (varNodeOpt.isEmpty()) {
             return Optional.empty();
         }
-        ExpressionNode initializerExpr = getInitializerFromVariableNode(varNodeOpt.get());
-        return initializerExpr == null ? Optional.empty() : getNewExpr(initializerExpr);
+        return Optional.ofNullable(getInitializerFromVariableNode(varNodeOpt.get()));
+    }
+
+    private static Optional<SeparatedNodeList<FunctionArgumentNode>> getNewExprArguments(ExpressionNode expression) {
+        ExpressionNode expr = expression instanceof CheckExpressionNode check ? check.expression() : expression;
+        if (expr instanceof ExplicitNewExpressionNode explicitNew) {
+            return Optional.of(explicitNew.parenthesizedArgList().arguments());
+        }
+        return expr instanceof ImplicitNewExpressionNode implicitNew
+                ? implicitNew.parenthesizedArgList().map(ParenthesizedArgList::arguments)
+                : Optional.empty();
     }
 
     private ExpressionNode getInitializerFromVariableNode(NonTerminalNode varNode) {
@@ -914,7 +962,13 @@ public class CodeAnalyzer extends NodeVisitor {
                     String toolName = fieldName.name().text();
                     Optional<String> mcpClassName = resolveMcpToolKitClassName(fieldAccess);
                     if (mcpClassName.isPresent()) {
-                        toolsData.add(new ToolData(toolName, ICON_PATH, "", MCP_SERVER, false, mcpClassName.get()));
+                        Optional<TypeSymbol> toolKitType = mcpToolKitType(fieldAccess);
+                        toolsData.add(new ToolData(toolName, mcpToolKitIcon(toolKitType), "", MCP_SERVER,
+                                false, mcpClassName.get(), mcpToolKitLabel(toolKitType)));
+                        continue;
+                    }
+                    if (isA2aToolKit(fieldAccess)) {
+                        toolsData.add(new ToolData(toolName, "", "", A2A_AGENT, false, null, null));
                         continue;
                     }
                     MethodSymbol method = resolveToolMethod(fieldAccess, toolName).orElse(null);
@@ -925,22 +979,27 @@ public class CodeAnalyzer extends NodeVisitor {
                             .orElse("");
                     boolean requiresApproval = method != null
                             && AiUtils.readRequiresApproval(method, project);
-                    toolsData.add(new ToolData(toolName, icon, description, type, requiresApproval, null));
+                    toolsData.add(new ToolData(toolName, icon, description, type, requiresApproval, null, null));
                 } else if (element instanceof SimpleNameReferenceNode nameRef) {
                     String toolName = nameRef.name().text();
                     Symbol symbol = semanticModel.symbol(element).orElse(null);
                     Optional<String> mcpClassName = resolveMcpToolKitClassName(nameRef);
                     if (mcpClassName.isPresent()) {
-                        toolsData.add(new ToolData(toolName, ICON_PATH, getToolDescription(""), MCP_SERVER, false,
-                                mcpClassName.get()));
+                        Optional<TypeSymbol> toolKitType = mcpToolKitType(nameRef);
+                        toolsData.add(new ToolData(toolName, mcpToolKitIcon(toolKitType), getToolDescription(""),
+                                MCP_SERVER, false, mcpClassName.get(), mcpToolKitLabel(toolKitType)));
+                    } else if (isA2aToolKit(nameRef)) {
+                        toolsData.add(new ToolData(toolName, "", "", A2A_AGENT, false, null, null));
                     } else {
                         String type = symbol instanceof FunctionSymbol function && isAgentDelegationTool(function)
                                 ? AGENT_TOOL_TYPE : null;
                         boolean requiresApproval = symbol != null
                                 && AiUtils.readRequiresApproval(symbol, project);
                         toolsData.add(new ToolData(toolName, getIcon(toolName), getToolDescription(toolName), type,
-                                requiresApproval, null));
+                                requiresApproval, null, null));
                     }
+                } else if (element instanceof QualifiedNameReferenceNode qualifiedRef) {
+                    toolsData.add(importedToolData(qualifiedRef));
                 }
             }
             agentInfo.put(AiUtils.AGENT_TOOLS_KEY, toolsData);
@@ -1407,6 +1466,15 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private void addAgentCallProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, null);
+    }
+
+    // A declared configuration field keeps the template's type, so a value is checked against it.
+    private void addAgentConfigProperty(String key, String label, String doc, String value) {
+        addAgentCallProperty(key, label, doc, value, DurableAgentRunBuilder.CONFIGURATION_TYPES.get(key));
+    }
+
+    private void addAgentCallProperty(String key, String label, String doc, String value, String ballerinaType) {
         if (value == null || value.isEmpty()) {
             return;
         }
@@ -1415,7 +1483,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     .label(label)
                     .description(doc)
                     .stepOut()
-                .type(Property.ValueType.EXPRESSION)
+                .type(Property.ValueType.EXPRESSION, ballerinaType)
                 .value(value)
                 .editable(true)
                 .stepOut()
@@ -1780,19 +1848,19 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
                 // Each declared configuration field travels to the form, so it opens on the declared
                 // value rather than blank.
-                case "resultType" -> addAgentCallProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
+                case "resultType" -> addAgentConfigProperty(DurableAgentRunBuilder.RESULT_TYPE_KEY,
                         DurableAgentRunBuilder.RESULT_TYPE_LABEL, DurableAgentRunBuilder.RESULT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "inputType" -> addAgentCallProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
+                case "inputType" -> addAgentConfigProperty(DurableAgentRunBuilder.INPUT_TYPE_KEY,
                         DurableAgentRunBuilder.INPUT_TYPE_LABEL, DurableAgentRunBuilder.INPUT_TYPE_DOC,
                         valueExpr.toSourceCode().trim());
-                case "eventTimeout" -> addAgentCallProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
+                case "eventTimeout" -> addAgentConfigProperty(DurableAgentRunBuilder.EVENT_TIMEOUT_KEY,
                         DurableAgentRunBuilder.EVENT_TIMEOUT_LABEL, DurableAgentRunBuilder.EVENT_TIMEOUT_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxEventWaits" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
+                case "maxEventWaits" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_EVENT_WAITS_KEY,
                         DurableAgentRunBuilder.MAX_EVENT_WAITS_LABEL, DurableAgentRunBuilder.MAX_EVENT_WAITS_DOC,
                         valueExpr.toSourceCode().trim());
-                case "maxIter" -> addAgentCallProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
+                case "maxIter" -> addAgentConfigProperty(DurableAgentRunBuilder.MAX_ITER_KEY,
                         DurableAgentRunBuilder.MAX_ITER_LABEL, DurableAgentRunBuilder.MAX_ITER_DOC,
                         valueExpr.toSourceCode().trim());
                 // approvalPolicy is composite: collectCapabilityFields explodes it into the gate flag
@@ -1862,6 +1930,7 @@ public class CodeAnalyzer extends NodeVisitor {
         }
         for (Node item : ((ListConstructorExpressionNode) listExpr).expressions()) {
             String name = null;
+            Node refExpr = item;
             Map<String, String> values = new LinkedHashMap<>();
             if (item.kind() == SyntaxKind.SIMPLE_NAME_REFERENCE || item.kind() == SyntaxKind.QUALIFIED_NAME_REFERENCE) {
                 name = item.toSourceCode().trim();
@@ -1930,12 +1999,16 @@ public class CodeAnalyzer extends NodeVisitor {
                         declaredName = WorkflowUtil.capabilityName(rawValue);
                     } else if (refField != null && refField.equals(fieldName)) {
                         refName = rawValue;
+                        refExpr = specificField.valueExpr().get();
                     }
                 }
                 name = declaredName != null ? declaredName : refName;
             }
             if (name != null && !name.isBlank()) {
-                out.add(new AgentCapabilityData(name, capabilityType, item.lineRange(), values));
+                boolean mcpToolKit = "tool".equals(capabilityType) && refExpr instanceof ExpressionNode expression
+                        && resolveMcpToolKitClassName(expression).isPresent();
+                out.add(new AgentCapabilityData(name, capabilityType, item.lineRange(), values,
+                        mcpToolKit ? ICON_PATH : null));
             }
         }
     }
@@ -1958,7 +2031,7 @@ public class CodeAnalyzer extends NodeVisitor {
             if (entry.config() != null) {
                 collectCapabilityFields(entry.config(), capabilityType, refField, fieldToPropertyKey, values);
             }
-            out.add(new AgentCapabilityData(entry.name(), capabilityType, entry.node().lineRange(), values));
+            out.add(new AgentCapabilityData(entry.name(), capabilityType, entry.node().lineRange(), values, null));
         }
     }
 
@@ -2078,7 +2151,8 @@ public class CodeAnalyzer extends NodeVisitor {
         return stripQuotes(valueExpr.toSourceCode().trim());
     }
 
-    private record AgentCapabilityData(String name, String type, LineRange lineRange, Map<String, String> values) {
+    private record AgentCapabilityData(String name, String type, LineRange lineRange, Map<String, String> values,
+                                       String path) {
     }
 
     /**
@@ -3094,6 +3168,19 @@ public class CodeAnalyzer extends NodeVisitor {
         builder.stepOut().addProperty(key);
     }
 
+    // An unchecked wait declares `T|error`; the event is a future of `T`, which the builder widens again.
+    private static Node withoutErrorMember(Node typeDesc) {
+        if (typeDesc instanceof UnionTypeDescriptorNode union) {
+            if (union.rightTypeDesc().kind() == SyntaxKind.ERROR_TYPE_DESC) {
+                return union.leftTypeDesc();
+            }
+            if (union.leftTypeDesc().kind() == SyntaxKind.ERROR_TYPE_DESC) {
+                return union.rightTypeDesc();
+            }
+        }
+        return typeDesc;
+    }
+
     /**
      * Populates DATA_WAITS_KEY property for a simple wait expression (check wait data.dataName).
      */
@@ -3110,13 +3197,16 @@ public class CodeAnalyzer extends NodeVisitor {
             Node typeDesc = typedBindingPatternNode.typeDescriptor();
             boolean isNilable = typeDesc.kind() == SyntaxKind.OPTIONAL_TYPE_DESC;
             Node bareTypeDesc = isNilable ? ((OptionalTypeDescriptorNode) typeDesc).typeDescriptor() : typeDesc;
+            if (!isCheckedCall(waitActionNode)) {
+                bareTypeDesc = withoutErrorMember(bareTypeDesc);
+            }
             String dataType = bareTypeDesc.toSourceCode().strip();
             LineRange dataTypeRange = bareTypeDesc.lineRange();
             buildDataWaitsProperty(List.of(new DataWaitEntry(variableName, dataType, dataName, dataTypeRange)));
             addOptionalFlagProperty(isNilable, false);
         }
 
-        ((WaitDataBuilder) nodeBuilder).addAdvancedProperties(workspaceManager.module(filePath)
+        ((WaitDataBuilder) nodeBuilder).addAdvancedProperties(fileModule()
                 .orElse(project.currentPackage().getDefaultModule()), workspaceManager, filePath);
     }
 
@@ -3364,7 +3454,9 @@ public class CodeAnalyzer extends NodeVisitor {
                 .name(functionName)
                 .functionSymbol(functionSymbol)
                 .semanticModel(semanticModel)
-                .userModuleInfo(moduleInfo);
+                .userModuleInfo(moduleInfo)
+                .workspaceManager(workspaceManager)
+                .resolvedPackage(calleePackage(functionSymbol).orElse(null));
         FunctionData functionData = functionDataBuilder.build();
 
         nodeBuilder
@@ -3381,6 +3473,17 @@ public class CodeAnalyzer extends NodeVisitor {
                 .properties().callConnection(expressionNode, Property.CONNECTION_KEY, metadataData);
         processFunctionSymbol(remoteMethodCallActionNode, remoteMethodCallActionNode.arguments(), functionSymbol,
                 functionData);
+    }
+
+    // Defaults are read from source for a callee in this package or workspace; the builder looks up the rest.
+    private Optional<Package> calleePackage(MethodSymbol functionSymbol) {
+        if (CommonUtils.isWithinPackage(functionSymbol, moduleInfo)) {
+            return Optional.of(project.currentPackage());
+        }
+        // A sibling workspace package is not on Central, and a missed lookup is not cached.
+        return functionSymbol.getModule().map(ModuleSymbol::id)
+                .flatMap(id -> PackageUtil.findWorkspacePackage(project, id.orgName(), id.packageName(), null,
+                        id.version()));
     }
 
     private String getDefaultMemoryManagerName(ClassSymbol classSymbol) {
@@ -3485,6 +3588,8 @@ public class CodeAnalyzer extends NodeVisitor {
                 .functionSymbol(functionSymbol)
                 .semanticModel(semanticModel)
                 .userModuleInfo(moduleInfo)
+                .workspaceManager(workspaceManager)
+                .resolvedPackage(calleePackage(functionSymbol).orElse(null))
                 .resourcePath(resourcePathTemplate.resourcePathTemplate())
                 .functionResultKind(FunctionData.Kind.RESOURCE);
         FunctionData functionData = functionDataBuilder.build();
@@ -3629,7 +3734,9 @@ public class CodeAnalyzer extends NodeVisitor {
                 switch (argument.kind()) {
                     case NAMED_ARG -> {
                         NamedArgumentNode namedArgument = (NamedArgumentNode) argument;
-                        namedArgValueMap.put(namedArgument.argumentName().name().text(),
+                        // The compiler names a quoted parameter with or without its quote, so match without it.
+                        namedArgValueMap.put(
+                                ParamUtils.removeLeadingSingleQuote(namedArgument.argumentName().name().text()),
                                 namedArgument.expression());
                     }
                     case POSITIONAL_ARG -> positionalArgs.add(((PositionalArgumentNode) argument).expression());
@@ -3652,7 +3759,8 @@ public class CodeAnalyzer extends NodeVisitor {
                     || !(specificField.fieldName() instanceof Token)) {
                 return;
             }
-            fields.put(fieldNameText(specificField), specificField.valueExpr().get());
+            fields.put(ParamUtils.removeLeadingSingleQuote(fieldNameText(specificField)),
+                    specificField.valueExpr().get());
         }
         positionalArgs.clear();
         namedArgValueMap.putAll(fields);
@@ -3758,7 +3866,7 @@ public class CodeAnalyzer extends NodeVisitor {
                         continue;
                     }
                     Node paramValue = i < argCount ? positionalArgs.poll()
-                            : namedArgValueMap.get(paramResult.name());
+                            : namedArgValueMap.get(ParamUtils.removeLeadingSingleQuote(paramResult.name()));
 
                     funcParamMap.remove(escapedParamName);
                     Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
@@ -3855,19 +3963,20 @@ public class CodeAnalyzer extends NodeVisitor {
                     }
                 }
                 ParameterData paramResult = funcParamMap.get(escapedParamName);
+                String paramName = ParamUtils.removeLeadingSingleQuote(paramResult.name());
                 Node paramValue;
                 if (i < argCount) {
                     paramValue = positionalArgs.poll();
                 } else {
-                    paramValue = namedArgValueMap.get(paramResult.name());
-                    namedArgValueMap.remove(paramResult.name());
+                    paramValue = namedArgValueMap.remove(paramName);
                 }
                 if (paramResult.kind() == ParameterData.Kind.INCLUDED_RECORD) {
                     if (argumentNodes.size() > i && argumentNodes.get(i).kind() == SyntaxKind.NAMED_ARG) {
                         FunctionArgumentNode argNode = argumentNodes.get(i);
                         NamedArgumentNode namedArgumentNode = (NamedArgumentNode) argNode;
-                        String argName = namedArgumentNode.argumentName().name().text();
-                        if (argName.equals(paramResult.name())) {  // foo("a", b = {})
+                        String argName =
+                                ParamUtils.removeLeadingSingleQuote(namedArgumentNode.argumentName().name().text());
+                        if (argName.equals(paramName)) {  // foo("a", b = {})
                             paramResult = funcParamMap.get(escapedParamName);
 
                             Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
@@ -3897,14 +4006,13 @@ public class CodeAnalyzer extends NodeVisitor {
                             nodeBuilderFormBuilder.addProperty(FlowNodeUtil.getPropertyKey(unescapedParamName));
                             hasIncludedParamAsNamedArg = true;
                         } else {
-                            if (funcParamMap.containsKey(argName)) { // included record attribute
-                                paramResult = funcParamMap.get(argName);
-                                funcParamMap.remove(argName);
+                            String fieldKey = paramKey(funcParamMap, argName);
+                            if (funcParamMap.containsKey(fieldKey)) { // included record attribute
+                                paramResult = funcParamMap.remove(fieldKey);
                                 Property.Builder<FormBuilder<NodeBuilder>> customPropBuilder =
                                         nodeBuilder.properties().custom();
                                 if (paramValue == null) {
-                                    paramValue = namedArgValueMap.get(argName);
-                                    namedArgValueMap.remove(argName);
+                                    paramValue = namedArgValueMap.remove(argName);
                                 }
                                 String value = paramValue != null ? paramValue.toSourceCode().strip() : null;
                                 String unescapedParamName = ParamUtils.removeLeadingSingleQuote(paramResult.name());
@@ -4009,10 +4117,14 @@ public class CodeAnalyzer extends NodeVisitor {
         }
     }
 
+    private static String paramKey(Map<String, ParameterData> funcParamMap, String name) {
+        return funcParamMap.containsKey(name) ? name : CommonUtil.escapeReservedKeyword(name);
+    }
+
     private void handleRemaningNamedArgs(Map<String, ParameterData> funcParamMap, Map<String, Node> namedArgValueMap,
                                          List<LinkedHashMap<String, Node>> includedRecordRestArgs) {
         for (Map.Entry<String, Node> entry : namedArgValueMap.entrySet()) {
-            String escapedParamName = CommonUtil.escapeReservedKeyword(entry.getKey());
+            String escapedParamName = paramKey(funcParamMap, entry.getKey());
             if (!funcParamMap.containsKey(escapedParamName)) {
                 LinkedHashMap<String, Node> map = new LinkedHashMap<>();
                 map.put(entry.getKey(), entry.getValue());
@@ -4083,14 +4195,14 @@ public class CodeAnalyzer extends NodeVisitor {
         SyntaxKind parentKind = node.parent().kind();
         if (parentKind == SyntaxKind.CHECK_ACTION || parentKind == SyntaxKind.CHECK_EXPRESSION) {
             nodeBuilder.properties().checkError(true);
-        } else {
-            functionTypeSymbol.returnTypeDescriptor()
-                    .ifPresent(typeSymbol -> {
-                        if (CommonUtils.subTypeOf(typeSymbol, semanticModel.types().ERROR)
-                                && CommonUtils.withinDoClause(node)) {
-                            nodeBuilder.properties().checkError(false);
-                        }
-                    });
+            return;
+        }
+        // A form fills a missing checkError from the template, which checks every call that can fail.
+        boolean canFail = functionTypeSymbol.returnTypeDescriptor()
+                .map(typeSymbol -> CommonUtils.subTypeOf(typeSymbol, semanticModel.types().ERROR))
+                .orElse(false);
+        if (canFail) {
+            nodeBuilder.properties().checkError(false);
         }
     }
 
@@ -4230,25 +4342,10 @@ public class CodeAnalyzer extends NodeVisitor {
         if (kind == NodeKind.AGENT) {
             nodeBuilder.properties().reserveProperty(AgentCallBuilder.ROLE)
                     .reserveProperty(AgentCallBuilder.INSTRUCTIONS);
+            PackageUtil.prewarmAgentLibrary(project, true);
+            AiUtils.prewarmCatalog(project);
         }
-        Optional<MethodSymbol> optMethodSymbol = classSymbol.initMethod();
-        FunctionDataBuilder functionDataBuilder = new FunctionDataBuilder()
-                .parentSymbol(classSymbol)
-                .semanticModel(semanticModel)
-                .name(NewConnectionBuilder.INIT_SYMBOL)
-                .functionResultKind(getFunctionResultKind(classSymbol))
-                .userModuleInfo(moduleInfo)
-                .project(project);
-
-        FunctionData functionData;
-        if (optMethodSymbol.isPresent()) {
-            MethodSymbol methodSymbol = optMethodSymbol.get();
-            functionDataBuilder.functionSymbol(methodSymbol);
-            functionData = functionDataBuilder.build();
-            processFunctionSymbol(newExpressionNode, argumentNodes, methodSymbol, functionData);
-        } else {
-            functionData = functionDataBuilder.build();
-        }
+        FunctionData functionData = initFunctionData(classSymbol, kind, newExpressionNode, argumentNodes);
 
         String org = functionData.org();
         String packageName = functionData.packageName();
@@ -4270,6 +4367,10 @@ public class CodeAnalyzer extends NodeVisitor {
                     .module(effectiveModule)
                     .object(name)
                     .symbol(NewConnectionBuilder.INIT_SYMBOL);
+        if (newExpressionNode instanceof ExplicitNewExpressionNode explicitNew) {
+            nodeBuilder.codedata().data(Constants.EXPLICIT_NEW_TYPE_KEY,
+                    explicitNew.typeDescriptor().toSourceCode().strip());
+        }
 
         if (kind == NodeKind.AGENT || kind == NodeKind.TYPED_AGENT) {
             nodeBuilder.codedata().packageName(packageName).version(functionData.version());
@@ -4289,10 +4390,16 @@ public class CodeAnalyzer extends NodeVisitor {
                 if (hasContextInAllMcpTools(classSymbol)) {
                     McpToolKitBuilder.setIncludeContextProperty(nodeBuilder);
                 }
+                McpToolKitBuilder.setDisplayProperties(nodeBuilder,
+                        AiUtils.readDisplayField(classSymbol, AiUtils.DISPLAY_LABEL),
+                        AiUtils.readDisplayField(classSymbol, AiUtils.DISPLAY_ICON_PATH));
+                if (isMcpV2ToolKit(classSymbol)) {
+                    nodeBuilder.codedata().data(McpToolKitBuilder.MCP_PROTOCOL_KEY, McpToolKitBuilder.MCP_PROTOCOL_V2);
+                }
             }
         }
-        if (kind == NodeKind.MCP_TOOL_KIT) {
-            McpToolKitBuilder.setOptionalPropertiesAdvanced(nodeBuilder);
+        if (kind == NodeKind.MCP_TOOL_KIT || kind == NodeKind.A2A_TOOL_KIT) {
+            AiUtils.setOptionalPropertiesAdvanced(nodeBuilder);
         }
 
         ClassSymbol clientClassSymbol = getClientClassSymbol(semanticModel, functionData, name)
@@ -4305,7 +4412,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     .stepOut()
                 .properties()
                 .scope(connectionScope)
-                .checkError(true, NewConnectionBuilder.CHECK_ERROR_DOC, false);
+                .checkError(isCheckedCall(newExpressionNode), NewConnectionBuilder.CHECK_ERROR_DOC, false);
 
         if (kind == NodeKind.AGENT) {
             AgentBuilder.hideAgentConfigProperties(nodeBuilder);
@@ -4316,12 +4423,40 @@ public class CodeAnalyzer extends NodeVisitor {
             } else {
                 genAgentData(newExpressionNode, argumentNodes, classSymbol, new HashMap<>(), false);
             }
+            AiUtils.setOptionalPropertiesAdvanced(nodeBuilder);
         }
 
         if (kind == NodeKind.TYPED_AGENT) {
             AiUtils.applyAgentTypeMetadata(nodeBuilder, classSymbol, argumentNodes, project, this::getModelIconUrl,
                     this::getMemoryData);
         }
+    }
+
+    private FunctionData initFunctionData(ClassSymbol classSymbol, NodeKind kind,
+                                          NewExpressionNode newExpressionNode,
+                                          SeparatedNodeList<FunctionArgumentNode> argumentNodes) {
+        FunctionDataBuilder functionDataBuilder = new FunctionDataBuilder()
+                .parentSymbol(classSymbol)
+                .semanticModel(semanticModel)
+                .name(NewConnectionBuilder.INIT_SYMBOL)
+                .functionResultKind(getFunctionResultKind(classSymbol))
+                .userModuleInfo(moduleInfo)
+                .project(project);
+        boolean summary = connectionSummaries && SUMMARIZABLE_KINDS.contains(kind);
+        if (summary) {
+            functionDataBuilder.withoutParameters();
+            nodeBuilder.codedata().data(Constants.CONNECTION_SUMMARY_KEY, true);
+        }
+        Optional<MethodSymbol> optMethodSymbol = classSymbol.initMethod();
+        if (optMethodSymbol.isEmpty()) {
+            return functionDataBuilder.build();
+        }
+        MethodSymbol methodSymbol = optMethodSymbol.get();
+        FunctionData functionData = functionDataBuilder.functionSymbol(methodSymbol).build();
+        if (!summary) {
+            processFunctionSymbol(newExpressionNode, argumentNodes, methodSymbol, functionData);
+        }
+        return functionData;
     }
 
     /**
@@ -4391,6 +4526,9 @@ public class CodeAnalyzer extends NodeVisitor {
         }
         if (classSymbol.nameEquals(MCP_TOOL_KIT) || isAiMcpBaseToolKit(classSymbol)) {
             return NodeKind.MCP_TOOL_KIT;
+        }
+        if (CommonUtils.isAiA2aToolKit(classSymbol)) {
+            return NodeKind.A2A_TOOL_KIT;
         }
         if (isAiMemory(classSymbol)) {
             return NodeKind.MEMORY;
@@ -4855,6 +4993,17 @@ public class CodeAnalyzer extends NodeVisitor {
             populateAgentRunMetaData(expressionNode, classSymbol);
         } else if (isAiKnowledgeBase(classSymbol)) {
             startNode(NodeKind.KNOWLEDGE_BASE_CALL, expressionNode.parent());
+        } else if (AiUtils.isA2aTaskUpdate(classSymbol, functionName)) {
+            startNode(NodeKind.A2A_TASK_UPDATE, methodCallExpressionNode.parent());
+        } else if (AiUtils.isA2aTaskStore(classSymbol)) {
+            startNode(NodeKind.A2A_TASK_STORE, methodCallExpressionNode.parent());
+        } else if (AiUtils.isA2aDefaultHandler(classSymbol)) {
+            startNode(NodeKind.A2A_HANDLER_CALL, methodCallExpressionNode.parent());
+            if (AiUtils.isA2aRunOperation(functionName)) {
+                A2aUtil.findExecuteMethod(semanticModel, methodCallExpressionNode)
+                        .flatMap(method -> CommonUtils.getViewLineRange(method, moduleInfo, project))
+                        .ifPresent(lineRange -> nodeBuilder.properties().view(lineRange));
+            }
         } else {
             startNode(NodeKind.METHOD_CALL, methodCallExpressionNode.parent());
         }
@@ -4882,6 +5031,9 @@ public class CodeAnalyzer extends NodeVisitor {
                 .codedata()
                     .symbol(functionName)
                     .object(classSymbol.getName().orElse(""));
+        if (isAiDataLoader(classSymbol)) {
+            nodeBuilder.metadata().addData(CONNECTOR_TYPE, DATA_LOADER);
+        }
         if (classSymbol.qualifiers().contains(Qualifier.CLIENT)) {
             Map<String, Object> metadataData = getConnectorMetadata(classSymbol);
             nodeBuilder.properties().callConnection(expressionNode, Property.CONNECTION_KEY, metadataData);
@@ -4958,7 +5110,8 @@ public class CodeAnalyzer extends NodeVisitor {
                             .stepOut()
                         .properties()
                             .scope(connectionScope)
-                            .checkError(true, NewConnectionBuilder.CHECK_ERROR_DOC, false);
+                            .checkError(isCheckedCall(functionCallExpressionNode),
+                                    NewConnectionBuilder.CHECK_ERROR_DOC, false);
                 return;
             }
             NodeKind nodeKind = AiUtils.isEvalTemplateFunction(functionSymbol)
@@ -5205,7 +5358,7 @@ public class CodeAnalyzer extends NodeVisitor {
             String inferredTypeName;
             TypeSymbol targetVarType = null;
             // Check if the value exists in the named arg map
-            Node node = namedArgValueMap.get(key);
+            Node node = namedArgValueMap.get(ParamUtils.removeLeadingSingleQuote(key));
             if (node != null) {
                 inferredTypeName = node.toSourceCode();
             } else if (typedBindingPatternNode == null) {
@@ -5229,7 +5382,7 @@ public class CodeAnalyzer extends NodeVisitor {
 
             // Generate the property of the inferred type param
             nodeBuilder.codedata().inferredReturnType(functionData.returnError() ? returnType : null);
-            Module module = workspaceManager.module(filePath)
+            Module module = fileModule()
                     .orElse(project.currentPackage().getDefaultModule());
             CallBuilder.buildInferredTypeProperty(nodeBuilder, paramResult, inferredTypeName, module, targetVarType,
                     callNode);
@@ -5237,6 +5390,13 @@ public class CodeAnalyzer extends NodeVisitor {
         });
         AgentCallBuilder.fixQueryPromptType(nodeBuilder, false);
         AgentRunBuilder.fixQueryPromptType(nodeBuilder, false);
+    }
+
+    private Optional<Module> fileModule() {
+        if (fileModule == null) {
+            fileModule = workspaceManager.module(filePath);
+        }
+        return fileModule;
     }
 
     private static String deriveInferredType(String variableType, String returnType, String key) {
@@ -5279,7 +5439,7 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     private ModelData getModelIconUrl(ExpressionNode expressionNode) {
-        return AiUtils.getModelIconUrl(semanticModel, expressionNode);
+        return AiUtils.getModelIconUrl(semanticModel, project, expressionNode);
     }
 
     private MemoryManagerData getMemoryData(ExpressionNode memory) {
@@ -5289,16 +5449,19 @@ public class CodeAnalyzer extends NodeVisitor {
         if (memory.kind() == SyntaxKind.EXPLICIT_NEW_EXPRESSION) {
             ExplicitNewExpressionNode newExpr = (ExplicitNewExpressionNode) memory;
             SeparatedNodeList<FunctionArgumentNode> arguments = newExpr.parenthesizedArgList().arguments();
-            ModelData store = AiUtils.getMemoryStoreData(semanticModel, arguments);
+            ModelData store = AiUtils.getMemoryStoreData(semanticModel, project, arguments);
             String size = store == null && arguments.size() == 1 ? arguments.get(0).toSourceCode() : "";
             return new MemoryManagerData(newExpr.typeDescriptor().toSourceCode(), size, store);
         }
         if (memory.kind() == SyntaxKind.SIMPLE_NAME_REFERENCE) {
-            ModelData store = getInstanceNewExpr(memory)
-                    .flatMap(ImplicitNewExpressionNode::parenthesizedArgList)
-                    .map(argList -> AiUtils.getMemoryStoreData(semanticModel, argList.arguments()))
+            ModelData store = getInstanceInitializer(memory)
+                    .flatMap(CodeAnalyzer::getNewExprArguments)
+                    .map(arguments -> AiUtils.getMemoryStoreData(semanticModel, project, arguments))
                     .orElse(null);
-            return semanticModel.typeOf(memory)
+            return semanticModel.symbol(memory)
+                    .map(symbol -> AiUtils.getComponentType(semanticModel, project, symbol))
+                    .filter(typeSymbol -> CommonUtils.getRawType(typeSymbol) instanceof ClassSymbol)
+                    .or(() -> semanticModel.typeOf(memory))
                     .map(typeSymbol -> new MemoryManagerData(typeSymbol.getName().orElse("Memory Not Configured"),
                             AiUtils.MEMORY_DEFAULT_VALUE, store))
                     .orElse(null);
@@ -5470,6 +5633,7 @@ public class CodeAnalyzer extends NodeVisitor {
             if (isWorkflowWaitData(waitActionNode)) {
                 startNode(NodeKind.WAIT_DATA, waitActionNode.parent());
                 populateSimpleWaitDataProperties(waitActionNode);
+                markUncheckedStep(waitActionNode);
             } else {
                 startNode(NodeKind.EXPRESSION, waitActionNode)
                         .properties().statement(waitActionNode);
@@ -5820,6 +5984,29 @@ public class CodeAnalyzer extends NodeVisitor {
         return semanticModel.typeOf(expressionNode).flatMap(AiUtils::mcpToolKitClassName);
     }
 
+    // ai:A2aToolKit connects the agent to a remote A2A agent, shown to the user as an "A2A Agent" tool.
+    private boolean isA2aToolKit(ExpressionNode expressionNode) {
+        return mcpToolKitType(expressionNode).map(CommonUtils::isAiA2aToolKit).orElse(false);
+    }
+
+    private Optional<TypeSymbol> mcpToolKitType(ExpressionNode expressionNode) {
+        return semanticModel.symbol(expressionNode)
+                .flatMap(symbol -> symbol instanceof VariableSymbol variable ? Optional.of(variable.typeDescriptor())
+                        : symbol instanceof ClassFieldSymbol field ? Optional.of(field.typeDescriptor())
+                        : Optional.empty())
+                .or(() -> semanticModel.typeOf(expressionNode));
+    }
+
+    // The icon the toolkit's class carries from its MCP server, else the generic MCP icon.
+    private static String mcpToolKitIcon(Optional<TypeSymbol> toolKitType) {
+        return toolKitType.flatMap(AiUtils::mcpToolKitIcon).orElse(ICON_PATH);
+    }
+
+    // The name the toolkit's class carries from its MCP server, or null when it has none.
+    private static String mcpToolKitLabel(Optional<TypeSymbol> toolKitType) {
+        return toolKitType.flatMap(AiUtils::mcpToolKitLabel).orElse(null);
+    }
+
     private Optional<MethodSymbol> resolveToolMethod(FieldAccessExpressionNode fieldAccess, String toolName) {
         Node parent = fieldAccess.parent();
         while (parent != null && !(parent instanceof ClassDefinitionNode)) {
@@ -5829,6 +6016,18 @@ public class CodeAnalyzer extends NodeVisitor {
             return Optional.ofNullable(classSymbol.methods().get(toolName));
         }
         return Optional.empty();
+    }
+
+    private ToolData importedToolData(QualifiedNameReferenceNode toolRef) {
+        Optional<FunctionSymbol> function = semanticModel.symbol(toolRef)
+                .filter(FunctionSymbol.class::isInstance)
+                .map(FunctionSymbol.class::cast);
+        String description = function.flatMap(FunctionSymbol::documentation)
+                .flatMap(Documentation::description)
+                .orElse("");
+        boolean requiresApproval = function.isPresent() && AiUtils.readRequiresApproval(function.get(), project);
+        String type = function.isPresent() && isAgentDelegationTool(function.get()) ? AGENT_TOOL_TYPE : null;
+        return new ToolData(toolRef.toSourceCode().trim(), "", description, type, requiresApproval, null, null);
     }
 
     private String getToolDescription(String toolName) {
@@ -5856,35 +6055,47 @@ public class CodeAnalyzer extends NodeVisitor {
 
     private boolean isAgentDelegationTool(FunctionSymbol functionSymbol) {
         Optional<Location> location = functionSymbol.getLocation();
-        if (location.isEmpty()) {
+        Optional<ModuleID> module = functionSymbol.getModule().map(ModuleSymbol::id);
+        if (location.isEmpty() || module.isEmpty()) {
             return false;
         }
-        Document document = CommonUtils.getDocument(project, location.get());
+        // An imported tool's location only resolves in the package and module that declare it.
+        Project owner = isCurrentPackage(module.get()) ? project
+                : AiUtils.findWorkspacePackage(module.get(), project).orElse(null);
+        Document document = owner == null ? null : CommonUtils.getDocument(owner, location.get());
         if (document == null) {
             return false;
         }
+        SemanticModel model =
+                PackageUtil.getCompilation(owner.currentPackage()).getSemanticModel(document.module().moduleId());
         NonTerminalNode node = ((ModulePartNode) document.syntaxTree().rootNode())
                 .findNode(location.get().textRange());
         while (node != null && !(node instanceof FunctionDefinitionNode)) {
             node = node.parent();
         }
-        return node != null && delegatesToAgentRun(((FunctionDefinitionNode) node).functionBody());
+        return node != null && delegatesToAgentRun(((FunctionDefinitionNode) node).functionBody(), model);
     }
 
-    private boolean delegatesToAgentRun(Node node) {
+    private boolean isCurrentPackage(ModuleID module) {
+        Package currentPackage = project.currentPackage();
+        return module.orgName().equals(currentPackage.packageOrg().value())
+                && module.packageName().equals(currentPackage.packageName().value());
+    }
+
+    private boolean delegatesToAgentRun(Node node, SemanticModel model) {
         if (!(node instanceof NonTerminalNode nonTerminal)) {
             return false;
         }
         if (node instanceof MethodCallExpressionNode methodCall
                 && methodCall.methodName().toString().trim().equals(RUN_METHOD)) {
-            Optional<TypeSymbol> receiverType = semanticModel.typeOf(methodCall.expression());
+            Optional<TypeSymbol> receiverType = model.typeOf(methodCall.expression());
             if (receiverType.isPresent() && CommonUtils.getRawType(receiverType.get()) instanceof ClassSymbol cls
                     && (isAgentClass(cls) || AiUtils.isTypedAgent(cls))) {
                 return true;
             }
         }
         for (Node child : nonTerminal.children()) {
-            if (delegatesToAgentRun(child)) {
+            if (delegatesToAgentRun(child, model)) {
                 return true;
             }
         }
@@ -6131,6 +6342,21 @@ public class CodeAnalyzer extends NodeVisitor {
     }
 
     /**
+     * Checks whether a generated MCP toolkit class is built on the mcp.v2 client, by the module of its
+     * {@code mcpClient} field.
+     */
+    private boolean isMcpV2ToolKit(ClassSymbol classSymbol) {
+        ClassFieldSymbol mcpClientField = classSymbol.fieldDescriptors().get("mcpClient");
+        if (mcpClientField == null) {
+            return false;
+        }
+        return mcpClientField.typeDescriptor().getModule()
+                .map(module -> Constants.Ai.BALLERINA_ORG.equals(module.id().orgName())
+                        && Constants.Ai.MCP_V2_MODULE.equals(module.id().moduleName()))
+                .orElse(false);
+    }
+
+    /**
      * Builds a mapping from method names to original tool names by parsing the permittedTools map in the init method.
      */
     private Map<String, String> buildMethodToToolNameMapping(ClassDefinitionNode classNode) {
@@ -6285,8 +6511,10 @@ public class CodeAnalyzer extends NodeVisitor {
 
     }
 
+    // label: the display name to show for the tool, when it differs from its variable name (an MCP toolkit's
+    // server name); null otherwise.
     private record ToolData(String name, String path, String description, String type,
-                            boolean requiresApproval, String className) {
+                            boolean requiresApproval, String className, String label) {
 
     }
 

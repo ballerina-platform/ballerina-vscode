@@ -17,7 +17,7 @@
  */
 
 import { DEVANT_DEPLOY_WORDS, devantPartlyDeployedWords } from "../Connection/DevantLegacyConnections/deploy-words";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { EditableTitle } from "../../../components/EditableTitle";
 import {
     ProjectStructureResponse,
@@ -37,8 +37,10 @@ import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { Markdown } from "../../../components/Markdown";
 import { AlertBoxWithClose } from "../../AIPanel/AlertBoxWithClose";
 import { PackageListView } from "./PackageListView";
-import { getWorkspaceProjectScopes } from "../PackageOverview/utils";
+import { getWorkspaceDeploymentState, validateWorkspaceTitle, useProjectContentRefresh } from "../PackageOverview/utils";
 import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { DeploymentOptionContainer, DeploymentHeader, DeploymentBody, DeploymentOption } from "../../../components/DeploymentControl";
+import { IcpAction, useWorkspaceIcp } from "../../../hooks/useDeploymentControl";
 
 const SpinnerContainer = styled.div`
     display: flex;
@@ -233,150 +235,12 @@ const Title = styled(Typography)`
     margin: 8px 0;
 `;
 
-interface DeploymentOptionContainerProps {
-    isExpanded: boolean;
-}
-
-const DeploymentOptionContainer = styled.div<DeploymentOptionContainerProps>`
-    cursor: pointer;
-    border: ${(props: DeploymentOptionContainerProps) => props.isExpanded ? '1px solid var(--vscode-welcomePage-tileBorder)' : 'none'};
-    background: ${(props: DeploymentOptionContainerProps) => props.isExpanded ? 'var(--vscode-welcomePage-tileBackground)' : 'transparent'};
-    border-radius: 6px;
-    display: flex;
-    overflow: hidden;
-    width: 100%;
-    padding: 10px;
-    flex-direction: column;
-    margin-bottom: 8px;
-
-    &:hover {
-        background: var(--vscode-welcomePage-tileHoverBackground);
-    }
-`;
-
 const DeploymentTitleWrap = styled.div`
     display: flex;
     align-items: center;
     justify-content: space-between;
     width: 100%;
 `;
-
-const DeploymentHeader = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    h3 {
-        font-size: 13px;
-        font-weight: 600;
-        margin: 0;
-        width: 100%;
-    }
-`;
-
-interface DeploymentBodyProps {
-    isExpanded: boolean;
-}
-
-const DeploymentBody = styled.div<DeploymentBodyProps>`
-    max-height: ${(props: DeploymentBodyProps) => props.isExpanded ? '200px' : '0'};
-    overflow: hidden;
-    transition: max-height 0.3s ease-in-out;
-    margin-top: ${(props: DeploymentBodyProps) => props.isExpanded ? '8px' : '0'};
-`;
-
-interface DeploymentOptionProps {
-    title: React.ReactNode;
-    description: string;
-    buttonText: string;
-    isExpanded: boolean;
-    onToggle: () => void;
-    onDeploy: () => void;
-    learnMoreLink?: string;
-    hasDeployableIntegration?: boolean;
-    disabledTooltip?: string;
-    secondaryAction?: {
-        description: string;
-        buttonText: string;
-        onClick: () => void;
-    };
-}
-
-function DeploymentOption({
-    title,
-    description,
-    buttonText,
-    isExpanded,
-    onToggle,
-    onDeploy,
-    learnMoreLink,
-    hasDeployableIntegration,
-    disabledTooltip,
-    secondaryAction
-}: DeploymentOptionProps) {
-    const { rpcClient } = useRpcContext();
-
-    const openLearnMoreURL = () => {
-        rpcClient.getCommonRpcClient().openExternalUrl({
-            url: learnMoreLink
-        })
-    };
-
-    return (
-        <DeploymentOptionContainer
-            isExpanded={isExpanded}
-            onClick={onToggle}
-        >
-            <DeploymentHeader>
-                {isExpanded ? (
-                    <Codicon
-                        name={'triangle-down'}
-                        sx={{ color: 'var(--vscode-textLink-foreground)' }}
-                    />
-                ) : (
-                    <Codicon
-                        name={'triangle-right'}
-                        sx={{ color: 'inherit' }}
-                    />
-                )}
-                <h3>{title}</h3>
-            </DeploymentHeader>
-            <DeploymentBody isExpanded={isExpanded}>
-                <p style={{ marginTop: 8 }}>
-                    {description}
-                    {learnMoreLink && (
-                        <VSCodeLink onClick={openLearnMoreURL} style={{ marginLeft: '4px' }}>Learn more</VSCodeLink>
-                    )}
-                </p>
-                <Button
-                    appearance="secondary"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onDeploy();
-                    }}
-                    disabled={!hasDeployableIntegration}
-                    tooltip={hasDeployableIntegration ? "" : (disabledTooltip ?? "No deployable integration found")}
-                >
-                    {buttonText}
-                </Button>
-                {secondaryAction && (
-                    <>
-                        <p>{secondaryAction.description}</p>
-                        <Button
-                            appearance="primary"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                secondaryAction.onClick();
-                            }}
-                            sx={{ marginTop: 8 }}
-                        >
-                            {secondaryAction.buttonText}
-                        </Button>
-                    </>
-                )}
-            </DeploymentBody>
-        </DeploymentOptionContainer>
-    );
-}
 
 interface DeploymentOptionsProps {
     handleDockerBuild: () => void;
@@ -585,7 +449,7 @@ function DeploymentOptions({
                         isExpanded={expandedOptions.has("cloud")}
                         onToggle={() => toggleOption("cloud")}
                         onDeploy={primaryAction}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
+                        learnMoreLink={"https://choreolabs.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
                         hasDeployableIntegration={!isDeploymentDisabled && !isRefreshing}
                         disabledTooltip={isRefreshing ? (isDevant ? DEVANT_DEPLOY_WORDS.refreshingTooltip : "Refreshing the Choreo Cloud status…") : disabledTooltip}
                         secondaryAction={secondaryAction}
@@ -666,8 +530,6 @@ const ICPButtonContent = styled.div`
     gap: 6px;
 `;
 
-type IcpAction = "enableAll" | "disableAll" | "enableRemaining";
-
 function ICPActionButton({ action, label, loadingLabel, onClick, icpActionLoading, isLoading }: {
     action: IcpAction;
     label: string;
@@ -710,7 +572,7 @@ function IntegrationControlPlane({
 
     const openLearnMoreURL = () => {
         rpcClient.getCommonRpcClient().openExternalUrl({
-            url: "https://wso2.com/integrator/integration-control-plane/"
+            url: "https://choreolabs.com/integrator/integration-control-plane/"
         })
     };
 
@@ -718,7 +580,7 @@ function IntegrationControlPlane({
         <div>
             <Title variant="h3">Integration Control Plane</Title>
             <p>
-                {"Monitor the deployment runtime using WSO2 Integration Control Plane."}
+                {"Monitor the deployment runtime using Choreo Integration Control Plane."}
                 <VSCodeLink onClick={openLearnMoreURL} style={{ marginLeft: '4px' }}> Learn More </VSCodeLink>
             </p>
             <Description variant="body3" sx={{ marginBottom: "8px" }}>
@@ -767,12 +629,10 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
     const { rpcClient } = useRpcContext();
     const [readmeContent, setReadmeContent] = React.useState<string>("");
     const [projectCollection, setProjectCollection] = React.useState<ProjectStructureResponse>();
-    const [icpStatusByProjectPath, setIcpStatusByProjectPath] = React.useState<Record<string, boolean>>({});
     const [displayedTitle, setDisplayedTitle] = useState("");
     const [titleVisible, setTitleVisible] = useState(true);
 
     const [showAlert, setShowAlert] = React.useState(false);
-    const [icpActionLoading, setIcpActionLoading] = React.useState<IcpAction | null>(null);
 
     const { data: devantMetadata, refetch: refetchDevantMetadata } = useQuery({
         queryKey: ["project-devant-metadata"],
@@ -780,33 +640,7 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
         refetchInterval: 5000
     });
 
-    const getICPProjectPaths = (projects: ProjectStructureResponse["projects"]) => {
-        return projects
-            .filter((project) => !(project?.isLibrary ?? false))
-            .map((project) => project.projectPath);
-    };
-
-    const syncProjectICPStatus = async (projectPaths: string[]) => {
-        if (!isICPSupported || projectPaths.length === 0) {
-            setIcpStatusByProjectPath({});
-            return;
-        }
-
-        try {
-            const icpStatus = await Promise.all(
-                projectPaths.map((projectPath) =>
-                    rpcClient.getICPRpcClient().isIcpEnabled({ projectPath })
-                )
-            );
-            const nextStatusMap = projectPaths.reduce<Record<string, boolean>>((acc, projectPath, index) => {
-                acc[projectPath] = Boolean(icpStatus[index]?.enabled);
-                return acc;
-            }, {});
-            setIcpStatusByProjectPath(nextStatusMap);
-        } catch (error) {
-            console.error("Failed to sync ICP status:", error);
-        }
-    };
+    const icp = useWorkspaceIcp(rpcClient, projectCollection?.projects, isICPSupported);
 
     const fetchContext = () => {
         rpcClient
@@ -821,25 +655,10 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
                     .then((res) => {
                         setReadmeContent(res.content);
                     });
-
-                syncProjectICPStatus(getICPProjectPaths(res.projects));
             });
     };
 
-    // Stable ref so the subscription callback always calls the latest
-    // fetchContext without re-registering on every render.
-    const fetchContextRef = useRef(fetchContext);
-    fetchContextRef.current = fetchContext;
-
-    useEffect(() => {
-        if (!rpcClient) return;
-        const unsubscribe = rpcClient.onProjectContentUpdated((state: boolean) => {
-            if (state) {
-                fetchContextRef.current();
-            }
-        });
-        return unsubscribe;
-    }, [rpcClient]);
+    useProjectContentRefresh(rpcClient, fetchContext);
 
     useEffect(() => {
         fetchContext();
@@ -875,83 +694,10 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
         return (projectCollection?.projects ?? []).some((project) => !(project?.isLibrary ?? false));
     }, [projectCollection?.projects]);
 
-    const icpProjectPaths = useMemo(() => {
-        return projectCollection ? getICPProjectPaths(projectCollection.projects) : [];
-    }, [projectCollection]);
+    const { libraryProjectPaths, deployableProjectPaths, undeployedProjectScopes, hasDeployableIntegration } =
+        useMemo(() => getWorkspaceDeploymentState(projectCollection, devantMetadata), [projectCollection, devantMetadata]);
 
-    const icpEnabledCount = useMemo(() => {
-        return icpProjectPaths.filter((projectPath) => Boolean(icpStatusByProjectPath[projectPath])).length;
-    }, [icpProjectPaths, icpStatusByProjectPath]);
-
-    const icpState = useMemo<"all" | "partial" | "none">(() => {
-        if (icpProjectPaths.length === 0 || icpEnabledCount === 0) {
-            return "none";
-        }
-        if (icpEnabledCount === icpProjectPaths.length) {
-            return "all";
-        }
-        return "partial";
-    }, [icpProjectPaths, icpEnabledCount]);
-
-    const projectScopes = useMemo(() => {
-        return getWorkspaceProjectScopes(projectCollection);
-    }, [projectCollection]);
-
-    // Libraries can never be deployed to cloud; exclude them from deployment state calculations.
-    const libraryProjectPaths = useMemo(() => {
-        return (projectCollection?.projects ?? []).reduce<Set<string>>((paths, project) => {
-            if (project.isLibrary && project.projectPath) {
-                paths.add(project.projectPath);
-            }
-            return paths;
-        }, new Set<string>());
-    }, [projectCollection?.projects]);
-
-    // Calculate which projects need deployment
-    const undeployedProjectScopes = useMemo(() => {
-        if (!devantMetadata?.projectsMetadata || !projectCollection) {
-            return projectScopes;
-        }
-
-        const deployedPaths = new Set(
-            devantMetadata.projectsMetadata
-                .filter(p => p.hasComponent)
-                .map(p => p.projectPath)
-        );
-
-        return projectScopes.filter(scope =>
-            !deployedPaths.has(scope.projectPath) &&
-            !libraryProjectPaths.has(scope.projectPath)
-        );
-    }, [projectScopes, devantMetadata, projectCollection, libraryProjectPaths]);
-
-    const deployableProjectPaths = useMemo(() => {
-        return new Set(projectScopes.map(scope => scope.projectPath));
-    }, [projectScopes]);
-
-    const hasDeployableIntegration = useMemo(() => {
-        return projectScopes.some(scope =>
-            scope.integrationTypes.length > 0 &&
-            !libraryProjectPaths.has(scope.projectPath)
-        );
-    }, [projectScopes, libraryProjectPaths]);
-
-    const validateTitle = useCallback((value: string): string => {
-        const trimmed = value.trim();
-        if (!trimmed) {
-            return "You are required to enter a project name.";
-        }
-        if (!/^[a-zA-Z]/.test(trimmed)) {
-            return "Name must start with an alphabetical letter.";
-        }
-        if (trimmed.length < 3) {
-            return "The name must have at least three characters.";
-        }
-        if (/[^a-zA-Z0-9\-_ ]/.test(trimmed)) {
-            return "The name cannot contain special characters.";
-        }
-        return "";
-    }, []);
+    const validateTitle = useCallback((value: string): string => validateWorkspaceTitle(value), []);
 
     const handleTitleUpdate = useCallback(async (newTitle: string) => {
         if (!projectCollection?.workspacePath) return;
@@ -1018,37 +764,6 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
         rpcClient.getBIDiagramRpcClient().buildProject(BuildMode.JAR);
     };
 
-    const updateICPForProjectPaths = async (projectPaths: string[], enableICP: boolean) => {
-        for (const projectPath of projectPaths) {
-            try {
-                if (enableICP) {
-                    await rpcClient.getICPRpcClient().addICP({ projectPath });
-                } else {
-                    await rpcClient.getICPRpcClient().disableICP({ projectPath });
-                }
-            } catch (error) {
-                console.error("Failed to update ICP for project:", projectPath, error);
-            }
-        }
-    };
-
-    const runIcpAction = async (action: IcpAction, paths: string[], enable: boolean) => {
-        setIcpActionLoading(action);
-        try {
-            await updateICPForProjectPaths(paths, enable);
-        } finally {
-            await syncProjectICPStatus(icpProjectPaths);
-            setIcpActionLoading(null);
-        }
-    };
-
-    const handleEnableAllICP = () => runIcpAction("enableAll", icpProjectPaths, true);
-    const handleDisableAllICP = () => runIcpAction("disableAll", icpProjectPaths, false);
-    const handleEnableRemainingICP = () => {
-        const remainingProjectPaths = icpProjectPaths.filter((projectPath) => !icpStatusByProjectPath[projectPath]);
-        return runIcpAction("enableRemaining", remainingProjectPaths, true);
-    };
-
     const goToDevant = () => {
         // Open the Devant console at the project level.
         // If there are deployed projects, open the first one
@@ -1095,9 +810,9 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
                     {showAlert && (
                         <AlertBoxWithClose
                             subTitle={
-                                "Please log in to WSO2 AI Platform to access AI features. You won't be able to use AI features until you log in."
+                                "Please log in to Choreo AI Platform to access AI features. You won't be able to use AI features until you log in."
                             }
-                            title={"Login to WSO2 AI Platform"}
+                            title={"Login to Choreo AI Platform"}
 
                             btn1Title="Manage Accounts"
                             btn1IconName="settings-gear"
@@ -1143,8 +858,8 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
                             ) : (
                                 <PackageListView
                                     projectCollection={projectCollection}
-                                    icpStatusByProjectPath={icpStatusByProjectPath}
-                                    showICPBadge={isICPSupported && icpState !== "none"}
+                                    icpStatusByProjectPath={icp.statusByProjectPath}
+                                    showICPBadge={isICPSupported && icp.state !== "none"}
                                 />
                             )}
                         </ContentPanel>
@@ -1201,13 +916,13 @@ export function WorkspaceOverview({ isInDevant, isICPSupported }: WorkspaceOverv
                                     <>
                                         <Divider sx={{ margin: "16px 0" }} />
                                         <IntegrationControlPlane
-                                            icpState={icpState}
-                                            enabledCount={icpEnabledCount}
-                                            totalCount={icpProjectPaths.length}
-                                            onEnableAll={handleEnableAllICP}
-                                            onDisableAll={handleDisableAllICP}
-                                            onEnableRemaining={handleEnableRemainingICP}
-                                            icpActionLoading={icpActionLoading}
+                                            icpState={icp.state}
+                                            enabledCount={icp.enabledCount}
+                                            totalCount={icp.totalCount}
+                                            onEnableAll={icp.enableAll}
+                                            onDisableAll={icp.disableAll}
+                                            onEnableRemaining={icp.enableRemaining}
+                                            icpActionLoading={icp.actionLoading}
                                         />
                                     </>
                                 )}

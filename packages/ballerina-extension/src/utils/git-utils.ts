@@ -20,6 +20,7 @@
 import { exec } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { detectEol } from '../features/ai/utils/eol-utils';
 
 export interface GitState {
     commitSha: string | null;
@@ -90,6 +91,13 @@ export async function pinSnapshot(cwd: string, sha: string): Promise<void> {
         assertSha(sha);
         await run(`git update-ref refs/eval-snapshots/${sha} ${sha}`, cwd);
     } catch { /* non-fatal: snapshot works short-term without pin */ }
+}
+
+export async function unpinSnapshot(cwd: string, sha: string): Promise<void> {
+    try {
+        assertSha(sha);
+        await run(`git update-ref -d refs/eval-snapshots/${sha}`, cwd);
+    } catch { /* not pinned: the report's run was on a clean tree */ }
 }
 
 export async function getDiffStat(cwd: string, from: string, to: string): Promise<string> {
@@ -177,7 +185,8 @@ export async function ensureEvalReportsGitignored(projectPath: string): Promise<
             return;
         }
 
-        const suffix = content.endsWith('\n') ? '' : '\n';
-        fs.appendFileSync(gitignorePath, `${suffix}${pattern}\n`);
+        const eol = detectEol(content);
+        const suffix = content.endsWith('\n') ? '' : eol;
+        fs.appendFileSync(gitignorePath, `${suffix}${pattern}${eol}`);
     } catch { /* fail silently */ }
 }

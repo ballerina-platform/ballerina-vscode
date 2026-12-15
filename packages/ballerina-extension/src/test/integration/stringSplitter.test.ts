@@ -32,7 +32,7 @@ jest.mock("vscode", () => {
     class Range {
         constructor(public readonly start: Position, public readonly end: Position) {}
     }
-    return { Position, Range, window: { activeTextEditor: undefined }, workspace: {} };
+    return { Position, Range, EndOfLine: { LF: 1, CRLF: 2 }, window: { activeTextEditor: undefined }, workspace: {} };
 }, { virtual: true });
 // updateDocument only runs when `this` is a BallerinaExtension; the real class pulls in the whole extension.
 jest.mock("../../core", () => ({ BallerinaExtension: class {} }));
@@ -41,12 +41,14 @@ jest.mock("../../features/telemetry", () => ({
     CMP_STRING_SPLIT: "",
     TM_EVENT_STRING_SPLIT: "",
 }));
-jest.mock("../../utils", () => ({ isWindows: () => process.platform === "win32" }));
 
-import { Position, Range, window } from "vscode";
+import { EndOfLine, Position, Range, window } from "vscode";
 import type { TextDocumentChangeEvent } from "vscode";
 import { BallerinaExtension } from "../../core";
-import { StringSplitter, newLine } from "../../features/editor-support/split-provider";
+import { StringSplitter } from "../../features/editor-support/split-provider";
+
+// The splitter reads the line ending from the document; the fixture is read with the platform's.
+const newLine = process.platform === "win32" ? "\r\n" : "\n";
 
 const launch = resolveIntegrationLaunch();
 const filePath = path.join(__dirname, "fixtures", "string-split", "string.bal");
@@ -149,7 +151,7 @@ describe("string splitter (real LS)", () => {
         });
         // Only the fields updateDocument reads.
         const event = {
-            document: { fileName: filePath },
+            document: { fileName: filePath, eol: newLine === "\r\n" ? EndOfLine.CRLF : EndOfLine.LF },
             contentChanges: [{ text: newLine, range: new Range(at, at) }],
         } as unknown as TextDocumentChangeEvent;
         await StringSplitter.prototype.updateDocument.call(extension, event);

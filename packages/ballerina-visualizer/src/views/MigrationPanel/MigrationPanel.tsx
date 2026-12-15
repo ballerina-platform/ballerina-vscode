@@ -157,15 +157,15 @@ const ActionButton = styled.button<{ variant?: "primary" | "secondary" | "danger
     cursor: pointer;
     border: 1px solid
         ${(props: { variant?: string }) => {
-            switch (props.variant) {
-                case "danger":
-                    return "var(--vscode-errorForeground)";
-                case "secondary":
-                    return "var(--vscode-button-secondaryBackground)";
-                default:
-                    return "var(--vscode-button-background)";
-            }
-        }};
+        switch (props.variant) {
+            case "danger":
+                return "var(--vscode-errorForeground)";
+            case "secondary":
+                return "var(--vscode-button-secondaryBackground)";
+            default:
+                return "var(--vscode-button-background)";
+        }
+    }};
     background-color: ${(props: { variant?: string }) => {
         switch (props.variant) {
             case "danger":
@@ -272,8 +272,8 @@ const ModeCardDesc = styled.div`
 // ──────────────────────────────────────────────────────────────────────────────
 
 export function MigrationPanel() {
-    const { rpcClient } = useRpcContext();
     const assistantName = useAssistantName();
+    const { rpcClient } = useRpcContext();
     const messageEndRef = useRef<HTMLDivElement>(null);
     // Guard to ensure migrationPanelReady is only called once per mount
     const readySignalSent = useRef(false);

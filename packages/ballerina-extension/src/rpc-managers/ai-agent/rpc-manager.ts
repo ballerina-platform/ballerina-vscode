@@ -16,6 +16,9 @@
  * under the License.
  */
 import {
+    A2aCardFetchRequest,
+    A2aCardFetchResponse,
+    A2aToolKitUpdateRequest,
     AIAgentAPI,
     AiModuleOrgRequest,
     AiModuleOrgResponse,
@@ -29,8 +32,11 @@ import {
     AIToolResponse,
     AIToolsRequest,
     AIToolsResponse,
+    BISourceCodeResponse,
     FlowNode,
     McpToolUpdateRequest,
+    GenerateAgentSkillsRequest,
+    GenerateAgentSkillsResponse,
     McpToolsRequest,
     McpToolsResponse,
     MemoryManagersRequest,
@@ -47,13 +53,29 @@ import { URI, Utils } from "vscode-uri";
 import { StateMachine } from "../../stateMachine";
 import { writeBallerinaFileDidOpen } from "../../utils/modification";
 import { updateSourceCode } from "../../utils/source-utils";
+import { ArtifactUpdateWait, startArtifactUpdateWait } from "../../utils/project-artifacts-handler";
 import { addMissingImports, checkProjectDiagnostics, removeUnusedImports } from "../ai-panel/repair-utils";
 import { CONFIGURE_DEFAULT_MODEL_COMMAND } from "../../features/ai/constants";
+import { mcpAccessToken } from "../../features/agent-manager/mcp";
+import { generateAgentSkills as generateAgentSkillsService } from "../../features/ai/service/agent-skills/agentSkills";
+import { fetchAgentCard } from "./a2a-remote-agent";
+import { addToolToList } from "./tool-list";
 
+const FIX_MISSING_IMPORTS_TIMEOUT_MS = 20000;
 
 interface EntryPosition {
     filePath: string;
     position: NodePosition;
+}
+
+function textEditsOrThrow(source: BISourceCodeResponse | undefined): BISourceCodeResponse["textEdits"] {
+    if (source?.errorMsg) {
+        throw new Error(source.errorMsg);
+    }
+    if (!source?.textEdits) {
+        throw new Error("No text edits were returned for the MCP toolkit.");
+    }
+    return source.textEdits;
 }
 
 export class AiAgentRpcManager implements AIAgentAPI {
@@ -125,11 +147,48 @@ export class AiAgentRpcManager implements AIAgentAPI {
         });
     }
 
+    /**
+     * Writes a remote agent connection: the `ai:A2aToolKit` variable in `connections.bal`, and the variable in the
+     * agent's `tools`.
+     */
+    async updateA2aToolKit(params: A2aToolKitUpdateRequest): Promise<void> {
+        await this.writeToolKit(params.agentFlowNode, params.updatedNode);
+    }
+
+    /**
+     * Writes a toolkit variable in `connections.bal` and adds it to the agent's `tools`. The agent and the toolkit are
+     * generated together, so both files change in one formatted edit.
+     */
+    private async writeToolKit(agentFlowNode: FlowNode, toolKitNode: FlowNode): Promise<void> {
+        const projectPath = StateMachine.context().projectPath;
+        const agentsFilePath = Utils.joinPath(URI.file(projectPath), agentFlowNode.codedata.lineRange.fileName).fsPath;
+        const connectionsFilePath = Utils.joinPath(URI.file(projectPath), "connections.bal").fsPath;
+        if (!existsSync(connectionsFilePath)) {
+            await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
+        }
+        const toolKitName = String(toolKitNode.properties["variable"].value);
+        agentFlowNode.properties["tools"].value = addToolToList(agentFlowNode.properties["tools"].value, toolKitName);
+
+        const nodes = [
+            { filePath: agentsFilePath, flowNode: agentFlowNode },
+            { filePath: connectionsFilePath, flowNode: toolKitNode },
+        ];
+        const source = await StateMachine.langClient().getSourceCode(
+            { filePath: agentsFilePath, flowNode: agentFlowNode, nodes }
+        );
+        await updateSourceCode({ textEdits: textEditsOrThrow(source), preformatted: source.formatted });
+    }
+
+    async fetchA2aAgentCard(params: A2aCardFetchRequest): Promise<A2aCardFetchResponse> {
+        return fetchAgentCard(params.source);
+    }
+
     async getMcpTools(params: McpToolsRequest): Promise<McpToolsResponse> {
         return new Promise(async (resolve) => {
             const context = StateMachine.context();
             try {
-                const res: McpToolsResponse = await context.langClient.getMcpTools(params);
+                const accessToken = params.accessToken ?? await mcpAccessToken(params.serviceUrl).catch((): undefined => undefined);
+                const res: McpToolsResponse = await context.langClient.getMcpTools({ ...params, accessToken });
                 resolve(res);
             } catch (error) {
                 console.log(error);
@@ -150,14 +209,50 @@ export class AiAgentRpcManager implements AIAgentAPI {
         return { artifacts, textEdits: response.textEdits };
     }
 
+    async generateAgentSkills(params: GenerateAgentSkillsRequest): Promise<GenerateAgentSkillsResponse> {
+        return generateAgentSkillsService(params);
+    }
+
     async fixMissingImports(): Promise<void> {
+        // Every tool save awaits this, so a Language Server response that never comes must not hang the save.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let gaveUp = false;
+        const timedOut = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+                gaveUp = true;
+                console.log(`fixMissingImports gave up after ${FIX_MISSING_IMPORTS_TIMEOUT_MS} ms`);
+                resolve();
+            }, FIX_MISSING_IMPORTS_TIMEOUT_MS);
+        });
+        try {
+            await Promise.race([this.applyImportFixes(() => gaveUp), timedOut]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // The fixes write whole files, so once the caller has moved on they would overwrite its later edits.
+    private async applyImportFixes(gaveUp: () => boolean): Promise<void> {
         const context = StateMachine.context();
+        let artifactUpdate: ArtifactUpdateWait | undefined;
         try {
             const projectDiags = await checkProjectDiagnostics(context.langClient, context.projectPath);
-            await addMissingImports(projectDiags, context.langClient);
-            await removeUnusedImports(projectDiags, context.langClient);
+            if (gaveUp()) {
+                return;
+            }
+            // Callers read positions from the project structure next, and an import line moves them.
+            artifactUpdate = startArtifactUpdateWait(() => undefined);
+            const added = await addMissingImports(projectDiags, context.langClient);
+            const removed = !gaveUp() && await removeUnusedImports(projectDiags, context.langClient);
+            if (added || removed) {
+                await context.langClient.flushArtifacts([vscode.Uri.file(context.projectPath).toString()])
+                    .catch((): undefined => undefined);
+                await artifactUpdate.notified;
+            }
         } catch (e) {
             console.log("fixMissingImports failed", e);
+        } finally {
+            artifactUpdate?.cancel();
         }
     }
 
@@ -184,16 +279,7 @@ export class AiAgentRpcManager implements AIAgentAPI {
     }
 
     async updateMCPToolKit(params: McpToolUpdateRequest): Promise<void> {
-        const projectPath = StateMachine.context().projectPath;
-        const agentsFilePath = Utils.joinPath(URI.file(projectPath), params.agentFlowNode.codedata.lineRange.fileName).fsPath;
-        const connectionsFilePath = Utils.joinPath(URI.file(projectPath), "connections.bal").fsPath;
-        if (!existsSync(connectionsFilePath)) {
-            await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
-        }
-        const mcpToolKitVarName = params.updatedNode.properties["variable"].value;
-
         // 1. Use the updatedNode from params for the MCP ToolKit edits
-        let mcpEdits: { [filePath: string]: any[] } = {};
         if (params.updatedNode) {
             if (params.selectedTools.length === 0) {
                 params.updatedNode.properties["permittedTools"].value = `()`;
@@ -233,76 +319,9 @@ export class AiAgentRpcManager implements AIAgentAPI {
                 delete (params.updatedNode.properties as any)["toolScopes"];
             }
 
-            // Use only the template node for generating text edits
-            const mcpToolKitEdits = await StateMachine.langClient().getSourceCode({
-                filePath: connectionsFilePath,
-                flowNode: params.updatedNode,
-            });
-            mcpEdits = mcpToolKitEdits.textEdits;
         }
 
-        // Update the agent's tools array with the toolkit variable name.
-        const agentFlowNode = params.agentFlowNode;
-        let toolsValue = agentFlowNode.properties["tools"].value;
-
-        // Parse existing tools and add the variable name
-        if (typeof toolsValue === "string" && typeof mcpToolKitVarName === "string") {
-            const toolsArray = this.parseToolsString(toolsValue);
-            if (toolsArray.length > 0) {
-                // Add the variable name if not exists
-                if (!toolsArray.includes(mcpToolKitVarName)) {
-                    toolsArray.push(mcpToolKitVarName);
-                }
-                // Update the tools value
-                toolsValue = `[${toolsArray.join(", ")}]`;
-            } else {
-                toolsValue = `[${mcpToolKitVarName}]`;
-            }
-        } else if (Array.isArray(toolsValue) && typeof mcpToolKitVarName === "string") {
-            const toolExists = toolsValue.some((tool: any) => tool.value === mcpToolKitVarName);
-            if (!toolExists) {
-                (toolsValue as any[]).push({
-                    metadata: {
-                        label: mcpToolKitVarName,
-                        description: "",
-                    },
-                    value: mcpToolKitVarName,
-                    optional: false,
-                    editable: false,
-                });
-            }
-        } else {
-            toolsValue = `[${mcpToolKitVarName}]`;
-        }
-
-        // Set the updated tools value
-        agentFlowNode.properties["tools"].value = toolsValue;
-
-        // Generate source code for the updated agent
-        const agentEdits = await StateMachine.langClient().getSourceCode({
-            filePath: agentsFilePath,
-            flowNode: agentFlowNode
-        });
-
-
-        // 3. Apply both edits
-        await updateSourceCode({ textEdits: agentEdits.textEdits });
-        await updateSourceCode({ textEdits: mcpEdits });
-    }
-
-    private parseToolsString(toolsStr: string): string[] {
-        // Remove brackets and split by comma
-        const trimmed = toolsStr.trim();
-        if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-            return [];
-        }
-        const inner = trimmed.substring(1, trimmed.length - 1);
-        // Handle empty array case
-        if (!inner.trim()) {
-            return [];
-        }
-        // Split by comma and trim each element
-        return inner.split(",").map((tool) => tool.trim());
+        await this.writeToolKit(params.agentFlowNode, params.updatedNode);
     }
 
     private toCamelCase(str: string): string {

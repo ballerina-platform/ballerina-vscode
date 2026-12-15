@@ -37,6 +37,8 @@ import {
     BIAiSuggestionsResponse,
     BIAvailableNodesRequest,
     BIAvailableNodesResponse,
+    BILibraryActionsRequest,
+    BILibraryActionsResponse,
     BICopilotContextRequest,
     BIDeleteByComponentInfoRequest,
     BIDeleteByComponentInfoResponse,
@@ -47,6 +49,8 @@ import {
     BIFlowModelResponse,
     BIGetEnclosedFunctionRequest,
     BIGetEnclosedFunctionResponse,
+    BIGetTypeShapeRequest,
+    BIGetTypeShapeResponse,
     BIGetVisibleVariableTypesRequest,
     BIGetVisibleVariableTypesResponse,
     BIModuleNodesRequest,
@@ -72,6 +76,12 @@ import {
     BallerinaProject,
     BreakpointRequest,
     BuildMode,
+    FoundryBuildRequest,
+    FoundryImageRequest,
+    FoundryImageResponse,
+    AgentCoreBuildRequest,
+    AgentCoreImageRequest,
+    AgentCoreImageResponse,
     ClassFieldModifierRequest,
     ComponentRequest,
     ConfigVariableRequest,
@@ -173,6 +183,9 @@ import {
     EVENT_TYPE,
     UpdateProjectTitleRequest,
     UpdatePackageTitleRequest,
+    DeclarationReferencesRequest,
+    DeclarationReferencesResponse,
+    SyntaxTreeResponse,
     SuggestedProjectDefaultsResponse,
     ProjectInfo,
     PROJECT_KIND,
@@ -205,7 +218,10 @@ import { getOldBackendUrl } from "../../features/ai/utils";
 import { fetchWithAuth } from "../../features/ai/utils/ai-client";
 import { getCurrentBIProject } from "../../features/config-generator/configGenerator";
 import { BreakpointManager } from "../../features/debugger/breakpoint-manager";
+import { buildFoundryImage, defaultFoundryImageReference } from "../../features/foundry/build";
+import { buildAgentCoreImage, defaultAgentCoreImageReference } from "../../features/agentcore/build";
 import { declaresDefaultModelProvider } from "./defaultModelProvider";
+import { findPackageRoot } from "../../features/project/dependency-lock";
 import { StateMachine, updateView } from "../../stateMachine";
 import { getAccessToken, getLoginMethod } from "../../utils/ai/auth";
 import { getCompleteSuggestions } from '../../utils/ai/completions';
@@ -241,6 +257,7 @@ import { isAiSourceParseable } from "../diagram-validity";
 import { getRepoRoot, hasContextYaml as hasReadableContextYaml } from "../platform-ext/platform-utils";
 import { notifyOnIdentifierUpdated } from "../../RPCLayer";
 import { openView } from "../../stateMachine";
+import { detectEol } from "../../features/ai/utils/eol-utils";
 
 function ensureGitignoreEntry(projectRoot: string): void {
     const gitignorePath = path.join(projectRoot, '.gitignore');
@@ -252,8 +269,9 @@ function ensureGitignoreEntry(projectRoot: string): void {
             content = fs.readFileSync(gitignorePath, 'utf8');
         }
         if (!content.split('\n').some(line => line.trim() === entry)) {
-            const newline = content.endsWith('\n') || content === '' ? '' : '\n';
-            fs.appendFileSync(gitignorePath, `${newline}${entry}\n`);
+            const eol = detectEol(content);
+            const newline = content.endsWith('\n') || content === '' ? '' : eol;
+            fs.appendFileSync(gitignorePath, `${newline}${entry}${eol}`);
         }
     } catch (e) {
         console.warn('[agent-chat] Failed to update .gitignore:', e);
@@ -286,6 +304,18 @@ function setTomlSectionField(filePath: string, section: string, field: string, v
         (doc as any)[section] = { [field]: value };
     }
     fs.writeFileSync(filePath, toml.stringify(doc), "utf-8");
+}
+
+// The language server computes Config.toml edits from the file on disk, so unsaved edits would shift them.
+async function saveConfigTomls(configFilePath: string): Promise<void> {
+    const root = findPackageRoot(configFilePath);
+    const files = root ? [path.join(root, "Config.toml"), path.join(root, "tests", "Config.toml")] : [];
+    const saved = await Promise.all(workspace.textDocuments
+        .filter((document) => document.isDirty && files.some((file) => isSamePath(document.uri.fsPath, file)))
+        .map((document) => document.save()));
+    if (saved.includes(false)) {
+        throw new Error("Couldn't save Config.toml, so its configurable values were not changed. Save it and try again.");
+    }
 }
 
 /** The text of a project file as the editor has it, or undefined when it cannot be read. */
@@ -406,7 +436,9 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     return { artifacts: [], error: errorMessage };
                 }
             }
-            const model = await StateMachine.langClient().getSourceCode(params) as BISourceCodeResponse;
+            const model = await StateMachine.langClient().getSourceCode(
+                { ...params, formatted: true }
+            );
             console.log(">>> bi source code from ls", { files: Object.keys(model?.textEdits ?? {}), error: model?.errorMsg });
 
             if (model?.errorMsg) {
@@ -435,7 +467,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                         identifier: params.flowNode.properties?.variable?.value?.toString()
                     },
                     description: this.getSourceDescription(params),
-                    skipUpdateViewOnTomlUpdate: true
+                    skipUpdateViewOnTomlUpdate: true,
+                    preformatted: model.formatted
                 });
                 return { artifacts };
             }
@@ -445,9 +478,12 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             // Read off the edits the LS actually produced, before they are applied. Whether the
             // default provider was declared is the LS's decision, so reporting what it emitted is
             // the only answer that cannot drift from it — see UpdatedArtifactsResponse.
-            const declaredDefaultModelProvider = declaresDefaultModelProvider(model.textEdits);
+            const declaredDefaultModelProvider = declaresDefaultModelProvider(model.sourceEdits ?? model.textEdits);
             const artifacts = await updateSourceCode(
-                { textEdits: model.textEdits, artifactData, description: this.getSourceDescription(params) },
+                {
+                    textEdits: model.textEdits, artifactData, description: this.getSourceDescription(params),
+                    preformatted: model.formatted
+                },
                 params.isHelperPaneChange
             );
             if (typeof nodeKind === "string" && nodeKind.startsWith("DURABLE_AGENT")) {
@@ -503,6 +539,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 return { artifactType: DIRECTORY_MAP.WORKFLOW };
             case 'ACTIVITY':
                 return { artifactType: DIRECTORY_MAP.ACTIVITY };
+            case 'AGENT_TOOL':
+                return { artifactType: DIRECTORY_MAP.AGENT_TOOL };
             // Durable-agent capability nodes rewrite the agent declaration, whose artifact
             // publishes under Agents.
             case 'DURABLE_AGENT':
@@ -764,6 +802,18 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
+    async getLibraryActions(params: BILibraryActionsRequest): Promise<BILibraryActionsResponse> {
+        console.log(">>> requesting bi library actions from ls", params);
+        try {
+            const model = await StateMachine.langClient().getLibraryActions(params);
+            console.log(">>> bi library actions from ls", model);
+            return model;
+        } catch (error) {
+            console.log(">>> error fetching library actions from ls", error);
+            return undefined;
+        }
+    }
+
 
     async getAvailableDataLoaders(params: BIAvailableNodesRequest): Promise<BIAvailableNodesResponse> {
         console.log(">>> requesting bi available data loaders from ls", params);
@@ -823,9 +873,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 })
                 .catch((error) => {
                     console.log(">>> error fetching node template from ls", error);
-                    return new Promise((resolve) => {
-                        resolve(undefined);
-                    });
+                    resolve(undefined);
                 });
         });
     }
@@ -1100,23 +1148,24 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async deleteFlowNode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
-        console.log(">>> requesting bi delete node from ls", params);
-
-        return new Promise((resolve) => {
-            StateMachine.langClient()
-                .deleteFlowNode(params)
-                .then(async (model) => {
-                    console.log(">>> bi delete node from ls", model);
-                    const artifacts = await updateSourceCode({ textEdits: model.textEdits, description: 'Flow Node Deletion - ' + params.flowNode.metadata.label, skipPayloadCheck: true });
-                    resolve({ artifacts });
-                })
-                .catch((error) => {
-                    console.log(">>> error fetching delete node from ls", error);
-                    return new Promise((resolve) => {
-                        resolve(undefined);
-                    });
-                });
+        const response = await StateMachine.langClient()
+            .deleteFlowNode({ ...params, formatted: true })
+            .catch((error): BISourceCodeResponse => ({ errorMsg: error instanceof Error ? error.message : String(error) })
+            );
+        // Thrown, not returned: most callers chain further deletes and would carry on as if this one succeeded.
+        if (!response?.textEdits) {
+            const errorMessage = response?.errorMsg ?? "the language server returned no edits";
+            console.error(">>> Error deleting flow node", { errorMessage, stacktrace: response?.stacktrace });
+            window.showErrorMessage(`Failed to delete the node: ${errorMessage}`);
+            throw new Error(errorMessage);
+        }
+        const artifacts = await updateSourceCode({
+            textEdits: response.textEdits,
+            description: 'Flow Node Deletion - ' + params.flowNode.metadata.label,
+            skipPayloadCheck: true,
+            preformatted: response.formatted,
         });
+        return { artifacts };
     }
 
     async handleReadmeContent(params: ReadmeContentRequest): Promise<ReadmeContentResponse> {
@@ -1137,6 +1186,10 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     reject("Error fetching expression completions from ls");
                 });
         });
+    }
+
+    async getExpressionCompletionsNow(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
+        return StateMachine.langClient().getExpressionCompletionsNow(params);
     }
 
     async getDataMapperCompletions(params: ExpressionCompletionsRequest): Promise<ExpressionCompletionsResponse> {
@@ -1174,6 +1227,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 // Create config.bal if it doesn't exist
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
+            await saveConfigTomls(params.configFilePath);
             const response = await StateMachine.langClient().updateConfigVariablesV2(req) as UpdateConfigVariableResponseV2;
             await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
             resolve(response);
@@ -1181,16 +1235,15 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: DeleteConfigVariableRequestV2 = params;
-            if (!fs.existsSync(params.configFilePath)) {
-                // Create config.bal if it doesn't exist
-                writeBallerinaFileDidOpen(params.configFilePath, "\n");
-            }
-            const response = await StateMachine.langClient().deleteConfigVariableV2(req) as DeleteConfigVariableResponseV2;
-            await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion' });
-            resolve(response);
-        });
+        if (!fs.existsSync(params.configFilePath)) {
+            // Create config.bal if it doesn't exist
+            writeBallerinaFileDidOpen(params.configFilePath, "\n");
+        }
+        await saveConfigTomls(params.configFilePath);
+        const response = await StateMachine.langClient().deleteConfigVariableV2(params) as DeleteConfigVariableResponseV2;
+        // Deleting the last configurable leaves config.bal with no artifacts, so its publish is empty.
+        await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion', skipPayloadCheck: true });
+        return response;
     }
 
     async getConfigVariableNodeTemplate(params: GetConfigVariableNodeTemplateRequest): Promise<BINodeTemplateResponse> {
@@ -1203,9 +1256,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 })
                 .catch((error) => {
                     console.log(">>> error fetching node template from ls", error);
-                    return new Promise((resolve) => {
-                        resolve(undefined);
-                    });
+                    resolve(undefined);
                 });
         });
     }
@@ -1581,6 +1632,10 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
+    async getTypeShape(params: BIGetTypeShapeRequest): Promise<BIGetTypeShapeResponse> {
+        return StateMachine.langClient().getTypeShape(params);
+    }
+
     async checkDockerAvailability(): Promise<boolean> {
         return new Promise((resolve) => {
             const { exec } = require('child_process');
@@ -1637,10 +1692,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             return;
         }
 
-        // Get Ballerina home path from settings
-        const config = workspace.getConfiguration('ballerina');
-        const ballerinaHome = config.get<string>('home');
-        const balCmd = ballerinaHome ? path.join(ballerinaHome, 'bin', 'bal') : 'bal';
+        const balCmd = this.balCommand();
         const buildCommand = docker ? `${balCmd} build --cloud="docker"` : `${balCmd} build`;
 
         // Run the build command scoped to the resolved project directory so that
@@ -1662,6 +1714,69 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             await tasks.executeTask(task);
         } catch (error) {
             window.showErrorMessage(`Failed to build Ballerina package: ${error}`);
+        }
+    }
+
+    // The `bal` executable, from the configured Ballerina home when one is set.
+    private balCommand(): string {
+        const ballerinaHome = workspace.getConfiguration('ballerina').get<string>('home');
+        return ballerinaHome ? path.join(ballerinaHome, 'bin', 'bal') : 'bal';
+    }
+
+    // Both Foundry calls take the panel's package rather than the build target runBallerinaBuildTask resolves:
+    // that follows the active editor, and is the workspace root (which has no [package]) on the workspace overview.
+    async getFoundryImage({ projectPath }: FoundryImageRequest): Promise<FoundryImageResponse> {
+        if (!projectPath) {
+            return { error: 'No Ballerina project found.' };
+        }
+        try {
+            return { imageReference: defaultFoundryImageReference(projectPath) };
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
+    async buildFoundryImage(params: FoundryBuildRequest): Promise<void> {
+        if (!(await this.checkDockerAvailability())) {
+            window.showErrorMessage('Docker is not available. Please install Docker to build Docker images.');
+            return;
+        }
+        if (!params.projectPath) {
+            window.showErrorMessage('No Ballerina project found.');
+            return;
+        }
+        try {
+            await buildFoundryImage(params.projectPath, this.balCommand(), params.imageReference.trim(), { tracing: params.tracing });
+        } catch (error) {
+            window.showErrorMessage(`Failed to build the Microsoft Foundry image: ${error instanceof Error ? error.message : error}`);
+        }
+    }
+
+    // As the Foundry calls, both AgentCore calls take the panel's package rather than the active editor's.
+    async getAgentCoreImage({ projectPath }: AgentCoreImageRequest): Promise<AgentCoreImageResponse> {
+        if (!projectPath) {
+            return { error: 'No Ballerina project found.' };
+        }
+        try {
+            return { imageReference: defaultAgentCoreImageReference(projectPath) };
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
+    async buildAgentCoreImage(params: AgentCoreBuildRequest): Promise<void> {
+        if (!(await this.checkDockerAvailability())) {
+            window.showErrorMessage('Docker is not available. Please install Docker to build Docker images.');
+            return;
+        }
+        if (!params.projectPath) {
+            window.showErrorMessage('No Ballerina project found.');
+            return;
+        }
+        try {
+            await buildAgentCoreImage(params.projectPath, this.balCommand(), params.imageReference.trim(), { tracing: params.tracing });
+        } catch (error) {
+            window.showErrorMessage(`Failed to build the Amazon Bedrock AgentCore image: ${error instanceof Error ? error.message : error}`);
         }
     }
 
@@ -1714,15 +1829,15 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         const performDelete = async (): Promise<any> => {
             return new Promise((resolve, reject) => {
                 StateMachine.langClient()
-                    .deleteByComponentInfo(params)
-                    .then(async (model) => {
+                    .deleteByComponentInfo({ ...params, formatted: true })
+                    .then(async (model: BISourceCodeResponse) => {
                         console.log(">>> bi delete node from ls by componentInfo", model);
                         let description = 'Component Deletion';
                         if (componentView?.location?.artifactType && componentView?.location?.identifier) {
                             description = `${this.capitalizeFirstLetter(componentView.location.artifactType)} Deletion - ${componentView.location.identifier}`;
                         }
-                        await updateSourceCode({ textEdits: model.textEdits, description: description, skipPayloadCheck: true }); // Skip payload check because the component is deleted
-                        resolve(model);
+                        const artifacts = await updateSourceCode({ textEdits: model.textEdits, description: params.description ?? description, skipPayloadCheck: true, preformatted: model.formatted }); // Skip payload check because the component is deleted
+                        resolve({ ...model, artifacts });
                     })
                     .catch((error) => {
                         console.log(">>> error fetching delete node from ls by componentInfo", error);
@@ -1786,10 +1901,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     async removeBreakpointFromSource(params: BreakpointRequest): Promise<void> {
         return new Promise(async (resolve) => {
             console.log(">>> removing breakpoint from source", params);
-            const breakpointsForFile: vscode.SourceBreakpoint[] = vscode.debug.breakpoints.filter((breakpoint) => {
-                const sourceBreakpoint = breakpoint as vscode.SourceBreakpoint;
-                return sourceBreakpoint.location.uri.fsPath === params.filePath;
-            }) as vscode.SourceBreakpoint[];
+            const breakpointsForFile = vscode.debug.breakpoints.filter((breakpoint): breakpoint is vscode.SourceBreakpoint =>
+                breakpoint instanceof vscode.SourceBreakpoint && breakpoint.location.uri.fsPath === params.filePath);
 
             const breakpoints = breakpointsForFile.filter((breakpoint) => {
                 return breakpoint.location.range.start.line === params.breakpoint.line &&
@@ -1812,28 +1925,24 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async getBreakpointInfo(): Promise<CurrentBreakpointsResponse> {
-        return new Promise(async (resolve) => {
-            const context = StateMachine.context();
+        const context = StateMachine.context();
 
-            const breakpointsForFile: vscode.SourceBreakpoint[] = vscode.debug.breakpoints.filter((breakpoint) => {
-                const sourceBreakpoint = breakpoint as vscode.SourceBreakpoint;
-                return sourceBreakpoint.location.uri.fsPath === context?.documentUri;
-            }) as vscode.SourceBreakpoint[];
+        const breakpointsForFile = vscode.debug.breakpoints.filter((breakpoint): breakpoint is vscode.SourceBreakpoint =>
+            breakpoint instanceof vscode.SourceBreakpoint && breakpoint.location.uri.fsPath === context?.documentUri);
 
-            const breakpoints: DebugProtocol.Breakpoint[] = breakpointsForFile.map((breakpoint) => {
-                return {
-                    verified: true,
-                    line: breakpoint.location.range.start.line,
-                    column: breakpoint.location.range.start?.character
-                };
-            });
-            // TODO: Check the need of using breakpoints with verified status
-            // const breakppoints = BreakpointManager.getInstance().getBreakpoints();
-            // if there is an instance then call get ActiveBreakpoint
-
-            const activeBreakpoint = BreakpointManager.getInstance()?.getActiveBreakpoint();
-            resolve({ breakpoints: breakpoints, activeBreakpoint: activeBreakpoint });
+        const breakpoints: DebugProtocol.Breakpoint[] = breakpointsForFile.map((breakpoint) => {
+            return {
+                verified: true,
+                line: breakpoint.location.range.start.line,
+                column: breakpoint.location.range.start?.character
+            };
         });
+        // TODO: Check the need of using breakpoints with verified status
+        // const breakppoints = BreakpointManager.getInstance().getBreakpoints();
+        // if there is an instance then call get ActiveBreakpoint
+
+        const activeBreakpoint = BreakpointManager.getInstance()?.getActiveBreakpoint();
+        return { breakpoints: breakpoints, activeBreakpoint: activeBreakpoint };
     }
 
     async getEnclosedFunction(params: BIGetEnclosedFunctionRequest): Promise<BIGetEnclosedFunctionResponse> {
@@ -1864,35 +1973,44 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async formDidOpen(params: FormDidOpenParams): Promise<void> {
-        return new Promise(async (resolve, reject) => {
-            const { filePath } = params;
-            registerFormOpen(filePath);
-            const fileUri = Uri.file(filePath);
-            const exprFileSchema = fileUri.with({ scheme: 'expr' });
+        const { filePath } = params;
+        registerFormOpen(filePath);
+        const fileUri = Uri.file(filePath);
+        const exprFileSchema = fileUri.with({ scheme: 'expr' });
 
-            let languageId: string;
-            let version: number;
-            let text: string;
+        let languageId: string;
+        let version: number;
+        let text: string;
 
-            try {
-                const textDocument = await workspace.openTextDocument(fileUri);
-                languageId = textDocument.languageId;
-                version = textDocument.version;
-                text = textDocument.getText();
-            } catch (error) {
+        try {
+            const caseInsensitiveFs = process.platform === "win32" || process.platform === "darwin";
+            const targetPath = caseInsensitiveFs ? fileUri.fsPath.toLowerCase() : fileUri.fsPath;
+            const openDocument = workspace.textDocuments.find((document) => document.uri.scheme === "file" &&
+                (caseInsensitiveFs ? document.uri.fsPath.toLowerCase() : document.uri.fsPath) === targetPath
+            );
+            if (openDocument) {
+                languageId = openDocument.languageId;
+                version = openDocument.version;
+                text = openDocument.getText();
+            } else {
                 languageId = "ballerina";
                 version = 1;
-                text = "";
+                // Sync so didOpen reaches the LS before the form's next request; an await here lets that request overtake it.
+                text = fs.readFileSync(filePath, "utf8");
             }
+        } catch (error) {
+            languageId = "ballerina";
+            version = 1;
+            text = "";
+        }
 
-            StateMachine.langClient().didOpen({
-                textDocument: {
-                    uri: exprFileSchema.toString(),
-                    languageId,
-                    version,
-                    text
-                }
-            });
+        StateMachine.langClient().didOpen({
+            textDocument: {
+                uri: exprFileSchema.toString(),
+                languageId,
+                version,
+                text
+            }
         });
     }
 
@@ -2082,7 +2200,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     async promptGithubCopilotAuthNotificaiton(): Promise<void> {
         //TODO: Prevent multiple notifications
         vscode.window.showInformationMessage(
-            'WSO2 Integrator supports visual completions with GitHub Copilot.',
+            'Choreo Integrator supports visual completions with GitHub Copilot.',
             'Authorize using GitHub Copilot'
         ).then(selection => {
             if (selection === 'Authorize using GitHub Copilot') {
@@ -2747,6 +2865,9 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                         }
                     }]);
                 }
+                const editedFiles = [...Object.keys(res.deleteData.textEditsMap), ...res.deleteData.filesToDelete];
+                await StateMachine.langClient().flushArtifacts(editedFiles.map((file) => Uri.file(file).toString()))
+                    .catch(() => undefined);
                 updateView();
                 resolve(res);
             }).catch((error) => {
@@ -2845,6 +2966,42 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             StateMachine.updateProjectInfo({ ...currentProjectInfo, title: params.title }, { silent: true });
         } else {
             StateMachine.refreshProjectInfo({ silent: true });
+        }
+    }
+
+    // An empty response means the language server could not tell, so callers must treat the symbol as used.
+    async getDeclarationReferences(params: DeclarationReferencesRequest): Promise<DeclarationReferencesResponse> {
+        const uri = Uri.file(params.filePath).toString();
+        const langClient = StateMachine.langClient();
+        try {
+            const tree = await langClient.getSTByRange({
+                documentIdentifier: { uri },
+                lineRange: {
+                    start: { line: params.startLine.line, character: params.startLine.offset },
+                    end: { line: params.endLine.line, character: params.endLine.offset },
+                },
+            }) as SyntaxTreeResponse;
+            const node = tree?.syntaxTree as any;
+            const name = (node?.typedBindingPattern?.bindingPattern?.variableName ?? node?.functionName ?? node?.className)?.position;
+            if (!name) {
+                return {};
+            }
+            const references = await langClient.getReferences({
+                textDocument: { uri },
+                position: { line: name.startLine, character: name.startColumn },
+                context: { includeDeclaration: false },
+            });
+            const isDeclaration = (filePath: string, line: number, character: number) =>
+                isSamePath(filePath, params.filePath) && line === name.startLine && character === name.startColumn;
+            return {
+                references: (references ?? [])
+                    .map((ref) => ({ filePath: Uri.parse(ref.uri).fsPath, line: ref.range.start.line, character: ref.range.start.character }))
+                    .filter((ref) => !isDeclaration(ref.filePath, ref.line, ref.character))
+                    .map((ref) => ({ filePath: ref.filePath, position: { line: ref.line, offset: ref.character } })),
+            };
+        } catch (error) {
+            console.error(">>> failed to find references of a declaration", error);
+            return {};
         }
     }
 

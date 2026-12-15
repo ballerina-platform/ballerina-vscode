@@ -39,7 +39,9 @@ import {
     declinePlan,
     declineTask,
     DocGenerationRequest,
-    enhancePrompt,
+    assistExpression,
+    abortExpressionAssist,
+    assistForm,
     generateAgent,
     GenerateAgentCodeRequest,
     generateContextTypes,
@@ -71,7 +73,9 @@ import {
     OpenFileDiffRequest,
     PlanApprovalRequest,
     ProcessContextTypeCreationRequest,
-    PromptEnhancementRequest,
+    ExpressionAssistRequest,
+    AbortExpressionAssistRequest,
+    FormAssistRequest,
     promptForLogin,
     promptGithubAuthorize,
     provideConfiguration,
@@ -126,6 +130,8 @@ import {
     listMcpServers,
     setMcpServerEnabled,
     SetMcpServerEnabledRequest,
+    signInMcpServer,
+    SignInMcpServerRequest,
     openMcpConfig,
     addMcpServer,
     AddMcpServerRequest,
@@ -152,6 +158,8 @@ import {
     listThreads,
     switchThread,
     SwitchThreadRequest,
+    prepareKeyedThread,
+    PrepareKeyedThreadRequest,
     deleteThread,
     DeleteThreadRequest,
     renameThread,
@@ -232,7 +240,9 @@ export function registerAiPanelRpcHandlers(messenger: Messenger) {
             sendConfigChangeNotification('showContextUsage', value);
         }
     });
-    messenger.onRequest(enhancePrompt, (args: PromptEnhancementRequest) => rpcManger.enhancePrompt(args));
+    messenger.onRequest(assistExpression, (args: ExpressionAssistRequest) => rpcManger.assistExpression(args));
+    messenger.onNotification(abortExpressionAssist, (args: AbortExpressionAssistRequest) => rpcManger.abortExpressionAssist(args));
+    messenger.onRequest(assistForm, (args: FormAssistRequest) => rpcManger.assistForm(args));
     messenger.onNotification(promptForLogin, () => rpcManger.promptForLogin());
     messenger.onRequest(submitClarifyAnswer, (args: ClarifyAnswerRequest) => rpcManger.submitClarifyAnswer(args));
     messenger.onRequest(cancelClarify, (args: ClarifyCancelRequest) => rpcManger.cancelClarify(args));
@@ -249,6 +259,7 @@ export function registerAiPanelRpcHandlers(messenger: Messenger) {
     messenger.onRequest(parseSkillFile, (args: ParseSkillFileRequest) => rpcManger.parseSkillFile(args));
     messenger.onRequest(listMcpServers, () => rpcManger.listMcpServers());
     messenger.onRequest(setMcpServerEnabled, (args: SetMcpServerEnabledRequest) => rpcManger.setMcpServerEnabled(args));
+    messenger.onRequest(signInMcpServer, (args: SignInMcpServerRequest) => rpcManger.signInMcpServer(args));
     messenger.onRequest(openMcpConfig, (args: OpenMcpConfigRequest) => rpcManger.openMcpConfig(args));
     messenger.onRequest(addMcpServer, (args: AddMcpServerRequest) => rpcManger.addMcpServer(args));
     messenger.onRequest(updateMcpServer, (args: UpdateMcpServerRequest) => rpcManger.updateMcpServer(args));
@@ -266,6 +277,7 @@ export function registerAiPanelRpcHandlers(messenger: Messenger) {
     messenger.onRequest(selectAttachmentFiles, (args: SelectAttachmentFilesRequest) => rpcManger.selectAttachmentFiles(args));
     messenger.onRequest(listThreads, () => rpcManger.listThreads());
     messenger.onRequest(switchThread, (args: SwitchThreadRequest) => rpcManger.switchThread(args));
+    messenger.onRequest(prepareKeyedThread, (args: PrepareKeyedThreadRequest) => rpcManger.prepareKeyedThread(args));
     messenger.onRequest(deleteThread, (args: DeleteThreadRequest) => rpcManger.deleteThread(args));
     messenger.onRequest(renameThread, (args: RenameThreadRequest) => rpcManger.renameThread(args));
     // TODO(auto-memory): temporarily disabled for this release.

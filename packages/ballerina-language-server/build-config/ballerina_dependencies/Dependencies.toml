@@ -1642,7 +1642,7 @@ modules = [
 [[package]]
 org = "ballerinax"
 name = "telegram"
-version = "0.9.3"
+version = "0.9.4"
 dependencies = [
 	{org = "ballerina", name = "crypto"},
 	{org = "ballerina", name = "data.jsondata"},
@@ -1742,7 +1742,7 @@ modules = [
 [[package]]
 org = "ballerinax"
 name = "trigger.twilio"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
 	{org = "ballerina", name = "http"},
 	{org = "ballerina", name = "lang.runtime"},
@@ -1768,7 +1768,7 @@ dependencies = [
 [[package]]
 org = "ballerinax"
 name = "whatsapp.business"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
 	{org = "ballerina", name = "crypto"},
 	{org = "ballerina", name = "data.jsondata"},

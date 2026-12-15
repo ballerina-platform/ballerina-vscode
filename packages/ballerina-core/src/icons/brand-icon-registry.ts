@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import type { CDFunction, CDModel, CDService } from "../interfaces/component-diagram";
+
 /**
  * A brand glyph override for an entry-point module: the `@wso2/ui-toolkit` `Icon` name to render,
  * plus the brand's tint color (omitted for glyphs that already read fine in the theme's default
@@ -40,6 +42,7 @@ export const BRAND_ICON_REGISTRY: Record<string, BrandIcon> = {
     grpc: { glyph: "bi-grpc" },
     graphql: { glyph: "bi-graphql", color: "#e535ab" },
     "java.jms": { glyph: "bi-java" },
+    github: { glyph: "bi-github" },
     "trigger.github": { glyph: "bi-github" },
     http: { glyph: "bi-globe" },
     mcp: { glyph: "bi-mcp" },
@@ -63,6 +66,9 @@ export const BRAND_ICON_REGISTRY: Record<string, BrandIcon> = {
     "whatsapp.business": { glyph: "bi-whatsapp", color: "#25D366" },
     "googleapis.chat": { glyph: "bi-google-chat", color: "#00AC47" },
     "ai.wso2.integration": { glyph: "bi-audio" },
+    amp: { glyph: "bi-choreo" },
+    "ai.azure": { glyph: "bi-azure-foundry", color: "#2D29C7" },
+    "ai.aws.bedrock.agentcore": { glyph: "bi-aws-agentcore", color: "#01A88D" },
 };
 
 /** Looks up the brand glyph override for a module/type identifier; `undefined` when there is none. */
@@ -90,4 +96,48 @@ export const KIND_DEFAULT_ICON: Record<string, BrandIcon> = {
 /** Looks up the kind-default icon; falls back to the generic API glyph for an unknown kind. */
 export function resolveKindDefaultIcon(kind: string | undefined | null): BrandIcon {
     return (kind && KIND_DEFAULT_ICON[kind]) || KIND_DEFAULT_ICON.http;
+}
+
+const CENTRAL_ICON_MODULE = /\/[^/]*?_(.+)_\d[^/]*\.(?:png|svg)$/i;
+
+export function resolveModuleFromIconUrl(url: string | undefined | null): string | undefined {
+    return url?.match(CENTRAL_ICON_MODULE)?.[1];
+}
+
+export function resolveBrandIconFromUrl(url: string | undefined | null): BrandIcon | undefined {
+    return resolveBrandIcon(resolveModuleFromIconUrl(url));
+}
+
+/** Matches by the icon URL's module, since the service type carries the import alias. */
+export function isVoiceAgentService(type: string | undefined | null, iconUrl: string | undefined | null): boolean {
+    return resolveModuleFromIconUrl(iconUrl) === VOICE_AGENT_MODULE || !!type?.endsWith(":VoiceService");
+}
+
+/** The module behind the WSO2 Integration voice agent. */
+export const VOICE_AGENT_MODULE = "ai.wso2.integration";
+
+/** The `ballerina/task` module, whose services run on a schedule. */
+export const SCHEDULE_MODULE = "task";
+
+/** The `execute` method a scheduled service's listener calls on each run; it is neither a resource nor remote. */
+export function scheduledRunFunctions(service: CDService): CDFunction[] {
+    return service.type === `${SCHEDULE_MODULE}:Service`
+        ? (service.functions ?? []).filter((fn) => fn.name === "execute")
+        : [];
+}
+
+/** The listener a service is attached to, which names a schedule. */
+export function attachedListenerName(model: CDModel, service: CDService): string | undefined {
+    return (model.listeners ?? []).find((listener) => listener.attachedServices?.includes(service.uuid))?.symbol;
+}
+
+export const ENTRY_TYPE_GLYPH: Record<string, BrandIcon & { isCodicon?: boolean }> = {
+    ai: { glyph: "comment-discussion", isCodicon: true },
+    [VOICE_AGENT_MODULE]: { glyph: "mic", isCodicon: true },
+    [SCHEDULE_MODULE]: { glyph: "bi-clock" },
+    automation: { glyph: "bi-task" },
+};
+
+export function resolveEntryTypeGlyph(type: string | undefined | null) {
+    return type ? ENTRY_TYPE_GLYPH[type] : undefined;
 }

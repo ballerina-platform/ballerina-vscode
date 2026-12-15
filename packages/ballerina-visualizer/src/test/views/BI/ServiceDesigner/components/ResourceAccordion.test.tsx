@@ -19,11 +19,14 @@
 // L2: the badge of a handler row. By default it carries a label ("Event", or the model's badge) and the name follows
 // it; with nameInBadge the name moves into the badge and appears once, so rows whose labels would all match are told
 // apart by name. The optional description follows either way.
+// A trigger's resource handler (e.g. a Foundry hosted agent's `get readiness`) is listed the way an
+// HTTP resource is — its accessor is the badge, colored per method — while a non-resource handler keeps
+// the generic "Event" badge, and an explicit badge or color from the caller/trigger still wins.
 
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
-import { FunctionModel } from "@wso2/ballerina-core";
+import type { FunctionModel } from "@wso2/ballerina-core";
 
 // The barrel pulls in ESM-only transport deps; take the one helper the component uses from its own module.
 jest.mock("@wso2/ballerina-core", () => ({
@@ -46,12 +49,34 @@ jest.mock("../../../../../views/BI/ServiceDesigner/utils", () => ({
     canDataBind: () => false,
 }));
 
-import { ResourceAccordion } from "../../../../../views/BI/ServiceDesigner/components/ResourceAccordion";
+import { getColorByMethod, ResourceAccordion } from "../../../../../views/BI/ServiceDesigner/components/ResourceAccordion";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const ACCESSORS = ["get", "post", "put", "delete", "patch", "options", "head"];
+
+function fn(kind: FunctionModel["kind"], name: string, accessor?: string, badge?: string): FunctionModel {
+    return {
+        kind,
+        enabled: true,
+        optional: false,
+        editable: true,
+        metadata: badge ? { label: name, description: "", badge } : undefined,
+        name: { value: name } as any,
+        accessor: accessor ? ({ value: accessor } as any) : undefined,
+        parameters: [],
+        returnType: { value: "" } as any,
+    };
+}
+
 const handler = (name: string, badge?: string) =>
     ({ name: { value: name }, kind: "REMOTE", metadata: badge ? { badge } : undefined } as unknown as FunctionModel);
+
+function cssColor(hex: string): string {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = hex;
+    return probe.style.backgroundColor;
+}
 
 describe("ResourceAccordion badge", () => {
     let container: HTMLDivElement;
@@ -70,6 +95,13 @@ describe("ResourceAccordion badge", () => {
 
     const render = (element: React.ReactElement) => act(() => root.render(element));
     const occurrences = (text: string) => container.textContent.split(text).length - 1;
+
+    function renderBadge(props: Partial<React.ComponentProps<typeof ResourceAccordion>> & { functionModel: FunctionModel }) {
+        render(<ResourceAccordion goToSource={() => { }} onResourceImplement={() => { }} {...props} />);
+        const header = container.querySelector("[data-testid='service-agent-view-resource']")!;
+        const badge = header.querySelector(":scope > div > div > div") as HTMLElement;
+        return { text: badge.textContent, color: badge.style.backgroundColor, header: header.textContent };
+    }
 
     it.each([
         ["no badge", undefined, "Event"],
@@ -112,5 +144,31 @@ describe("ResourceAccordion badge", () => {
         });
 
         expect(onResourceImplement).toHaveBeenCalledWith(model);
+    });
+
+    it.each(ACCESSORS)("a %s resource shows its accessor, colored like the HTTP resource list", (accessor) => {
+        const { text, color } = renderBadge({ functionModel: fn("RESOURCE", "invocations/[string invocationId]", accessor) });
+        expect(text).toBe(accessor.toUpperCase());
+        expect(color).toBe(cssColor(getColorByMethod(accessor)));
+    });
+
+    it("shows the resource path, path parameters untouched", () => {
+        const { header } = renderBadge({ functionModel: fn("RESOURCE", "invocations/[string invocationId]", "get") });
+        expect(header).toContain("invocations/[string invocationId]");
+    });
+
+    it("keeps an authored badge text and an explicit color over the accessor", () => {
+        const { text, color } = renderBadge({
+            functionModel: fn("RESOURCE", "readiness", "get", "Probe"),
+            badgeColor: "#123456",
+        });
+        expect(text).toBe("Probe");
+        expect(color).toBe(cssColor("#123456"));
+    });
+
+    it("leaves a non-resource handler with the generic Event badge", () => {
+        const { text, color } = renderBadge({ functionModel: fn("REMOTE", "onMessage") });
+        expect(text).toBe("Event");
+        expect(color).toBe("");
     });
 });
