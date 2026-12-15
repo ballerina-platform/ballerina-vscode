@@ -1,0 +1,7 @@
+{
+  "description": "wso2/product-integrator#3128: the language server answered flowDesignService/search with an error and no categories, and opening Add Connection crashed the popup",
+  "searchResponse": {
+    "errorMsg": "'void org.sqlite.core.NativeDB._open_utf8(byte[], int)'",
+    "stacktrace": "java.lang.UnsatisfiedLinkError: 'void org.sqlite.core.NativeDB._open_utf8(byte[], int)'\n\tat org.sqlite.core.NativeDB._open_utf8(Native Method)"
+  }
+}

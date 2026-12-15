@@ -262,7 +262,10 @@ export const FieldFactory = (props: FieldFactoryProps) => {
             const currentType = newRenderingTypes.find(t => getInputModeFromTypes(t) === currentInputModeRef.current);
             const previousType = previousTypesRef.current?.find(t => getInputModeFromTypes(t) === currentInputModeRef.current);
             const heldValue = form?.getValues(props.field.key);
-            const isStructuredValue = heldValue !== null && typeof heldValue === "object";
+            // A field none of whose types is an input mode (a parameter list, for one) holds its value in its own
+            // shape, not a list or map mode's, so it has no mode to drop and its value is never turned into text.
+            const offersInputMode = newRenderingTypes.some(t => getInputModeFromTypes(t) !== undefined);
+            const isStructuredValue = offersInputMode && heldValue !== null && typeof heldValue === "object";
             if (!currentType) {
                 // A list or map value belongs to the mode that built it: another structured mode would read it as
                 // its own (a list as a map's entries { 0: ..., 1: ... }). So once a type change drops that mode,
