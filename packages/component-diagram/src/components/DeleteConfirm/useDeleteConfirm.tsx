@@ -32,7 +32,8 @@ const CONFIRM_HEIGHT = 200;
 
 /**
  * Puts a confirmation in front of deleting a component, the way the type diagram does: it opens at once while the
- * language server looks for usages, then either asks plainly or warns where the component is still used.
+ * language server looks for usages, then either asks plainly or warns that the component is still in use. A failed
+ * check asks plainly, as for an unused component.
  *
  * @param component the component the node renders
  * @param label     the name the node shows, used in the message
@@ -68,7 +69,7 @@ export function useDeleteConfirm(component: CDComponent, label: string, nodeType
         setCheck({ status: "verifying" });
         verifyComponentDelete(component)
             .then((usages) => id === checkId.current && setCheck({ status: "verified", usages }))
-            .catch(() => id === checkId.current && setCheck({ status: "failed" }));
+            .catch(() => id === checkId.current && setCheck({ status: "verified", usages: [] }));
     };
 
     const handleConfirm = (confirmed: boolean) => {

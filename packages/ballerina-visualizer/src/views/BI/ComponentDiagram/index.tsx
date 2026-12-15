@@ -269,7 +269,7 @@ export function ComponentDiagram(props: ComponentDiagramProps) {
     };
 
     // Where the component is still referenced, so the diagram can warn before Delete leaves those references
-    // undefined. A failed lookup rejects, and the diagram warns that it could not check.
+    // undefined. A failed lookup rejects, and the diagram then asks plainly, as for an unused one.
     const verifyComponentDelete = async (component: CDComponent): Promise<LineRange[]> => {
         const response = await rpcClient.getBIDiagramRpcClient().verifyComponentDelete({
             filePath: component.location.filePath,

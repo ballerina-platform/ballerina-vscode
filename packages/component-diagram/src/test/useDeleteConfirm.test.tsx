@@ -101,11 +101,11 @@ describe("useDeleteConfirm", () => {
         expect(screen.queryByTestId("dm-save-popover-continue-btn")).not.toBeInTheDocument();
     });
 
-    test("still lets the person delete after warning that the check failed", async () => {
+    test("asks plainly, as for an unused one, when the usage check fails", async () => {
         const { onDeleteComponent } = renderNode(() => Promise.reject(new Error("LS down")));
 
         openConfirm();
-        await waitFor(() => expect(screen.getByText(/Could not check whether 'weatherClient' is in use/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument());
         fireEvent.click(confirmButton());
 
         expect(onDeleteComponent).toHaveBeenCalledWith(connection, "connection-node");

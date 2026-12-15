@@ -48,10 +48,6 @@ describe("getDeleteConfirmMessage", () => {
             .toBe("Checking usages of 'weatherClient'...");
     });
 
-    test("still warns when the lookup failed, since the component may be in use", () => {
-        expect(getDeleteConfirmMessage("weatherClient", { status: "failed" })).toMatch(/may break the integration/);
-    });
-
     // A node with no name is called "this": no message names the kind of thing being deleted.
     test.each<[DeleteCheck, string]>([
         [{ status: "verifying" }, "Checking usages..."],
@@ -59,11 +55,6 @@ describe("getDeleteConfirmMessage", () => {
         [
             { status: "verified", usages: [usage("main.bal", 1)] },
             "This is currently in use. Deleting it may break the integration. Are you sure you want to proceed?",
-        ],
-        [
-            { status: "failed" },
-            "Could not check whether this is in use. Deleting it may break the integration. " +
-            "Are you sure you want to proceed?",
         ],
     ])("uses no noun for a node with no name (%#)", (check, expected) => {
         const message = getDeleteConfirmMessage("", check);

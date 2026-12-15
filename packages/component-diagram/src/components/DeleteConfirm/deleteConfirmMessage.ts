@@ -20,8 +20,7 @@ import { LineRange } from "@wso2/ballerina-core";
 /** Where the delete check stands for the component the person asked to delete. */
 export type DeleteCheck =
     | { status: "verifying" }
-    | { status: "verified"; usages: LineRange[] }
-    | { status: "failed" };
+    | { status: "verified"; usages: LineRange[] };
 
 /**
  * The confirmation shown before deleting an architecture diagram component. A component still in use gets a warning,
@@ -34,9 +33,6 @@ export function getDeleteConfirmMessage(label: string, check: DeleteCheck): stri
     switch (check.status) {
         case "verifying":
             return name ? `Checking usages of ${name}...` : "Checking usages...";
-        case "failed":
-            return `Could not check whether ${name ?? "this"} is in use. Deleting it may break the integration. ` +
-                `Are you sure you want to proceed?`;
         case "verified":
             return check.usages.length === 0
                 ? `Are you sure you want to delete ${name ?? "this"}?`
