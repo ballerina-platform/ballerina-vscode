@@ -74,7 +74,9 @@ export function EditForm(props: ConfigFormProps) {
             packageName: props.packageName,
             moduleName: props.moduleName,
         }).then((response) => {
-            if (!response?.errorMsg) {
+            // Edits applied with a warning (e.g. a syntax error elsewhere in Config.toml) are a rename all the same.
+            const applied = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+            if (applied || !response?.errorMsg) {
                 savedName = String(data?.properties?.variable?.value ?? '');
             }
         }).finally(() => {
