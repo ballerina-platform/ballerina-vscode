@@ -112,6 +112,7 @@ import { errorMessageOf } from "../Connection/DevantConnections/utils";
 import { CloudKnowledgeBasePage as DevantLegacyKnowledgeBasePage } from "../Connection/DevantLegacyConnections/CloudKnowledgeBasePage";
 import { prepareDevantKnowledgeBase as prepareDevantLegacyKnowledgeBase } from "../Connection/DevantLegacyConnections/devant-kb-utils";
 import { hasDevantProject } from "../Connection/DevantLegacyConnections/utils";
+import { findSavedNode, hasNodeLevelErrors, isTemplateFor } from "../../../utils/node-level-errors";
 
 const Container = styled.div`
     width: 100%;
@@ -142,13 +143,6 @@ interface NavigationStackItem {
     selectedNode?: FlowNode;
     clientName?: string;
 }
-
-// Whether the node carries an error message of its own (not only a flag), as a form stamps one saved with a
-// node-level error.
-const hasNodeErrors = (node?: FlowNode): boolean =>
-    (node?.diagnostics?.diagnostics ?? []).some(
-        (diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim())
-    );
 
 export type FormSubmitOptions = {
     closeSidePanel?: boolean;
@@ -1925,7 +1919,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 return false;
             }
             // The flow model may flag the node without its messages; the ones the form saved it with stand in.
-            if (!hasNodeErrors(saved)) {
+            if (!hasNodeLevelErrors(saved)) {
                 saved.diagnostics = submitted.diagnostics;
             }
             const template = isTemplateFor(nodeTemplateRef.current, saved)
@@ -1951,33 +1945,6 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             console.error(">>> Could not reopen the node saved with errors", error);
             return false;
         }
-    };
-
-    // Whether a form template fetched for one node also fits another: same kind, from the same function.
-    const isTemplateFor = (template: FlowNode | undefined, node: FlowNode): boolean =>
-        !!template &&
-        template.codedata?.node === node.codedata?.node &&
-        template.codedata?.org === node.codedata?.org &&
-        template.codedata?.module === node.codedata?.module &&
-        template.codedata?.object === node.codedata?.object &&
-        template.codedata?.symbol === node.codedata?.symbol;
-
-    // The submitted node as saved: at its own start line when it was edited, else the nearest node of its kind (and
-    // name, when it declares a variable) at or after the line it was inserted at.
-    const findSavedNode = (nodes: FlowNode[], submitted: FlowNode): FlowNode | undefined => {
-        const startLine = submitted.codedata?.lineRange?.startLine;
-        const sameKind = flattenNodes(nodes).filter((node) => node.codedata?.node === submitted.codedata?.node);
-        if (!submitted.codedata?.isNew && startLine) {
-            const atStart = sameKind.find((node) => findNodeWithStartLine(node, startLine));
-            if (atStart) {
-                return atStart;
-            }
-        }
-        const name = submitted.properties?.variable?.value;
-        const named = name ? sameKind.filter((node) => node.properties?.variable?.value === name) : [];
-        return (named.length > 0 ? named : sameKind)
-            .filter((node) => !startLine || node.codedata?.lineRange?.startLine.line >= startLine.line)
-            .sort((a, b) => a.codedata.lineRange.startLine.line - b.codedata.lineRange.startLine.line)[0];
     };
 
     const handleOnSelectNode = (nodeId: string, metadata?: any, fileName?: string) => {
@@ -2764,7 +2731,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         // A node the form saved with a node-level error is reopened on its source rather than
                         // closed, so the error can be fixed there (wso2/product-integrator#282). Until then the
                         // form keeps showing it as submitted, rather than going blank while it saves.
-                        const reopensSavedNode = hasNodeErrors(nodeToSubmit);
+                        const reopensSavedNode = hasNodeLevelErrors(nodeToSubmit);
                         selectedNodeRef.current = reopensSavedNode ? nodeToSubmit : undefined;
                         savedNodeWithErrorsRef.current = reopensSavedNode ? nodeToSubmit : undefined;
                         await updateArtifactLocation(response);

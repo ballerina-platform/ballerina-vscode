@@ -111,6 +111,7 @@ import { ConnectionConfigurationPopup } from "../../Connection/ConnectionConfigu
 import { createPortal } from "react-dom";
 import { cloneDeep, debounce, isEqual } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { saveVerdict } from "../../../../utils/node-level-errors";
 import {
     clearHiddenDependentValues,
     dependentKeys,
@@ -1797,11 +1798,6 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         });
     };
 
-    const hasNodeErrorMessages = (nodeWithDiagnostics: FlowNode | null): boolean =>
-        (nodeWithDiagnostics?.diagnostics?.diagnostics ?? []).some(
-            (diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim())
-        );
-
     const handleFormValidation = async (data: FormValues, dirtyFields?: any): Promise<boolean> => {
         // A task naming nobody is refused when the source is generated, which is after the save has
         // left the panel. Catching it here keeps the panel open with what was typed.
@@ -1827,21 +1823,15 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 setDiagnosticsToFields(data, nodeWithDiagnostics);
             }
 
-            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message.
-            if (nodeWithDiagnostics?.diagnostics?.hasDiagnostics) {
-                const hasFieldErrors = hasPropertyDiagnosticMessages(nodeWithDiagnostics);
-                const hasNodeErrors = hasNodeErrorMessages(nodeWithDiagnostics);
-                // A field error is fixed in the form, so it blocks Save. A node-level error is about where the node
-                // sits (e.g. a `check` its function cannot return): when the host can reopen the saved node, the node
-                // is saved and Fix with AI is offered there (wso2/product-integrator#282). Otherwise it blocks too.
-                if (hasFieldErrors || (hasNodeErrors && !props.saveWithNodeErrors)) {
-                    return false;
-                }
-                if (hasNodeErrors) {
-                    submittedNodeErrorsRef.current = (nodeWithDiagnostics.diagnostics.diagnostics ?? [])
-                        .filter((diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim()));
-                }
+            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message. A field error blocks Save;
+            // a node-level error (e.g. a `check` its function cannot return) blocks it too unless the host saves the
+            // node and reopens it for Fix with AI (wso2/product-integrator#282).
+            const verdict = saveVerdict(nodeWithDiagnostics,
+                hasPropertyDiagnosticMessages(nodeWithDiagnostics), !!props.saveWithNodeErrors);
+            if (!verdict.save) {
+                return false;
             }
+            submittedNodeErrorsRef.current = verdict.nodeErrors;
         }
         return true;
     };
