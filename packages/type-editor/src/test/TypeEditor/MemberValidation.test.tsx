@@ -84,13 +84,24 @@ jest.mock("@wso2/ui-toolkit", () => {
         __esModule: true,
         Button: passThrough("button"),
         LinkButton: passThrough("button"),
-        Codicon: (): null => null,
+        // An icon to click on, as the expand button has no text.
+        Codicon: ({ name }: { name: string }) => mockReact.createElement("i", { "data-testid": `codicon-${name}` }),
         CheckBox: (): null => null,
         TextField: (): null => null,
     };
 });
 
-jest.mock("../../TypeEditor/TypeField", () => ({ TypeField: (): null => null }));
+// A type field without the language server: a button stands in for it finding the type valid.
+jest.mock("../../TypeEditor/TypeField", () => {
+    const mockReact = jest.requireActual("react");
+    return {
+        TypeField: (props: { placeholder?: string; onValidationError?: (e: boolean) => void }) =>
+            mockReact.createElement("button", {
+                "data-testid": `type-ok-${props.placeholder}`,
+                onClick: () => props.onValidationError?.(false),
+            }),
+    };
+});
 
 jest.mock("@wso2/ballerina-side-panel", () => ({
     readGraphQLReturnType: () => ({ type: "", returnsError: false }),
@@ -273,5 +284,66 @@ describe("ClassEditor", () => {
             type={classOf([method("REMOTE", "", "send"), method("REMOTE", "", "receive")])} />);
         expect(nameErrors()).toEqual([]);
         expect(lastReport(onValidationError)).toBe(false);
+    });
+
+    describe("parameter form", () => {
+        const withParam = (): TypeFunctionModel => ({
+            ...method("REMOTE", "", "send"),
+            parameters: [{ kind: "PARAMETER", name: "id", type: "int", refs: [] } as TypeFunctionModel["parameters"][number]],
+        });
+
+        /** A form like TypeCreatorTab: it keeps the reported state and passes a new callback on every render. */
+        function Form({ initial }: { initial: Type }) {
+            const [type, setType] = useState(initial);
+            const [hasError, setHasError] = useState(false);
+            return (
+                <>
+                    <span data-testid="form-error">{String(hasError)}</span>
+                    <ClassEditor isGraphql={false} type={type} onChange={setType}
+                        onValidationError={(isError: boolean) => setHasError(isError)} />
+                </>
+            );
+        }
+
+        const openParam = (name: string) => {
+            fireEvent.click(screen.getByTestId("codicon-chevron-right"));
+            fireEvent.click(screen.getByText(name));
+        };
+        const formError = () => screen.getByTestId("form-error").textContent;
+        const paramSave = () => screen.getByText("Save").closest("button");
+
+        it("keeps a parameter field's error, so Save on the form and on the parameter stay disabled", () => {
+            render(<Form initial={classOf([withParam()])} />);
+            openParam("id");
+            expect(paramSave()).not.toBeDisabled();
+
+            fireEvent.click(screen.getByTestId("report-error-id"));
+
+            expect(formError()).toBe("true");
+            expect(paramSave()).toBeDisabled();
+        });
+
+        it("keeps the name error when the type field reports it is valid", () => {
+            render(<Form initial={classOf([withParam()])} />);
+            openParam("id");
+
+            fireEvent.click(screen.getByTestId("report-error-id"));
+            fireEvent.click(screen.getByTestId("type-ok-Parameter Type"));
+
+            expect(formError()).toBe("true");
+        });
+
+        it("drops the parameter form's error when the form is closed or opened again", () => {
+            render(<Form initial={classOf([withParam()])} />);
+            openParam("id");
+            fireEvent.click(screen.getByTestId("report-error-id"));
+
+            fireEvent.click(screen.getByText("Cancel"));
+            expect(formError()).toBe("false");
+
+            fireEvent.click(screen.getByText("id"));
+            expect(formError()).toBe("false");
+            expect(paramSave()).not.toBeDisabled();
+        });
     });
 });

@@ -202,6 +202,9 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     const [editingParamIndex, setEditingParamIndex] = useState<number | null>(null);
 
     const [validationErrors, setValidationErrors] = useState<FunctionValidationError[]>([{ identifier: false, type: false }]);
+    // The open parameter form's own field errors. Kept here and reported through the effect below, as a report sent
+    // straight to the parent is overwritten when the effect runs again.
+    const [paramFieldErrors, setParamFieldErrors] = useState({ name: false, type: false });
     // A GraphQL field's Returns Error choice, kept per field while its type is empty, as there is no type to hold it.
     const [returnsErrorWhileEmpty, setReturnsErrorWhileEmpty] = useState<boolean[]>([]);
 
@@ -237,11 +240,17 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     );
     const hasDuplicateFunctions = duplicateFunctionIndexes.size > 0;
 
+    const reportParamFieldError = (field: keyof typeof paramFieldErrors) => (hasError: boolean) => {
+        setParamFieldErrors(prev => prev[field] === hasError ? prev : { ...prev, [field]: hasError });
+    };
+    const hasParamFieldError = showParameterForm !== null && (paramFieldErrors.name || paramFieldErrors.type);
+
     useEffect(() => {
-        // Check if any function has either type or identifier errors, or repeats a sibling's name
+        // Check if any function has either type or identifier errors, repeats a sibling's name, or the open
+        // parameter form has an invalid field
         const hasAnyError = validationErrors.some(error => error && (error.identifier || error.type));
-        onValidationError?.(hasAnyError || hasDuplicateFunctions);
-    }, [validationErrors, hasDuplicateFunctions, onValidationError]);
+        onValidationError?.(hasAnyError || hasDuplicateFunctions || hasParamFieldError);
+    }, [validationErrors, hasDuplicateFunctions, hasParamFieldError, onValidationError]);
 
     // A parameter name the open form's method already has, other than the parameter being edited.
     const paramNameError = (() => {
@@ -349,6 +358,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
             setEditingParamIndex(null);
         }
+        setParamFieldErrors({ name: false, type: false });
         setShowParameterForm(functionIndex);
     };
 
@@ -565,7 +575,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         onChange={(newName) => setParameterForm(prev => ({ ...prev, name: newName }))}
                                         rootType={type}
                                         isGraphql={isGraphql}
-                                        onValidationError={onValidationError}
+                                        onValidationError={reportParamFieldError('name')}
                                         errorMsg={paramNameError || undefined}
                                         placeholder={isGraphql ? "Argument Name" : "Parameter Name"}
                                     />
@@ -577,7 +587,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         onUpdateImports={(imports) => handleUpdateParameterImports(imports)}
                                         placeholder={isGraphql ? "Argument Type" : "Parameter Type"}
                                         rootType={type}
-                                        onValidationError={onValidationError}
+                                        onValidationError={reportParamFieldError('type')}
                                         modifiers={isGraphql ? GRAPHQL_FIELD_MODIFIERS : VALUE_TYPE_MODIFIERS}
                                         nonNullToggle={isGraphql}
                                     />
@@ -604,7 +614,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         <Button
                                             appearance="primary"
                                             onClick={() => handleParameterSave(index)}
-                                            disabled={!parameterForm.name || !parameterForm.type || paramNameError !== ''}
+                                            disabled={!parameterForm.name || !parameterForm.type || paramNameError !== '' || hasParamFieldError}
                                         >
                                             Save
                                         </Button>
