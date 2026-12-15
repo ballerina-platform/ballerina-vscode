@@ -436,7 +436,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 node.properties().get(Property.TYPE_KEY).toSourceCode(),
                 node.properties().get(Property.VARIABLE_KEY).toSourceCode(),
                 node.properties().get(DEFAULT_VALUE_KEY).toSourceCode(),
-                node.properties().get(CONFIG_VAR_DOC_KEY).toSourceCode());
+                ConfigVariableUtil.documentationText(node.properties().get(CONFIG_VAR_DOC_KEY)));
     }
 
     /**

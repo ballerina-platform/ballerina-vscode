@@ -83,6 +83,17 @@ public final class ConfigVariableUtil {
     }
 
     /**
+     * Returns the documentation a configurable form holds, as typed. It is Markdown, not a Ballerina expression, so it
+     * must not go through {@link Property#toSourceCode()}: that unwraps a value shaped like {@code string `...`}.
+     *
+     * @param documentation the documentation property, or {@code null}
+     * @return the documentation, or empty
+     */
+    public static String documentationText(Property documentation) {
+        return documentation == null || documentation.value() == null ? "" : documentation.value().toString();
+    }
+
+    /**
      * Resolves the source file a configurable is written to: an explicit {@code filePath} in its codedata, the
      * context file for a new configurable, or else the file its line range names.
      *
