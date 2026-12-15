@@ -54,6 +54,14 @@ const Message = styled.p`
     line-height: 1.5;
 `;
 
+const ErrorText = styled.p`
+    font-size: 13px;
+    color: var(--vscode-errorForeground);
+    margin: -8px 0 20px 0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+`;
+
 const Actions = styled.div`
     display: flex;
     gap: 8px;
@@ -64,13 +72,15 @@ interface UnsavedChangesModalProps {
     isSaving: boolean;
     /** Save is offered only when every pending value is valid. */
     canSave: boolean;
+    /** Why the last save failed; shown so a failed Save does not look like nothing happened. */
+    errorMessage?: string;
     onSave: () => void;
     onDiscard: () => void;
     onCancel: () => void;
 }
 
 export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
-    const { isSaving, canSave, onSave, onDiscard, onCancel } = props;
+    const { isSaving, canSave, errorMessage, onSave, onDiscard, onCancel } = props;
     return (
         <Overlay onClick={isSaving ? undefined : onCancel}>
             <ModalContainer
@@ -84,6 +94,11 @@ export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
                 <Message>
                     You have unsaved changes to configurable values. Save them before you continue, or discard them.
                 </Message>
+                {errorMessage && !isSaving && (
+                    <ErrorText role="alert" data-testid="unsaved-config-changes-error">
+                        Could not save: {errorMessage}
+                    </ErrorText>
+                )}
                 <Actions>
                     <Button appearance="secondary" onClick={onCancel} disabled={isSaving}>
                         Cancel

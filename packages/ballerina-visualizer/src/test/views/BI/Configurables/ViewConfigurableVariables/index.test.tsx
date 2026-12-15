@@ -494,6 +494,18 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(heading()).toBe("Tests : sample");
     });
 
+    it("explains a failed save in the prompt, and stays", async () => {
+        updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
+        await edit("apiKey", '"secret"');
+        await toTests();
+        await click(button("Save"));
+
+        expect(prompt()).not.toBeNull();
+        expect(container.querySelector("[data-testid='unsaved-config-changes-error']").textContent)
+            .toContain("Config.toml is not valid");
+        expect(heading()).toBe("sample");
+    });
+
     it("asks before switching environment with an edit", async () => {
         await edit("apiKey", '"secret"');
         await click(container.querySelector("[data-testid='to-tests']"));

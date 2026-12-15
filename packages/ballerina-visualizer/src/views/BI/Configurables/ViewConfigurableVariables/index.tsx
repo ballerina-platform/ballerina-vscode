@@ -162,6 +162,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const [resetToken, setResetToken] = useState<number>(0);
     // The navigation waiting on the unsaved-changes prompt.
     const [pendingNavigation, setPendingNavigation] = useState<{ run: () => void } | null>(null);
+    // Why the last save failed, for the unsaved-changes prompt, which covers the title bar's error icon.
+    const [saveError, setSaveError] = useState<string>('');
     // True for a moment after a save that wrote every edit, so the button confirms it instead of only going grey.
     const [justSaved, setJustSaved] = useState<boolean>(false);
     const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -329,6 +331,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Runs a navigation that would leave pending edits behind only once the user saved or discarded them.
     const runAfterUnsavedCheck = (run: () => void) => {
         if (hasPendingEdits) {
+            setSaveError('');
             setPendingNavigation({ run });
         } else {
             run();
@@ -375,6 +378,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const errors: string[] = [];
         // Edits of a variable that is gone are dropped without a write; only writes earn the Saved confirmation.
         let writtenCount = 0;
+        setSaveError('');
         setIsSaving(true);
         try {
             for (const [key, edit] of edits) {
@@ -420,6 +424,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             });
             if (errors.length > 0) {
                 setErrorMessage(errors.join('\n'));
+                setSaveError(errors.join('\n'));
             } else if (writtenCount > 0) {
                 showSavedConfirmation();
             }
@@ -847,6 +852,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 <UnsavedChangesModal
                     isSaving={isSaving}
                     canSave={!hasInvalidEdits}
+                    errorMessage={saveError}
                     onSave={handleUnsavedSave}
                     onDiscard={handleUnsavedDiscard}
                     onCancel={() => setPendingNavigation(null)}
