@@ -90,12 +90,21 @@ const INTEGRATION = "wso2/sample";
 type Fixture = Record<string, Record<string, { properties: { variable: { value: string } } }[]>>;
 const CONFIG_VARIABLES = fixture.configVariables as Fixture;
 
+// What the view tells the extension, and how the extension asks it before leaving, running or debugging.
+const setUnsavedChanges = jest.fn();
+let confirmUnsavedChanges: ((params: { action: string }) => Promise<{ proceed: boolean; hasUnsavedChanges: boolean }>) | undefined;
+
 const rpcClient = {
     getBIDiagramRpcClient: () => ({
         getProjectStructure: () => Promise.resolve({ projects: [{ projectPath: PROJECT_PATH, projectName: "sample" }] }),
         getConfigVariablesV2: () => Promise.resolve({ configVariables: CONFIG_VARIABLES }),
     }),
+    getVisualizerRpcClient: () => ({ setUnsavedChanges }),
     onProjectContentUpdated: (): void => undefined,
+    onConfirmUnsavedChanges: (handler: typeof confirmUnsavedChanges) => {
+        confirmUnsavedChanges = handler;
+        return () => { if (confirmUnsavedChanges === handler) { confirmUnsavedChanges = undefined; } };
+    },
 };
 
 describe("ViewConfigurableVariables imported libraries", () => {
@@ -558,6 +567,80 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(container.querySelector("[data-testid='unsaved-config-changes-error']").textContent)
             .toContain("Config.toml is not valid");
         expect(heading()).toBe("sample");
+    });
+
+    it("tells the extension whether there are unsaved edits", async () => {
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: false });
+        await edit("apiKey", '"secret"');
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
+        await click(saveButton());
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: false });
+    });
+
+    it("lets the extension leave at once when nothing is edited", async () => {
+        let answer: unknown;
+        await act(async () => { answer = await confirmUnsavedChanges({ action: "navigate" }); });
+        expect(answer).toEqual({ proceed: true, hasUnsavedChanges: false });
+        expect(prompt()).toBeNull();
+    });
+
+    // The extension asks before back, home, opening another view, run and debug.
+    const askFromExtension = async (action: string) => {
+        let answer: Promise<unknown>;
+        await act(async () => { answer = confirmUnsavedChanges({ action }); });
+        return () => answer;
+    };
+
+    it("asks before the extension navigates away, and keeps the edit on Cancel", async () => {
+        await edit("apiKey", '"secret"');
+        const answer = await askFromExtension("navigate");
+        expect(prompt()).not.toBeNull();
+
+        await click(button("Cancel"));
+        await expect(answer()).resolves.toEqual({ proceed: false, hasUnsavedChanges: true });
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+    });
+
+    it("lets the extension navigate after Discard, with the edit gone", async () => {
+        await edit("apiKey", '"secret"');
+        const answer = await askFromExtension("navigate");
+        await click(button("Discard"));
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
+        expect(items.apiKey.pendingValue).toBeUndefined();
+    });
+
+    it("saves, then lets the extension run", async () => {
+        await edit("apiKey", '"secret"');
+        const answer = await askFromExtension("run");
+        expect(button("Save and Run")).toBeDefined();
+        await click(button("Save and Run"));
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
+    });
+
+    it("runs without saving and keeps the edit", async () => {
+        await edit("apiKey", '"secret"');
+        const answer = await askFromExtension("run");
+        await click(button("Run Without Saving"));
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: true });
+        expect(updateConfigVariablesV2).not.toHaveBeenCalled();
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+    });
+
+    it("words the prompt for debugging", async () => {
+        await edit("apiKey", '"secret"');
+        await askFromExtension("debug");
+        expect(button("Save and Debug")).toBeDefined();
+        expect(button("Debug Without Saving")).toBeDefined();
+    });
+
+    it("lets the extension go ahead when the view closes mid-question", async () => {
+        await edit("apiKey", '"secret"');
+        const answer = await askFromExtension("navigate");
+        act(() => root.unmount());
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: false });
+        root = createRoot(container); // afterEach unmounts again
     });
 
     it("asks before switching environment with an edit", async () => {

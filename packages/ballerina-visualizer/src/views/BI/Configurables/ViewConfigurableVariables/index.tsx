@@ -18,7 +18,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import styled from "@emotion/styled";
-import { ConfigVariable, isSamePath } from "@wso2/ballerina-core";
+import { ConfigVariable, ConfirmUnsavedChangesResponse, isSamePath, UnsavedChangesAction } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Button, Codicon, Dropdown, ErrorBanner, Icon, SplitView, TextField, Tooltip, TreeView, TreeViewItem, Typography, View, ViewContent } from "@wso2/ui-toolkit";
 import { AddForm } from "../AddConfigurableVariables";
@@ -105,6 +105,15 @@ interface PackageModuleState {
 // How long the Save Changes button confirms a successful save before going back to its idle label.
 const SAVED_CONFIRMATION_MS = 2000;
 
+/** Something the user is about to do that would leave unsaved edits behind, held while the prompt is open. */
+interface PendingNavigation {
+    action: UnsavedChangesAction;
+    /** Goes ahead; stillUnsaved says whether the edits stay (a run without saving) or are gone. */
+    run: (stillUnsaved: boolean) => void;
+    /** Gives up on it, when the prompt is cancelled. */
+    cancel?: () => void;
+}
+
 /** A value edited in the view and not yet written to Config.toml. */
 interface PendingEdit {
     category: string;
@@ -161,7 +170,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Bumped on discard so record editors reload the stored value they had replaced with the edit.
     const [resetToken, setResetToken] = useState<number>(0);
     // The navigation waiting on the unsaved-changes prompt.
-    const [pendingNavigation, setPendingNavigation] = useState<{ run: () => void } | null>(null);
+    const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
     // Why the last save failed, for the unsaved-changes prompt, which covers the title bar's error icon.
     const [saveError, setSaveError] = useState<string>('');
     // Bumped on Cancel to remount the environment dropdown: after a refused switch its value prop is unchanged,
@@ -196,6 +205,11 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const pendingEditCount = Object.keys(pendingEdits).length;
     const hasPendingEdits = pendingEditCount > 0;
+    // The latest values, for the handler the extension calls, which is registered once.
+    const hasPendingEditsRef = useRef<boolean>(false);
+    hasPendingEditsRef.current = hasPendingEdits;
+    const pendingNavigationRef = useRef<PendingNavigation | null>(null);
+    pendingNavigationRef.current = pendingNavigation;
     const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error);
     // Record values still being built from a field change; saving now would leave that change out.
     const [busyKeys, setBusyKeys] = useState<Record<string, true>>({});
@@ -337,8 +351,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Runs a navigation that would leave pending edits behind only once the user saved or discarded them.
     const runAfterUnsavedCheck = (run: () => void) => {
         if (hasPendingEdits) {
-            setSaveError('');
-            setPendingNavigation({ run });
+            askAboutUnsavedEdits({ action: 'navigate', run: () => run() });
         } else {
             run();
         }
@@ -470,21 +483,65 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const navigation = pendingNavigation;
         if (await savePendingEdits()) {
             setPendingNavigation(null);
-            navigation?.run();
+            navigation?.run(false);
         }
     };
 
     const handleUnsavedCancel = () => {
+        pendingNavigation?.cancel?.();
         setPendingNavigation(null);
         setEnvironmentSelectorKey(key => key + 1);
     };
 
+    // Leaving discards the edits; running or debugging without saving keeps them for later.
     const handleUnsavedDiscard = () => {
         const navigation = pendingNavigation;
-        discardPendingEdits();
+        const keepEdits = navigation?.action === 'run' || navigation?.action === 'debug';
+        if (!keepEdits) {
+            discardPendingEdits();
+        }
         setPendingNavigation(null);
-        navigation?.run();
+        navigation?.run(keepEdits);
     };
+
+    // Opens the prompt for `navigation`. A prompt already open gives way: its action is cancelled.
+    const askAboutUnsavedEdits = (navigation: PendingNavigation) => {
+        pendingNavigationRef.current?.cancel?.();
+        setSaveError('');
+        setPendingNavigation(navigation);
+    };
+
+    // Tells the extension whether leaving, running or debugging would lose edits, so it asks before doing so.
+    useEffect(() => {
+        rpcClient.getVisualizerRpcClient().setUnsavedChanges({ hasUnsavedChanges: hasPendingEdits });
+    }, [hasPendingEdits]);
+
+    useEffect(() => {
+        // Answers the extension when it is about to navigate away, run or debug.
+        let answerPending: ((response: ConfirmUnsavedChangesResponse) => void) | undefined;
+        const removeHandler = rpcClient.onConfirmUnsavedChanges(({ action }) => new Promise((resolve) => {
+            if (!hasPendingEditsRef.current) {
+                resolve({ proceed: true, hasUnsavedChanges: false });
+                return;
+            }
+            const answer = (response: ConfirmUnsavedChangesResponse) => {
+                answerPending = undefined;
+                resolve(response);
+            };
+            answerPending = answer;
+            askAboutUnsavedEdits({
+                action,
+                run: (stillUnsaved) => answer({ proceed: true, hasUnsavedChanges: stillUnsaved }),
+                cancel: () => answer({ proceed: false, hasUnsavedChanges: true }),
+            });
+        }));
+        return () => {
+            removeHandler();
+            // Gone mid-question, so are the edits: the action may go ahead.
+            answerPending?.({ proceed: true, hasUnsavedChanges: false });
+            rpcClient.getVisualizerRpcClient().setUnsavedChanges({ hasUnsavedChanges: false });
+        };
+    }, []);
 
     const resolveNextSelectedModule = (
         categories: CategoryWithModules[],
@@ -889,6 +946,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             {isAddConfigVariableFormOpen && <Overlay data-testid="config-overlay" />}
             {pendingNavigation && (
                 <UnsavedChangesModal
+                    action={pendingNavigation.action}
                     isSaving={isSaving}
                     canSave={!hasInvalidEdits && !isBuildingValue}
                     errorMessage={saveError}

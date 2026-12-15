@@ -19,6 +19,26 @@
 import React, { useEffect, useRef } from "react";
 import styled from "@emotion/styled";
 import { Button, Typography } from "@wso2/ui-toolkit";
+import { UnsavedChangesAction } from "@wso2/ballerina-core";
+
+// Leaving keeps nothing, so its second choice discards; a run or debug session leaves the edits in place.
+const COPY: Record<UnsavedChangesAction, { message: string; skip: string; save: string }> = {
+    navigate: {
+        message: "You have unsaved changes to configurable values. Save them before you continue, or discard them.",
+        skip: "Discard",
+        save: "Save",
+    },
+    run: {
+        message: "You have unsaved changes to configurable values. The run reads Config.toml, so it will not use them unless you save first.",
+        skip: "Run Without Saving",
+        save: "Save and Run",
+    },
+    debug: {
+        message: "You have unsaved changes to configurable values. The debug session reads Config.toml, so it will not use them unless you save first.",
+        skip: "Debug Without Saving",
+        save: "Save and Debug",
+    },
+};
 
 const Overlay = styled.div`
     position: fixed;
@@ -69,6 +89,8 @@ const Actions = styled.div`
 `;
 
 interface UnsavedChangesModalProps {
+    /** What the user is about to do; it words the message and the buttons. */
+    action?: UnsavedChangesAction;
     isSaving: boolean;
     /** Save is offered only when every pending value is valid. */
     canSave: boolean;
@@ -80,7 +102,8 @@ interface UnsavedChangesModalProps {
 }
 
 export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
-    const { isSaving, canSave, errorMessage, onSave, onDiscard, onCancel } = props;
+    const { action = "navigate", isSaving, canSave, errorMessage, onSave, onDiscard, onCancel } = props;
+    const copy = COPY[action];
     const dialogRef = useRef<HTMLDivElement>(null);
 
     // Moves focus into the dialog, so the keyboard acts on it rather than the page behind.
@@ -108,9 +131,7 @@ export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
                 onClick={(e) => e.stopPropagation()}
             >
                 <Title id="unsaved-config-changes-title">Unsaved Changes</Title>
-                <Message>
-                    You have unsaved changes to configurable values. Save them before you continue, or discard them.
-                </Message>
+                <Message>{copy.message}</Message>
                 {errorMessage && !isSaving && (
                     <ErrorText role="alert" data-testid="unsaved-config-changes-error">
                         Could not save: {errorMessage}
@@ -121,10 +142,10 @@ export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
                         Cancel
                     </Button>
                     <Button appearance="secondary" onClick={onDiscard} disabled={isSaving}>
-                        Discard
+                        {copy.skip}
                     </Button>
                     <Button appearance="primary" onClick={onSave} disabled={isSaving || !canSave}>
-                        {isSaving ? <Typography variant="progress">Saving...</Typography> : "Save"}
+                        {isSaving ? <Typography variant="progress">Saving...</Typography> : copy.save}
                     </Button>
                 </Actions>
             </ModalContainer>
