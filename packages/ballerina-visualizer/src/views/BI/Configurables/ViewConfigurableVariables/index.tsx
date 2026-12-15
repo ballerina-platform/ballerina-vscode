@@ -197,6 +197,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const pendingEditCount = Object.keys(pendingEdits).length;
     const hasPendingEdits = pendingEditCount > 0;
     const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error);
+    // Record values still being built from a field change; saving now would leave that change out.
+    const [busyKeys, setBusyKeys] = useState<Record<string, true>>({});
+    const isBuildingValue = Object.keys(busyKeys).length > 0;
 
     useEffect(() => {
         rpcClient
@@ -363,6 +366,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         });
     };
 
+    const handleBusyChange = (category: string, module: string, variable: ConfigVariable, busy: boolean) => {
+        const key = pendingEditKey(category, module, variableName(variable));
+        setBusyKeys(prev => {
+            if (!!prev[key] === busy) {
+                return prev;
+            }
+            const next = { ...prev };
+            if (busy) {
+                next[key] = true;
+            } else {
+                delete next[key];
+            }
+            return next;
+        });
+    };
+
     const discardPendingEdits = () => {
         setPendingEdits({});
         setResetToken(token => token + 1);
@@ -372,7 +391,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Resolves to true when all of them were saved.
     const savePendingEdits = async (): Promise<boolean> => {
         const edits = Object.entries(pendingEdits);
-        if (edits.length === 0 || hasInvalidEdits) {
+        if (edits.length === 0 || hasInvalidEdits || isBuildingValue) {
             return edits.length === 0;
         }
         const activeVariables = isTestsContext ? testConfigVariables : configVariables;
@@ -846,7 +865,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         id="save-changes-btn"
                         appearance="primary"
                         onClick={() => { void savePendingEdits(); }}
-                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits}
+                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
                         // Fits the widest label, so switching labels never moves the other actions.
                         buttonSx={{ minWidth: '136px' }}
                     >
@@ -871,7 +890,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             {pendingNavigation && (
                 <UnsavedChangesModal
                     isSaving={isSaving}
-                    canSave={!hasInvalidEdits}
+                    canSave={!hasInvalidEdits && !isBuildingValue}
                     errorMessage={saveError}
                     onSave={handleUnsavedSave}
                     onDiscard={handleUnsavedDiscard}
@@ -1088,6 +1107,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                     resetToken={resetToken}
                                                                                     onValueChange={(changed, value, error) =>
                                                                                         handleValueChange(selectedModule.category, selectedModule.module, changed, value, error)}
+                                                                                    onBusyChange={(changed, busy) =>
+                                                                                        handleBusyChange(selectedModule.category, selectedModule.module, changed, busy)}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
                                                                                     onFormSubmit={(savedName) =>
                                                                                         handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName)}

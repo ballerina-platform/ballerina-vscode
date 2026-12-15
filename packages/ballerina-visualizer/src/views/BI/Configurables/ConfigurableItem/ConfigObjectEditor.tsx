@@ -139,6 +139,8 @@ interface ObjectEditorProps {
     typeValue: Property;
     onChange: (value: string) => void;
     disabled?: boolean;
+    /** Reports while a field change is being turned into the record value, which onChange then delivers. */
+    onGeneratingChange?: (generating: boolean) => void;
 }
 
 interface TypeFieldRendererProps {
@@ -543,7 +545,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
 }
 
 export function ConfigObjectEditor(props: ObjectEditorProps) {
-    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled } = props;
+    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange } = props;
 
     const [recordConfig, setRecordConfig] = useState<TypeField | null>(null);
     // Package coordinates of the configurable's type, captured when building the getRecordConfig
@@ -678,6 +680,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         // Generate source code from the updated recordConfig
         if (recordConfig) {
             setIsSaving(true);
+            onGeneratingChange?.(true);
             try {
                 // The configurable's type (the type the generated value is assigned to) is sent
                 // as the optional typeConstraint so the backend can derive the correct value.
@@ -708,6 +711,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 console.error('Error generating record source:', err);
             } finally {
                 setIsSaving(false);
+                onGeneratingChange?.(false);
             }
         }
     };
@@ -769,8 +773,13 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     color: 'var(--vscode-descriptionForeground)',
                     fontSize: '12px'
                 }}>
-                    <span className="codicon codicon-loading codicon-modifier-spin" style={{ fontSize: '14px' }} />
-                    Updating...
+                    {/* No label: nothing is written here, and a label read like a save in progress. */}
+                    <span
+                        className="codicon codicon-loading codicon-modifier-spin"
+                        style={{ fontSize: '14px' }}
+                        aria-label="Preparing value"
+                        data-testid="record-value-busy"
+                    />
                 </div>
             )}
         </EditorContainer>

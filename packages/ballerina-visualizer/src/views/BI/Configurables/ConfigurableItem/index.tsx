@@ -120,6 +120,8 @@ interface ConfigurableItemProps {
     resetToken?: number;
     /** Reports an edit: undefined value once it is back to the stored one; error is its validation message. */
     onValueChange: (variable: ConfigVariable, value: string | undefined, error: string) => void;
+    /** Reports while the record editor builds a value that is not staged yet, so Save can wait for it. */
+    onBusyChange?: (variable: ConfigVariable, busy: boolean) => void;
     onDeleteConfigVariable?: (index: number) => void;
     /** Called after the Edit form saved the variable, with its name as saved (it may have been renamed). */
     onFormSubmit: (savedName?: string) => void;
@@ -137,6 +139,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         isSaving,
         resetToken,
         onValueChange,
+        onBusyChange,
         onDeleteConfigVariable,
         onFormSubmit
     } = props;
@@ -350,6 +353,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     configValue={sanitizeConfigValue()}
                     typeValue={configVariable?.properties?.type}
                     onChange={handleRecordValueChange}
+                    onGeneratingChange={(busy: boolean) => onBusyChange?.(variable, busy)}
                     disabled={isSaving}
                 />}
                 {!isRecordType() && <ValueInputWrapper>

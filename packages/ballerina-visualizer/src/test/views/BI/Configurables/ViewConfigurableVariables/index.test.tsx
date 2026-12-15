@@ -453,6 +453,15 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(container.querySelector("[data-codicon='error']")).toBeNull();
     });
 
+    it("holds Save while a record value is still being built", async () => {
+        await edit("apiKey", '"secret"');
+        await act(async () => items.apiKey.onBusyChange(items.apiKey.variable, true));
+        expect(saveButton().disabled).toBe(true);
+
+        await act(async () => items.apiKey.onBusyChange(items.apiKey.variable, false));
+        expect(saveButton().disabled).toBe(false);
+    });
+
     it("keeps Save off while an edit is invalid", async () => {
         await edit("apiKey", "1x", "Not a valid value");
         expect(saveButton().disabled).toBe(true);
