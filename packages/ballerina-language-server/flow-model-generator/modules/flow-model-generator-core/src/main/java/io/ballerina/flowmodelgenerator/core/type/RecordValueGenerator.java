@@ -40,10 +40,21 @@ public class RecordValueGenerator {
 
     private static void generateValue(JsonObject json, StringBuilder builder, int indentLevel) {
         boolean hasTypeName = json.has("typeName");
+        // A type the model names only, such as a recursive record, is written as the expression given for it.
+        if (!hasTypeName && hasValue(json)) {
+            builder.append(json.get("value").getAsString());
+        }
         if (hasTypeName) {
             String typeName = json.get("typeName").getAsString();
             switch (typeName) {
-                case "record" -> generateRecordValue(json, builder, indentLevel);
+                case "record" -> {
+                    // A record given as an expression (`address: homeAddress`) is written as that expression.
+                    if (hasValue(json)) {
+                        builder.append(json.get("value").getAsString());
+                    } else {
+                        generateRecordValue(json, builder, indentLevel);
+                    }
+                }
                 case "union" -> generateUnionValue(json, builder, indentLevel);
                 case "enum" -> generateEnumValue(json, builder, indentLevel);
                 case "array" -> generateArrayValue(json, builder, indentLevel);
@@ -129,6 +140,11 @@ public class RecordValueGenerator {
     }
 
     private static void generateEnumValue(JsonObject jsonObject, StringBuilder builder, int indentLevel) {
+        // An enum given as an expression (`level: defaultLevel`) is written as that expression.
+        if (hasValue(jsonObject)) {
+            builder.append(jsonObject.get("value").getAsString());
+            return;
+        }
         if (jsonObject.has("members") && jsonObject.get("members").isJsonArray()) {
             JsonElement members = jsonObject.get("members");
             for (JsonElement member : members.getAsJsonArray()) {
@@ -137,7 +153,7 @@ public class RecordValueGenerator {
                     if (memberObj.has("value") && !memberObj.get("value").getAsString().isEmpty()) {
                         builder.append(memberObj.get("value").getAsString());
                     } else {
-                        generateDefaultValue(memberObj, builder, indentLevel);
+                        builder.append(enumMemberValue(memberObj));
                     }
                     break;
                 }
@@ -246,7 +262,6 @@ public class RecordValueGenerator {
         }
 
         String indent = getIndent(indentLevel);
-        String nextIndent = getIndent(indentLevel + 1);
 
         builder.append("{\n");
         List<String> fieldValues = new ArrayList<>();
@@ -254,14 +269,7 @@ public class RecordValueGenerator {
             JsonElement fields = jsonObject.get("fields");
             if (fields.isJsonArray()) {
                 for (JsonElement field : fields.getAsJsonArray()) {
-                    JsonObject fieldObj = field.getAsJsonObject();
-                    if (fieldObj.has("selected") && fieldObj.get("selected").getAsBoolean()) {
-                        String fieldName = toFieldKey(fieldObj.get("name").getAsString());
-                        StringBuilder fieldValueBuilder = new StringBuilder();
-                        generateValue(fieldObj, fieldValueBuilder, indentLevel + 1);
-                        String fieldValue = nextIndent + fieldName + ": " + fieldValueBuilder.toString().trim();
-                        fieldValues.add(fieldValue);
-                    }
+                    addFieldValue(field.getAsJsonObject(), fieldValues, indentLevel);
                 }
             }
         }
@@ -270,6 +278,20 @@ public class RecordValueGenerator {
             builder.append(String.join(",\n", fieldValues));
         }
         builder.append("\n").append(indent).append("}");
+    }
+
+    // A field with nothing to write is left out, so the compiler names it rather than failing on `field: ,`.
+    private static void addFieldValue(JsonObject fieldObj, List<String> fieldValues, int indentLevel) {
+        if (!fieldObj.has("selected") || !fieldObj.get("selected").getAsBoolean()) {
+            return;
+        }
+        StringBuilder fieldValueBuilder = new StringBuilder();
+        generateValue(fieldObj, fieldValueBuilder, indentLevel + 1);
+        String fieldValue = fieldValueBuilder.toString().trim();
+        if (!fieldValue.isEmpty()) {
+            fieldValues.add(getIndent(indentLevel + 1) + toFieldKey(fieldObj.get("name").getAsString()) + ": "
+                    + fieldValue);
+        }
     }
 
     /**
@@ -295,7 +317,7 @@ public class RecordValueGenerator {
                 if (jsonObject.has("members") && jsonObject.get("members").isJsonArray()) {
                     JsonElement members = jsonObject.get("members");
                     if (!members.getAsJsonArray().isEmpty()) {
-                        generateDefaultValue(members.getAsJsonArray().get(0).getAsJsonObject(), builder, indentLevel);
+                        builder.append(enumMemberValue(members.getAsJsonArray().get(0).getAsJsonObject()));
                     } else {
                         builder.append("\"\"");
                     }
@@ -308,18 +330,30 @@ public class RecordValueGenerator {
             case "table" -> builder.append("table []");
             default -> {
                 switch (typeName) {
-                    case "any", "anydata", "json" -> builder.append("()");
+                    case "()", "any", "anydata", "json" -> builder.append("()");
                     case "xml" -> builder.append("xml ``");
                     case "string" -> builder.append("\"\"");
                     case "string:Char" -> builder.append("\"a\"");
-                    case "int", "byte" -> builder.append("0");
+                    case "int", "byte", "int:Signed8", "int:Signed16", "int:Signed32", "int:Unsigned8",
+                         "int:Unsigned16", "int:Unsigned32" -> builder.append("0");
                     case "float" -> builder.append("0.0");
                     case "decimal" -> builder.append("0.0d");
                     case "boolean" -> builder.append("false");
-                    default -> builder.append("\"%s\"".formatted(typeName));
+                    default -> {
+                        // No zero value to write (a tuple, a function, `never`): the user gives one.
+                    }
                 }
             }
         }
+    }
+
+    // An enum member is a string constant whose value the model names.
+    private static String enumMemberValue(JsonObject member) {
+        return "\"%s\"".formatted(member.get("typeName").getAsString());
+    }
+
+    private static boolean hasValue(JsonObject json) {
+        return json.has("value") && !json.get("value").getAsString().isEmpty();
     }
 
     private static String getIndent(int indentLevel) {

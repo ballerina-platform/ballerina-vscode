@@ -28,30 +28,38 @@
             {
               "members": [
                 {
+                  "name": "DUPS_OK_ACKNOWLEDGE",
                   "typeName": "DUPS_OK_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"DUPS_OK_ACKNOWLEDGE\"",
                   "isRestType": false,
-                  "selected": false
+                  "selected": true
                 },
                 {
+                  "name": "CLIENT_ACKNOWLEDGE",
                   "typeName": "CLIENT_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"CLIENT_ACKNOWLEDGE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "AUTO_ACKNOWLEDGE",
                   "typeName": "AUTO_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"AUTO_ACKNOWLEDGE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "SESSION_TRANSACTED",
                   "typeName": "SESSION_TRANSACTED",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"SESSION_TRANSACTED\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -138,30 +146,38 @@
             {
               "members": [
                 {
+                  "name": "DEFAULT",
                   "typeName": "DEFAULT",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"DEFAULT\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "SHARED_DURABLE",
                   "typeName": "SHARED_DURABLE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"SHARED_DURABLE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "SHARED",
                   "typeName": "SHARED",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"SHARED\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "DURABLE",
                   "typeName": "DURABLE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"DURABLE\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -194,30 +210,38 @@
             {
               "members": [
                 {
+                  "name": "DUPS_OK_ACKNOWLEDGE",
                   "typeName": "DUPS_OK_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"DUPS_OK_ACKNOWLEDGE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "CLIENT_ACKNOWLEDGE",
                   "typeName": "CLIENT_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"CLIENT_ACKNOWLEDGE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "AUTO_ACKNOWLEDGE",
                   "typeName": "AUTO_ACKNOWLEDGE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"AUTO_ACKNOWLEDGE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "SESSION_TRANSACTED",
                   "typeName": "SESSION_TRANSACTED",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"SESSION_TRANSACTED\"",
                   "isRestType": false,
                   "selected": false
                 }
