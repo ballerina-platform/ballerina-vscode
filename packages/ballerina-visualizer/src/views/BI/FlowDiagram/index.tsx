@@ -1914,9 +1914,12 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             if (!flowModel?.nodes) {
                 return false;
             }
-            // The canvas shows the saved step now, without waiting for the refresh the save triggers.
+            // The canvas shows the saved step now, without waiting for the refresh the save triggers. The saved
+            // model takes the place of the draft the add drew, so the draft is done: left open, closing the panel
+            // would restore the flow from before the add.
             updateAgentModelTypes(flowModel);
             setModel(flowModel);
+            completeDraft();
             const saved = findSavedNode(flowModel.nodes, submitted);
             if (!saved?.diagnostics?.hasDiagnostics) {
                 return false;
