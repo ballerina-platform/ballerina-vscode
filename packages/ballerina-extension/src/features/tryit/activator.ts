@@ -37,7 +37,7 @@ import { VisualizerWebview } from "../../views/visualizer/webview";
 import { TracerMachine } from "../tracing";
 import { resolveServiceType, ServiceType } from "./service-type";
 import { toHttpBasePath } from "./service-path";
-import { toFileSystemPath } from "./file-path";
+import { createServiceInfoFromMetadata, ServiceInfo, ServiceMetadata } from "./service-info";
 import { readExistingConfigValues } from "../../utils/toml-utils";
 
 // File constants
@@ -1094,18 +1094,6 @@ function disposeErrorWatcher() {
 }
 
 // Service information interface
-interface ServiceInfo {
-    name?: string;
-    basePath: string;
-    filePath: string;
-    port?: number;
-    type: ServiceType;
-    listener: {
-        name: string;
-        port?: string;
-    };
-}
-
 // Main OpenAPI specification interface
 interface OAISpec {
     openapi: string;
@@ -1199,41 +1187,6 @@ interface Components {
 interface ResourceMetadata {
     methodValue: string;
     pathValue: string;
-}
-
-interface ServiceMetadata {
-    basePath: string;
-    listener: string;
-}
-
-function createServiceInfoFromMetadata(serviceMetadata: ServiceMetadata, workspaceRoot: string, filepath?: string): ServiceInfo {
-    let listenerPort: string | undefined;
-    let listenerName = serviceMetadata.listener;
-
-    // Check if it's an anonymous listener format like 'new http:Listener(9090)'
-    const anonymousListenerMatch = serviceMetadata.listener.match(/new http:Listener\((\d+)\)/);
-    if (anonymousListenerMatch) {
-        listenerPort = anonymousListenerMatch[1];
-        listenerName = serviceMetadata.listener;
-    }
-
-    // Determine service type - default to HTTP for now since we don't have type info in metadata
-    // This could be enhanced to detect other types based on listener or basePath patterns
-    const serviceType = ServiceType.HTTP;
-
-    // Generate a service name from the basePath
-    const serviceName = serviceMetadata.basePath === '/' ? '/' : serviceMetadata.basePath.replace(/^\/+|\/+$/g, '').replace(/\//g, '_') || 'Service';
-
-    return {
-        name: serviceName,
-        basePath: serviceMetadata.basePath,
-        filePath: filepath ? toFileSystemPath(filepath) : workspaceRoot,
-        type: serviceType,
-        listener: {
-            name: listenerName,
-            port: listenerPort
-        }
-    };
 }
 
 async function getProjectRoots(): Promise<string[]> {

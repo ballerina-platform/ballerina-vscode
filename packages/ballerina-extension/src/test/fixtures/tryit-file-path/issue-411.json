@@ -1,9 +1,15 @@
 {
-    "description": "Files of single-file services, as path segments under the temp folder: the Try it CodeLens hands Try It their file: URI",
+    "description": "Files of single-file services: the Try it CodeLens hands Try It their file: URI",
     "files": [
         ["hello.bal"],
         ["with space", "service.bal"],
         ["per%cent#hash", "main.bal"],
         ["ünïcödé", "main.bal"]
+    ],
+    "vscodeUris": [
+        { "platform": "posix", "uri": "file:///Users/me/my%20proj/a%40b%2Bc.bal", "path": "/Users/me/my proj/a@b+c.bal" },
+        { "platform": "posix", "uri": "file:///home/me/%C3%BCn%C3%AF/x%231%25.bal", "path": "/home/me/ünï/x#1%.bal" },
+        { "platform": "win32", "uri": "file:///c%3A/Users/me/my%20proj/a%40b%2Bc.bal", "path": "c:\\Users\\me\\my proj\\a@b+c.bal" },
+        { "platform": "win32", "uri": "file:///c%3A/Work/x%231%25.bal", "path": "c:\\Work\\x#1%.bal" }
     ]
 }
