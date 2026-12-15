@@ -107,6 +107,7 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonSegment;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -1101,8 +1102,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                         try {
                             Files.createFile(configTomlPath);
                         } catch (IOException createEx) {
-                            // Handle file creation error
-                            return textEditsMap;
+                            // Reported, not swallowed: an empty result would read as a value that needs no write.
+                            throw new UncheckedIOException("Could not create " + configTomlPath, createEx);
                         }
                     }
                     LinePosition startPos = LinePosition.from(0, 0);
@@ -1112,6 +1113,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
 
             textEditsMap.put(configTomlPath, textEdits);
             return textEditsMap;
+        } catch (UncheckedIOException e) {
+            throw e;
         } catch (RuntimeException e) {
             return new HashMap<>();
         }
