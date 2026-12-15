@@ -1,0 +1,182 @@
+{
+  "filePath": "proj",
+  "description": "A union's value picks the member it fits: a list its array member, a literal the member of its type",
+  "typeMembers": [
+    {
+      "type": "Choice",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{scopes: [\"a\", \"b\"], idOrName: 42, amount: 1.5d, label: \"x\", note: ()}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "members": [
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "memberType": {
+                "typeName": "string",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              "elements": [
+                {
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "value": "\"a\"",
+                  "selected": true
+                },
+                {
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "value": "\"b\"",
+                  "selected": true
+                }
+              ],
+              "typeName": "array",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "scopes",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "idOrName",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "42",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "typeName": "float",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "decimal",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "amount",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "1.5d",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            },
+            {
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "name": "label",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"x\"",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "()",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "note",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "()",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Choice",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Choice"
+  }
+}

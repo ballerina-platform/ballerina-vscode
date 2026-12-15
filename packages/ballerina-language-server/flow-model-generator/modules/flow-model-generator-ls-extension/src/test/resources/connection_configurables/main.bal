@@ -35,6 +35,19 @@ type ConnectionParameters record {|
 
 type Connection string|ConnectionParameters;
 
+// Two members of one shape, which only a cast tells apart (as a MongoDB client's credentials are).
+type BasicCredential record {|
+    string username;
+|};
+
+type ScramCredential record {|
+    string username;
+|};
+
+type Credentials record {|
+    BasicCredential|ScramCredential auth?;
+|};
+
 configurable string sharedUrl = ?;
 configurable int sharedSize = ?;
 configurable string café = ?;
