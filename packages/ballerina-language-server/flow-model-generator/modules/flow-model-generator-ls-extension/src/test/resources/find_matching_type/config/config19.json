@@ -1,0 +1,86 @@
+{
+  "filePath": "proj",
+  "description": "Matches a quoted key against a field included from another record",
+  "typeMembers": [
+    {
+      "type": "Order",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{id: \"\", item: {'type: \"a\", label: \"\", qty: 1}}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "id",
+          "typeName": "string",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"\"",
+          "selected": true
+        },
+        {
+          "fields": [
+            {
+              "name": "qty",
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "1",
+              "selected": true
+            },
+            {
+              "name": "type",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "\"a\"",
+              "selected": true
+            },
+            {
+              "name": "label",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "\"\"",
+              "selected": true
+            }
+          ],
+          "hasRestType": false,
+          "name": "item",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Item",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Order",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Order"
+  }
+}

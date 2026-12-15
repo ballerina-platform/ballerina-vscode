@@ -89,8 +89,7 @@
                 "defaultable": false,
                 "documentation": "",
                 "isRestType": false,
-                "value": "\"\"",
-                "selected": true
+                "selected": false
               },
               {
                 "name": "country",
@@ -136,8 +135,7 @@
                   "defaultable": false,
                   "documentation": "",
                   "isRestType": false,
-                  "value": "\"\"",
-                  "selected": true
+                  "selected": false
                 },
                 {
                   "name": "country",

@@ -22,8 +22,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.ballerina.flowmodelgenerator.core.model.PropertyTypeMemberInfo;
 import io.ballerina.flowmodelgenerator.extension.request.FindTypeRequest;
+import io.ballerina.flowmodelgenerator.extension.request.RecordValueGenerateRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
 import org.testng.Assert;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
@@ -53,6 +55,43 @@ public class FindMatchingTypeTest extends AbstractLSTest {
             compareJsonElements(response, testConfig.output());
             Assert.fail(String.format("Failed test: '%s' (%s)", testConfig.description(), configJsonPath));
         }
+    }
+
+    // Back-to-back requests on one type: each response must match its own snapshot, whatever ran before it.
+    @Test
+    public void testSameTypeInSequence() throws IOException {
+        List<String> configs = List.of("config13.json", "negative3.json", "config13.json", "negative2.json",
+                "config2.json", "negative2.json", "config2.json");
+        for (String config : configs) {
+            TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configDir.resolve(config)),
+                    TestConfig.class);
+            JsonObject response = getResponse(new FindTypeRequest(getSourcePath(testConfig.filePath()),
+                    testConfig.typeMembers(), testConfig.expr()));
+            Assert.assertEquals(response, testConfig.output(), "Response differs for " + config);
+        }
+    }
+
+    // The model a value opens with must regenerate that value: nothing borrowed from a sibling, nothing dropped.
+    @Test(dataProvider = "round-trip")
+    public void testRoundTrip(String config, String expected) throws IOException {
+        TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configDir.resolve(config)), TestConfig.class);
+        String sourcePath = getSourcePath(testConfig.filePath());
+        JsonObject model = getResponse(new FindTypeRequest(sourcePath, testConfig.typeMembers(), testConfig.expr()));
+        JsonObject value = getResponse(new RecordValueGenerateRequest(sourcePath, model.get("recordConfig"), null,
+                null), "typesManager/generateValue");
+        Assert.assertEquals(value.get("recordValue").getAsString().replaceAll("\\s", ""), expected, config);
+    }
+
+    @DataProvider(name = "round-trip")
+    public Object[][] roundTripData() {
+        return new Object[][]{
+                {"config13.json", "{name:\"R&D\",location:{city:\"\"},branches:[{country:\"\"}]}"},
+                {"config14.json", "{method:{amount:1},extra:{note:\"\"}}"},
+                {"config15.json", "{name:\"R&D\",location:{city:\"\"}}"},
+                {"config16.json", "{id:\"\",method:{},splits:[{}]}"},
+                {"config18.json", "{address:{city:\"\"}}"},
+                {"config19.json", "{id:\"\",item:{qty:1,'type:\"a\",label:\"\"}}"}
+        };
     }
 
     @Override

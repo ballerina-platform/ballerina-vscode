@@ -66,8 +66,7 @@
                             "defaultable": true,
                             "documentation": "The host address of the MongoDB server",
                             "isRestType": false,
-                            "value": "host",
-                            "selected": true
+                            "selected": false
                           },
                           {
                             "name": "port",
@@ -76,8 +75,7 @@
                             "defaultable": true,
                             "documentation": "The port of the MongoDB server",
                             "isRestType": false,
-                            "value": "port",
-                            "selected": true
+                            "selected": false
                           }
                         ],
                         "hasRestType": false,

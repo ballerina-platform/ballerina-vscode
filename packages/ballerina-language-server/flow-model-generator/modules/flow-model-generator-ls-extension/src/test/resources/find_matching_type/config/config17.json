@@ -88,7 +88,8 @@
           "defaultable": false,
           "documentation": "",
           "isRestType": false,
-          "selected": false
+          "value": "{}",
+          "selected": true
         },
         {
           "memberType": {
@@ -102,7 +103,6 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "",
                     "selected": false
                   }
                 ],
@@ -129,7 +129,6 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "",
                     "selected": false
                   }
                 ],

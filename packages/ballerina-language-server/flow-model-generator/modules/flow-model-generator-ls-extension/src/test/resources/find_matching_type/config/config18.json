@@ -1,0 +1,103 @@
+{
+  "filePath": "proj",
+  "description": "A nilable nested record missing required fields keeps the given ones",
+  "typeMembers": [
+    {
+      "type": "Site",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{address: {city: \"\"}}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "code",
+          "typeName": "string",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": false
+        },
+        {
+          "members": [
+            {
+              "fields": [
+                {
+                  "name": "street",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "value": "",
+                  "selected": false
+                },
+                {
+                  "name": "city",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "value": "\"\"",
+                  "selected": true
+                },
+                {
+                  "name": "country",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "value": "",
+                  "selected": false
+                }
+              ],
+              "hasRestType": false,
+              "name": "Address",
+              "typeName": "record",
+              "optional": false,
+              "typeInfo": {
+                "name": "Address",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "value": "",
+              "selected": true
+            },
+            {
+              "typeName": "()",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "name": "address",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Site",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Site"
+  }
+}

@@ -46,3 +46,32 @@ type Payment record {|
     (Card|Cash)[] splits?;
     Address|map<string> extra?;
 |};
+
+type Site record {|
+    string code;
+    Address? address;
+|};
+
+type Tagged record {|
+    string 'type;
+    string label;
+|};
+
+type Item record {|
+    *Tagged;
+    int qty;
+|};
+
+type Order record {|
+    string id;
+    Item item;
+|};
+
+type City record {|
+    string city;
+|};
+
+type Venue record {|
+    string name;
+    City location;
+|};

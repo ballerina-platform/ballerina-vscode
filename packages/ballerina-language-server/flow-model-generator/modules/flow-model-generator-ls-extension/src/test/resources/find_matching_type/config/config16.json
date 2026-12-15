@@ -96,7 +96,8 @@
           "defaultable": false,
           "documentation": "",
           "isRestType": false,
-          "selected": false
+          "value": "{}",
+          "selected": true
         },
         {
           "memberType": {
@@ -110,7 +111,6 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "",
                     "selected": false
                   }
                 ],
@@ -137,7 +137,6 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "",
                     "selected": false
                   }
                 ],
@@ -226,7 +225,8 @@
               "optional": false,
               "defaultable": false,
               "isRestType": false,
-              "selected": false
+              "value": "{}",
+              "selected": true
             }
           ],
           "name": "splits",

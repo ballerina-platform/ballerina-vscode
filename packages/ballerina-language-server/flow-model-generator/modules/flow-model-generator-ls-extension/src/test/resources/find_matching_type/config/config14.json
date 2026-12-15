@@ -101,7 +101,6 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "",
                     "selected": false
                   }
                 ],
@@ -128,8 +127,7 @@
                     "defaultable": false,
                     "documentation": "",
                     "isRestType": false,
-                    "value": "1",
-                    "selected": true
+                    "selected": false
                   }
                 ],
                 "hasRestType": false,
@@ -232,7 +230,8 @@
           "defaultable": false,
           "documentation": "",
           "isRestType": false,
-          "selected": false
+          "value": "{note: \"\"}",
+          "selected": true
         }
       ],
       "hasRestType": false,
