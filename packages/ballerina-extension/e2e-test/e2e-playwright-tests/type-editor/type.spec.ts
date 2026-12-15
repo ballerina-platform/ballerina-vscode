@@ -353,8 +353,8 @@ export default function createTests() {
             await typeUtils.setLastFieldName('name1');
             await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name1', 'name1']);
 
-            logStep('Verifying the repeated name is flagged and Save is disabled');
-            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.");
+            logStep('Verifying both fields are flagged and Save is disabled');
+            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.", 60000, 2);
             await typeUtils.verifySaveEnabled(panel, false);
 
             logStep('Renaming the second field back to name2');

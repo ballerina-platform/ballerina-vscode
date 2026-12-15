@@ -833,20 +833,22 @@ export class TypeEditorUtils {
      * Validation is debounced 250ms and then round-trips to the language
      * server, and the banner can briefly show the message for an intermediate
      * keystroke, so wait for the settled text rather than the first message
-     * that appears.
+     * that appears. With `count`, wait until exactly that many rows show it.
      */
-    async verifyFieldDiagnostic(panel: Locator, message: string, timeout: number = 60000): Promise<void> {
+    async verifyFieldDiagnostic(panel: Locator, message: string, timeout: number = 60000, count?: number): Promise<void> {
         const deadline = Date.now() + timeout;
         let texts: string[] = [];
         while (Date.now() < deadline) {
             texts = await this.diagnosticTexts(panel);
-            if (texts.includes(message)) {
+            const shown = texts.filter((text) => text === message).length;
+            if (count === undefined ? shown > 0 : shown === count) {
                 return;
             }
             await this.page.waitForTimeout(500);
         }
         throw new Error(
-            `expected diagnostic ${JSON.stringify(message)} in the type editor, got ${JSON.stringify(texts)}`
+            `expected diagnostic ${JSON.stringify(message)}${count === undefined ? '' : ` on ${count} rows`} in the type editor, `
+            + `got ${JSON.stringify(texts)}`
         );
     }
 
@@ -873,7 +875,7 @@ export class TypeEditorUtils {
      * attribute, so the attribute is read as well as the accessible state.
      */
     async verifySaveEnabled(panel: Locator, enabled: boolean, timeout: number = 10000): Promise<void> {
-        const save = panel.getByRole('button', { name: 'Save', exact: true }).last();
+        const save = panel.locator('[data-testid="type-create-save"]').last();
         await this.waitForElement(save);
         await expect.poll(async () => !(await save.isDisabled().catch(() => true))
             && (await save.getAttribute('disabled').catch(() => null)) === null, { timeout }).toBe(enabled);
