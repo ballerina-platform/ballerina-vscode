@@ -1224,6 +1224,12 @@ export type BISearchResponse = {
     categories: Category[];
     /** Absent with older language servers; consumers retain legacy pagination in that case. */
     functionPagination?: FunctionSearchPagination;
+    /**
+     * Set when the search failed in the language server. `categories` is then absent, even though it is
+     * typed as required, so a consumer that reads this response must check it before use.
+     */
+    errorMsg?: string;
+    stacktrace?: string;
 }
 
 export interface WorkflowDataRequest {
@@ -2022,6 +2028,8 @@ export interface TypeFunctionModel {
     isGraphqlId?: boolean;
     /** GraphQL type of the exposed field in SDL notation (e.g. `[Book!]!`); only set in the GraphQL type model. */
     graphqlType?: string;
+    /** Whether the field's resolver can return an error, which its SDL type cannot show; only set when true. */
+    graphqlReturnsError?: boolean;
     properties?: { [key: string]: any };
     codedata?: CodeData;
 }

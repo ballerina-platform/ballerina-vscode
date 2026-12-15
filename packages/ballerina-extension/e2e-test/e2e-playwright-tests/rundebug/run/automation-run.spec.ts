@@ -17,8 +17,9 @@
  */
 import { expect, test } from '@playwright/test';
 import { Form } from '@wso2/playwright-vscode-tester';
+import * as fs from 'fs';
 import * as path from 'path';
-import { clickTreeItemAction, domClick, initTest, page } from '../../utils/helpers';
+import { clickTreeItemAction, domClick, initTest, logStep, newProjectPath, page } from '../../utils/helpers';
 import { ConfigEditor, ProjectExplorer } from '../../utils/pages';
 import { BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME } from '../../utils/helpers/constants';
 import { FileUtils } from '../../utils/helpers/fileSystem';
@@ -118,14 +119,21 @@ export default function createTests() {
             // Verify the dialog buttons are present
             // Check if the "Create Config.toml" button is visible
             await page.page.getByText('Create Config.toml', { exact: true }).isVisible();
-            // Check if the "Run Anyway" button is visible
-            await page.page.getByText('Run Anyway', { exact: true }).isVisible();
-            // Check if the "Cancel" button is visible and click it
-            const cancelButton = page.page.getByText('Cancel', { exact: true });
-            if (await cancelButton.isVisible()) {
-                await cancelButton.click();
-                console.log('Clicked "Cancel" button.');
-            }
+            // 4. Click "Run Anyway": the run starts without asking again. The run's launch used to
+            // check the configurables a second time and show the same dialog within a second or two
+            // (product-integrator#399), so the run waited on a second Run Anyway and a Cancel there
+            // dropped it silently.
+            logStep('Clicking Run Anyway on the "Missing Config.toml file" dialog');
+            await page.page.getByText('Run Anyway', { exact: true }).click();
+            await expect(dialogTitle).toBeHidden();
+            logStep('Missing config dialog closed; checking it does not appear again');
+            const askedAgain = await dialogTitle.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+            expect(askedAgain, 'Run Anyway showed the "Missing Config.toml file" dialog again').toBe(false);
+            // "Running executable" can't show the run started: an earlier test's terminal already reads
+            // it. The `url` configurable is added in this test, so only this run prints its error.
+            logStep('Dialog did not reappear; waiting for this run to report the unset url configurable');
+            await page.page.locator('.xterm-screen', { hasText: "value not provided for required configurable variable 'url'" }).first().waitFor({ timeout: 30000 });
+            logStep('The run started and reported the unset url configurable');
         });
 
         test('Run after config added', async () => {
@@ -145,14 +153,34 @@ export default function createTests() {
             const dialogTitle = page.page.getByText('Missing Config.toml file', { exact: true });
             await dialogTitle.waitFor({ timeout: 5000 });
 
-            // Verify the dialog buttons are present
-            const createButton = page.page.getByText('Create Config.toml', { exact: true });
-            if (await createButton.isVisible()) {
-                await createButton.click();
-            }
+            // 4. Create Config.toml only writes the file and opens the Configurables view; it does
+            // not start a run. Give `url` a value there.
+            logStep('Clicking Create Config.toml on the "Missing Config.toml file" dialog');
+            await page.page.getByText('Create Config.toml', { exact: true }).click();
+            await expect(dialogTitle).toBeHidden();
+            const configEditor = new ConfigEditor(page.page, BI_INTEGRATOR_LABEL);
+            await configEditor.init();
+            logStep('Setting the url value in Config.toml');
+            await configEditor.addConfigTomlValue('url', 'http://localhost:9090');
+            await configEditor.verifyNoWarning('url');
+            // The view updates before the value is written, and Run reads Config.toml from disk.
+            const configToml = path.join(newProjectPath, 'Config.toml');
+            await expect.poll(() => fs.existsSync(configToml) ? fs.readFileSync(configToml, 'utf-8') : '', {
+                message: 'url was not written to Config.toml',
+                timeout: 15000
+            }).toContain('http://localhost:9090');
 
+            // 5. Run again: with every configurable set, the run starts without the dialog. Earlier
+            // runs' terminals also read "Running executable", so close them first.
+            logStep('Closing earlier terminals and running again');
+            await page.executePaletteCommand('Terminal: Kill All Terminals');
+            await runButton.click();
+            const askedAgain = await dialogTitle.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+            expect(askedAgain, 'Run showed the "Missing Config.toml file" dialog after url was set').toBe(false);
+            logStep('No dialog; waiting for the run to start');
             const runningExecutableLocator = page.page.locator('.xterm-screen', { hasText: 'Running executable' }).first();
             await runningExecutableLocator.waitFor({ timeout: 30000 });
+            logStep('The run started with url set in Config.toml');
         });
 
         test('Verify process starts', async () => {
@@ -169,22 +197,31 @@ export default function createTests() {
         });
 
         test('Run from command palette', async () => {
+            // Earlier runs' terminals also read "Running executable", so close them first: the
+            // check below then only passes if this run starts.
+            logStep('Closing earlier terminals');
+            await page.executePaletteCommand('Terminal: Kill All Terminals');
+
             // 1. Open the Command Palette (Ctrl+Shift+P / Cmd+Shift+P)
+            logStep('Opening the Command Palette');
             await page.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P');
             await page.page.waitForTimeout(500);
 
             // 2. Type "Run Integration"
-            await page.page.keyboard.type('Run Integration');
-            await page.page.waitForTimeout(500);
+            await page.page.keyboard.insertText('Run Integration');
 
-            // 3. Verify the command is listed
-            // 4. Select the "BI.project.run" command
-            await page.page.keyboard.press('Enter');
-            await page.page.waitForTimeout(2000);
+            // 3. Verify the command is listed, and 4. select the "BI.project.run" command. Clicking
+            // the row, not pressing Enter, so a different top match can't run instead.
+            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: 'WSO2 Integrator: Run Integration' }).first();
+            await runCommand.waitFor({ state: 'visible', timeout: 10000 });
+            logStep('Selecting "WSO2 Integrator: Run Integration"');
+            await runCommand.click();
 
             // Wait until "Running executable" text appears in the terminal panel
+            logStep('Waiting for the run to start');
             const runningExecutableLocator = page.page.locator('.xterm-screen', { hasText: 'Running executable' }).first();
             await runningExecutableLocator.waitFor({ timeout: 30000 });
+            logStep('The run started from the Command Palette');
         });
 
     });
