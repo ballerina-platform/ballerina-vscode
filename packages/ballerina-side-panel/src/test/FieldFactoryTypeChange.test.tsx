@@ -31,6 +31,7 @@ import React, { useState } from "react";
 import { act, screen } from "@testing-library/react";
 import type { InputType } from "@wso2/ballerina-core";
 import type { FormField } from "../components/Form/types";
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { renderWithForm } from "./formHarness";
 import { FieldFactory } from "../components/editors/FieldFactory";
 
@@ -91,17 +92,48 @@ function renderRetypable(initial: InputType[], value: unknown) {
     };
 }
 
+// A field a form builds again from a reloaded model and hands back. Add issue-<n>.json under
+// fixtures/handed-back/ for a reported field.
+interface HandedBackFixture {
+    description: string;
+    field: FormField;
+}
+
+const handedBack = loadFixtures<HandedBackFixture>(__dirname, "fixtures", "handed-back");
+
+// Renders `source` and hands the field back as a new object, as a form does after a reload.
+function renderHandedBack(source: FormField) {
+    let handBack: () => void = () => undefined;
+    const Host = () => {
+        const [, setRound] = useState(0);
+        handBack = () => setRound(round => round + 1);
+        return <FieldFactory field={JSON.parse(JSON.stringify(source))} openSubPanel={() => undefined} />;
+    };
+    const utils = renderWithForm(<Host />, { defaultValues: { [source.key]: source.value } });
+    return {
+        handBack: (times: number) => { for (let i = 0; i < times; i++) { act(() => handBack()); } },
+        value: () => utils.getForm().getValues(source.key),
+    };
+}
+
 describe("FieldFactory on a type change", () => {
     const PARAMETER = { id: 0, key: "p", value: "string p", formValues: { type: "string", variable: "p" } };
+    const withValue = (fieldType: InputType["fieldType"], value: unknown): FormField =>
+        ({ ...field([{ fieldType, selected: false } as InputType]), value } as FormField);
+
+    it("has handed-back fixtures to run", () => {
+        expect(handedBack.length).toBeGreaterThan(0);
+    });
+
     it.each([
-        ["an empty parameter list", "PARAM_MANAGER", []],
-        ["a parameter list", "PARAM_MANAGER", [PARAMETER]],
-        ["a property list", "REPEATABLE_PROPERTY", { p: PARAMETER }],
-    ] as [string, InputType["fieldType"], unknown][])("keeps %s as it is when its field is handed back", (_, fieldType, held) => {
-        const types = () => [{ fieldType, selected: false } as InputType];
-        const { retype, value } = renderRetypable(types(), held);
-        retype(types(), types());
-        expect(value()).toEqual(held);
+        ["an empty parameter list", withValue("PARAM_MANAGER", [])],
+        ["a parameter list", withValue("PARAM_MANAGER", [PARAMETER])],
+        ["a property list", withValue("REPEATABLE_PROPERTY", { p: PARAMETER })],
+        ...handedBack.map(f => [f.data.description, f.data.field] as [string, FormField]),
+    ] as [string, FormField][])("keeps %s as it is when its field is handed back", (_, source) => {
+        const { handBack, value } = renderHandedBack(source);
+        handBack(2);
+        expect(value()).toEqual(source.value);
     });
 
     it("keeps a list while its type is retyped keystroke by keystroke (int[] → nt[] → [] → string[])", () => {
