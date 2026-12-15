@@ -924,13 +924,13 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                         onClick={() => { void savePendingEdits(); }}
                         disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
                         // Fits the widest label, so switching labels never moves the other actions.
-                        buttonSx={{ minWidth: '136px' }}
+                        buttonSx={{ minWidth: '154px' }}
                     >
                         {isSaving
                             ? <Typography variant="progress">Saving...</Typography>
                             : justSaved
                                 ? <><Codicon name="check" sx={{ marginRight: 5 }} />Saved</>
-                                : <>Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
+                                : <><Codicon name="save" sx={{ marginRight: 5 }} />Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
                     </Button>
                     {/* Announces the result to screen readers, which do not see the label change. */}
                     <span

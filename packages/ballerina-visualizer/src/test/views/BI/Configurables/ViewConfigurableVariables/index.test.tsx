@@ -486,6 +486,7 @@ describe("ViewConfigurableVariables save changes", () => {
 
     it("counts the pending edits on the button", async () => {
         expect(saveButton().textContent).toBe("Save Changes");
+        expect(saveButton().querySelector("[data-codicon='save']")).not.toBeNull();
         await edit("apiKey", '"secret"');
         expect(saveButton().textContent).toBe("Save Changes (1)");
     });
