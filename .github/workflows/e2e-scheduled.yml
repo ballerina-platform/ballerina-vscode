@@ -62,6 +62,25 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      # Warning only: see "Stale nightly VSIX" in .github/workflows/README.md.
+      - name: Warn if the nightly VSIX is stale
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_SHA: ${{ steps.nightly-commit.outputs.sha }}
+        run: |
+          published=$(gh release view nightly --repo "${{ github.repository }}" --json publishedAt --jq .publishedAt) || {
+            echo "::warning::Could not read the nightly release's publish time; skipping the staleness check."
+            exit 0
+          }
+          age_hours=$(( ($(date -u +%s) - $(date -u -d "$published" +%s)) / 3600 ))
+          echo "Nightly release published $published (${age_hours}h ago) from ${NIGHTLY_SHA:-an unknown commit}."
+          [ "$age_hours" -gt 36 ] || exit 0
+          behind=""
+          if [ -n "$NIGHTLY_SHA" ]; then
+            behind=$(gh api "repos/${{ github.repository }}/compare/${NIGHTLY_SHA}...${{ github.sha }}" --jq .ahead_by 2>/dev/null) || behind=""
+          fi
+          echo "::warning title=Stale nightly VSIX::The nightly VSIX was published ${age_hours}h ago from ${NIGHTLY_SHA:-an unknown commit}${behind:+, ${behind} commits behind ${{ github.ref_name }} (${{ github.sha }})}. Tests added or changed since then run against an extension without those changes, so their failures may not be flakiness. Check the Nightly Build workflow (schedule.yml)."
+
   E2E:
     name: Run Ballerina e2e Test (${{ matrix.os }} ${{ matrix.group }})
     needs: Prepare
