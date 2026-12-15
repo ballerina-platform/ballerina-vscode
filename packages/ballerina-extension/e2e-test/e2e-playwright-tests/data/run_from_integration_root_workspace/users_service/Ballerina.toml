@@ -1,0 +1,9 @@
+[package]
+org = "wso2test"
+name = "users_service"
+version = "0.1.0"
+distribution = "2201.13.2"
+title = "users_service"
+
+[build-options]
+sticky = true
