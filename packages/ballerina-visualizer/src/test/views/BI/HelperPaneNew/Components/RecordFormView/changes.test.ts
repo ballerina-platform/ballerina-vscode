@@ -31,7 +31,7 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
 }));
 jest.mock("@wso2/ui-toolkit", () => ({ __esModule: true }));
 
-import { RECORD_TYPE, recordChanges, restoreFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/changes";
+import { RECORD_TYPE, recordChanges, restoreFields, typeTitle } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/changes";
 
 const text = (name: string, value?: string, selected = value !== undefined): TypeField =>
     ({ name, typeName: "string", value: value === undefined ? "" : JSON.stringify(value), selected, optional: true } as TypeField);
@@ -49,6 +49,12 @@ describe("recordChanges", () => {
         expect(recordChanges(before, after)).toEqual([
             { path: RECORD_TYPE, label: "Type", before: "OAuth2PasswordGrantConfig", after: "BearerTokenConfig", removed: ["Token URL", "Username"], restores: [] },
         ]);
+    });
+
+    it("names a type in words, a built-in type as written, and nil None", () => {
+        expect(typeTitle({ typeName: "record", name: "ConnectionParams", typeInfo: { name: "ConnectionParams" } as any })).toBe("Connection Params");
+        expect(typeTitle({ typeName: "string" })).toBe("string");
+        expect(typeTitle({ typeName: "()" })).toBe("None");
     });
 
     it("names nil None in a change", () => {

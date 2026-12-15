@@ -24,7 +24,8 @@ import { TypeProps } from "../../ParameterBranch";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { MemberSelect, TreeAdd, TreeChildren, TreeItem, TreeRow, useTreeOpen } from "../../TreeRow";
 import { isRequiredParam, resetFieldValues, getUnionFormFieldName, cloneElement } from "../../utils";
-import { isNil, NIL_LABEL, resolveUnion } from "../../../RecordFormView/model";
+import { isNil, resolveUnion } from "../../../RecordFormView/model";
+import { typeTitle } from "../../../RecordFormView/changes";
 
 interface ElementEntry {
     id: number;
@@ -185,7 +186,7 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
                         onChange={(event) => setSelectedUnionMember(event.target.value)}
                     >
                         {unionMembers.map((m, i) => (
-                            <option key={i} value={getUnionFormFieldName(m)}>{isNil(m) ? NIL_LABEL : getUnionFormFieldName(m)}</option>
+                            <option key={i} value={getUnionFormFieldName(m)}>{typeTitle(m)}</option>
                         ))}
                     </MemberSelect>
                 )}

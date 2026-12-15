@@ -215,9 +215,6 @@ export function setChoiceValue(field: TypeField, name: string): void {
     field.value = "";
 }
 
-/** A union member's name in a picker: its type, or None for nil. */
-export const memberLabel = (member: TypeField) => isNil(member) ? NIL_LABEL : typeLabel(member);
-
 /** The type a field's chip shows: `string`, `ProxyConfig`, `string[]`, `HttpVersion`. */
 export function typeLabel(field: TypeField | undefined): string {
     if (!field) {

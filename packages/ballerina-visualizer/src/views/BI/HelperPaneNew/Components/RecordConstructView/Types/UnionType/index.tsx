@@ -33,7 +33,8 @@ import {
     updateFieldsSelection,
 } from "../../utils";
 import { holdsOwnExpression } from "../../utils/unionValue";
-import { fieldKind, memberLabel, typeLabel } from "../../../RecordFormView/model";
+import { fieldKind, typeLabel } from "../../../RecordFormView/model";
+import { typeTitle } from "../../../RecordFormView/changes";
 
 // Members that need a row of their own to pick or fill in what they hold.
 const NESTED_MEMBERS = new Set(["union", "enum", "inclusion"]);
@@ -164,7 +165,7 @@ export default function UnionType(props: TypeProps) {
             data-testid="arg-dropdown"
         >
             {param.members.map((member, index) => (
-                <option key={index} value={unionMemberName(member)}>{memberLabel(member)}</option>
+                <option key={index} value={unionMemberName(member)}>{typeTitle(member)}</option>
             ))}
         </MemberSelect>
     );

@@ -196,6 +196,30 @@ describe("ParameterBranch row names", () => {
         container.remove();
     });
 
+    it("names a union's types in words in its picker, as the form does", () => {
+        const proxy: TypeField = {
+            typeName: "union", name: "proxy", selected: true,
+            members: [
+                { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig" } as any, fields: [], selected: true },
+                { typeName: "()" },
+            ],
+        };
+        act(() => {
+            root.render(<ParameterBranch parameters={[proxy]} depth={2} onChange={(): void => undefined} />);
+        });
+        const picker = container.querySelector("select[aria-label='proxy Type']") as HTMLSelectElement;
+        expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(["Proxy Config", "None"]);
+    });
+
+    it("shows the type of a value a nilable field holds, not None", () => {
+        const doc: TypeField = { typeName: "union", name: "doc", selected: true, value: "xml `<a/>`",
+            members: [{ typeName: "xml" }, { typeName: "()" }] };
+        act(() => {
+            root.render(<ParameterBranch parameters={[doc]} depth={2} onChange={(): void => undefined} />);
+        });
+        expect((container.querySelector("select[aria-label='doc Type']") as HTMLSelectElement).value).toBe("xml");
+    });
+
     it("tick an optional record to fill it in, not to set it to ()", () => {
         const keepAlive: TypeField = {
             typeName: "union", name: "keepAlive", optional: true,

@@ -51,7 +51,8 @@ export function getSelectedUnionMember(unionFields: FormField): FormField {
         );
     }
     // A required field that takes nil and holds nothing yet is None, as the form shows it empty.
-    const nil = isRequiredParam(unionFields) ? unionFields.members?.find(isNil) : undefined;
+    const empty = !String(unionFields.value ?? "").trim();
+    const nil = isRequiredParam(unionFields) && empty ? unionFields.members?.find(isNil) : undefined;
     return selectedMember ?? nil ?? selectedUnionMember(unionFields);
 }
 

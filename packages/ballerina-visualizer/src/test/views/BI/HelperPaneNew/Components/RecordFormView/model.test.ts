@@ -33,7 +33,6 @@ import {
     isPrimitiveTypeName,
     literalSource,
     literalText,
-    memberLabel,
     normalizeNil,
     parseStringLiteral,
     pickValueMember,
@@ -309,10 +308,8 @@ describe("nil", () => {
         expect(normalizeNil(field)).toBe(field);
     });
 
-    it("names a union's type without nil, and nil itself None", () => {
+    it("names a union's type without nil", () => {
         expect(typeLabel(union({}))).toBe("ProbeBasic");
-        expect(memberLabel(nil())).toBe("None");
-        expect(memberLabel(basic())).toBe("ProbeBasic");
     });
 
     it("picks nil for an emptied value and the value's member for a typed one", () => {
