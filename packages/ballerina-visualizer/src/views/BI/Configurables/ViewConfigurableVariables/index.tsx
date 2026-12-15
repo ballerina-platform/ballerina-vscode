@@ -189,7 +189,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         }
     }, []);
 
-    const hasPendingEdits = Object.keys(pendingEdits).length > 0;
+    const pendingEditCount = Object.keys(pendingEdits).length;
+    const hasPendingEdits = pendingEditCount > 0;
     const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error);
 
     useEffect(() => {
@@ -334,11 +335,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         }
     };
 
+    // Edits are kept across modules and Save Changes writes all of them, so a module switch,
+    // like a search that moves the selection, leaves nothing behind and needs no prompt.
     const handleModuleSelect = (category: string, module: string) => {
-        if (selectedModule?.category === category && selectedModule?.module === module) {
-            return;
-        }
-        runAfterUnsavedCheck(() => setSelectedModule({ category, module }));
+        setSelectedModule({ category, module });
     };
 
     const handleValueChange = (category: string, module: string, variable: ConfigVariable, value: string | undefined, error: string) => {
@@ -795,6 +795,30 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                             sx={{ width: 120 }}
                         />
                     )}
+                    {/* In the title bar, so no search or module selection can hide it; it saves the edits of every module. */}
+                    <Button
+                        id="save-changes-btn"
+                        appearance="primary"
+                        onClick={() => { void savePendingEdits(); }}
+                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits}
+                        // Fits the widest label, so switching labels never moves the other actions.
+                        buttonSx={{ minWidth: '136px' }}
+                    >
+                        {isSaving
+                            ? <Typography variant="progress">Saving...</Typography>
+                            : justSaved
+                                ? <><Codicon name="check" sx={{ marginRight: 5 }} />Saved</>
+                                : <>Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
+                    </Button>
+                    {/* Announces the result to screen readers, which do not see the label change. */}
+                    <span
+                        role="status"
+                        aria-live="polite"
+                        data-testid="save-status"
+                        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
+                    >
+                        {justSaved ? 'Changes saved' : ''}
+                    </span>
                 </div>
             } />
             {isAddConfigVariableFormOpen && <Overlay data-testid="config-overlay" />}
@@ -977,44 +1001,18 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                             }}>
                                                             {title}
                                                         </Typography>
-                                                        {/* Only show the module actions at the top when the module has configurations */}
+                                                        {/* Only show Add Config button at the top when the module has configurations */}
                                                         {selectedModule &&
-                                                            renderVariables[selectedModule?.category]?.[selectedModule?.module]?.length > 0 && (
-                                                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                                                    {(selectedModule.category === integrationCategory.current) && (
-                                                                        <Button
-                                                                            sx={{ display: 'flex', justifySelf: 'flex-end' }}
-                                                                            appearance="secondary"
-                                                                            onClick={handleAddConfigVariableFormOpen}
-                                                                            disabled={isSaving}
-                                                                        >
-                                                                            <Codicon name="add" sx={{ marginRight: 5 }} />Add Config
-                                                                        </Button>
-                                                                    )}
-                                                                    <Button
-                                                                        id="save-changes-btn"
-                                                                        appearance="primary"
-                                                                        onClick={() => { void savePendingEdits(); }}
-                                                                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits}
-                                                                        // Fits the widest label, so switching labels never moves the header.
-                                                                        buttonSx={{ minWidth: '112px' }}
-                                                                    >
-                                                                        {isSaving
-                                                                            ? <Typography variant="progress">Saving...</Typography>
-                                                                            : justSaved
-                                                                                ? <><Codicon name="check" sx={{ marginRight: 5 }} />Saved</>
-                                                                                : <>Save Changes</>}
-                                                                    </Button>
-                                                                    {/* Announces the result to screen readers, which do not see the label change. */}
-                                                                    <span
-                                                                        role="status"
-                                                                        aria-live="polite"
-                                                                        data-testid="save-status"
-                                                                        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
-                                                                    >
-                                                                        {justSaved ? 'Changes saved' : ''}
-                                                                    </span>
-                                                                </div>
+                                                            renderVariables[selectedModule?.category]?.[selectedModule?.module]?.length > 0 &&
+                                                            (selectedModule.category === integrationCategory.current) && (
+                                                                <Button
+                                                                    sx={{ display: 'flex', justifySelf: 'flex-end' }}
+                                                                    appearance="primary"
+                                                                    onClick={handleAddConfigVariableFormOpen}
+                                                                    disabled={isSaving}
+                                                                >
+                                                                    <Codicon name="add" sx={{ marginRight: 5 }} />Add Config
+                                                                </Button>
                                                             )}
                                                     </TitleContent>
                                                     <TitleBoxShadow />

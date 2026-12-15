@@ -276,8 +276,8 @@ describe("ViewConfigurableVariables project package name", () => {
     });
 });
 
-// L2: the Save Changes flow. Edits are written to Config.toml only on Save, and a navigation that would
-// leave edits behind asks first (product-integrator#2011).
+// L2: the Save Changes flow. Edits are written to Config.toml only on Save, from a button no search or
+// module selection can hide, and a navigation that would leave edits behind asks first (product-integrator#2011).
 describe("ViewConfigurableVariables save changes", () => {
     let container: HTMLDivElement;
     let root: Root;
@@ -328,6 +328,14 @@ describe("ViewConfigurableVariables save changes", () => {
     const libraryRow = (text: string) => Array.from(container.querySelectorAll("#package-treeview p"))
         .find(el => el.textContent === text) as HTMLElement;
     const savedValues = () => updateConfigVariablesV2.mock.calls.map(([request]) => request.configVariable.properties.configValue);
+    const toTests = () => click(container.querySelector("[data-testid='to-tests']"));
+    const search = async (text: string) => {
+        const input = container.querySelector("[data-testid='search']") as HTMLInputElement;
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
 
     it("writes nothing until Save, and offers Save only while there is an edit", async () => {
         expect(saveButton().disabled).toBe(true);
@@ -375,7 +383,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await edit("apiKey", '"secret"');
         await click(saveButton());
         await edit("apiKey", '"other"');
-        expect(saveButton().textContent).toBe("Save Changes");
+        expect(saveButton().textContent).toBe("Save Changes (1)");
         expect(saveButton().disabled).toBe(false);
     });
 
@@ -383,7 +391,7 @@ describe("ViewConfigurableVariables save changes", () => {
         updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
         await edit("apiKey", '"secret"');
         await click(saveButton());
-        expect(saveButton().textContent).toBe("Save Changes");
+        expect(saveButton().textContent).toBe("Save Changes (1)");
     });
 
     it("keeps Save off while an edit is invalid", async () => {
@@ -399,15 +407,32 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
-    it("switches module freely when nothing is edited", async () => {
+    it("counts the pending edits on the button", async () => {
+        expect(saveButton().textContent).toBe("Save Changes");
+        await edit("apiKey", '"secret"');
+        expect(saveButton().textContent).toBe("Save Changes (1)");
+    });
+
+    it("keeps an edit across a module switch, without asking, and saves it from any module", async () => {
+        await edit("apiKey", '"secret"');
         await click(libraryRow("ballerina/log"));
         expect(prompt()).toBeNull();
         expect(heading()).toBe("ballerina/log");
+
+        await click(saveButton());
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+    });
+
+    it("keeps Save reachable while a search matches nothing", async () => {
+        await edit("apiKey", '"secret"');
+        await search("no-such-variable");
+        expect(container.textContent).toContain("No configurable variables found");
+        expect(saveButton().disabled).toBe(false);
     });
 
     it("asks before leaving an edit behind, and stays on Cancel", async () => {
         await edit("apiKey", '"secret"');
-        await click(libraryRow("ballerina/log"));
+        await toTests();
         expect(prompt()).not.toBeNull();
 
         await click(button("Cancel"));
@@ -419,26 +444,25 @@ describe("ViewConfigurableVariables save changes", () => {
     it("drops the edit and moves on Discard", async () => {
         await edit("apiKey", '"secret"');
         const resetToken = items.apiKey.resetToken;
-        await click(libraryRow("ballerina/log"));
+        await toTests();
         await click(button("Discard"));
 
         expect(prompt()).toBeNull();
-        expect(heading()).toBe("ballerina/log");
+        expect(heading()).toBe("Tests : sample");
         expect(updateConfigVariablesV2).not.toHaveBeenCalled();
         expect(saveButton().disabled).toBe(true);
-        await click(libraryRow("sample"));
         expect(items.apiKey.pendingValue).toBeUndefined();
         expect(items.apiKey.resetToken).not.toBe(resetToken); // record editors reload the stored value
     });
 
     it("saves the edit and moves on Save", async () => {
         await edit("apiKey", '"secret"');
-        await click(libraryRow("ballerina/log"));
+        await toTests();
         await click(button("Save"));
 
         expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
         expect(prompt()).toBeNull();
-        expect(heading()).toBe("ballerina/log");
+        expect(heading()).toBe("Tests : sample");
     });
 
     it("asks before switching environment with an edit", async () => {
