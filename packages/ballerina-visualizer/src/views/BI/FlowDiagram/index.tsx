@@ -1899,9 +1899,13 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
      * Swaps the form, still showing the submitted node while it saves, to the node as saved, so its node-level error
      * shows on the saved source and Fix with AI can find the step there. It costs one flow-model fetch, whose model
      * also redraws the canvas, and reuses the form's template when it is the saved node's kind. Answers false, for
-     * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error.
+     * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error. Answers
+     * true, and leaves the panel alone, when the user closed it or moved on while the reopen waited: reopening then
+     * would bring back a panel they dismissed, and closing would close the one they moved to.
      */
     const reopenSavedNodeWithErrors = async (submitted: FlowNode): Promise<boolean> => {
+        const navEpoch = panelNavEpochRef.current;
+        const superseded = () => panelNavEpochRef.current !== navEpoch;
         try {
             const response = await rpcClient.getBIDiagramRpcClient().getFlowModel({});
             const flowModel = response?.flowModel;
@@ -1914,6 +1918,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             updateAgentModelTypes(flowModel);
             setModel(flowModel);
             completeDraft();
+            if (superseded()) {
+                return true;
+            }
             const saved = findSavedNode(flowModel.nodes, submitted);
             if (!saved?.diagnostics?.hasDiagnostics) {
                 return false;
@@ -1929,6 +1936,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     filePath: model.fileName,
                     id: saved.codedata,
                 }))?.flowNode;
+            if (superseded()) {
+                return true;
+            }
             if (!template) {
                 return false;
             }
