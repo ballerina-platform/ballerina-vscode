@@ -21,8 +21,9 @@ import styled from "@emotion/styled";
 import { keyframes } from "@emotion/react";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { AgentRunStatus, AgentRunState, SHARED_COMMANDS } from "@wso2/ballerina-core";
-import { MiniChat } from "./MiniChat";
+import { useAssistantName } from "../../hooks/useProductMode";
 import { CopilotOrb } from "./CopilotOrb";
+import { MiniChat } from "./MiniChat";
 import { useOrbColors } from "./orbTheme";
 import {
     AmbientFrame,
@@ -30,11 +31,13 @@ import {
     ANCHOR_STORAGE_KEY,
     EDGE_MARGIN,
     loadAnchor,
+    ORB_SIZE,
     ORB_GLOW_CLASS,
     ORB_HOVER_BRIGHTNESS,
-    ORB_SIZE,
     OrbGlow,
     activeStateLabel,
+    isMiniChatShortcut,
+    MINI_CHAT_SHORTCUT_LABEL,
     subscribeAgentRunStatus,
     subscribeOrbSuppressed,
     subscribeMiniChatOpen,
@@ -42,7 +45,6 @@ import {
     useAmbientCopilotPresence,
 } from "./shared";
 import { createMiniChatPrompt, MiniChatPrompt } from "./promptHandoff";
-import { useAssistantName } from "../../hooks/useProductMode";
 
 /**
  * Floating ambient indicator for the Copilot agent's background run.
@@ -216,6 +218,17 @@ const InviteClear = styled.button`
     }
 `;
 
+const InviteShortcut = styled.kbd`
+    margin-right: 6px;
+    font-family: var(--vscode-editor-font-family);
+    font-size: 10px;
+    line-height: 16px;
+    padding: 0 4px;
+    border: 1px solid var(--vscode-dropdown-border);
+    border-radius: 3px;
+    color: var(--vscode-descriptionForeground);
+`;
+
 const InviteInput = styled.input`
     width: 230px;
     background: transparent;
@@ -255,6 +268,9 @@ const OrbButton = styled.button<{ state: AgentRunState }>`
     background: transparent;
     cursor: grab;
     outline-offset: 4px;
+    &:focus-visible {
+        outline: 1px solid var(--vscode-focusBorder);
+    }
     touch-action: none;
     transition: transform 0.2s ease;
     &:hover {
@@ -322,10 +338,13 @@ function menuPosition(x: number, y: number): { left: number; top: number } {
 }
 
 export function AgentStatusOrb() {
+    const assistantName = useAssistantName();
     const { rpcClient } = useRpcContext();
     const [status, setStatus] = useState<AgentRunStatus | null>(null);
     const statusRef = useRef<AgentRunStatus | null>(null);
     const [hovered, setHovered] = useState(false);
+    // A panel closing over a still pointer still fires an enter, so the invite waits for a move away from this point.
+    const enteredAtRef = useRef<{ x: number; y: number } | null>(null);
     /** Tab-to-orb has no hover, so this is what lets the keyboard reach the invite. */
     const [orbFocused, setOrbFocused] = useState(false);
     const [anchor, setAnchor] = useState<Anchor>(loadAnchor);
@@ -344,6 +363,9 @@ export function AgentStatusOrb() {
     const miniPromptRef = useRef<MiniChatPrompt | undefined>(undefined);
     /** Forces a fresh mini instance when a diagram launches it while already open. */
     const [miniChatKey, setMiniChatKey] = useState(0);
+    /** Bumped by the keyboard shortcut so an open mini chat takes focus again. */
+    const [miniFocusRequest, setMiniFocusRequest] = useState(0);
+
     /** Right-click menu position; null while closed. */
     const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -426,10 +448,26 @@ export function AgentStatusOrb() {
         }
     }, [orbHidden]);
 
+    useEffect(() => {
+        if (orbHidden) {
+            return;
+        }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            // An editor that already handled the chord (e.g. Cmd+I for italic) keeps it.
+            if (event.defaultPrevented || event.repeat || !isMiniChatShortcut(event)) {
+                return;
+            }
+            event.preventDefault();
+            setMiniOpen(true);
+            setMiniFocusRequest((request) => request + 1);
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [orbHidden]);
+
     // Resolve orb colors before any early return so the hook order stays stable
     // across renders (status is null while the orb is hidden).
-    const colors = useOrbColors(status?.state ?? "idle");
-    const assistantName = useAssistantName();
+    const themeColors = useOrbColors(status?.state ?? "idle");
 
     useAmbientCopilotPresence(!orbHidden);
 
@@ -605,95 +643,112 @@ export function AgentStatusOrb() {
 
     return (
         <>
-        {miniOpen && (
-            <MiniChat
-                key={miniChatKey}
-                anchor={anchor}
-                onClose={() => setMiniOpen(false)}
-                takeInitialPrompt={() => {
-                    const prompt = miniPromptRef.current;
-                    miniPromptRef.current = undefined;
-                    return prompt;
-                }}
-            />
-        )}
-        {menuPos && (
-            <OrbMenu ref={menuRef} role="menu" style={menuPos} onContextMenu={(event) => event.preventDefault()}>
-                <OrbMenuItem
-                    type="button"
-                    role="menuitem"
-                    autoFocus
-                    onClick={hideOrb}
-                    title="Show it again from Copilot settings."
-                >
-                    <span className="codicon codicon-eye-closed" />
-                    Hide the Copilot orb
-                </OrbMenuItem>
-            </OrbMenu>
-        )}
-        <Wrapper
-            style={{ ...wrapperStyle, flexDirection }}
-            onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => setHovered(false)}
-        >
-            {inviteHosted && (
-                <InviteHitBridge visible={inviteVisible} floating={dragPos !== null}>
-                    <InviteShell visible={inviteVisible} data-testid="invite-shell">
-                            <AmbientFrame $state={state}>
-                            <InviteBox>
-                                <InviteInput
-                                    value={inviteText}
-                                    onChange={(event) => setInviteText(event.target.value)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                            submitInvite(event.currentTarget);
-                                        } else if (event.key === "Escape") {
-                                            setInviteText("");
-                                            event.currentTarget.blur();
-                                        }
-                                    }}
-                                    onFocus={() => setInviteFocused(true)}
-                                    onBlur={() => setInviteFocused(false)}
-                                    placeholder="How can I help?"
-                                    aria-label={`Message ${assistantName}`}
-                                />
-                                {inviteText.length > 0 && (
-                                    <InviteClear
-                                        type="button"
-                                        title="Clear"
-                                        aria-label="Clear the message"
-                                        // Keep focus in the input so clearing never ends the typing.
-                                        onMouseDown={(event) => event.preventDefault()}
-                                        onClick={() => setInviteText("")}
-                                    >
-                                        <span className="codicon codicon-close" />
-                                    </InviteClear>
-                                )}
-                            </InviteBox>
-                            </AmbientFrame>
-                    </InviteShell>
-                </InviteHitBridge>
+            {miniOpen && (
+                <MiniChat
+                    key={miniChatKey}
+                    anchor={anchor}
+                    focusRequest={miniFocusRequest}
+                    onClose={() => setMiniOpen(false)}
+                    takeInitialPrompt={() => {
+                        const prompt = miniPromptRef.current;
+                        miniPromptRef.current = undefined;
+                        return prompt;
+                    }}
+                />
             )}
-            {showLabel && label && <LabelPill onClick={() => setMiniOpen(true)}>{label}</LabelPill>}
-            <OrbButton
-                ref={orbButtonRef}
-                state={state}
-                onClick={handleClick}
-                onDoubleClick={handleDoubleClick}
-                onContextMenu={handleContextMenu}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onFocus={() => setOrbFocused(true)}
-                onBlur={() => setOrbFocused(false)}
-                title={label ? `${assistantName} — ${label}` : assistantName}
-                aria-label={label ? `${assistantName}: ${label}. Click to open the mini chat, double-click for the chat panel, right-click to hide the orb.` : `Click to open the ${assistantName} mini chat, double-click for the chat panel, right-click to hide the orb`}
+            {menuPos && (
+                <OrbMenu ref={menuRef} role="menu" style={menuPos} onContextMenu={(event) => event.preventDefault()}>
+                    <OrbMenuItem
+                        type="button"
+                        role="menuitem"
+                        autoFocus
+                        onClick={hideOrb}
+                        title="Show it again from Copilot settings."
+                    >
+                        <span className="codicon codicon-eye-closed" />
+                        Hide the Copilot orb
+                    </OrbMenuItem>
+                </OrbMenu>
+            )}
+            <Wrapper
+                style={{ ...wrapperStyle, flexDirection }}
+                onMouseEnter={(event) => {
+                    enteredAtRef.current = { x: event.clientX, y: event.clientY };
+                }}
+                onMouseMove={(event) => {
+                    const entered = enteredAtRef.current;
+                    if (!hovered && (!entered || entered.x !== event.clientX || entered.y !== event.clientY)) {
+                        setHovered(true);
+                    }
+                }}
+                onMouseLeave={() => {
+                    enteredAtRef.current = null;
+                    setHovered(false);
+                }}
             >
-                <OrbGlow className={ORB_GLOW_CLASS}>
-                    <CopilotOrb state={state} colors={colors} size={ORB_SIZE} />
-                </OrbGlow>
-            </OrbButton>
-        </Wrapper>
+                {inviteHosted && (
+                    <InviteHitBridge visible={inviteVisible} floating={dragPos !== null}>
+                        <InviteShell visible={inviteVisible} data-testid="invite-shell">
+                            <AmbientFrame $state={state}>
+                                <InviteBox>
+                                    <InviteInput
+                                        value={inviteText}
+                                        onChange={(event) => setInviteText(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") {
+                                                submitInvite(event.currentTarget);
+                                            } else if (event.key === "Escape") {
+                                                setInviteText("");
+                                                event.currentTarget.blur();
+                                            }
+                                        }}
+                                        onFocus={() => setInviteFocused(true)}
+                                        onBlur={() => setInviteFocused(false)}
+                                        placeholder="How can I help?"
+                                        aria-label={`Message ${assistantName}`}
+                                    />
+                                    {inviteText.length === 0 && (
+                                        <InviteShortcut title={`Open the mini chat from anywhere with ${MINI_CHAT_SHORTCUT_LABEL}`}>
+                                            {MINI_CHAT_SHORTCUT_LABEL}
+                                        </InviteShortcut>
+                                    )}
+                                    {inviteText.length > 0 && (
+                                        <InviteClear
+                                            type="button"
+                                            title="Clear"
+                                            aria-label="Clear the message"
+                                            // Keep focus in the input so clearing never ends the typing.
+                                            onMouseDown={(event) => event.preventDefault()}
+                                            onClick={() => setInviteText("")}
+                                        >
+                                            <span className="codicon codicon-close" />
+                                        </InviteClear>
+                                    )}
+                                </InviteBox>
+                            </AmbientFrame>
+                        </InviteShell>
+                    </InviteHitBridge>
+                )}
+                {showLabel && label && <LabelPill onClick={() => setMiniOpen(true)}>{label}</LabelPill>}
+                <OrbButton
+                    ref={orbButtonRef}
+                    state={state}
+                    onClick={handleClick}
+                    onDoubleClick={handleDoubleClick}
+                    onContextMenu={handleContextMenu}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onFocus={() => setOrbFocused(true)}
+                    onBlur={() => setOrbFocused(false)}
+                    title={`${label ? `${assistantName} — ${label}` : assistantName} (${MINI_CHAT_SHORTCUT_LABEL})`}
+                    aria-label={label ? `${assistantName}: ${label}. Click to open the mini chat, double-click for the chat panel, right-click to hide the orb.` : `Click to open the ${assistantName} mini chat, double-click for the chat panel, right-click to hide the orb`}
+                >
+                    <OrbGlow className={ORB_GLOW_CLASS}>
+                        <CopilotOrb state={state} colors={themeColors} size={ORB_SIZE} />
+                    </OrbGlow>
+                </OrbButton>
+            </Wrapper>
         </>
     );
 }

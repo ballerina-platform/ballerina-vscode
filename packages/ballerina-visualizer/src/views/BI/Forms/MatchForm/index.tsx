@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button, Codicon, FormExpressionEditorRef, LinkButton, ThemeColors, Typography } from "@wso2/ui-toolkit";
 
@@ -27,18 +27,24 @@ import {
     SubPanel,
     SubPanelView,
     FormDiagnostics,
-    Diagnostic,
     ExpressionProperty,
     Property,
 } from "@wso2/ballerina-core";
+import { BRANCH_MARKS, newMatchCase, newMatchDefault } from "../form-assist/branches";
 import {
     FormValues,
+    useReportUnsavedChanges,
     ExpressionEditor,
+    Provider,
     ExpressionFormField,
     FormExpressionEditorProps,
+    FormImports,
+    SAVE_SHORTCUT_LABEL,
 } from "@wso2/ballerina-side-panel";
 import { FormStyles } from "../styles";
-import { convertNodePropertyToFormField, removeDuplicateDiagnostics } from "../../../../utils/bi";
+import { createNodeWithUpdatedLineRange, useDiagnosticErrors, useFormContainer } from "../form-utils";
+import { AssistedField } from "../form-assist/PartsFormAssist";
+import { convertNodePropertyToFormField, mergeFormImports, removeDuplicateDiagnostics } from "../../../../utils/bi";
 import { cloneDeep, debounce } from "lodash";
 import { RemoveEmptyNodesVisitor, traverseNode } from "@wso2/bi-diagram";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -54,6 +60,8 @@ interface MatchFormProps {
     resetUpdatedExpressionField?: () => void;
     subPanelView?: SubPanelView;
     showProgressIndicator?: boolean;
+    // The form's Copilot, given how to read the form's current node.
+    assist?: (toNode: () => FlowNode) => ReactNode;
 }
 
 export function MatchForm(props: MatchFormProps) {
@@ -68,6 +76,7 @@ export function MatchForm(props: MatchFormProps) {
         resetUpdatedExpressionField,
         subPanelView,
         showProgressIndicator,
+        assist,
     } = props;
     const {
         watch,
@@ -77,7 +86,9 @@ export function MatchForm(props: MatchFormProps) {
         handleSubmit,
         setError,
         clearErrors,
-        formState: { isValidating },
+        register,
+        unregister,
+        formState: { isValidating, isDirty, errors },
     } = useForm<FormValues>();
 
     const { rpcClient } = useRpcContext();
@@ -85,9 +96,18 @@ export function MatchForm(props: MatchFormProps) {
     const [branches, setBranches] = useState<Branch[]>(
         cloneDeep(node.branches.filter((branch) => branch.codedata.node === "CONDITIONAL"))
     );
+    const initialBranches = useRef(branches);
+    useReportUnsavedChanges(isDirty || branches !== initialBranches.current);
     const [diagnosticsInfo, setDiagnosticsInfo] = useState<FormDiagnostics[] | undefined>(undefined);
 
     const exprRef = useRef<FormExpressionEditorRef>(null);
+    // Imports by field, so a removed case takes its own with them; those of the fields left land on the match target.
+    const formImportsRef = useRef<FormImports>({});
+    const withFormImports = (property: ExpressionProperty): ExpressionProperty => ({
+        ...property,
+        imports: Object.assign({ ...property.imports }, ...[TARGET_FIELD_INDEX, ...branches.keys()]
+            .map((index) => formImportsRef.current[`branch-${index}`])),
+    });
 
     const TARGET_FIELD_INDEX = -1;
     const DEFAULT_BRANCH_INDEX = 1000; // this is a magic number to avoid conflict with other branches
@@ -190,40 +210,37 @@ export function MatchForm(props: MatchFormProps) {
         setDiagnosticsInfo([...otherDiagnostics, diagnostics]);
     };
 
-    const handleOnSave = (data: FormValues) => {
-        if (node && targetLineRange) {
-            let updatedNode = cloneDeep(node);
+    // The node with the form's values, as Save sends it and the form assist reads it.
+    const buildNode = (data: FormValues): FlowNode => {
+        const updatedNode = cloneDeep(node.codedata.lineRange ? node : createNodeWithUpdatedLineRange(node, targetLineRange));
 
-            if (!updatedNode.codedata.lineRange) {
-                updatedNode.codedata.lineRange = {
-                    ...node.codedata.lineRange,
-                    startLine: targetLineRange.startLine,
-                    endLine: targetLineRange.endLine,
-                };
+        updatedNode.properties.matchTarget = withFormImports(updatedNode.properties.matchTarget);
+        updatedNode.properties.matchTarget.value = data[`branch-${TARGET_FIELD_INDEX}`]?.trim();
+
+        const updatedBranches = branches.map((branch, index) => {
+            if (isDefaultBranch(branch) && branch.children?.at(0)?.metadata.draft === true) {
+                return null;
             }
 
-            // update target value
-            updatedNode.properties.matchTarget.value = data[`branch-${TARGET_FIELD_INDEX}`]?.trim();
-
-            // Update branches with form values
-            const updatedBranches = branches.map((branch, index) => {
-                if (isDefaultBranch(branch) && branch.children?.at(0)?.metadata.draft === true) {
-                    return null;
+            if (!isDefaultBranch(branch)) {
+                const conditionValue = data[`branch-${index}`]?.trim();
+                if (conditionValue) {
+                    const branchCopy = cloneDeep(branch);
+                    (branchCopy.properties.patterns.value as Property[])[0].value = conditionValue;
+                    return branchCopy;
                 }
+            }
 
-                if (!isDefaultBranch(branch)) {
-                    const conditionValue = data[`branch-${index}`]?.trim();
-                    if (conditionValue) {
-                        const branchCopy = cloneDeep(branch);
-                        (branchCopy.properties.patterns.value as Property[])[0].value = conditionValue;
-                        return branchCopy;
-                    }
-                }
+            return branch;
+        }).filter(Boolean) as Branch[];
 
-                return branch;
-            }).filter(Boolean) as Branch[];
+        updatedNode.branches = updatedBranches;
+        return updatedNode;
+    };
 
-            updatedNode.branches = updatedBranches;
+    const handleOnSave = (data: FormValues) => {
+        if (node && targetLineRange) {
+            const updatedNode = buildNode(data);
 
             // check all nodes and remove empty nodes
             const removeEmptyNodeVisitor = new RemoveEmptyNodesVisitor(updatedNode);
@@ -241,43 +258,7 @@ export function MatchForm(props: MatchFormProps) {
         const hasDefaultBranchAtEnd = lastIndex >= 0 && isDefaultBranch(branches[lastIndex]);
         const newBranchIndex = hasDefaultBranchAtEnd ? lastIndex : branches.length;
 
-        const newBranch: Branch = {
-            label: "branch-" + newBranchIndex,
-            kind: "block",
-            codedata: {
-                node: "CONDITIONAL",
-                lineRange: null,
-            },
-            repeatable: "ONE_OR_MORE",
-            properties: {
-                patterns: {
-                    metadata: {
-                        label: "Patterns",
-                        description: "Patterns to match the target against",
-                    },
-                    value: [
-                        {
-                            metadata: {
-                                label: "Pattern",
-                                description: "Pattern or value to match the target against",
-                            },
-                            value: "",
-                            types: [{ fieldType: "EXPRESSION", selected: false }],
-                            optional: false,
-                            editable: true,
-                            advanced: false,
-                            hidden: false,
-                        },
-                    ],
-                    types: [{ fieldType: "SINGLE_SELECT", selected: false }],
-                    optional: false,
-                    editable: true,
-                    advanced: false,
-                    hidden: false,
-                },
-            },
-            children: [],
-        };
+        const newBranch = newMatchCase(newBranchIndex);
 
         let updatedBranches;
         if (hasDefaultBranchAtEnd) {
@@ -326,6 +307,7 @@ export function MatchForm(props: MatchFormProps) {
         for (let i = index + 1; i < branches.length; i++) {
             const value = getValues(`branch-${i}`);
             setValue(`branch-${i - 1}`, value);
+            formImportsRef.current[`branch-${i - 1}`] = formImportsRef.current[`branch-${i}`];
 
             if (diagnosticsInfo) {
                 const oldKey = `branch-${i}`;
@@ -343,6 +325,8 @@ export function MatchForm(props: MatchFormProps) {
                 }
             }
         }
+        // The last key is now unused; a case added later must not inherit its imports.
+        delete formImportsRef.current[`branch-${branches.length - 1}`];
     };
 
     const addDefaultBlock = () => {
@@ -372,43 +356,7 @@ export function MatchForm(props: MatchFormProps) {
             setBranches(updatedBranches);
         } else {
             // No draft default branch exists, create a new one
-            const newDefaultBranch: Branch = {
-                label: "_",
-                kind: "block",
-                codedata: {
-                    node: "CONDITIONAL",
-                    lineRange: null,
-                },
-                repeatable: "ONE_OR_MORE",
-                properties: {
-                    patterns: {
-                        metadata: {
-                            label: "Patterns",
-                            description: "Patterns to match the target against",
-                        },
-                        types: [{ fieldType: "SINGLE_SELECT", selected: false }],
-                        value: [
-                            {
-                                metadata: {
-                                    label: "Pattern",
-                                    description: "Pattern or value to match the target against",
-                                },
-                                types: [{ fieldType: "EXPRESSION", selected: false }],
-                                value: "_",
-                                optional: false,
-                                editable: true,
-                                advanced: false,
-                                hidden: false,
-                            },
-                        ],
-                        optional: false,
-                        editable: true,
-                        advanced: false,
-                        hidden: false,
-                    },
-                },
-                children: [],
-            };
+            const newDefaultBranch = newMatchDefault();
 
             const updatedBranches = [...branches, newDefaultBranch];
             setBranches(updatedBranches);
@@ -458,7 +406,7 @@ export function MatchForm(props: MatchFormProps) {
                     lineOffset: 0,
                     offset: 0,
                     codedata: undefined,
-                    property: property,
+                    property: withFormImports(property),
                 },
             });
 
@@ -476,137 +424,142 @@ export function MatchForm(props: MatchFormProps) {
         setActiveEditor(currentActive);
     };
 
-    const isValid = useMemo(() => {
-        if (!diagnosticsInfo) {
-            return true;
-        }
-
-        let hasDiagnostics: boolean = true;
-        for (const diagnosticsInfoItem of diagnosticsInfo) {
-            const key = diagnosticsInfoItem.key;
-            if (!key) {
-                continue;
-            }
-
-            const diagnostics: Diagnostic[] = diagnosticsInfoItem.diagnostics || [];
-            if (diagnostics.length === 0) {
-                clearErrors(key);
-                continue;
-            } else {
-                const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                setError(key, { type: "validate", message: diagnosticsMessage });
-
-                // If the severity is not ERROR, don't invalidate
-                const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                if (hasErrorDiagnostics) {
-                    hasDiagnostics = false;
-                } else {
-                    continue;
-                }
-            }
-        }
-
-        return hasDiagnostics;
-    }, [diagnosticsInfo]);
+    const isValid = useDiagnosticErrors(diagnosticsInfo, setError, clearErrors);
 
     console.log(">>> Match node", node);
 
     const disableSaveButton = !isValid || isValidating || showProgressIndicator;
+    const containerProps = useFormContainer(!!onSubmit, disableSaveButton, () => handleSubmit(handleOnSave)());
     const targetField = convertNodePropertyToFormField(`branch-${TARGET_FIELD_INDEX}`, node.properties.matchTarget);
     targetField.label = "Target";
 
     return (
-        <FormStyles.Container>
-            <FormStyles.Row>
-                <ExpressionEditor
-                    {...expressionEditor}
-                    control={control}
-                    fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
-                    field={targetField}
-                    setValue={setValue}
-                    watch={watch}
-                    openSubPanel={openSubPanel}
-                    targetLineRange={targetLineRange}
-                    fileName={fileName}
-                    completions={activeEditor === TARGET_FIELD_INDEX ? expressionEditor.completions : []}
-                    triggerCharacters={expressionEditor.triggerCharacters}
-                    retrieveCompletions={expressionEditor.retrieveCompletions}
-                    extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
-                    getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
-                    onFocus={() => handleEditorFocus(TARGET_FIELD_INDEX)}
-                    onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
-                    onCancel={expressionEditor.onCancel}
-                    onBlur={expressionEditor.onBlur}
-                />
-            </FormStyles.Row>
-            <br />
-            {branches.map((branch, index) => {
-                const branchValue = (branch.properties?.patterns?.value as Property[])?.at(0);
-                if (branchValue && !isDefaultBranch(branch)) {
-                    const field = convertNodePropertyToFormField(`branch-${index}`, branchValue);
-                    field.label = `${field.label} ${index + 1}`;
-                    console.log(`>>> match pattern ${index}`, field);
-                    return (
-                        <FormStyles.Row key={field.key}>
-                            <ExpressionEditor
-                                {...expressionEditor}
-                                control={control}
-                                fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
-                                field={field}
-                                setValue={setValue}
-                                watch={watch}
-                                openSubPanel={openSubPanel}
-                                targetLineRange={targetLineRange}
-                                fileName={fileName}
-                                onRemove={index !== 0 ? () => removeCondition(index) : undefined}
-                                completions={activeEditor === index ? expressionEditor.completions : []}
-                                triggerCharacters={expressionEditor.triggerCharacters}
-                                retrieveCompletions={expressionEditor.retrieveCompletions}
-                                extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
-                                getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
-                                onFocus={() => handleEditorFocus(index)}
-                                onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
-                                onCancel={expressionEditor.onCancel}
-                                onBlur={expressionEditor.onBlur}
-                            />
-                        </FormStyles.Row>
-                    );
-                }
-            })}
+        // The expression editors read the token RPC from this context; without it they show no chips.
+        <Provider
+            form={{
+                control,
+                getValues,
+                setValue,
+                watch,
+                register,
+                unregister,
+                setError,
+                clearErrors,
+                formState: { isValidating, errors },
+            }}
+            expressionEditor={expressionEditor}
+            targetLineRange={targetLineRange}
+            fileName={fileName}
+            popupManager={{
+                addPopup: () => { },
+                removeLastPopup: () => { },
+                closePopup: () => { },
+            }}
+            nodeInfo={{ kind: node.codedata.node }}
+            updateImports={(key, imports) => { formImportsRef.current = mergeFormImports(formImportsRef.current, key, imports); }}
+        >
+            <FormStyles.Container {...containerProps}>
+                {assist?.(() => buildNode(getValues()))}
+                <AssistedField path={BRANCH_MARKS.target}>
+                <FormStyles.Row>
+                    <ExpressionEditor
+                        {...expressionEditor}
+                        control={control}
+                        fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
+                        field={targetField}
+                        setValue={setValue}
+                        watch={watch}
+                        openSubPanel={openSubPanel}
+                        targetLineRange={targetLineRange}
+                        fileName={fileName}
+                        completions={activeEditor === TARGET_FIELD_INDEX ? expressionEditor.completions : []}
+                        triggerCharacters={expressionEditor.triggerCharacters}
+                        retrieveCompletions={expressionEditor.retrieveCompletions}
+                        extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
+                        getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
+                        autoFocus={!targetField.value}
+                        onFocus={() => handleEditorFocus(TARGET_FIELD_INDEX)}
+                        onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
+                        onCancel={expressionEditor.onCancel}
+                        onBlur={expressionEditor.onBlur}
+                    />
+                </FormStyles.Row>
+                </AssistedField>
+                <br />
+                {branches.map((branch, index) => {
+                    const branchValue = (branch.properties?.patterns?.value as Property[])?.at(0);
+                    if (branchValue && !isDefaultBranch(branch)) {
+                        const field = convertNodePropertyToFormField(`branch-${index}`, branchValue);
+                        field.label = `${field.label} ${index + 1}`;
+                        console.log(`>>> match pattern ${index}`, field);
+                        return (
+                            <AssistedField key={field.key} path={field.key}>
+                                <FormStyles.Row>
+                                    <ExpressionEditor
+                                        {...expressionEditor}
+                                        control={control}
+                                        fieldInputType={{ fieldType: "EXPRESSION", selected: false }}
+                                        field={field}
+                                        setValue={setValue}
+                                        watch={watch}
+                                        openSubPanel={openSubPanel}
+                                        targetLineRange={targetLineRange}
+                                        fileName={fileName}
+                                        onRemove={index !== 0 ? () => removeCondition(index) : undefined}
+                                        completions={activeEditor === index ? expressionEditor.completions : []}
+                                        triggerCharacters={expressionEditor.triggerCharacters}
+                                        retrieveCompletions={expressionEditor.retrieveCompletions}
+                                        extractArgsFromFunction={expressionEditor.extractArgsFromFunction}
+                                        getExpressionEditorDiagnostics={handleExpressionEditorDiagnostics}
+                                        onFocus={() => handleEditorFocus(index)}
+                                        onCompletionItemSelect={expressionEditor.onCompletionItemSelect}
+                                        onCancel={expressionEditor.onCancel}
+                                        onBlur={expressionEditor.onBlur}
+                                    />
+                                </FormStyles.Row>
+                            </AssistedField>
+                        );
+                    }
+                })}
 
-            <LinkButton onClick={addNewCase} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
-                <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                Add Case Block
-            </LinkButton>
+                <AssistedField path={BRANCH_MARKS.cases}>
+                    <LinkButton onClick={addNewCase} sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}>
+                        <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                        Add Case Block
+                    </LinkButton>
+                </AssistedField>
 
-            {!hasDefaultBranch && (
-                <LinkButton
-                    onClick={addDefaultBlock}
-                    sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}
-                >
-                    <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                    Add Default Case Block
-                </LinkButton>
-            )}
+                <AssistedField path={BRANCH_MARKS.default}>
+                {!hasDefaultBranch && (
+                    <LinkButton
+                        onClick={addDefaultBlock}
+                        sx={{ fontSize: 12, padding: 8, color: ThemeColors.PRIMARY, gap: 4 }}
+                    >
+                        <Codicon name={"add"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                        Add Default Case Block
+                    </LinkButton>
+                )}
 
-            {hasDefaultBranch && (
-                <LinkButton
-                    onClick={removeDefaultBlock}
-                    sx={{ fontSize: 12, padding: 8, color: ThemeColors.ERROR, gap: 4 }}
-                >
-                    <Codicon name={"chrome-minimize"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
-                    Remove Default Case Block
-                </LinkButton>
-            )}
+                {hasDefaultBranch && (
+                    <LinkButton
+                        onClick={removeDefaultBlock}
+                        sx={{ fontSize: 12, padding: 8, color: ThemeColors.ERROR, gap: 4 }}
+                    >
+                        <Codicon name={"chrome-minimize"} iconSx={{ fontSize: 12 }} sx={{ height: 12 }} />
+                        Remove Default Case Block
+                    </LinkButton>
+                )}
+                </AssistedField>
 
-            {onSubmit && (
-                <FormStyles.Footer>
-                    <Button appearance="primary" onClick={handleSubmit(handleOnSave)} disabled={disableSaveButton}>
-                        {showProgressIndicator ? <Typography variant="progress">Saving...</Typography> : "Save"}
-                    </Button>
-                </FormStyles.Footer>
-            )}
-        </FormStyles.Container>
+                {onSubmit && (
+                    <FormStyles.Footer>
+                        <Button appearance="primary" onClick={handleSubmit(handleOnSave)} disabled={disableSaveButton} tooltip={`Save (${SAVE_SHORTCUT_LABEL})`}>
+                            {showProgressIndicator ? <Typography variant="progress">Saving...</Typography> : "Save"}
+                        </Button>
+                    </FormStyles.Footer>
+                )}
+            </FormStyles.Container>
+        </Provider>
     );
 }
 

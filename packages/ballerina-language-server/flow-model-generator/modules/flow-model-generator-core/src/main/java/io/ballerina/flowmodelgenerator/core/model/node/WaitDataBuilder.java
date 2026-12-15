@@ -50,6 +50,7 @@ import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
 import io.ballerina.flowmodelgenerator.core.model.TypeData;
+import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.TypeUtils;
 import io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -119,6 +120,8 @@ public class WaitDataBuilder extends CallBuilder {
             Property.TYPE_KEY, Property.CHECK_ERROR_KEY, Property.CONNECTION_KEY);
 
     private static final Gson gson = new Gson();
+    // Every other property is a named argument of `ctx->await`.
+    private static final Set<String> NOT_AWAIT_PARAMS = Set.of(DATA_WAITS_KEY, OPTIONAL_KEY, Property.CHECK_ERROR_KEY);
 
     @Override
     protected NodeKind getFunctionNodeKind() {
@@ -144,7 +147,7 @@ public class WaitDataBuilder extends CallBuilder {
                         DATA_WAITS_DOC, getDataWaitSchema(), false, false);
         addAdvancedProperties(context.workspaceManager().module(context.filePath()).orElse(null),
                 context.workspaceManager(), context.filePath());
-
+        properties().checkError(!CallBuilder.checkHasNowhereToGo(context), Property.CHECK_ERROR_DOC, false);
     }
 
     public void addAdvancedProperties(Module module, WorkspaceManager workspaceManager, Path filePath) {
@@ -242,11 +245,11 @@ public class WaitDataBuilder extends CallBuilder {
             // Simple: type var = check wait data.dataName;
             DataWait entry = entries.getFirst();
             sourceBuilder.token()
-                    .name(entry.dataType)
+                    .name(FlowNodeUtil.withErrorWhenUnchecked(sourceBuilder.flowNode, entry.dataType))
                     .whiteSpace()
                     .name(entry.variableName)
-                    .keyword(SyntaxKind.EQUAL_TOKEN)
-                    .keyword(SyntaxKind.CHECK_KEYWORD)
+                    .keyword(SyntaxKind.EQUAL_TOKEN);
+            sourceBuilder.checkUnlessUnchecked().token()
                     .keyword(SyntaxKind.WAIT_KEYWORD)
                     .name(dataParamName + "." + entry.dataName)
                     .endOfStatement();
@@ -321,7 +324,7 @@ public class WaitDataBuilder extends CallBuilder {
         }
         for (Map.Entry<String, Property> entry : properties.entrySet()) {
             String key = entry.getKey();
-            if (key.equals(DATA_WAITS_KEY) || key.equals(OPTIONAL_KEY)) {
+            if (NOT_AWAIT_PARAMS.contains(key)) {
                 continue;
             }
             Property prop = entry.getValue();
@@ -339,7 +342,7 @@ public class WaitDataBuilder extends CallBuilder {
         }
         for (Map.Entry<String, Property> entry : properties.entrySet()) {
             String key = entry.getKey();
-            if (key.equals(DATA_WAITS_KEY) || key.equals(OPTIONAL_KEY)) {
+            if (NOT_AWAIT_PARAMS.contains(key)) {
                 continue;
             }
             Property prop = entry.getValue();

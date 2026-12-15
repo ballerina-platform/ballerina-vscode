@@ -43,6 +43,7 @@ public class FunctionData {
     private final boolean inferredReturnType;
     private final String importStatements;
     private boolean agentToolCompatible;
+    private boolean deprecated;
     private Map<String, ParameterData> parameters;
     private String packageId;
     private ReturnTypeData returnTypeData;
@@ -146,6 +147,14 @@ public class FunctionData {
         return returnTypeData;
     }
 
+    public void setDeprecated(boolean deprecated) {
+        this.deprecated = deprecated;
+    }
+
+    public boolean deprecated() {
+        return deprecated;
+    }
+
     public boolean agentToolCompatible() {
         return agentToolCompatible;
     }
@@ -162,6 +171,7 @@ public class FunctionData {
         DATA_LOADER,
         CHUNKER,
         MCP_TOOL_KIT,
+        A2A_TOOL_KIT,
         REMOTE,
         RESOURCE,
         LISTENER_INIT,
@@ -178,7 +188,8 @@ public class FunctionData {
                 FunctionData.Kind.DATA_LOADER,
                 FunctionData.Kind.CHUNKER,
                 FunctionData.Kind.KNOWLEDGE_BASE,
-                FunctionData.Kind.MCP_TOOL_KIT
+                FunctionData.Kind.MCP_TOOL_KIT,
+                FunctionData.Kind.A2A_TOOL_KIT
         );
 
         public static boolean isAiClassKind(Kind kind) {

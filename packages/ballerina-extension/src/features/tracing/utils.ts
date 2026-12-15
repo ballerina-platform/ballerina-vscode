@@ -18,7 +18,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { parse, stringify } from '@iarna/toml';
+import { TracingProvider } from '@wso2/ballerina-core';
 import { OTLP_PORT } from './constants';
+import { detectEol } from '../ai/utils/eol-utils';
 
 // Tracing provider bundled with the Ballerina runtime from 2201.14.0 onwards; no import is needed.
 const TRACING_PROVIDER = 'otel';
@@ -34,6 +36,10 @@ const OTEL_TRACE_CONFIG = {
 const LEGACY_TRACE_FILE = 'trace_enabled.bal';
 const LEGACY_TRACING_PROVIDER = 'idetraceprovider';
 const LEGACY_PROVIDER_SECTION = 'ballerinax.idetraceprovider';
+
+// Agent Manager exports through the ballerinax/amp module, which trace_enabled.bal imports instead.
+const AMP_PROVIDER = 'amp';
+const AMP_SECTION = 'ballerinax.amp';
 
 // Marks a user's own line that enabling tracing replaced, so disabling can put it back.
 const SAVED_LINE_PREFIX = '# saved by IDE tracing: ';
@@ -99,7 +105,7 @@ function exportsToTraceServer(parsedConfig: any): boolean {
  */
 function usesIdeTracing(parsedConfig: any): boolean {
     return exportsToTraceServer(parsedConfig)
-        || parsedConfig?.ballerina?.observe?.tracingProvider === LEGACY_TRACING_PROVIDER;
+        || [LEGACY_TRACING_PROVIDER, AMP_PROVIDER].includes(parsedConfig?.ballerina?.observe?.tracingProvider);
 }
 
 /**
@@ -112,16 +118,20 @@ function usesIdeTracing(parsedConfig: any): boolean {
  * - Remove a stale legacy [ballerinax.idetraceprovider] section
  * - For a project that already uses the legacy trace_enabled.bal setup, keep tracingProvider = "idetraceprovider"
  *   and leave [ballerina.otel] untouched instead
+ * - For the "amp" provider, write trace_enabled.bal importing ballerinax/amp, set tracingProvider = "amp" and
+ *   drop the IDE's [ballerina.otel] keys; [ballerinax.amp] values are written by the Agent Manager flows
+ * - When switching away from "amp", remove that trace_enabled.bal and the [ballerinax.amp] section
  * - Read existing Ballerina.toml if it exists
  * - Update or add [build-options] section with observabilityIncluded = true
  * - Keep each replaced line as a comment, so removeTracingConfig can restore it
  * - Preserve all other existing configuration
  *
  * @param workspaceDir The workspace directory where Config.toml and Ballerina.toml should be created/updated
+ * @param provider The tracing provider to configure, defaults to the IDE's trace server
  * @returns Promise<void> Resolves when configuration is successfully written
  * @throws Error if file operations fail
  */
-export async function setTracingConfig(workspaceDir: string): Promise<void> {
+export async function setTracingConfig(workspaceDir: string, provider: TracingProvider = 'idetraceprovider'): Promise<void> {
     // Update Config.toml
     const configFilePath = path.join(workspaceDir, 'Config.toml');
 
@@ -136,7 +146,15 @@ export async function setTracingConfig(workspaceDir: string): Promise<void> {
         }
     }
 
-    const usesLegacySetup = fs.existsSync(path.join(workspaceDir, LEGACY_TRACE_FILE));
+    const useAmp = provider === AMP_PROVIDER;
+    const traceFilePath = path.join(workspaceDir, LEGACY_TRACE_FILE);
+    if (useAmp) {
+        fs.writeFileSync(traceFilePath, `import ballerinax/${AMP_PROVIDER} as _;`);
+    } else if (getActiveTracingProvider(workspaceDir) === AMP_PROVIDER) {
+        removeLegacyTraceFile(workspaceDir);
+        updatedContent = removeSection(updatedContent, AMP_SECTION);
+    }
+    const usesLegacySetup = !useAmp && fs.existsSync(traceFilePath);
     // Lines are only the user's own the first time; on a re-enable they are ours.
     const saveReplaced = !usesIdeTracing(parseConfig(updatedContent));
     if (!usesLegacySetup) {
@@ -147,17 +165,21 @@ export async function setTracingConfig(workspaceDir: string): Promise<void> {
         'ballerina.observe',
         {
             tracingEnabled: true,
-            tracingProvider: usesLegacySetup ? LEGACY_TRACING_PROVIDER : TRACING_PROVIDER
+            tracingProvider: useAmp ? AMP_PROVIDER : usesLegacySetup ? LEGACY_TRACING_PROVIDER : TRACING_PROVIDER
         },
         saveReplaced
     );
-    if (!usesLegacySetup) {
+    if (useAmp) {
+        if (exportsToTraceServer(parseConfig(updatedContent))) {
+            updatedContent = removeKeysFromSection(updatedContent, 'ballerina.otel', Object.keys(OTEL_TRACE_CONFIG));
+        }
+    } else if (!usesLegacySetup) {
         updatedContent = updateOrAddSection(updatedContent, 'ballerina.otel', OTEL_TRACE_CONFIG, saveReplaced);
     }
 
     // Ensure file ends with newline
     if (!updatedContent.endsWith('\n')) {
-        updatedContent += '\n';
+        updatedContent += detectEol(updatedContent);
     }
 
     // Write the updated content to Config.toml
@@ -189,7 +211,7 @@ export async function setTracingConfig(workspaceDir: string): Promise<void> {
     
     // Ensure file ends with newline
     if (!ballerinaTomlContent.endsWith('\n')) {
-        ballerinaTomlContent += '\n';
+        ballerinaTomlContent += detectEol(ballerinaTomlContent);
     }
     
     // Write the updated content to Ballerina.toml
@@ -217,11 +239,12 @@ function removeLegacyTraceFile(projectPath: string): void {
  * @param saveReplaced Keep each replaced line as a comment, unless one is already saved for that key
  * @returns Updated TOML content
  */
-function updateOrAddSection(
+export function updateOrAddSection(
     content: string, sectionName: string, values: Record<string, any>, saveReplaced = false
 ): string {
     const sectionHeader = `[${sectionName}]`;
-    const lines = content.split('\n');
+    const eol = detectEol(content);
+    const lines = content.split(/\r?\n/);
     const sectionStartIndex = lines.findIndex(line => line.trim() === sectionHeader);
 
     // Build formatted key=value lines for the new values
@@ -292,7 +315,7 @@ function updateOrAddSection(
             sectionHeader,
             ...updatedLines,
             ...lines.slice(sectionEndIndex),
-        ].join('\n');
+        ].join(eol);
     }
 
     // Section doesn't exist - strip trailing blank lines and append new section
@@ -307,7 +330,7 @@ function updateOrAddSection(
         lines.push(formatEntry(key, value));
     }
 
-    return lines.join('\n');
+    return lines.join(eol);
 }
 
 /**
@@ -331,7 +354,7 @@ function isSavedLineFor(line: string, keyPattern: RegExp): boolean {
  *   (removes the entire section if it becomes empty)
  * - Remove the trace export keys from [ballerina.otel] section
  *   (removes the entire section if it becomes empty)
- * - Remove the legacy [ballerinax.idetraceprovider] section and trace_enabled.bal file
+ * - Remove the legacy [ballerinax.idetraceprovider] and [ballerinax.amp] sections and trace_enabled.bal file
  * - Read existing Ballerina.toml if it exists
  * - Remove observabilityIncluded from [build-options] section
  *   (removes the entire section if it becomes empty)
@@ -366,6 +389,7 @@ export async function removeTracingConfig(workspaceDir: string): Promise<void> {
     
     // Remove the tracing configuration sections
     let updatedContent = removeSection(existingContent, LEGACY_PROVIDER_SECTION);
+    updatedContent = removeSection(updatedContent, AMP_SECTION);
 
     if (!usesIdeTracing(parseConfig(existingContent))) {
         // The project's own exporter setup, not ours to remove.
@@ -392,7 +416,7 @@ export async function removeTracingConfig(workspaceDir: string): Promise<void> {
     // Clean up trailing newlines but ensure file ends with one
     updatedContent = updatedContent.trimEnd();
     if (updatedContent.length > 0 && !updatedContent.endsWith('\n')) {
-        updatedContent += '\n';
+        updatedContent += detectEol(updatedContent);
     }
     
     // Write the updated content to Config.toml
@@ -425,11 +449,54 @@ export async function removeTracingConfig(workspaceDir: string): Promise<void> {
     // Clean up trailing newlines but ensure file ends with one
     ballerinaTomlContent = ballerinaTomlContent.trimEnd();
     if (ballerinaTomlContent.length > 0 && !ballerinaTomlContent.endsWith('\n')) {
-        ballerinaTomlContent += '\n';
+        ballerinaTomlContent += detectEol(ballerinaTomlContent);
     }
     
     // Write the updated content to Ballerina.toml
     fs.writeFileSync(ballerinaTomlPath, ballerinaTomlContent, 'utf-8');
+}
+
+/**
+ * Determines which tracing provider (if any) is active for a project: "amp" when trace_enabled.bal imports
+ * ballerinax/amp, "idetraceprovider" when tracing exports to the IDE's trace server (otel or legacy setup)
+ *
+ * @param workspaceDir The project directory to check
+ * @returns The active provider, or undefined if tracing is not enabled in this project
+ */
+export function getActiveTracingProvider(workspaceDir: string): TracingProvider | undefined {
+    const traceFilePath = path.join(workspaceDir, LEGACY_TRACE_FILE);
+    if (fs.existsSync(traceFilePath)) {
+        try {
+            return fs.readFileSync(traceFilePath, 'utf-8').includes(`ballerinax/${AMP_PROVIDER}`) ? 'amp' : 'idetraceprovider';
+        } catch (error) {
+            console.error(`Failed to read ${traceFilePath}:`, error);
+            return undefined;
+        }
+    }
+    return isTracingEnabled(workspaceDir) ? 'idetraceprovider' : undefined;
+}
+
+/**
+ * Checks whether the [ballerinax.amp] section in Config.toml is missing its required
+ * otelEndpoint/apiKey values (either the section/keys are absent, or the values are blank).
+ *
+ * @param workspaceDir The project directory whose Config.toml should be checked
+ * @returns true if otelEndpoint or apiKey still need to be filled in
+ */
+export function isAmpConfigIncomplete(workspaceDir: string): boolean {
+    const configFilePath = path.join(workspaceDir, 'Config.toml');
+    if (!fs.existsSync(configFilePath)) {
+        return true;
+    }
+    try {
+        const content = fs.readFileSync(configFilePath, 'utf-8');
+        const parsedConfig: any = parse(content);
+        const amp = parsedConfig?.ballerinax?.amp;
+        return !amp?.otelEndpoint?.trim() || !amp?.apiKey?.trim();
+    } catch (error) {
+        console.error('Failed to parse Config.toml while checking amp configuration:', error);
+        return true;
+    }
 }
 
 /**

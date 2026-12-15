@@ -18,6 +18,9 @@
  * THIS FILE INCLUDES AUTO GENERATED CODE
  */
 import {
+    A2aCardFetchRequest,
+    A2aCardFetchResponse,
+    A2aToolKitUpdateRequest,
     AIAgentAPI,
     AiModuleOrgRequest,
     AiModuleOrgResponse,
@@ -32,6 +35,8 @@ import {
     AIToolsResponse,
     configureDefaultModelProvider,
     DefaultProviderKind,
+    fetchA2aAgentCard,
+    updateA2aToolKit,
     genAgentDefinition,
     GenAgentDefinitionRequest,
     getAiModuleOrg,
@@ -50,6 +55,9 @@ import {
     updateMCPToolKit,
     getPackageVersion,
     fixMissingImports,
+    generateAgentSkills,
+    GenerateAgentSkillsRequest,
+    GenerateAgentSkillsResponse,
     AIGetPackageVersionResponse,
     AIGetPackageVersionRequest
 } from "@wso2/ballerina-core";
@@ -91,6 +99,14 @@ export class AiAgentRpcClient implements AIAgentAPI {
         return this._messenger.sendRequest(getTool, HOST_EXTENSION, params);
     }
 
+    updateA2aToolKit(params: A2aToolKitUpdateRequest): Promise<void> {
+        return this._messenger.sendRequest(updateA2aToolKit, HOST_EXTENSION, params);
+    }
+
+    fetchA2aAgentCard(params: A2aCardFetchRequest): Promise<A2aCardFetchResponse> {
+        return this._messenger.sendRequest(fetchA2aAgentCard, HOST_EXTENSION, params);
+    }
+
     getMcpTools(params: McpToolsRequest): Promise<McpToolsResponse> {
         return this._messenger.sendRequest(getMcpTools, HOST_EXTENSION, params);
     }
@@ -101,6 +117,10 @@ export class AiAgentRpcClient implements AIAgentAPI {
 
     fixMissingImports(): Promise<void> {
         return this._messenger.sendRequest(fixMissingImports, HOST_EXTENSION);
+    }
+
+    generateAgentSkills(params: GenerateAgentSkillsRequest): Promise<GenerateAgentSkillsResponse> {
+        return this._messenger.sendRequest(generateAgentSkills, HOST_EXTENSION, params);
     }
 
     getPackageVersion(params: AIGetPackageVersionRequest): Promise<AIGetPackageVersionResponse> {

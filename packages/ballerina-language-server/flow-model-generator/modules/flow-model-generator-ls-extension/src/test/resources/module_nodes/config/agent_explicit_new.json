@@ -159,7 +159,10 @@
               "offset": 2
             }
           },
-          "sourceCode": "final ai:Agent mathTutorAgent = check new ai:Agent(\n    systemPrompt = {\n        role: string `Customer Support Assistant`,\n        instructions: string `You are a helpful assistant`\n    }, model = customerSupportModel\n);"
+          "sourceCode": "final ai:Agent mathTutorAgent = check new ai:Agent(\n    systemPrompt = {\n        role: string `Customer Support Assistant`,\n        instructions: string `You are a helpful assistant`\n    }, model = customerSupportModel\n);",
+          "data": {
+            "explicitNewType": "ai:Agent"
+          }
         },
         "returning": false,
         "properties": {
@@ -328,7 +331,7 @@
             "placeholder": "[]",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": true,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -366,7 +369,7 @@
             "placeholder": "\"INFER_TOOL_COUNT\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -394,7 +397,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -454,7 +457,7 @@
             "placeholder": "\"NO_FILTER\"",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",
@@ -482,7 +485,7 @@
             "placeholder": "false",
             "optional": true,
             "editable": true,
-            "advanced": false,
+            "advanced": true,
             "hidden": false,
             "codedata": {
               "kind": "INCLUDED_FIELD",

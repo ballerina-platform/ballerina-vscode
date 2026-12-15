@@ -45,6 +45,7 @@ import { RelativeLoader } from "../../../components/RelativeLoader";
 import { createDefaultParameterValue, createToolParameters, stripCodeFences, stripCodeFencesInline } from "../AIChatAgent/formUtils";
 import { ImplementationBadge } from "../../../components/ImplementationBadge";
 import { REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
+import { useEndOfFile } from "../../../hooks/useEndOfFile";
 
 const LoaderContainer = styled.div`
     display: flex;
@@ -167,10 +168,6 @@ interface NewActivityFromConnectionProps {
     /** "Create Activity": called after the activity is generated to return to the activity selection
      * screen. Falls back to onActivityCreated when not provided. */
     onActivityCreatedReturnToList?: (activityName: string) => void;
-    /** Navigate back to the activity list (from the connection list). */
-    onBack?: () => void;
-    /** Close the side panel. */
-    onClose?: () => void;
 }
 
 /**
@@ -192,8 +189,9 @@ interface NewActivityFromConnectionProps {
  * the new activity selected (step 3) where the workflow data is wired in.
  */
 export function NewActivityFromConnection(props: NewActivityFromConnectionProps): JSX.Element {
-    const { fileName, onActivityCreated, onActivityCreatedReturnToList, onBack, onClose } = props;
+    const { fileName, onActivityCreated, onActivityCreatedReturnToList } = props;
     const { rpcClient } = useRpcContext();
+    const fileEnd = useEndOfFile(fileName);
 
     const [panelView, setPanelView] = useState<PanelView>(PanelView.CONNECTION_LIST);
     const [categories, setCategories] = useState<PanelCategory[]>([]);
@@ -643,9 +641,6 @@ export function NewActivityFromConnection(props: NewActivityFromConnectionProps)
                     categories={categories}
                     onSelect={handleOnSelectNode}
                     onAddConnection={handleAddConnection}
-                    onClose={onClose}
-                    onBack={onBack}
-                    title={"Connections"}
                     searchPlaceholder={"Search connections"}
                     panelBodySx={{ height: "calc(100vh - 140px)" }}
                 />
@@ -686,7 +681,7 @@ export function NewActivityFromConnection(props: NewActivityFromConnectionProps)
                     <ArtifactForm
                         preserveFieldOrder={true}
                         fileName={fileName}
-                        targetLineRange={{ startLine: { line: 0, offset: 0 }, endLine: { line: 0, offset: 0 } }}
+                        targetLineRange={fileEnd}
                         fields={fields}
                         onSubmit={(data) => handleActivitySubmit(data, false)}
                         onBack={() => setPanelView(PanelView.CONNECTION_LIST)}

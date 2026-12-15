@@ -21,28 +21,45 @@ import { NodePosition, STNode } from "@wso2/syntax-tree";
 import { Command } from "./interfaces/ai-panel";
 import { LinePosition } from "./interfaces/common";
 import { ProjectInfo, ProjectMigrationResult, Type } from "./interfaces/extended-lang-client";
-import { DIRECTORY_MAP, ProjectStructureArtifactResponse, ProjectStructureResponse } from "./interfaces/bi";
+import { DIRECTORY_MAP, FlowNode, ProjectStructureArtifactResponse, ProjectStructureResponse } from "./interfaces/bi";
 import { SCOPE, ArtifactData, DataMapperMetadata } from "./interfaces/shared-types";
 import { DiagnosticEntry, DocumentationGeneratorIntermediaryState, SourceFile, CodeContext, FileAttatchment, SkillEnableStage } from "./rpc-types/ai-panel/interfaces";
 
 /** Which product the extension is running inside. Resolved by the host; see `getProductMode`. */
 export enum ProductMode {
     BALLERINA = 'ballerina',
-    INTEGRATOR = 'integrator'
+    INTEGRATOR = 'integrator',
+    AGENT_BUILDER = 'agent-builder'
 }
 
 const ASSISTANT_NAMES: Record<ProductMode, string> = {
     [ProductMode.BALLERINA]: 'Ballerina Copilot',
-    [ProductMode.INTEGRATOR]: 'WSO2 Integrator Copilot'
+    [ProductMode.INTEGRATOR]: 'Choreo Integrator Copilot',
+    [ProductMode.AGENT_BUILDER]: 'Choreo Agent Builder Copilot'
 };
 
 export function assistantName(mode: ProductMode): string {
     return ASSISTANT_NAMES[mode];
 }
 
+export function productName(mode: ProductMode): string {
+    return mode === ProductMode.AGENT_BUILDER ? 'Choreo Agent Builder' : 'Choreo Integrator';
+}
+
+const SHORT_ASSISTANT_NAMES: Record<ProductMode, string> = {
+    [ProductMode.BALLERINA]: 'Ballerina Copilot',
+    [ProductMode.INTEGRATOR]: 'Integrator Copilot',
+    [ProductMode.AGENT_BUILDER]: 'Agent Builder Copilot'
+};
+
+export function shortAssistantName(mode: ProductMode): string {
+    return SHORT_ASSISTANT_NAMES[mode];
+}
+
 const ASSISTANT_TAGLINES: Record<ProductMode, string> = {
     [ProductMode.BALLERINA]: 'Your AI pair programmer for Ballerina development',
-    [ProductMode.INTEGRATOR]: 'Your AI pair programmer for integration development'
+    [ProductMode.INTEGRATOR]: 'Your AI pair programmer for integration development',
+    [ProductMode.AGENT_BUILDER]: 'Your AI partner for building agents'
 };
 
 export function assistantTagline(mode: ProductMode): string {
@@ -58,7 +75,7 @@ export function seededProductMode(): ProductMode | undefined {
         return undefined;
     }
     const seed = (window as unknown as { productMode?: string }).productMode;
-    return seed === ProductMode.BALLERINA || seed === ProductMode.INTEGRATOR ? seed : undefined;
+    return Object.values(ProductMode).includes(seed as ProductMode) ? seed as ProductMode : undefined;
 }
 
 /**
@@ -120,6 +137,7 @@ export enum MACHINE_VIEW {
     AddConnectionWizard = "Add Connection Wizard",
     AddAgent = "Add Agent SKIP",
     AddAgentDefinition = "Add Agent Definition SKIP",
+    AddModelProvider = "Add Model Provider SKIP",
     ConnectionConfiguration = "Connection Configuration",
     AddCustomConnector = "Add Custom Connector",
     ViewConfigVariables = "View Config Variables",
@@ -136,6 +154,8 @@ export enum MACHINE_VIEW {
     BITestFunctionForm = "Add Test Function SKIP",
     BIAIEvaluationForm = "AI Evaluation SKIP",
     BIServiceWizard = "Service Wizard SKIP",
+    BIAddAgentTrigger = "Add Agent Trigger SKIP",
+    DeleteAgent = "Delete Agent SKIP",
     BIServiceConfigView = "Service Config View",
     BIListenerConfigView = "Listener Config View",
     BIServiceClassDesigner = "Service Class Designer",
@@ -150,6 +170,7 @@ export enum MACHINE_VIEW {
     BISamplesView = "BI Samples View",
     ReviewMode = "Review Mode SKIP",
     EvalsetViewer = "Evalset Viewer SKIP",
+    EvalsetList = "Evalset List",
     ConfigurationCollector = "Configuration Collector"
 }
 
@@ -204,6 +225,7 @@ export interface VisualizerLocation {
     artifactInfo?: ArtifactInfo;
     reviewData?: ReviewModeData;
     evalsetData?: EvalsetData;
+    evaluationsOpen?: boolean;
 }
 
 export interface ArtifactInfo {
@@ -212,6 +234,26 @@ export interface ArtifactInfo {
     moduleName?: string;
     version?: string;
     isLocalRepository?: boolean;
+    agentName?: string;
+    agentOrgName?: string;
+    agentKind?: AgentKind;
+    agentEvent?: AgentEventChannel;
+    editTrigger?: AgentTriggerEdit;
+}
+
+/** An existing trigger to reopen in its form: its listener, and the service it runs. */
+export interface AgentTriggerEdit {
+    listenerName: string;
+    documentUri: string;
+    position: NodePosition;
+}
+
+export type AgentKind = "ai" | "typed" | "durable";
+
+export interface AgentEventChannel {
+    name: string;
+    request?: string;
+    response?: string;
 }
 
 export interface ManagedCredentialMapping {
@@ -247,6 +289,8 @@ export interface ConfigurationCollectorMetadata {
 
 export interface AgentMetadata {
     configurationCollector?: ConfigurationCollectorMetadata;
+    // The agent a view was opened from, e.g. the agent whose tool the Agent Tool page edits.
+    agent?: FlowNode;
 }
 
 export interface ApprovalOverlayState {
@@ -1130,6 +1174,7 @@ export enum TaskStatus {
 
 export enum TaskTypes {
     SERVICE_DESIGN = "service_design",
+    AGENT_DESIGN = "agent_design",
     IMPLEMENTATION = "implementation",
     EXECUTION = "execution"
 }
@@ -1284,6 +1329,9 @@ export interface TraceAnimationEvent {
     toolNames: string[];
     activeToolName?: string;
     activeToolKitName?: string;
+    // Separates parallel calls of one tool, and runs of one agent in different traces
+    toolCallId?: string;
+    traceId?: string;
     spanId: string;
     active: boolean;
     systemInstructions?: string;

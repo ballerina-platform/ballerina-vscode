@@ -15,6 +15,8 @@
  * specific language governing permissions and limitations
  * under the License.
  */
+import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { URI, Utils } from "vscode-uri";
 import { ARTIFACT_TYPE, Artifacts, ArtifactsNotification, BaseArtifact, DIRECTORY_MAP, EVENT_TYPE, IconDescriptor, isPathInside, isSamePath, MACHINE_VIEW, PROJECT_KIND, ProjectInfo, ProjectStructure, ProjectStructureArtifactResponse, ProjectStructureResponse, resolveBrandIcon, resolveKindDefaultIcon, SHARED_COMMANDS, toIconDescriptor } from "@wso2/ballerina-core";
@@ -22,11 +24,20 @@ import { openView, StateMachine } from "../stateMachine";
 import { ExtendedLangClient } from "../core/extended-language-client";
 import { ArtifactsUpdated, ArtifactNotificationHandler } from "./project-artifacts-handler";
 import { isLibraryProject } from "./config";
+import { pickClosestArtifact } from "./state-machine-utils";
 
 // Tracks projects whose artifacts could not be fetched (e.g., the initial load raced with a
 // missing-module pull and the compilation failed). Used to recover with a full rebuild once
 // the LS publishes artifacts after the pull completes.
 const failedArtifactProjects = new Set<string>();
+
+function isBallerinaPackage(projectPath: string): boolean {
+    try {
+        return fs.existsSync(path.join(projectPath, "Ballerina.toml"));
+    } catch {
+        return false;
+    }
+}
 
 // True while a recovery rebuild is in flight. Overlapping publishArtifacts notifications are
 // skipped during this window: the rebuild fetches the latest project state anyway, and letting
@@ -101,6 +112,7 @@ function emptyDirectoryMap(): ProjectStructure["directoryMap"] {
         [DIRECTORY_MAP.LOCAL_CONNECTORS]: [],
         [DIRECTORY_MAP.WORKFLOW]: [],
         [DIRECTORY_MAP.ACTIVITY]: [],
+        [DIRECTORY_MAP.AGENT_TOOL]: [],
     };
 }
 
@@ -125,11 +137,15 @@ async function buildProjectArtifactsStructure(
         failedArtifactProjects.delete(projectPath);
         traverseComponents(designArtifacts.artifacts, projectPath, result);
         await populateLocalConnectors(projectPath, result);
-    } else {
+    } else if (isBallerinaPackage(projectPath)) {
         // The artifact fetch failed (e.g., compilation error while modules are being pulled).
         // Remember it so the next publishArtifacts notification triggers a full rebuild.
         failedArtifactProjects.add(projectPath);
         console.warn("[buildProjectArtifactsStructure] Failed to fetch artifacts for project:", projectPath);
+    } else {
+        // A deleted package never fetches again; retrying traps every later notification in recovery.
+        failedArtifactProjects.delete(projectPath);
+        console.warn("[buildProjectArtifactsStructure] No longer a Ballerina package, dropping:", projectPath);
     }
 
     return result;
@@ -146,7 +162,8 @@ export async function updateProjectArtifacts(publishedArtifacts: ArtifactsNotifi
     // missing-module pull), the cached structure is empty and incremental deltas cannot repair
     // it. The LS publishes artifacts once the pull completes and the project is reloaded, so
     // recover here with a full rebuild instead of applying the deltas.
-    if (failedArtifactProjects.size > 0) {
+    const changedPath = URI.parse(publishedArtifacts.uri).fsPath.toLowerCase();
+    if ([...failedArtifactProjects].some((failed) => isPathInside(failed.toLowerCase(), changedPath))) {
         const failedSnapshot = Array.from(failedArtifactProjects);
         console.log("[updateProjectArtifacts] Rebuilding project structure; artifacts previously failed for:",
             failedSnapshot);
@@ -154,13 +171,12 @@ export async function updateProjectArtifacts(publishedArtifacts: ArtifactsNotifi
         // Clear before the rebuild; buildProjectArtifactsStructure re-adds any project that
         // still fails, and stale entries (e.g., removed packages) get pruned.
         failedArtifactProjects.clear();
-        const notificationHandler = ArtifactNotificationHandler.getInstance();
-        notificationHandler.publish(ArtifactsUpdated.method, {
-            data: [],
-            timestamp: Date.now()
-        });
+        let entryLocations: ProjectStructureArtifactResponse[] = [];
         try {
-            await vscode.commands.executeCommand(SHARED_COMMANDS.FORCE_UPDATE_PROJECT_ARTIFACTS);
+            const rebuiltStructure = await vscode.commands.executeCommand<ProjectStructureResponse>(
+                SHARED_COMMANDS.FORCE_UPDATE_PROJECT_ARTIFACTS
+            );
+            entryLocations = collectPublishedArtifacts(publishedArtifacts, rebuiltStructure);
         } catch (error) {
             // Restore the failed state so the next notification retries the recovery.
             failedSnapshot.forEach(projectPath => failedArtifactProjects.add(projectPath));
@@ -168,11 +184,19 @@ export async function updateProjectArtifacts(publishedArtifacts: ArtifactsNotifi
         } finally {
             artifactRecoveryInProgress = false;
         }
+        // Real data, so a save waiting behind the rebuild resolves instead of timing out.
+        ArtifactNotificationHandler.getInstance().publish(ArtifactsUpdated.method, {
+            data: entryLocations,
+            timestamp: Date.now()
+        });
         return;
     }
 
     // Current project structure
     const currentProjectStructure: ProjectStructureResponse = StateMachine.context().projectStructure;
+    // The extension's own edits refresh their view; a change made elsewhere (git, another editor) must be announced.
+    const state = StateMachine.state();
+    const changedElsewhere = !(typeof state === "object" && "viewActive" in state && state.viewActive === "viewEditing");
 
     const rootPath = StateMachine.context().workspacePath ?? StateMachine.context().projectPath;
     if (!rootPath) {
@@ -221,13 +245,16 @@ export async function updateProjectArtifacts(publishedArtifacts: ArtifactsNotifi
         }
 
         const entryLocations = await traverseUpdatedComponents(publishedArtifacts.artifacts, currentProjectStructure, owningProjectPath);
+        // Before anyone hears of the edit, so a refresh reads the new range; only the view's own file can move it.
+        const { documentUri } = StateMachine.context();
+        updateLocationFromArtifacts(entryLocations.filter((artifact) => isSamePath(artifact.path, documentUri)));
         const notificationHandler = ArtifactNotificationHandler.getInstance();
         // Publish a notification to the artifact handler
         notificationHandler.publish(ArtifactsUpdated.method, {
             data: entryLocations,
             timestamp: Date.now()
         });
-        StateMachine.updateProjectStructure({ ...currentProjectStructure }); // Update the project structure and refresh the tree
+        StateMachine.updateProjectStructure({ ...currentProjectStructure }, changedElsewhere); // Update the project structure and refresh the tree
     } else {
         const notificationHandler = ArtifactNotificationHandler.getInstance();
         // Publish a notification to the artifact handler
@@ -238,7 +265,7 @@ export async function updateProjectArtifacts(publishedArtifacts: ArtifactsNotifi
     }
 }
 
-async function traverseComponents(artifacts: Artifacts, projectPath: string, response: ProjectStructure) {
+export async function traverseComponents(artifacts: Artifacts, projectPath: string, response: ProjectStructure) {
     response.directoryMap[DIRECTORY_MAP.AUTOMATION].push(...await getComponents(artifacts[ARTIFACT_TYPE.EntryPoints], projectPath, DIRECTORY_MAP.AUTOMATION, "task"));
     response.directoryMap[DIRECTORY_MAP.SERVICE].push(...await getComponents(artifacts[ARTIFACT_TYPE.EntryPoints], projectPath, DIRECTORY_MAP.SERVICE, "http-service"));
     response.directoryMap[DIRECTORY_MAP.LISTENER].push(...await getComponents(artifacts[ARTIFACT_TYPE.Listeners], projectPath, DIRECTORY_MAP.LISTENER, "http-service"));
@@ -254,6 +281,7 @@ async function traverseComponents(artifacts: Artifacts, projectPath: string, res
     response.directoryMap[DIRECTORY_MAP.TYPE].push(...await getComponents(artifacts[ARTIFACT_TYPE.Types], projectPath, DIRECTORY_MAP.TYPE, "type"));
     response.directoryMap[DIRECTORY_MAP.CONFIGURABLE].push(...await getComponents(artifacts[ARTIFACT_TYPE.Configurations], projectPath, DIRECTORY_MAP.CONFIGURABLE, "config"));
     response.directoryMap[DIRECTORY_MAP.NP_FUNCTION].push(...await getComponents(artifacts[ARTIFACT_TYPE.NaturalFunctions], projectPath, DIRECTORY_MAP.NP_FUNCTION, "function"));
+    response.directoryMap[DIRECTORY_MAP.AGENT_TOOL].push(...await getComponents(artifacts[ARTIFACT_TYPE.AgentTools], projectPath, DIRECTORY_MAP.AGENT_TOOL, "function"));
 }
 
 function dedupeArtifactsById(artifacts: ProjectStructureArtifactResponse[]): ProjectStructureArtifactResponse[] {
@@ -424,10 +452,8 @@ async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: 
         id: artifact.id,
         name: artifact.name,
         path: targetFile,
-        moduleName: artifact.module,
-        // The WSO2 Integrator shell's explorer renders a section's children only when the entry
-        // type matches the section, so a durable agent presents as an AGENT entry; `kind` keeps
-        // what it is, which click routing uses to open the agent model instead of the AI agent.
+        // A durable agent presents as an AGENT entry (see `type` below) with moduleName "workflow", the discriminator other agent-kind checks already key on.
+        moduleName: artifact.type === DIRECTORY_MAP.DURABLE_AGENT ? "workflow" : artifact.module,
         type: artifact.type === DIRECTORY_MAP.DURABLE_AGENT ? DIRECTORY_MAP.AGENT : artifact.type,
         kind: artifact.type === DIRECTORY_MAP.DURABLE_AGENT ? DIRECTORY_MAP.DURABLE_AGENT : undefined,
         icon: artifact.module ? `bi-${artifact.module}` : icon,
@@ -454,6 +480,7 @@ async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: 
             entryValue.iconColor = resolveEntryColor(serviceIcon, artifact.module);
             entryValue.iconLight = serviceIcon?.light;
             entryValue.iconDark = serviceIcon?.dark;
+            entryValue.iconUrl = serviceIcon?.url;
             entryValue.triggerKind = artifact.triggerKind;
             entryValue.kind = serviceIcon?.kind;
             // Chat agent services (module `ai`) carry their resources (`chat`, and now the
@@ -484,11 +511,19 @@ async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: 
             entryValue.iconColor = resolveEntryColor(listenerIcon, artifact.module);
             entryValue.iconLight = listenerIcon?.light;
             entryValue.iconDark = listenerIcon?.dark;
+            entryValue.iconUrl = listenerIcon?.url;
             entryValue.triggerKind = artifact.triggerKind;
             entryValue.kind = listenerIcon?.kind;
             break;
         case DIRECTORY_MAP.CONNECTION:
             entryValue.icon = icon;
+            const connectionIcon = toIconDescriptor(artifact.icon);
+            entryValue.iconLight = connectionIcon?.light;
+            entryValue.iconDark = connectionIcon?.dark;
+            entryValue.iconUrl = connectionIcon?.url;
+            if (artifact.metadata?.connectorType !== "persist") {
+                entryValue.kind = artifact.metadata?.connectorType;
+            }
             break;
         case DIRECTORY_MAP.AGENT:
             entryValue.icon = icon;
@@ -584,6 +619,8 @@ function getDirectoryMapKeyAndIcon(artifact: BaseArtifact, artifactCategoryKey: 
             return { mapKey: DIRECTORY_MAP.NP_FUNCTION, icon: "function" };
         case ARTIFACT_TYPE.Variables:
             return { mapKey: DIRECTORY_MAP.VARIABLE, icon: "variable" };
+        case ARTIFACT_TYPE.AgentTools:
+            return { mapKey: DIRECTORY_MAP.AGENT_TOOL, icon: "function" };
         default:
             console.warn(`Unhandled artifact category key: ${artifactCategoryKey}`);
             return null;
@@ -712,7 +749,7 @@ function resolveOwningProjectPath(changedUri: string, projectStructure: ProjectS
     return best;
 }
 
-async function traverseUpdatedComponents(publishedArtifacts: Artifacts, currentProjectStructure: ProjectStructureResponse, activeProjectPath: string): Promise<ProjectStructureArtifactResponse[]> {
+export async function traverseUpdatedComponents(publishedArtifacts: Artifacts, currentProjectStructure: ProjectStructureResponse, activeProjectPath: string): Promise<ProjectStructureArtifactResponse[]> {
     const entryLocations: ProjectStructureArtifactResponse[] = [];
     const promises: Promise<ProjectStructureArtifactResponse | undefined>[] = [];
 
@@ -812,4 +849,45 @@ function resolveEntryGlyph(icon: IconDescriptor | undefined, module: string | un
 function resolveEntryColor(icon: IconDescriptor | undefined, module: string | undefined): string | undefined {
     return icon?.color
         ?? (icon?.source === "trigger-ui-metadata" ? undefined : resolveBrandIcon(module)?.color);
+}
+
+/** Moves the view's location to where the edit put its artifact; returns that artifact, if the edit touched it. */
+export function updateLocationFromArtifacts(artifacts: ProjectStructureArtifactResponse[]): ProjectStructureArtifactResponse | undefined {
+    if (artifacts.length === 0) {
+        return undefined;
+    }
+    const { identifier: currentIdentifier, type: currentType, parentIdentifier, documentUri, position } = StateMachine.context();
+    const matchesIdentifier = (artifact: ProjectStructureArtifactResponse) =>
+        artifact.id === currentIdentifier || artifact.name === currentIdentifier;
+
+    let classArtifact: ProjectStructureArtifactResponse = undefined;
+    let classResource: ProjectStructureArtifactResponse = undefined;
+    const candidates: ProjectStructureArtifactResponse[] = [];
+    for (const artifact of artifacts) {
+        if (currentType && currentType.codedata.node === "CLASS" && currentType.name === artifact.name) {
+            classArtifact = artifact;
+            classResource = artifact.resources?.find(matchesIdentifier);
+            if (classResource) {
+                break;
+            }
+        } else if (matchesIdentifier(artifact)) {
+            candidates.push(artifact);
+        }
+        // Check if parent artifact is matched and has resources and find within those
+        if (parentIdentifier && artifact.name === parentIdentifier && artifact.resources && artifact.resources.length > 0) {
+            const resource = artifact.resources.find(matchesIdentifier);
+            if (resource) {
+                candidates.push(resource);
+            }
+        }
+    }
+    const currentArtifact = classResource ?? pickClosestArtifact(candidates, documentUri, position) ?? classArtifact;
+    if (currentArtifact) {
+        openView(EVENT_TYPE.UPDATE_PROJECT_LOCATION, {
+            documentUri: currentArtifact.path,
+            position: currentArtifact.position,
+            identifier: currentIdentifier,
+        });
+    }
+    return currentArtifact;
 }

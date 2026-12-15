@@ -37,7 +37,6 @@ import {
 import { useDiagramContext } from "../DiagramContext";
 import AddCommentPopup from "../AddCommentPopup";
 import { Popover } from "@wso2/ui-toolkit";
-import { webviewAssistantName } from "@wso2/ballerina-core";
 
 interface NodeLinkWidgetProps {
     link: NodeLinkModel;
@@ -56,7 +55,7 @@ const fadeInZoomIn = keyframes`
 `;
 
 export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) => {
-    const { onAddNode, onAddNodePrompt, onAddComment, setLockCanvas, readOnly, isUserAuthenticated } = useDiagramContext();
+    const { onAddNode, onAddNodePrompt, onAddComment, setLockCanvas, readOnly, isUserAuthenticated, aiAssistantName } = useDiagramContext();
 
     const [isHovered, setIsHovered] = useState(false);
     const [isCommentButtonHovered, setIsCommentButtonHovered] = useState(false);
@@ -77,10 +76,10 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
             ? DIFF_REMOVED_COLOR
             : DIFF_ADDED_COLOR
         : link.disabled
-        ? LINK_DISABLED_COLOR
-        : isHovered && !readOnly
-        ? LINK_HOVERED_COLOR
-        : LINK_COLOR;
+            ? LINK_DISABLED_COLOR
+            : isHovered && !readOnly
+                ? LINK_HOVERED_COLOR
+                : LINK_COLOR;
 
     const addButtonPosition = link.getAddButtonPosition();
 
@@ -170,7 +169,6 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
                             display: ${shouldHighlight && showAddButton ? "none" : "flex"};
                             justify-content: center;
                             align-items: center;
-                            animation: ${fadeInZoomIn} 0.5s ease-out forwards;
                         `}
                     >
                         <div
@@ -272,7 +270,7 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
                                 visibility: ${shouldHighlight ? "visible" : "hidden"};
                             `}
                         >
-                            {!isUserAuthenticated && <title>{`You need to be logged into ${webviewAssistantName()} to access AI features`}</title>}
+                            {!isUserAuthenticated && <title>{`You need to be logged into ${aiAssistantName} to access AI features`}</title>}
                             <path
                                 fill={ADD_BUTTON_BG_COLOR}
                                 d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"

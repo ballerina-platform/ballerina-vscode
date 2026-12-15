@@ -35,6 +35,7 @@ import {
     ProjectFileResponse,
     WorkspaceRootResponse,
     ShowErrorMessageRequest,
+    ShowWarningMessageRequest,
     WorkspaceTypeResponse,
     SetWebviewCacheRequestParam,
     ShowInfoModalRequest,
@@ -60,9 +61,11 @@ export interface CommonRPCAPI {
     experimentalEnabled: () => Promise<boolean>;
     getCopilotOrbTheme: () => Promise<string>;
     additionalTriggerSearchEnabled: () => Promise<boolean>;
+    agentBuilderModeEnabled: () => Promise<boolean>;
     isNPSupported: () => Promise<boolean>;
     getWorkspaceRoot: () => Promise<WorkspaceRootResponse>;
     showErrorMessage: (params: ShowErrorMessageRequest) => void;
+    showWarningMessage: (params: ShowWarningMessageRequest) => void;
     showInformationModal: (params: ShowInfoModalRequest) => Promise<string>;
     showQuickPick: (params: ShowQuickPickRequest) => Promise<QuickPickItem | undefined>;
     getCurrentProjectTomlValues: () => Promise<Record<string, any>>;

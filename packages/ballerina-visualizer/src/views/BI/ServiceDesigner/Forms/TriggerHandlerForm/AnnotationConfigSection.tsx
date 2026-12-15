@@ -18,11 +18,13 @@
 
 import React from "react";
 import styled from "@emotion/styled";
-import { CheckBox, CheckBoxGroup, RadioButtonGroup, Typography } from "@wso2/ui-toolkit";
+import { CheckBox, CheckBoxGroup, Dropdown, RadioButtonGroup, Typography } from "@wso2/ui-toolkit";
 import { Diagnostic, Imports, LineRange, PropertyModel } from "@wso2/ballerina-core";
 
+import { AssistMark, useAssistSource } from "@wso2/ballerina-side-panel";
 import { AnnotationExpressionField, AnnotationExpressionFieldHandle } from "./AnnotationExpressionField";
-import { CODEDATA_FIELD_VALUE_CHOICE } from "./payloadComposer";
+import { annotationPath, applyAnnotation, choicesOf, describeAnnotation, isLeafField, selectOptionsOf } from "./annotationAssist";
+import { AssistedField } from "../../../Forms/form-assist/PartsFormAssist";
 
 const SectionHeader = styled.div`
     display: flex;
@@ -36,6 +38,32 @@ const SectionContent = styled.div`
     display: flex;
     flex-direction: column;
     gap: 20px;
+`;
+
+// Plain mode: the enclosing layout section supplies the heading, and fields sit flush with it.
+const PlainContent = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 10px;
+`;
+
+// Plain mode: the field description as text under the checkbox label, not CheckBox's own description box.
+const PlainDescription = styled.div`
+    margin-top: 2px;
+    padding-left: 28px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    user-select: text;
+`;
+
+// Plain mode: the label of a field that renders without a checkbox, matching a checkbox label.
+const PlainLabel = styled.div`
+    color: var(--vscode-editor-foreground);
+`;
+
+const PlainSelect = styled.div`
+    margin-top: 6px;
 `;
 
 const ChoiceContainer = styled.div`
@@ -73,14 +101,17 @@ export interface AnnotationConfigSectionProps {
     registerFieldRef: (key: string, handle: AnnotationExpressionFieldHandle | null) => void;
     onDiagnosticsChange: (key: string, diagnostics: Diagnostic[]) => void;
     onValidationStateChange: (key: string, state: { isValidating: boolean }) => void;
+    /**
+     * Renders without its own heading and with each field description as plain text under the checkbox, for
+     * a caller whose layout section already heads the annotation. Off by default.
+     */
+    plain?: boolean;
+    /** Whether a field is shown at all; every field is shown when absent. */
+    isFieldShown?: (fieldKey: string, annotation: PropertyModel) => boolean;
 }
 
-/**
- * A mapping field is a plain leaf when it renders its own value — it has no nested value node
- * (mirrors the language server's emitter; the value's rendering derives from its types[]).
- */
-const isLeafField = (field: PropertyModel): boolean =>
-    !field.properties || Object.keys(field.properties).length === 0;
+/** The "not set" entry of a plain-mode select: choosing it leaves the field out of the annotation. */
+const UNSET_OPTION = "__unset__";
 
 /** An optional field's include state: leaves gate on `enabled`, flag-gated containers on `value`. */
 const isFieldIncluded = (field: PropertyModel): boolean => {
@@ -106,7 +137,21 @@ const isFieldIncluded = (field: PropertyModel): boolean => {
  */
 export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
     const { annotationKey, annotation, filePath, targetLineRange, disabled, onChange,
-        onImportsChange, registerFieldRef, onDiagnosticsChange, onValidationStateChange } = props;
+        onImportsChange, registerFieldRef, onDiagnosticsChange, onValidationStateChange, plain,
+        isFieldShown } = props;
+
+    useAssistSource({
+        describe: () => ({
+            slots: disabled ? [] : describeAnnotation(annotationKey, annotation, (fieldKey) => !isFieldShown || isFieldShown(fieldKey, annotation)),
+            groups: [],
+        }),
+        apply: ({ values = {} }) => {
+            const updated = applyAnnotation(annotationKey, annotation, values);
+            if (updated) {
+                onChange(annotationKey, updated);
+            }
+        },
+    });
 
     const renderLeaf = (stateKey: string, field: PropertyModel, onValueChange: (value: string) => void) => (
         <AnnotationExpressionField
@@ -131,8 +176,12 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         // A whole-value ANNOTATION_ATTACHMENT leaf (no granular fields) already renders its own
         // label and description via AnnotationExpressionField -> FieldFactory, so wrapping it in
         // another SectionHeader here would just repeat the same label a second time.
-        return renderLeaf(annotationKey, annotation,
-            (value) => onChange(annotationKey, { ...annotation, value }));
+        return (
+            <div style={{ width: "100%" }}>
+                {renderLeaf(annotationKey, annotation, (value) => onChange(annotationKey, { ...annotation, value }))}
+                <AssistMark fieldKey={annotationPath(annotationKey)} />
+            </div>
+        );
     }
 
     const updateField = (fieldKey: string, updated: PropertyModel) => {
@@ -157,6 +206,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         const selectedIndex = (choice.choices ?? []).findIndex((c) => c.enabled);
         const activeBranch = selectedIndex >= 0 ? choice.choices?.[selectedIndex] : undefined;
         const nestedEntries = Object.entries(activeBranch?.properties ?? {}) as [string, PropertyModel][];
+        const choicePath = annotationPath(annotationKey, fieldKey, valueKey);
 
         const selectBranch = (value: string) => {
             const updatedChoices = (choice.choices ?? []).map((c) => ({ ...c, enabled: c.value === value }));
@@ -188,6 +238,7 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
         return (
             <React.Fragment key={valueKey}>
                 <ChoiceContainer>
+                    <AssistMark fieldKey={choicePath} />
                     <RadioButtonGroup
                         id={`trigger-annotation-choice-${annotationKey}-${fieldKey}-${valueKey}`}
                         label=""
@@ -205,49 +256,96 @@ export function AnnotationConfigSection(props: AnnotationConfigSectionProps) {
                     <NestedFields>
                         {nestedEntries
                             .filter(([, prop]) => isLeafField(prop))
-                            .map(([propKey, prop]) =>
-                                renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
-                                    (value) => updateNestedLeaf(propKey, value)))}
+                            .map(([propKey, prop]) => (
+                                <AssistedField key={propKey} path={annotationPath(choicePath, String(activeBranch?.value ?? ""), propKey)}>
+                                    {renderLeaf(`${annotationKey}-${fieldKey}-${valueKey}-${propKey}`, prop,
+                                        (value) => updateNestedLeaf(propKey, value))}
+                                </AssistedField>
+                            ))}
                     </NestedFields>
                 )}
             </React.Fragment>
         );
     };
 
+    const Content = plain ? PlainContent : SectionContent;
+    const shownEntries = fieldEntries.filter(([fieldKey]) => !isFieldShown || isFieldShown(fieldKey, annotation));
     return (
         <>
-            <SectionHeader>
-                <Typography variant="body2">{annotation.metadata?.label || annotationKey}</Typography>
-            </SectionHeader>
-            <SectionContent>
-                {fieldEntries.map(([fieldKey, field]) => {
+            {!plain && (
+                <SectionHeader>
+                    <Typography variant="body2">{annotation.metadata?.label || annotationKey}</Typography>
+                </SectionHeader>
+            )}
+            <Content>
+                {shownEntries.map(([fieldKey, field]) => {
                     const included = isFieldIncluded(field);
-                    const valueNodes = Object.entries(field.properties ?? {}) as [string, PropertyModel][];
+                    // Plain mode: an optional select is one dropdown whose first entry (the field's placeholder,
+                    // e.g. "Auto") leaves it unset, rather than a checkbox gating a second dropdown.
+                    const selectOptions = plain && isLeafField(field) && field.optional !== false
+                        ? selectOptionsOf(field) : undefined;
+                    if (selectOptions) {
+                        return (
+                            <div key={fieldKey}>
+                                <PlainLabel>{field.metadata?.label || fieldKey}</PlainLabel>
+                                {field.metadata?.description && (
+                                    <PlainDescription style={{ paddingLeft: 0 }}>
+                                        {field.metadata.description}
+                                    </PlainDescription>
+                                )}
+                                <AssistMark fieldKey={annotationPath(annotationKey, fieldKey)} />
+                                <PlainSelect>
+                                    <Dropdown
+                                        id={`trigger-annotation-${annotationKey}-${fieldKey}`}
+                                        items={[
+                                            { value: UNSET_OPTION, content: field.placeholder || "Not set" },
+                                            ...selectOptions.map((option) => ({
+                                                value: option.value, content: option.label,
+                                            })),
+                                        ]}
+                                        value={included && field.value !== undefined && field.value !== ""
+                                            ? String(field.value) : UNSET_OPTION}
+                                        disabled={disabled || field.editable === false}
+                                        onValueChange={(value) => updateField(fieldKey, value === UNSET_OPTION
+                                            ? { ...field, enabled: false }
+                                            : { ...field, enabled: true, value })}
+                                    />
+                                </PlainSelect>
+                            </div>
+                        );
+                    }
                     return (
                         <div key={fieldKey}>
+                            <AssistMark fieldKey={annotationPath(annotationKey, fieldKey)} />
                             <CheckBoxGroup direction="vertical">
                                 <CheckBox
                                     label={field.metadata?.label || fieldKey}
                                     checked={included}
                                     disabled={disabled || field.editable === false}
                                     onChange={(checked) => toggleField(fieldKey, field, checked)}
-                                    sx={{ marginTop: 0, description: field.metadata?.description || "" }}
+                                    sx={plain
+                                        ? { marginTop: 0 }
+                                        : { marginTop: 0, description: field.metadata?.description || "" }}
                                 />
                             </CheckBoxGroup>
+                            {plain && field.metadata?.description && (
+                                <PlainDescription>{field.metadata.description}</PlainDescription>
+                            )}
                             {included && isLeafField(field) && (
                                 <NestedFields>
-                                    {renderLeaf(`${annotationKey}-${fieldKey}`, field,
+                                    {/* In plain mode the checkbox already carries the label and description. */}
+                                    {renderLeaf(`${annotationKey}-${fieldKey}`,
+                                        plain ? { ...field, metadata: { ...field.metadata, label: "", description: "" } }
+                                            : field,
                                         (value) => updateField(fieldKey, { ...field, value }))}
                                 </NestedFields>
                             )}
                             {included && !isLeafField(field) &&
-                                valueNodes
-                                    .filter(([, node]) => node.codedata?.type === CODEDATA_FIELD_VALUE_CHOICE)
-                                    .map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
+                                choicesOf(field).map(([valueKey, node]) => renderChoiceValue(fieldKey, field, valueKey, node))}
                         </div>
                     );
                 })}
-            </SectionContent>
+            </Content>
         </>
     );
 }

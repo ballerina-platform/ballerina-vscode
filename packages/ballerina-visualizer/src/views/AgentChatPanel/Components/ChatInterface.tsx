@@ -407,16 +407,6 @@ const AgentItemName = styled.span`
     min-width: 0;
 `;
 
-const AgentItemPath = styled.span`
-    color: var(--vscode-descriptionForeground);
-    font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 50%;
-    flex-shrink: 1;
-`;
-
 // ---------- WARNING POPUP ----------
 const ModalBackdrop = styled.div({
     position: 'fixed',
@@ -501,17 +491,6 @@ const ClearChatWarningPopup: React.FC<ClearChatWarningPopupProps> = ({ isOpen, o
         </Modal>
     );
 };
-
-/** A readable label for an agent (`ai-chat-agent` → `Ai Chat Agent`); not the core `toDisplayName`. */
-function toAgentLabel(name: string): string {
-    return name
-        .replace(/\\/g, '')
-        .replace(/[-_]/g, ' ')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-        .replace(/\b\w/g, c => c.toUpperCase())
-        .replace("Agent Chat/", "");
-}
 
 function toChatMessage(msg: ChatHistoryMessage): ChatMessage {
     return {
@@ -604,7 +583,8 @@ const ChatInterface: React.FC = () => {
         const checkTracingStatus = async () => {
             try {
                 const status = await rpcClient.getAgentChatRpcClient().getTracingStatus();
-                setIsTracingEnabled(status.enabled);
+                // Local trace details only exist for idetraceprovider, not Agent Manager.
+                setIsTracingEnabled(status.enabled && status.provider !== 'amp');
             } catch (error) {
                 console.error('Failed to get tracing status:', error);
                 setIsTracingEnabled(false);
@@ -629,7 +609,7 @@ const ChatInterface: React.FC = () => {
     // Listen for tracing status changes pushed from the extension (toggled from the diagram)
     useEffect(() => {
         rpcClient.getAgentChatRpcClient().onTracingStatusChanged((status) => {
-            setIsTracingEnabled(status.enabled);
+            setIsTracingEnabled(status.enabled && status.provider !== 'amp');
         });
     }, [rpcClient]);
 
@@ -1056,11 +1036,13 @@ const ChatInterface: React.FC = () => {
                             title="Switch agent"
                         >
                             <Icon
-                                name="bi-ai-agent"
+                                name="bi-globe"
                                 sx={{ width: 14, height: 14, flexShrink: 0 }}
-                                iconSx={{ fontSize: "14px", color: "var(--vscode-terminal-ansiBrightCyan)" }}
+                                iconSx={{ fontSize: "14px", color: "var(--vscode-foreground)" }}
                             />
-                            <AgentSelectorName>{toAgentLabel(activeAgentName)}</AgentSelectorName>
+                            <AgentSelectorName>
+                                {toDisplayPath(availableAgents.find((a) => a.name === activeAgentName)?.basePath ?? activeAgentName)}
+                            </AgentSelectorName>
                             <span className="codicon codicon-chevron-down" style={{ fontSize: 10, flexShrink: 0 }} />
                         </AgentSelectorButton>
                         {showAgentDropdown && (
@@ -1072,17 +1054,16 @@ const ChatInterface: React.FC = () => {
                                         onClick={() => handleSwitchAgent(agent.name)}
                                     >
                                         <Icon
-                                            name="bi-ai-agent"
+                                            name="bi-globe"
                                             sx={{ width: 14, height: 14, flexShrink: 0 }}
                                             iconSx={{
                                                 fontSize: "14px",
                                                 color: agent.name === activeAgentName
                                                     ? "var(--vscode-list-activeSelectionForeground)"
-                                                    : "var(--vscode-terminal-ansiBrightCyan)"
+                                                    : "var(--vscode-foreground)"
                                             }}
                                         />
-                                        <AgentItemName>{toAgentLabel(agent.name)}</AgentItemName>
-                                        <AgentItemPath>{toDisplayPath(agent.basePath)}</AgentItemPath>
+                                        <AgentItemName>{toDisplayPath(agent.basePath)}</AgentItemName>
                                     </AgentDropdownItem>
                                 ))}
                             </AgentDropdown>

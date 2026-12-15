@@ -18,6 +18,8 @@
 
 package io.ballerina.servicemodelgenerator.extension.core;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.ballerina.centralconnector.RemoteCentral;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
@@ -34,11 +36,15 @@ import io.ballerina.mcp.core.generator.OpenApiSpecParser;
 import io.ballerina.mcp.core.model.SpecInfo;
 import io.ballerina.modelgenerator.commons.ApprovalFunctionSync;
 import io.ballerina.modelgenerator.commons.CommonUtils;
+import io.ballerina.modelgenerator.commons.FormattedEdits;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.ModulePrefixContext;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.modelgenerator.commons.ServiceDeclaration;
+import io.ballerina.modelgenerator.commons.trigger.LibraryMetadataReader;
+import io.ballerina.modelgenerator.commons.trigger.models.ArtifactIcon;
+import io.ballerina.modelgenerator.commons.trigger.models.ArtifactInfo;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerKind;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerUISchemaModel;
 import io.ballerina.projects.Document;
@@ -49,6 +55,7 @@ import io.ballerina.projects.Package;
 import io.ballerina.projects.Project;
 import io.ballerina.servicemodelgenerator.extension.builder.FunctionBuilderRouter;
 import io.ballerina.servicemodelgenerator.extension.builder.ServiceBuilderRouter;
+import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentTriggerChannels;
 import io.ballerina.servicemodelgenerator.extension.connector.ConnectorUpgradeAdvisor;
 import io.ballerina.servicemodelgenerator.extension.connector.ConnectorVersionResolver;
 import io.ballerina.servicemodelgenerator.extension.connector.ModelResolutionException;
@@ -120,6 +127,7 @@ import io.ballerina.servicemodelgenerator.extension.util.ServiceClassUtil;
 import io.ballerina.servicemodelgenerator.extension.util.TriggerSearchUtil;
 import io.ballerina.servicemodelgenerator.extension.util.TypeCompletionGenerator;
 import io.ballerina.servicemodelgenerator.extension.util.Utils;
+import io.ballerina.servicemodelgenerator.extension.validation.GenerationRefusedException;
 import io.ballerina.servicemodelgenerator.extension.validation.OpenApiServiceTypeNameValidator;
 import io.ballerina.servicemodelgenerator.extension.validation.SaveTimeValidator;
 import io.ballerina.servicemodelgenerator.extension.validation.ValidationContext;
@@ -143,6 +151,7 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonSegment;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -181,6 +190,13 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
     // Built once: the registries are immutable, and `validateProperty` runs on a per-keystroke
     // debounce where rebuilding both catalogs per call is pure waste.
     private static final ValidationEngine LIVE_VALIDATION_ENGINE = ValidationEngine.withAllRules();
+    /**
+     * {@link #triggerIcon}'s bala lookups, keyed {@code org/package/module:version}, misses included: the trigger
+     * list asks for every row on every request. Expiring entries let a connector pulled or rebuilt since show
+     * its icon.
+     */
+    private static final Cache<String, Optional<ArtifactInfo.Resolved>> TRIGGER_ARTIFACT_INFO_CACHE =
+            Caffeine.newBuilder().maximumSize(512).expireAfterWrite(Duration.ofMinutes(1)).build();
 
     private final Map<String, TriggerProperty> triggerProperties;
     private LSClientLogger lsClientLogger;
@@ -263,6 +279,15 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
             return true;
         }
         return requestedAttachPoint.equals(Utils.getPath(serviceNode.absoluteResourcePath()));
+    }
+
+    private CommonSourceResponse sourceResponse(Map<String, List<TextEdit>> textEdits,
+                                                List<ValidationResult> validations, boolean formatted) {
+        Optional<Map<String, List<TextEdit>>> formattedEdits = formatted
+                ? FormattedEdits.foldByPathString(workspaceManager, textEdits)
+                : Optional.empty();
+        return new CommonSourceResponse(formattedEdits.orElse(textEdits), null, null, validations,
+                formattedEdits.isPresent() ? Boolean.TRUE : null);
     }
 
     /**
@@ -408,7 +433,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 PlatformDependencyEditUtil.addDriverDependenciesIfPresent(allEdits, project,
                         listener.getProperties());
 
-                return new CommonSourceResponse(allEdits);
+                return sourceResponse(allEdits, List.of(), request.formatted());
             } catch (Throwable e) {
                 return new CommonSourceResponse(e);
             }
@@ -543,7 +568,12 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                     .filter(triggerProperty -> filterTriggers(triggerProperty, request))
                     .map(this::getTriggerBasicInfoByName)
                     .flatMap(Optional::stream)
+                    .map(AgentTriggerChannels::withAgentKind)
                     .toList();
+            triggerBasicInfoList.stream()
+                    .filter(trigger -> !Utils.isDistributionModule(trigger.orgName(), trigger.packageName()))
+                    .forEach(trigger -> ConnectorVersionResolver.prefetchCentralLatest(trigger.orgName(),
+                            trigger.packageName()));
             return new TriggerListResponse(triggerBasicInfoList);
         });
     }
@@ -565,9 +595,13 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                     .collect(Collectors.toSet());
             String query = request == null ? null : request.query();
             List<TriggerBasicInfo> centralTriggers = TriggerSearchUtil.searchCentral(
-                    RemoteCentral.getInstance(), query, null, localKeys);
+                    RemoteCentral.getInstance(), query, null, localKeys).stream()
+                    .map(AgentTriggerChannels::withAgentKind)
+                    .toList();
             List<TriggerBasicInfo> localRepositoryTriggers = (request != null && request.includeLocalRepository())
-                    ? TriggerSearchUtil.searchLocalRepository(localKeys)
+                    ? TriggerSearchUtil.searchLocalRepository(localKeys).stream()
+                            .map(AgentTriggerChannels::withAgentKind)
+                            .toList()
                     : List.of();
             return new TriggerListResponse(centralTriggers, localRepositoryTriggers);
         });
@@ -649,7 +683,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 Map<String, List<TextEdit>> textEdits = FunctionBuilderRouter.addFunction(HTTP,
                         request.function(), request.filePath(), semanticModelOp.get(), document.get(), node,
                         this.workspaceManager);
-                return new CommonSourceResponse(textEdits);
+                return sourceResponse(textEdits, List.of(), request.formatted());
             } catch (Exception e) {
                 return new CommonSourceResponse(e);
             }
@@ -843,7 +877,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 Map<String, List<TextEdit>> textEdits = FunctionBuilderRouter.addFunction(moduleName,
                         request.function(), request.filePath(), semanticModelOp.get(), document.get(), node,
                         this.workspaceManager);
-                return new CommonSourceResponse(textEdits, validations);
+                return sourceResponse(textEdits, validations, request.formatted());
             } catch (Exception e) {
                 return new CommonSourceResponse(e);
             }
@@ -893,8 +927,8 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 Map<String, List<TextEdit>> textEdits = FunctionBuilderRouter.updateFunction(moduleName, function,
                         request.filePath(), document.get(), functionDefinitionNode, semanticModelOp.get(), project,
                         this.workspaceManager);
-                return new CommonSourceResponse(
-                        withApprovalFunctionEdits(textEdits, function, filePath, functionDefinitionNode), validations);
+                return sourceResponse(withApprovalFunctionEdits(textEdits, function, filePath, functionDefinitionNode),
+                        validations, request.formatted());
             } catch (Throwable e) {
                 return new CommonSourceResponse(e);
             }
@@ -983,7 +1017,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 Map<String, List<TextEdit>> textEdits = ServiceBuilderRouter.updateService(service,
                         semanticModel.get(), workspaceManager, filePath.toString(), document.get(),
                         (ServiceDeclarationNode) node);
-                return new CommonSourceResponse(textEdits, validations);
+                return sourceResponse(textEdits, validations, request.formatted());
             } catch (Throwable e) {
                 return new CommonSourceResponse(e);
             }
@@ -1141,7 +1175,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 PlatformDependencyEditUtil.addDriverDependenciesIfPresent(allEdits, project,
                         listener.getProperties());
 
-                return new CommonSourceResponse(allEdits);
+                return sourceResponse(allEdits, List.of(), request.formatted());
             } catch (Throwable e) {
                 return new CommonSourceResponse(e);
             }
@@ -1418,12 +1452,16 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 if (document.isEmpty() || semanticModel.isEmpty()) {
                     throw new IllegalStateException("Failed to load the document or semantic model");
                 }
-                ServiceModelRequest resolvedRequest = request.isLocalRepository() ? request
+                boolean unresolved = request.isLocalRepository()
+                        || AgentTriggerChannels.isPackageless(request.orgName(), request.moduleName());
+                ServiceModelRequest resolvedRequest = unresolved ? request
                         : request.withVersion(resolveInitModelVersion(project, request));
-                String existingVersion = request.isLocalRepository() ? null : resolvedRequest.version();
+                String existingVersion = unresolved ? null : resolvedRequest.version();
 
-                Utils.resolveModule(resolvedRequest.orgName(), resolvedRequest.pkgName(), resolvedRequest.moduleName(),
-                        resolvedRequest.version(), resolvedRequest.isLocalRepository(), lsClientLogger);
+                if (!unresolved) {
+                    Utils.resolveModule(resolvedRequest.orgName(), resolvedRequest.pkgName(),
+                            resolvedRequest.moduleName(), resolvedRequest.version(), false, lsClientLogger);
+                }
                 ServiceInitModel serviceInitModel = ServiceBuilderRouter.getServiceInitModel(resolvedRequest,
                         project, semanticModel.get(), document.get());
                 if (serviceInitModel == null && existingVersion != null) {
@@ -1472,7 +1510,7 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
             return request.version();
         }
         String minSupportedVersion = TriggerPropertiesRegistry.getInstance()
-                .forModule(request.orgName(), request.pkgName())
+                .forModule(request.orgName(), request.moduleName())
                 .map(TriggerProperty::minSupportedVersion)
                 .orElse(request.version());
         String resolvedVersion = ConnectorVersionResolver.resolveForNewDependency(request.orgName(),
@@ -1509,7 +1547,9 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                 Map<String, List<TextEdit>> textEdits = ServiceBuilderRouter.addServiceInitSource(
                         request.serviceInitModel(), semanticModel.get(), project, workspaceManager,
                         request.filePath(), document.get());
-                return new CommonSourceResponse(textEdits, validations);
+                return sourceResponse(textEdits, validations, request.formatted());
+            } catch (GenerationRefusedException e) {
+                return CommonSourceResponse.validationFailure(List.of(e.toValidationResult()));
             } catch (Throwable e) {
                 return new CommonSourceResponse(e);
             }
@@ -1617,9 +1657,11 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
     TriggerBasicInfo toTriggerBasicInfo(TriggerUISchemaModel model) {
         String protocol = getProtocol(model.moduleName());
         String label = model.displayName();
-        String icon = (model.icon() == null || model.icon().isBlank())
+        String iconUrl = (model.icon() == null || model.icon().isBlank())
                 ? CommonUtils.generateIcon(model.orgName(), model.packageName(), model.version())
                 : model.icon();
+        Object icon = triggerIcon(model.orgName(), model.packageName(), model.moduleName(), model.version(),
+                iconUrl);
         // TriggerUISchemaModel.id is a String catalog id and is inconsistently populated across real models
         // (null / numeric / a slug), so it can't be reused as TriggerBasicInfo's int id. Nothing
         // downstream looks a trigger up by this id (the frontend only uses it as a list key, and
@@ -1629,6 +1671,24 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
         return new TriggerBasicInfo(id, label, model.orgName(), model.packageName(), model.moduleName(),
                 model.version(), model.kind(), label, "", protocol, icon,
                 TriggerKind.effectiveOrNull(model.triggerKind(), model.kind()));
+    }
+
+    /**
+     * The icon a trigger card shows: the themed SVGs the connector ships in its own {@code trigger-ui-metadata}
+     * ({@code artifactInfo.icon}), with {@code iconUrl} as their fallback, when its {@code .bala} is available
+     * locally -- the same icon the artifact tree draws for its services. Otherwise the Central package icon URL,
+     * which does not exist for a version not yet published to Central (e.g. a connector built locally).
+     * Resolution is offline and reads only the bala's small metadata files, once a minute at most per module
+     * (see {@link #TRIGGER_ARTIFACT_INFO_CACHE}).
+     */
+    private static Object triggerIcon(String orgName, String packageName, String moduleName, String version,
+                                      String iconUrl) {
+        String key = orgName + "/" + packageName + "/" + moduleName + ":" + version;
+        return TRIGGER_ARTIFACT_INFO_CACHE.get(key, ignored -> LibraryMetadataReader.getInstance()
+                        .getArtifactInfo(new ModuleInfo(orgName, packageName, moduleName, version))
+                        .filter(artifactInfo -> artifactInfo.icon() != null))
+                .<Object>map(artifactInfo -> ArtifactIcon.from(iconUrl, null, artifactInfo))
+                .orElse(iconUrl);
     }
 
     /** The legacy sqlite-index lookup (seeded from {@code service_artifacts.json}), reached only when
@@ -1689,8 +1749,9 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
         String label = triggerProperty.triggerName() != null ? triggerProperty.triggerName() : triggerProperty.name();
         String protocol = getProtocol(triggerProperty.name());
         int id = triggerProperty.name().hashCode();
-        String icon = CommonUtils.generateIcon(triggerProperty.orgName(), triggerProperty.packageName(),
-                triggerProperty.version());
+        Object icon = triggerIcon(triggerProperty.orgName(), triggerProperty.packageName(), triggerProperty.name(),
+                triggerProperty.version(), CommonUtils.generateIcon(triggerProperty.orgName(),
+                        triggerProperty.packageName(), triggerProperty.version()));
         String documentation = triggerProperty.description() != null ? triggerProperty.description() : "";
         return new TriggerBasicInfo(id, label, triggerProperty.orgName(), triggerProperty.packageName(),
                 triggerProperty.name(), triggerProperty.version(), triggerProperty.kind(), label, documentation,

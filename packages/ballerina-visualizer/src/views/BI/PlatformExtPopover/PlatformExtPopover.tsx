@@ -105,7 +105,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
         rpcClient
             .getCommonRpcClient()
             .showInformationModal({
-                message: "Are you sure you want to sign out of your WSO2 Integration Platform account?",
+                message: "Are you sure you want to sign out of your Choreo Integration Platform account?",
                 items: ["Yes"],
             })
             .then((res) => {
@@ -167,7 +167,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
         const quickPickOptions: QuickPickItem[] = [
             {
                 label: "View in Console",
-                detail: "Open the integration in WSO2 Integration Platform Console",
+                detail: "Open the integration in Choreo Integration Platform Console",
             },
             { kind: -1, label: "Associated Integrations" },
             ...platformExtState?.integrations.map((item) => ({
@@ -326,7 +326,7 @@ export function PlatformExtPopover(props: DiagnosticsPopUpProps) {
                     ) : (
                         <PanelItem>
                             <PanelItemVal style={{ textAlign: "center" }}>
-                                <PanelItemVSCodeLink onClick={loginToDevant}>Login</PanelItemVSCodeLink> to your WSO2 Integration Platform account
+                                <PanelItemVSCodeLink onClick={loginToDevant}>Login</PanelItemVSCodeLink> to your Choreo Integration Platform account
                                 <br /> to manage your project in the cloud
                             </PanelItemVal>
                         </PanelItem>

@@ -17,8 +17,10 @@
  */
 
 import React, { useEffect, useState, useMemo } from "react";
+import { ComponentFormLoader } from "../../../../components/ComponentFormLoader";
 import styled from "@emotion/styled";
-import { FlowNode, LinePosition, ParentPopupData, EVENT_TYPE, MACHINE_VIEW } from "@wso2/ballerina-core";
+import { ConnectorIcon } from "@wso2/bi-diagram";
+import { AvailableNode, FlowNode, LinePosition, ParentPopupData, EVENT_TYPE, MACHINE_VIEW } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import { FormSkeleton } from "../../../../components/Skeletons";
@@ -26,13 +28,31 @@ import ConnectionConfigView from "../ConnectionConfigView";
 import { ConnectorConfigView } from "./ConnectorConfigView";
 import { EditConnectorForm } from "./EditConnectorForm";
 import { getFormProperties } from "../../../../utils/bi";
-import { ExpressionFormField } from "@wso2/ballerina-side-panel";
+import { ExpressionFormField, UnsavedChangesContext, useUnsavedChangesScope, AssistHeaderButton } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
-import { PopupOverlay, PopupContainer, PopupHeader as ConfigHeader, BackButton, HeaderTitleContainer as ConfigTitleContainer, PopupTitle, PopupSubtitle as ConfigSubtitle, CloseButton } from "../styles";
-import { ConnectionKind, ConnectionSelectionList, ConnectionCreator } from "../../../../components/ConnectionSelector";
+import { PopupOverlay, ConnectionPopupContainer, PopupHeader as ConfigHeader, BackButton, HeaderTitleContainer as ConfigTitleContainer, PopupTitle, PopupSubtitle as ConfigSubtitle, CloseButton } from "../styles";
+import { ConnectionKind, ConnectionSelectionList, ConnectionCreator, getConnectionKindDisplayName } from "../../../../components/ConnectionSelector";
 import { SidePanelView } from "../../FlowDiagram/PanelManager";
 import { getNodeTemplateForConnection } from "../../FlowDiagram/utils";
 import type { IntrospectCredentialsResponse } from "@wso2/ballerina-core";
+
+const EditPopupContainer = styled(ConnectionPopupContainer)`
+    max-width: 640px;
+    &:has([data-browser-beside="open"]) {
+        max-width: calc(640px + var(--data-browser-width) + 16px);
+    }
+`;
+
+const HeaderIcon = styled.div`
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background-color: ${ThemeColors.SURFACE_CONTAINER};
+`;
 
 const PersistContentLayout = styled.div`
     display: flex;
@@ -86,8 +106,11 @@ const ContentContainer = styled.div<{ hasFooterButton?: boolean }>`
     flex-direction: column;
     overflow: ${(props: { hasFooterButton?: boolean }) => props.hasFooterButton ? "hidden" : "auto"};
     padding: 24px;
-    padding-bottom: ${(props: { hasFooterButton?: boolean }) => props.hasFooterButton ? "0" : "24px"};
     min-height: 0;
+    /* The popup pads the form, as modal popups do, so the form and its Data Browser end on the same line. */
+    & .side-panel-body {
+        padding: 0 4px;
+    }
 `;
 
 // Navigation views for the popup
@@ -105,6 +128,7 @@ interface EditConnectionPopupProps {
 }
 
 export function EditConnectionPopup(props: EditConnectionPopupProps) {
+    const { scope: unsavedChangesScope, confirmDiscard } = useUnsavedChangesScope();
     const { connectionName, fileName, target, onClose } = props;
     const { rpcClient } = useRpcContext();
 
@@ -119,6 +143,7 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
     const [expandedGroupId, setExpandedGroupId] = useState<string | null>(null);
     const [selectedConnectionKind, setSelectedConnectionKind] = useState<ConnectionKind>();
     const [nodeFormTemplate, setNodeFormTemplate] = useState<FlowNode>();
+    const [selection, setSelection] = useState<{ node?: AvailableNode }>();
 
     // Connector credentials from introspectCredentials API (for persist connections)
     const [connectorCredentials, setConnectorCredentials] = useState<IntrospectCredentialsResponse["data"] | null>(null);
@@ -263,6 +288,7 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
     };
 
     const handleSelectNewConnection = async (nodeId: string, metadata?: any) => {
+        setSelection(metadata ?? {});
         try {
             const { flowNode, connectionKind } = await getNodeTemplateForConnection(
                 nodeId,
@@ -276,6 +302,8 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
             setCurrentView(PopupView.CONNECTION_CREATE);
         } catch (error) {
             console.error('Error getting node template for connection:', error);
+        } finally {
+            setSelection(undefined);
         }
     };
 
@@ -326,7 +354,11 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
         });
     };
 
-    const isAgent = connection?.codedata?.node === "TYPED_AGENT";
+    const nodeKind = connection?.codedata?.node;
+    const componentName = nodeKind === "TYPED_AGENT" ? "Agent"
+        : nodeKind === "KNOWLEDGE_BASE" ? "Knowledge Base"
+        : nodeKind === "DATA_LOADER" ? "Data Loader"
+        : getConnectionKindDisplayName(nodeKind as ConnectionKind);
 
     const getViewTitle = () => {
         switch (currentView) {
@@ -337,7 +369,7 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
             case PopupView.EDIT_CONNECTOR:
                 return "Edit Database Connector";
             default:
-                return isAgent ? "Edit Agent" : "Edit Connection";
+                return `Edit ${componentName}`;
         }
     };
 
@@ -350,13 +382,16 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
             case PopupView.EDIT_CONNECTOR:
                 return "Update your database connector credentials and selected tables";
             default:
-                return isAgent ? "Update agent details" : "Update connection details";
+                return `Update ${componentName.toLowerCase()} details`;
         }
     };
 
     const renderCurrentView = () => {
         switch (currentView) {
             case PopupView.CONNECTION_SELECT:
+                if (selection) {
+                    return <ComponentFormLoader node={selection.node} />;
+                }
                 return (
                     <ConnectionSelectionList
                         connectionKind={selectedConnectionKind}
@@ -424,15 +459,9 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
                     </PersistContentLayout>
                 ) : (
                     <>
-                        <ConnectionDetailsSection>
-                            <ConnectionDetailsTitle variant="h3">{isAgent ? "Agent Details" : "Connection Details"}</ConnectionDetailsTitle>
-                            <ConnectionDetailsSubtitle variant="body2">
-                                {isAgent ? "Configure your agent settings" : "Configure your connection settings"}
-                            </ConnectionDetailsSubtitle>
-                        </ConnectionDetailsSection>
                         {selectedNode && (
                             <ConnectionConfigView
-                                submitText={isSaving ? "Updating..." : (isAgent ? "Update Agent" : "Update Connection")}
+                                submitText={isSaving ? "Updating..." : `Update ${componentName}`}
                                 fileName={filePath}
                                 selectedNode={selectedNode}
                                 onSubmit={handleOnFormSubmit}
@@ -465,20 +494,26 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
     }
 
     return (
-        <>
+        <UnsavedChangesContext.Provider value={unsavedChangesScope}>
             <PopupOverlay sx={{ background: `${ThemeColors.SURFACE_CONTAINER}`, opacity: `0.5` }} />
-            <PopupContainer>
+            <EditPopupContainer>
                 <ConfigHeader>
-                    <BackButton appearance="icon" onClick={handleBack}>
+                    <BackButton appearance="icon" onClick={() => confirmDiscard(handleBack)}>
                         <Codicon name="chevron-left" />
                     </BackButton>
+                    {currentView === PopupView.CONNECTION_CONFIG && connection?.metadata?.icon && (
+                        <HeaderIcon>
+                            <ConnectorIcon url={connection.metadata.icon} style={{ width: 24, height: 24, objectFit: "contain" }} />
+                        </HeaderIcon>
+                    )}
                     <ConfigTitleContainer>
                         <PopupTitle variant="h2">{getViewTitle()}</PopupTitle>
                         <ConfigSubtitle variant="body2">
                             {getViewSubtitle()}
                         </ConfigSubtitle>
                     </ConfigTitleContainer>
-                    <CloseButton appearance="icon" onClick={handleClosePopup}>
+                    <AssistHeaderButton />
+                    <CloseButton appearance="icon" onClick={() => confirmDiscard(handleClosePopup)}>
                         <Codicon name="close" />
                     </CloseButton>
                 </ConfigHeader>
@@ -492,8 +527,8 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
                         {renderCurrentView()}
                     </ContentContainer>
                 )}
-            </PopupContainer>
-        </>
+            </EditPopupContainer>
+        </UnsavedChangesContext.Provider>
     );
 }
 

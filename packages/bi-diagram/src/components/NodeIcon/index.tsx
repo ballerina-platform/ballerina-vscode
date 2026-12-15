@@ -36,7 +36,7 @@ import {
     VarIcon,
 } from "../../resources";
 import { NodeKind } from "../../utils/types";
-import { Icon } from "@wso2/ui-toolkit";
+import { Icon, ThemeColors } from "@wso2/ui-toolkit";
 import { isHighContrastTheme as isHighContrastThemeShared } from "@wso2/ballerina-core";
 
 // VSCode chart colors - guaranteed to be available in all webviews
@@ -123,7 +123,6 @@ const NODE_COLOR_GROUPS = {
         "AGENT_RUN",
         "AGENT",
         "AGENTS",
-        "DURABLE_AGENT_RUN",
         "NP_FUNCTION",
         "NP_FUNCTION_CALL",
         "MODEL_PROVIDER",
@@ -151,6 +150,7 @@ const NODE_COLOR_GROUPS = {
         "WAIT_DATA",
         // A sleep is the other thing a workflow suspends on, so it shares the data event's colour.
         "SLEEP",
+        "A2A_TASK_STORE",
     ],
     
     // Comments, concurrency and transactions - magenta variants
@@ -169,8 +169,8 @@ const NODE_COLOR_GROUPS = {
 
     // Reading back what a durable agent produced - orange. The send and the read are the two halves
     // of one turn, so they are deliberately not the same colour: green hands work over, orange
-    // collects the answer.
-    ORANGE_GROUP: ["DURABLE_AGENT_RESULT", "DURABLE_AGENT_DATA_RESULT"],
+    // collects the answer. An A2A executor's task updates report on its task the same way.
+    ORANGE_GROUP: ["DURABLE_AGENT_RESULT", "DURABLE_AGENT_DATA_RESULT", "A2A_TASK_UPDATE"],
 };
 
 // Workflow accessor/utility functions (`workflow:currentTime`, `workflow:sleep`, ...) all currently
@@ -247,6 +247,10 @@ export const getNodeChartColor = (nodeType: NodeKind, symbol?: string): string =
         }
     }
 
+    if (nodeType === "DURABLE_AGENT_RUN") {
+        return CHART_COLORS.BRIGHT_BLUE;
+    }
+
     // Control flow group - blue variants
     if (NODE_COLOR_GROUPS.BLUE_GROUP.includes(nodeType)) {
         return dark ? CHART_COLORS.BRIGHT_BLUE : CHART_COLORS.BLUE;
@@ -296,26 +300,106 @@ export const getNodeChartColor = (nodeType: NodeKind, symbol?: string): string =
 export const isHighContrastTheme = isHighContrastThemeShared;
 
 // Get AI-specific color
+const BadgedIcon = styled.span<{ size: number }>`
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    width: ${(props) => props.size}px;
+    height: ${(props) => props.size}px;
+`;
+
+const CornerBadge = styled.span<{ right: number; bottom: number }>`
+    position: absolute;
+    right: ${(props) => -props.right}px;
+    bottom: ${(props) => -props.bottom}px;
+    display: flex;
+    line-height: 0;
+    color: ${ThemeColors.ON_SURFACE_VARIANT};
+    opacity: 0.8;
+`;
+
 // The agent glyph with a small workflow badge on its bottom-right corner, so a durable agent
 // reads apart from an AI agent wherever the two can appear side by side.
-export function DurableAgentIcon({ size, color }: { size: number; color?: string }): React.ReactElement {
-    const badge = Math.max(10, Math.round(size / 2));
+export function DurableAgentIcon(props: { size?: number; color?: string }) {
+    const { size = 24, color } = props;
+    const badge = Math.round(size * 0.46);
     return (
-        <span style={{ position: "relative", display: "inline-flex", width: size, height: size, flexShrink: 0 }}>
-            <Icon name="bi-ai-agent" sx={{ fontSize: size, width: size, height: size, color }} />
-            <Icon
-                name="bi-workflow"
-                sx={{
-                    fontSize: badge,
-                    width: badge,
-                    height: badge,
-                    color,
-                    position: "absolute",
-                    right: -Math.round(badge / 4),
-                    bottom: -Math.round(badge / 6),
-                }}
+        <BadgedIcon size={size}>
+            <NodeIcon type="DURABLE_AGENT_RUN" size={size} color={color} />
+            <CornerBadge right={Math.round(size / 3)} bottom={Math.round(size / 6)}>
+                <Icon name="bi-flowchart" sx={{ fontSize: badge, width: badge, height: badge, display: "flex", alignItems: "center", justifyContent: "center" }} />
+            </CornerBadge>
+        </BadgedIcon>
+    );
+}
+
+// The Agent2Agent protocol's mark, drawn as strokes so that a small copy can be thinner: below 40px the strokes
+// and dots are 60% of full weight, which keeps the mark an outline at node-icon size.
+export function A2aIcon(props: { size?: number; color?: string }) {
+    const { size = 24, color } = props;
+    const weight = size >= 40 ? 1 : 0.6;
+    const bar = (x1: number, x2: number, y: number) => (
+        <line x1={x1} y1={y} x2={x2} y2={y} stroke="currentColor" strokeWidth={52 * weight} strokeLinecap="round" />
+    );
+    return (
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width={size}
+            height={size}
+            viewBox="20 26 820 820"
+            fill="none"
+            role="img"
+            aria-label="A2A"
+            style={{ color: color ?? "currentColor", flexShrink: 0 }}
+        >
+            {[154, 316, 544, 706].map((cx) => (
+                <circle key={cx} cx={cx} cy="307" r={27 * weight} fill="currentColor" />
+            ))}
+            <path
+                d="M336.5 191.003H162C97.6588 191.003 45.5 243.162 45.5 307.503C45.5 371.844 97.6442 424.003 161.985 424.003C206.551 424.003 256.288 424.003 296.5 424.003C487.5 424.003 374 191.005 569 191.001C613.886 191 658.966 191 698.025 191C762.366 191.001 814.5 243.16 814.5 307.501C814.5 371.843 762.34 424.003 697.998 424.003H523.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={48 * weight}
+                strokeLinecap="round"
             />
-        </span>
+            {bar(148, 256, 536)}
+            {bar(360, 712, 536)}
+            {bar(100, 444, 654)}
+            <circle cx="548" cy="654" r={26 * weight} fill="currentColor" />
+            {bar(652, 760, 654)}
+        </svg>
+    );
+}
+
+/**
+ * The A2A protocol's logo: "A", "2", "A" in three discs on a ring, marking an agent reached over A2A (the
+ * `ai:A2aToolKit` tool, and its choice in Use Agent). Drawn in `color`, with the letters cut out in `letterColor`.
+ */
+export function A2aLogoIcon(props: { size?: number; color?: string; letterColor?: string }) {
+    const { size = 24, color, letterColor = "var(--vscode-editor-background)" } = props;
+    const disc = (cx: number, cy: number, r: number, text: string) => (
+        <g>
+            <circle cx={cx} cy={cy} r={r} fill="currentColor" />
+            <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontFamily="Arial, sans-serif"
+                fontSize={r * 1.3} fontWeight={600} fill={letterColor}>{text}</text>
+        </g>
+    );
+    return (
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            role="img"
+            aria-label="A2A agent"
+            style={{ color: color ?? "currentColor", flexShrink: 0, display: "block" }}
+        >
+            {/* Symmetric about the centre (12, 12), so the mark sits centred in the 24 x 24 box */}
+            <circle cx="12" cy="12" r="7.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            {disc(6.4, 6.4, 4.9, "A")}
+            {disc(12, 12, 3.7, "2")}
+            {disc(17.6, 17.6, 4.9, "A")}
+        </svg>
     );
 }
 
@@ -383,9 +467,9 @@ const NODE_ICONS: Record<NodeKind, React.FC<{ size: number; color: string; isDBC
     HUMAN_TASK: ({ size, color }) => <Icon name="bi-user" sx={{ fontSize: size, width: size, height: size, color }} />,
     // Agent driver verbs mirror the workflow data-event icons: send for sendData, import
     // (receive) for the result readers, and the agent glyph for starting an agent.
-    DURABLE_AGENT_RUN: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
-    DURABLE_AGENT_START: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
-    DURABLE_AGENT_RUN_WITH_ID: ({ size, color }) => <DurableAgentIcon size={size} color={color} />,
+    DURABLE_AGENT_RUN: ({ size, color }) => <Icon name="bi-ai-agent" sx={{ fontSize: size, width: size, height: size, color }} />,
+    DURABLE_AGENT_START: ({ size, color }) => <Icon name="bi-ai-agent" sx={{ fontSize: size, width: size, height: size, color }} />,
+    DURABLE_AGENT_RUN_WITH_ID: ({ size, color }) => <Icon name="bi-ai-agent" sx={{ fontSize: size, width: size, height: size, color }} />,
     DURABLE_AGENT_UPDATE: ({ size, color }) => <Icon name="bi-send" sx={{ fontSize: size, width: size, height: size, color }} />,
     DURABLE_AGENT_RESULT: ({ size, color }) => <Icon name="bi-flowchart" sx={{ fontSize: size, width: size, height: size, color }} />,
     DURABLE_AGENT_DATA_RESULT: ({ size, color }) => <Icon name="bi-import" sx={{ fontSize: size, width: size, height: size, color }} />,
@@ -407,6 +491,9 @@ const NODE_ICONS: Record<NodeKind, React.FC<{ size: number; color: string; isDBC
     KNOWLEDGE_BASE: ({ size, color }) => <Icon name="bi-db-kb" sx={{ fontSize: size, width: size, height: size, color }} />,
     KNOWLEDGE_BASES: ({ size, color }) => <Icon name="bi-db-kb" sx={{ fontSize: size, width: size, height: size, color }} />,
     KNOWLEDGE_BASE_CALL: ({ size, color }) => <CallIcon />,
+    A2A_HANDLER_CALL: ({ size, color }) => <A2aIcon size={size} color={color} />,
+    A2A_TASK_STORE: ({ size, color }) => <Icon name="bi-db" sx={{ fontSize: size, width: size, height: size, color }} />,
+    A2A_TASK_UPDATE: ({ size, color }) => <Icon name="bi-timeline" sx={{ fontSize: size, width: size, height: size, color }} />,
     VECTOR_STORE: ({ size, color }) => <Icon name="bi-db" sx={{ fontSize: size, width: size, height: size, color }} />,
     VECTOR_STORES: ({ size, color }) => <Icon name="bi-db" sx={{ fontSize: size, width: size, height: size, color }} />,
     EMBEDDING_PROVIDER: ({ size, color }) => <Icon name="bi-doc" sx={{ fontSize: size, width: size, height: size, color }} />,

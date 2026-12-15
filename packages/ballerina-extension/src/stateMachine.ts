@@ -48,7 +48,7 @@ import { extension } from './BalExtensionContext';
 import { AIStateMachine, openAIPanelWithPrompt } from './views/ai-panel/aiMachine';
 import { chatStateStorage } from './views/ai-panel/chatStateStorage';
 import { StateMachinePopup } from './stateMachinePopup';
-import { checkIsBallerinaPackage, checkIsBI, fetchScope, getOrgPackageName, UndoRedoManager, getProjectTomlValues, getOrgAndPackageName, checkIsBallerinaWorkspace, isInWI, isInDevant, quoteShellPath } from './utils';
+import { checkIsBallerinaPackage, checkIsBI, fetchScope, getOrgPackageName, UndoRedoManager, getProjectTomlValues, getOrgAndPackageName, checkIsBallerinaWorkspace, isInWI, isInDevant, getProductMode, ProductMode, quoteShellPath } from './utils';
 import { activateDevantFeatures } from './features/devant/activator';
 import { buildProjectsStructure } from './utils/project-artifacts';
 import { runCommandWithOutput } from './utils/runCommand';
@@ -75,6 +75,7 @@ interface MachineContext extends VisualizerLocation {
     dependenciesResolved?: boolean;
     connectorUpgradesCheckedPaths?: Set<string>;
     isInDevant: boolean;
+    productMode: ProductMode;
     isViewUpdateTransition?: boolean;
 }
 
@@ -100,7 +101,8 @@ const stateMachine = createMachine<MachineContext>(
             view: MACHINE_VIEW.PackageOverview,
             dependenciesResolved: false,
             connectorUpgradesCheckedPaths: new Set(),
-            isInDevant: isInDevant()
+            isInDevant: isInDevant(),
+            productMode: getProductMode()
         },
         on: {
             RESET_TO_EXTENSION_READY: {
@@ -111,12 +113,12 @@ const stateMachine = createMachine<MachineContext>(
                     assign({
                         projectStructure: (context, event) => event.payload,
                     }),
-                    () => {
+                    (context, event) => {
                         // Use queueMicrotask to ensure context is updated before command execution
                         queueMicrotask(() => {
                             refreshProjectExplorer();
-                            // Check if the current view is Service desginer and if so don't notify the webview
-                            if (StateMachine.context().view !== MACHINE_VIEW.ServiceDesigner && StateMachine.context().view !== MACHINE_VIEW.BIDiagram) {
+                            // Service designer and diagram views refresh after their own edits; anything else is announced
+                            if (event.notifyAnyView || (StateMachine.context().view !== MACHINE_VIEW.ServiceDesigner && StateMachine.context().view !== MACHINE_VIEW.BIDiagram)) {
                                 notifyCurrentWebview();
                             }
                         });
@@ -208,6 +210,21 @@ const stateMachine = createMachine<MachineContext>(
                         artifactType: (context, event) => event.viewLocation.artifactType ? event.viewLocation.artifactType : context.artifactType,
                         addType: (context, event) => event.viewLocation?.addType !== undefined ? event.viewLocation.addType : context?.addType,
                     }),
+                    // updateView re-reads the history entry, so a stale position there would move the view back.
+                    (context) => {
+                        const lastView = getLastHistory();
+                        if (lastView?.location?.position) {
+                            history.updateCurrentEntry({
+                                ...lastView,
+                                location: {
+                                    ...lastView.location,
+                                    documentUri: context.documentUri,
+                                    position: context.position,
+                                    identifier: context.identifier,
+                                }
+                            });
+                        }
+                    },
                     (context, event) => notifyTreeView(
                         context.projectPath,
                         event.viewLocation.documentUri || context.documentUri,
@@ -1069,8 +1086,11 @@ export const StateMachine = {
         const state = stateService.getSnapshot().value;
         return typeof state === 'object' && 'viewActive' in state && state.viewActive === "viewReady";
     },
+    productMode: () => { return stateService.getSnapshot().context.productMode; },
     sendEvent: (eventType: EVENT_TYPE) => { stateService.send({ type: eventType }); },
-    updateProjectStructure: (payload: ProjectStructureResponse) => { stateService.send({ type: "UPDATE_PROJECT_STRUCTURE", payload }); },
+    updateProjectStructure: (payload: ProjectStructureResponse, notifyAnyView?: boolean) => {
+        stateService.send({ type: "UPDATE_PROJECT_STRUCTURE", payload, notifyAnyView });
+    },
     updateProjectRootAndInfo: (projectPath: string, projectInfo: ProjectInfo): Promise<void> => {
         return new Promise<void>((resolve) => {
             pendingProjectRootUpdateResolvers.push(resolve);

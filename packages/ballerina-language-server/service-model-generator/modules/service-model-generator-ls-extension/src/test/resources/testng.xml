@@ -44,6 +44,7 @@ under the License.
             <class name="io.ballerina.servicemodelgenerator.extension.GetTypeListTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.GetFunctionModelFromSourceTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.GetServiceInitModelTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.ServiceModelRequestTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.ServiceModelResolutionErrorTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.AddServiceAndListenerTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.UpdateListenerTest"/>
@@ -51,6 +52,11 @@ under the License.
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerModelReaderTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.ConnectorVersionResolverTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerSourceGenerationTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.builder.service.AgentTriggerGenerationTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.builder.service.agent.A2aChannelTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.builder.service.agent.ScheduleChannelTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.builder.service.agent.AutomationChannelTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.builder.service.AgentRunShapeTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerModelSynthesizerTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerModelReaderSchemaDrivenTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerUIMetadataGenerationTest"/>
@@ -75,6 +81,8 @@ under the License.
             <class name="io.ballerina.servicemodelgenerator.extension.util.AiSourceUtilsTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.builder.function.AiFunctionBuilderTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerSourceMergerTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.connector.PinnedResourcePathTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.connector.RestyledListenerParamTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.TriggerFunctionExpansionTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.builder.service.ListenerChoiceSelectionTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.builder.service.AiChatServiceSourceTest"/>
@@ -82,6 +90,8 @@ under the License.
             <class name="io.ballerina.servicemodelgenerator.extension.core.McpOpenApiServiceGeneratorTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.core.McpOpenApiServiceGeneratorFixtureTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.core.TriggerBasicInfoDescriptionTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.core.TriggerPropertyPackageNameTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.core.AgentManagerTriggerPropertyTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.ExistingListenerResolverTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.util.TriggerSearchUtilTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.connector.LocalDependencyEditUtilTest"/>
@@ -90,6 +100,7 @@ under the License.
             <class name="io.ballerina.servicemodelgenerator.extension.connector.ModelResolutionErrorTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.core.OpenApiServiceTypeNameCollisionTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.util.StringLiteralPropertyTest"/>
+            <class name="io.ballerina.servicemodelgenerator.extension.util.FormTextLineBreakTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.validation.LsRuleValidatorsTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.validation.OpenApiServiceTypeNameValidatorTest"/>
             <class name="io.ballerina.servicemodelgenerator.extension.validation.ValidationResultSerializationTest"/>

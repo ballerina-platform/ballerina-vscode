@@ -39,7 +39,6 @@ export const CODEDATA_PAYLOAD_TYPE_INCLUDED_RECORD = "PAYLOAD_TYPE_INCLUDED_RECO
 export const CODEDATA_PAYLOAD_MODIFIER = "PAYLOAD_MODIFIER";
 export const CODEDATA_METADATA_FLAG = "METADATA_FLAG";
 export const CODEDATA_COMPLEX_ANNOTATION = "COMPLEX_FUNCTION_ANNOTATION";
-export const CODEDATA_FIELD_VALUE_CHOICE = "FIELD_VALUE_CHOICE";
 // A connector-synthesized handler annotation with no granular per-field authoring -- a single
 // RECORD_MAP_EXPRESSION the user edits as one expression, unlike CODEDATA_COMPLEX_ANNOTATION's
 // MAPPING_FIELD tree. Rendered by the same AnnotationConfigSection, just as one expression field.
@@ -48,6 +47,21 @@ export const CODEDATA_ANNOTATION_ATTACHMENT = "ANNOTATION_ATTACHMENT";
 /** The group id linking a handler's format variants (falls back to its display label). */
 export function handlerGroupId(fn: FunctionModel): string | undefined {
     return fn.group ?? fn.metadata?.label;
+}
+
+/**
+ * Whether the handler form shows the variant selector (e.g. CSV/JSON/XML of an FTP file handler). Add mode keeps
+ * the seeded model's own variant. Edit mode shows the handler's fixed variant only when its group really has
+ * variants: a repeatable handler without any (an MCP tool) stays addable in the catalog, which alone must not
+ * conjure a selector.
+ */
+export function showsVariantSelector(isNew: boolean, fn: FunctionModel | null | undefined,
+                                     addableVariants: FunctionModel[]): boolean {
+    if (isNew) {
+        return !!fn?.variantLabel;
+    }
+    return addableVariants.length > 0
+        && (!!fn?.variantLabel || addableVariants.some((variant) => !!variant.variantLabel));
 }
 
 /** True when the service's functions carry the schema-driven handler-catalog markers. */

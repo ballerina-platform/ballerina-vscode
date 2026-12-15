@@ -62,6 +62,7 @@ export default function createTests() {
             await webview.getByText('Start', { exact: true }).first().waitFor({ state: 'visible', timeout: 60000 });
             await new ProjectExplorer(page.page).goToOverview();
             webview = await getWebview();
+            await webview.getByRole('button', { name: /^Workflow Management/ }).click({ timeout: 120000 });
             const section = webview.getByTestId('workflow-section');
             await section.waitFor({ state: 'visible', timeout: 120000 });
 
@@ -88,6 +89,7 @@ export default function createTests() {
             logStep('Back on the overview the section is still there and still in-memory');
             await new ProjectExplorer(page.page).goToOverview();
             webview = await getWebview();
+            await webview.getByRole('button', { name: /^Workflow Management/ }).click({ timeout: 120000 });
             await expect(webview.getByTestId('workflow-section').getByText('Using the in-memory runtime (testing only).')).toBeVisible({ timeout: 120000 });
         });
     });

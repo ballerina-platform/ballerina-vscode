@@ -23,6 +23,10 @@ import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.ModuleSymbol;
 import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.flowmodelgenerator.core.DiagnosticHandler;
+import io.ballerina.flowmodelgenerator.core.model.node.A2aHandlerCallBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.A2aTaskStoreBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.A2aTaskUpdateBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.A2aToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityCallBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.ActivityCreationBuilder;
@@ -179,6 +183,9 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.NP_FUNCTION_CALL, NPFunctionCall::new);
         put(NodeKind.NP_FUNCTION_DEFINITION, NPFunctionDefinitionBuilder::new);
         put(NodeKind.METHOD_CALL, MethodCall::new);
+        put(NodeKind.A2A_TASK_UPDATE, A2aTaskUpdateBuilder::new);
+        put(NodeKind.A2A_TASK_STORE, A2aTaskStoreBuilder::new);
+        put(NodeKind.A2A_HANDLER_CALL, A2aHandlerCallBuilder::new);
         put(NodeKind.FOREACH, ForeachBuilder::new);
         put(NodeKind.DATA_MAPPER, DataMapperBuilder::new);
         put(NodeKind.DATA_MAPPER_DEFINITION, DataMapperDefinitionBuilder::new);
@@ -211,6 +218,7 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.DATA_LOADER, DataLoaderBuilder::new);
         put(NodeKind.CHUNKER, ChunkerBuilder::new);
         put(NodeKind.MCP_TOOL_KIT, McpToolKitBuilder::new);
+        put(NodeKind.A2A_TOOL_KIT, A2aToolKitBuilder::new);
         put(NodeKind.AGENT_ID_AUTH_CONFIG, AgentIdAuthConfigBuilder::new);
         put(NodeKind.WORKFLOW, WorkflowBuilder::new);
         put(NodeKind.ACTIVITY, ActivityBuilder::new);

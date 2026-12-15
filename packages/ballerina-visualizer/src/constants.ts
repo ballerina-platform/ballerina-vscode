@@ -35,7 +35,7 @@ export enum TypeHelperContext {
     HTTP_STATUS_CODE = 'HTTP_STATUS_CODE',
 }
 
-export const WSO2_MODEL_PROVIDER = "Default Model Provider (WSO2)";
+export const WSO2_MODEL_PROVIDER = "Default Model Provider (Choreo)";
 
 export const PROVIDER_NAME_MAP: Record<string, string> = {
     "ai.anthropic": "Anthropic Model Provider",
@@ -51,11 +51,13 @@ export const RESOURCE_ACTION_CALL = "RESOURCE_ACTION_CALL";
 export const REMOTE_ACTION_CALL = "REMOTE_ACTION_CALL";
 export const FUNCTION_CALL = "FUNCTION_CALL";
 export const METHOD_CALL = "METHOD_CALL";
+export const KNOWLEDGE_BASE_CALL = "KNOWLEDGE_BASE_CALL";
 export const NEW_CONNECTION = "NEW_CONNECTION";
+export const WSO2_CLOUD_KNOWLEDGE_BASE_PACKAGE = "ai.wso2.integration";
 
 export const LOADING_MESSAGE = "Loading...";
 export const FORM_LOADING_MESSAGE = "Loading form...";
 export const AI_COMPONENT_PROGRESS_MESSAGE_TIMEOUT = 3000; // Timeout (ms) before showing the 'fetching from Central' progress message
-export const AI_COMPONENT_PROGRESS_MESSAGE = "Fetching resources from Ballerina Central. This may take a few moments...";
+export const AI_COMPONENT_PROGRESS_MESSAGE = "Loading available options. This may take a few moments...";
 
 export const CONNECTIONS_FILE = "connections.bal";

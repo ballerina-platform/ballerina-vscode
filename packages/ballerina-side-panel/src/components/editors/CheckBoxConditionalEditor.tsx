@@ -22,7 +22,7 @@ import { indentedFieldStyles } from "../Form/styles";
 import { CheckBoxGroup, FormCheckBox } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { FieldFactory } from "./FieldFactory";
-import { useFormContext } from "../../context";
+import { untouched, useFormContext } from "../../context";
 import { getPrimaryInputType, PropertyModel } from "@wso2/ballerina-core";
 
 // align-items: start is deliberate. Grid's default (stretch) combined with height:100% controls
@@ -31,7 +31,7 @@ import { getPrimaryInputType, PropertyModel } from "@wso2/ballerina-core";
 // sub-field at its natural height, matching how fields render inside the normal flex form rows.
 const Form = styled.div`
     display: grid;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
     align-items: start;
 `;
@@ -41,7 +41,7 @@ const Form = styled.div`
 // fixed-value input that belongs to the checkbox above it.
 const FormSection = styled.div`
     display: grid;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
     align-items: start;
     ${indentedFieldStyles}
@@ -100,7 +100,7 @@ export function CheckBoxConditionalEditor(props: CheckBoxConditionalEditorProps)
     useEffect(() => {
         if (checkedStateFields.length > 0) {
             Object.entries(checkedStateFields).forEach(([_, propValue]) => {
-                if (propValue.value !== undefined) {
+                if (propValue.value !== undefined && untouched(form, propValue.key)) {
                     setValue(propValue.key, propValue.value);
                 }
             });
@@ -111,7 +111,7 @@ export function CheckBoxConditionalEditor(props: CheckBoxConditionalEditorProps)
     useEffect(() => {
         if (uncheckedStateFields.length > 0) {
             Object.entries(uncheckedStateFields).forEach(([_, propValue]) => {
-                if (propValue.value !== undefined) {
+                if (propValue.value !== undefined && untouched(form, propValue.key)) {
                     setValue(propValue.key, propValue.value);
                 }
             }

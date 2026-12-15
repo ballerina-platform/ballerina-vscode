@@ -31,6 +31,7 @@ import { parse, stringify } from "@iarna/toml";
 import { getProjectHandle, getStoredICPSecret } from "../../features/icp/setup";
 import { ensureICPServerRunning, isICPServerRunning, getICPUrl } from "../../features/icp";
 import { isICPSupported } from "../../utils/config";
+import { detectEol, EolSequence, restoreEol } from "../../features/ai/utils/eol-utils";
 import { addICPBuildOptions, removeICPBuildOptions } from "./build-options";
 import {
     ballerinaTomlPathOf,
@@ -107,11 +108,14 @@ function updateBallerinaToml(projectPath: string, edit: (content: string) => str
 async function addICPConfigToml(projectPath: string): Promise<void> {
     const configPath = configTomlPathOf(projectPath);
     let config: Record<string, any> = {};
+    let eol: EolSequence = '\n';
 
     // A Config.toml that does not parse is left alone: writing over it would drop the user's
     // own configuration.
     if (fs.existsSync(configPath)) {
-        config = parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, any>;
+        const content = fs.readFileSync(configPath, 'utf-8');
+        eol = detectEol(content);
+        config = parse(content) as Record<string, any>;
     }
 
     // Build nested structure for [wso2.icp.runtime.bridge]
@@ -132,7 +136,7 @@ async function addICPConfigToml(projectPath: string): Promise<void> {
         ...(storedSecret ? { secret: storedSecret } : {}),
     };
 
-    fs.writeFileSync(configPath, stringify(config), 'utf-8');
+    fs.writeFileSync(configPath, restoreEol(stringify(config), eol), 'utf-8');
 }
 
 function removeICPConfigToml(projectPath: string): void {
@@ -144,7 +148,8 @@ function removeICPConfigToml(projectPath: string): void {
 
     // Throws on a Config.toml that does not parse, so disableICP reports it rather than
     // reporting success with the bridge settings still in place.
-    const config = parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, any>;
+    const content = fs.readFileSync(configPath, 'utf-8');
+    const config = parse(content) as Record<string, any>;
     if (!config.wso2?.icp?.runtime?.bridge) {
         return;
     }
@@ -155,7 +160,7 @@ function removeICPConfigToml(projectPath: string): void {
     if (Object.keys(config.wso2.icp).length === 0) { delete config.wso2.icp; }
     if (Object.keys(config.wso2).length === 0) { delete config.wso2; }
 
-    fs.writeFileSync(configPath, stringify(config), 'utf-8');
+    fs.writeFileSync(configPath, restoreEol(stringify(config), detectEol(content)), 'utf-8');
 }
 
 export class ICPServiceRpcManager implements ICPServiceAPI {

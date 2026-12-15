@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { AgentUsage } from "@wso2/ballerina-core";
 import { FlowNode, ToolData } from "../utils/types";
 
 /** Editing capabilities exposed by a host that renders an agent node. */
@@ -25,18 +26,24 @@ export interface AgentNodeActions {
     onAddMcpServer?: (node: FlowNode) => void;
     onSelectTool?: (tool: ToolData, node: FlowNode) => void;
     onSelectMcpToolkit?: (tool: ToolData, node: FlowNode) => void;
+    onSelectA2aToolkit?: (tool: ToolData, node: FlowNode) => void;
     onDeleteTool?: (tool: ToolData, node: FlowNode) => void;
     goToTool?: (tool: ToolData, node: FlowNode) => void;
+    canOpenTool?: (tool: ToolData) => boolean;
     onSelectMemoryManager?: (node: FlowNode) => void;
     onSelectMemoryStore?: (node: FlowNode) => void;
     onDeleteMemoryManager?: (node: FlowNode) => void;
     onChatWithAgent?: (node: FlowNode) => void;
+    onAddTrigger?: (node: FlowNode) => void;
+    onAddEventTrigger?: (node: FlowNode, event: ToolData) => void;
+    onDeleteTrigger?: (usage: AgentUsage, node: FlowNode) => void;
+    onEditTrigger?: (usage: AgentUsage, node: FlowNode) => void;
+    onTryTrigger?: (usage: AgentUsage, node: FlowNode) => void;
     onAddActivity?: (node: FlowNode) => void;
     onAddHumanTask?: (node: FlowNode) => void;
     onAddEvent?: (node: FlowNode) => void;
     onEditCapability?: (node: FlowNode, capability: any) => void;
     onDeleteCapability?: (node: FlowNode, capability: any) => void;
-    onConfigureAgent?: (node: FlowNode) => void;
     // Durable agentic workflow box: when true the box is a read-only reference (a run()
     // call site) — capability editing is disabled and clicks navigate to the agent's
     // own model via onGoToAgent. The declaration canvas leaves this unset.

@@ -15,16 +15,17 @@
 // under the License.
 
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { isInDevant } from "../../../utils/config";
+import { getProductMode, isInDevant } from "../../../utils/config";
 import { LanguageModel, ModelMessage } from "ai";
+import { window } from "vscode";
 import { createBedrockAnthropic } from "@ai-sdk/amazon-bedrock/anthropic";
 import { createAnthropicAws } from "@ai-sdk/anthropic-aws";
 import { createVertexAnthropic } from "@ai-sdk/google-vertex/anthropic";
 import { copilotTokenEnv, CopilotTokenExchangeUnavailableError, getAccessToken, getLoginMethod, refreshBiIntelSecrets, getAwsBedrockCredentials, getVertexAiCredentials, getAnthropicAwsCredentials } from "../../../utils/ai/auth";
 import { AIStateMachine } from "../../../views/ai-panel/aiMachine";
 import { getBackendUrl, getBackendUrlFor, toBackend } from "../utils";
-import { LLM_API_BASE_PATH } from "../constants";
-import { AIMachineEventType, AnthropicKeySecrets, AnthropicAwsSecrets, LoginMethod, BIIntelSecrets } from "@wso2/ballerina-core";
+import { LLM_API_BASE_PATH, loginRequiredWarning, signInToCopilot } from "../constants";
+import { AIMachineEventType, AnthropicKeySecrets, AnthropicAwsSecrets, LoginMethod, BIIntelSecrets, ProductMode } from "@wso2/ballerina-core";
 import { AnthropicEffort, resolveHaikuObjectModelOptions, resolveProviderModelOptions, ThinkingDisplay } from "./provider-model-options";
 
 export const ANTHROPIC_HAIKU = "claude-haiku-5-5";
@@ -32,7 +33,7 @@ export const ANTHROPIC_SONNET = "claude-sonnet-5-5";
 
 export const USAGE_LIMIT_EXCEEDED_MESSAGE = "Usage limit exceeded.";
 
-type AnthropicModel =
+export type AnthropicModel =
     | typeof ANTHROPIC_HAIKU
     | typeof ANTHROPIC_SONNET;
 
@@ -97,7 +98,7 @@ export async function fetchWithAuth(input: string | URL | Request, options: Requ
             "Content-Type": "application/json",
             'User-Agent': 'Ballerina-VSCode-Plugin',
             'Connection': 'keep-alive',
-            'x-product': 'bi',
+            'x-product': getProductMode() === ProductMode.AGENT_BUILDER ? 'ab' : 'bi',
             'x-usage-context': 'copilot',
             'x-metadata': JSON.stringify({ isCloudEditor: isInDevant() }),
         };
@@ -380,4 +381,38 @@ export function addCacheControlToMessages({
         }
         return message;
     });
+}
+
+/** Shows the user why a one-shot model call failed and returns the error to rethrow. */
+export function toAIRequestError(error: any, fallbackMessage: string): Error {
+    if (error.name === "UsageLimitError" || error.statusCode === 429 ||
+        error.statusCode === 400 && error.message?.includes("usage limit")) {
+        const errorMsg = error.message?.match(/You .+UTC\./)
+            ? error.message.match(/You .+UTC\./)[0]
+            : "Usage limit exceeded. Please try again later or set your own API key.";
+        window.showErrorMessage(errorMsg);
+        return new Error(errorMsg);
+    }
+
+    if (error.message?.includes("TOKEN_EXPIRED") || error.message?.includes("Unsupported login method")) {
+        const signIn = signInToCopilot();
+        window.showWarningMessage(loginRequiredWarning(), signIn).then(selection => {
+            if (selection === signIn) {
+                AIStateMachine.service().send(AIMachineEventType.LOGIN);
+            }
+        });
+        const errorMsg = error.message?.includes("Unsupported login method")
+            ? "Unsupported login method. Please use a supported sign-in method."
+            : "Authentication expired. Please log in again.";
+        return new Error(errorMsg);
+    }
+
+    if (error.message?.includes("Network") || error.message?.includes("timeout") || error.message?.includes("Cannot connect to API")) {
+        const errorMsg = "Network error. Please check your connection and try again.";
+        window.showErrorMessage(errorMsg);
+        return new Error(errorMsg);
+    }
+
+    window.showErrorMessage(fallbackMessage);
+    return new Error(fallbackMessage);
 }

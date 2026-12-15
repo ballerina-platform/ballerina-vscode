@@ -30,6 +30,7 @@ import {
     SetWebviewCache,
     SetWebviewCacheRequestParam,
     ShowErrorMessageRequest,
+    ShowWarningMessageRequest,
     showInformationModal,
     WorkspaceFileRequest,
     downloadSelectedSampleFromGithub,
@@ -49,6 +50,7 @@ import {
     hasCentralPATConfigured,
     isNPSupported,
     additionalTriggerSearchEnabled,
+    agentBuilderModeEnabled,
     openExternalUrl,
     publishToCentral,
     runBackgroundTerminalCommand,
@@ -58,6 +60,7 @@ import {
     selectFileOrFolderPath,
     setPreferredTryItOption,
     showErrorMessage,
+    showWarningMessage,
     ShowInfoModalRequest,
     showQuickPick,
     ShowQuickPickRequest
@@ -81,9 +84,11 @@ export function registerCommonRpcHandlers(messenger: Messenger) {
     messenger.onRequest(experimentalEnabled, () => rpcManger.experimentalEnabled());
     messenger.onRequest(getCopilotOrbTheme, () => rpcManger.getCopilotOrbTheme());
     messenger.onRequest(additionalTriggerSearchEnabled, () => rpcManger.additionalTriggerSearchEnabled());
+    messenger.onRequest(agentBuilderModeEnabled, () => rpcManger.agentBuilderModeEnabled());
     messenger.onRequest(isNPSupported, () => rpcManger.isNPSupported());
     messenger.onRequest(getWorkspaceRoot, () => rpcManger.getWorkspaceRoot());
     messenger.onNotification(showErrorMessage, (args: ShowErrorMessageRequest) => rpcManger.showErrorMessage(args));
+    messenger.onNotification(showWarningMessage, (args: ShowWarningMessageRequest) => rpcManger.showWarningMessage(args));
     messenger.onRequest(showInformationModal, (params: ShowInfoModalRequest) => rpcManger.showInformationModal(params));
     messenger.onRequest(showQuickPick, (params: ShowQuickPickRequest) => rpcManger.showQuickPick(params));
     messenger.onRequest(getCurrentProjectTomlValues, () => rpcManger.getCurrentProjectTomlValues());

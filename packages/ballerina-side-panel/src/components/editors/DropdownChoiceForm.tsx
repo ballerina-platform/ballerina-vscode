@@ -17,6 +17,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { useWatch } from "react-hook-form";
 
 import { Codicon, Dropdown, LinkButton, LocationSelector, RadioButtonGroup, ThemeColors } from "@wso2/ui-toolkit";
 import { FormRow, FormButtonContainer } from "../Form";
@@ -28,6 +29,7 @@ import styled from "@emotion/styled";
 import { FieldFactory } from "./FieldFactory";
 import { indentedFieldStyles } from "../Form/styles";
 import { FieldTypeChip } from "./FieldTypeChip";
+import { SectionChanges } from "./FieldAssist/AssistMark";
 
 interface DropdownChoiceFormProps {
     field: FormField;
@@ -35,13 +37,13 @@ interface DropdownChoiceFormProps {
 
 const FormContainer = styled.div`
     display: grid;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
 `;
 
 const ChoiceSection = styled.div`
     display: grid;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
 `;
 
@@ -49,17 +51,26 @@ const ChoiceSection = styled.div`
 // rather than as siblings of the fields around it.
 const FormSection = styled.div`
     display: grid;
-    gap: 20px;
+    gap: 24px;
     ${indentedFieldStyles}
 `;
 
 export function DropdownChoiceForm(props: DropdownChoiceFormProps) {
     const { field } = props;
     const { form } = useFormContext();
-    const { setValue, register } = form;
+    const { setValue, register, control } = form;
+    // The form holds the selected option, which Copilot may set while this editor is not on screen.
+    const held = useWatch({ control, name: field.key });
+    const heldOption = typeof held === "string" && held ? held : undefined;
 
-    const initialOption = (field.value as string) || "";
+    const initialOption = heldOption ?? ((field.value as string) || "");
     const [selectedOption, setSelectedOption] = useState<string>(initialOption);
+
+    useEffect(() => {
+        if (heldOption !== undefined && heldOption !== selectedOption) {
+            setSelectedOption(heldOption);
+        }
+    }, [heldOption]);
 
     const [dynamicFields, setDynamicFields] = useState<FormField[]>([]);
     const [showGroupSections, setShowGroupSections] = useState<{ [key: string]: boolean }>({});
@@ -96,7 +107,7 @@ export function DropdownChoiceForm(props: DropdownChoiceFormProps) {
                     containerSx={{ width: "100%" }}
                     onChange={(e) => {
                         setSelectedOption(e.target.value);
-                        setValue(field.key, e.target.value);
+                        setValue(field.key, e.target.value, { shouldDirty: true });
                     }}
                 />
             </ChoiceSection>
@@ -128,6 +139,8 @@ export function DropdownChoiceForm(props: DropdownChoiceFormProps) {
                                 <FormRow>
                                     {groupField.label}
                                     <FormButtonContainer>
+                                        <SectionChanges fields={collapsedFields}
+                                            onReveal={() => setShowGroupSections(prev => ({ ...prev, [groupField.key]: true }))} />
                                         <LinkButton
                                             onClick={() => setShowGroupSections(prev => ({
                                                 ...prev,

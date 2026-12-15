@@ -42,8 +42,6 @@ import io.ballerina.projects.Project;
 import io.ballerina.projects.ProjectException;
 import io.ballerina.projects.ProjectKind;
 import io.ballerina.projects.TomlDocument;
-import io.ballerina.projects.directory.BuildProject;
-import io.ballerina.projects.directory.WorkspaceProject;
 import io.ballerina.projects.util.ProjectConstants;
 import io.ballerina.projects.util.ProjectPaths;
 import io.ballerina.tools.diagnostics.Diagnostic;
@@ -575,12 +573,29 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
         }
     }
 
+    // A save of the content an opened document already holds (the client's own edit) needs no reload.
+    private boolean isUnchangedOnDisk(Path filePath, FileEvent fileEvent) {
+        if (fileEvent.getType() != FileChangeType.Changed || !this.openedDocuments.contains(filePath)) {
+            return false;
+        }
+        Optional<Document> document = document(filePath);
+        if (document.isEmpty()) {
+            return false;
+        }
+        try {
+            return Files.readString(filePath).equals(document.get().textDocument().toString());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     @Override
     public List<Path> didChangeWatched(DidChangeWatchedFilesParams params) throws WorkspaceDocumentException {
         if (!LSClientConfigHolder.getInstance(serverContext).getConfig().isEnableFileWatcher()) {
             return Collections.emptyList();
         }
-        List<FileEvent> changes = params.getChanges();
+        // Editors can report the same change twice in one batch, which would otherwise take the reload path below.
+        List<FileEvent> changes = params.getChanges().stream().distinct().toList();
         if (changes.size() == 1) {
             FileEvent fileEvent = changes.get(0);
             String uri = fileEvent.getUri();
@@ -589,6 +604,9 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
                 return Collections.emptyList();
             }
             Path filePath = pathFromURI.get();
+            if (isUnchangedOnDisk(filePath, fileEvent)) {
+                return Collections.emptyList();
+            }
             if (!this.openedDocuments.contains(filePath) || fileEvent.getType() == FileChangeType.Deleted) {
                 // If already opened in the cache, this will be captured via the textDocument/didChange event
                 this.didChangeWatched(filePath, fileEvent);
@@ -611,6 +629,9 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
                 return Collections.emptyList();
             }
             Path filePath = pathFromURI.get();
+            if (isUnchangedOnDisk(filePath, fileEvent)) {
+                continue;
+            }
 
             try {
                 reloadableProjects.add(ProjectPaths.packageRoot(filePath));
@@ -783,35 +804,11 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
     private static Project duplicateForRun(ProjectContext projectContext) {
         Lock lock = projectContext.lockAndGet();
         try {
-            Project project = projectContext.project();
-            Optional<WorkspaceProject> workspace = project.workspaceProject();
-            if (workspace.isEmpty()) {
-                return project.duplicate();
-            }
-            // A member's own copy still resolves its siblings from the editor's workspace, whose packages belong to
-            // another compiler context, and codegen fails desugaring them. Copy the workspace and take the member.
-            Path memberRoot = comparableRoot(project.sourceRoot());
             // This member's lock is enough: each sibling is copied from its current Package, an immutable snapshot
             // that a concurrent edit replaces rather than changes, so the copy sees it before or after that edit.
-            WorkspaceProject workspaceCopy = (WorkspaceProject) workspace.get().duplicate();
-            for (BuildProject member : workspaceCopy.projects()) {
-                if (comparableRoot(member.sourceRoot()).equals(memberRoot)) {
-                    return member;
-                }
-            }
-            throw new ProjectException("Fast run could not find the package at " + project.sourceRoot()
-                    + " in its copy of the workspace at " + workspace.get().sourceRoot());
+            return BallerinaCompilerApi.getInstance().duplicate(projectContext.project());
         } finally {
             lock.unlock();
-        }
-    }
-
-    // The real path when it resolves, so a symlinked or differently cased root still matches its copy.
-    private static Path comparableRoot(Path root) {
-        try {
-            return root.toRealPath();
-        } catch (IOException e) {
-            return root.toAbsolutePath().normalize();
         }
     }
 
@@ -1024,7 +1021,7 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
                 break;
             }
             case Changed: {
-                if (!this.openedDocuments.contains(filePath)) {
+                if (!this.openedDocuments.contains(filePath) && !syncDocumentFromDisk(filePath, projectContext)) {
                     reloadProject(projectContext, filePath, LSContextOperation.WS_WF_CHANGED.getName());
                 }
                 break;
@@ -1541,11 +1538,47 @@ public class BallerinaWorkspaceManager implements WorkspaceManager {
         }
     }
 
+    // A file of the same name elsewhere in the module (a generated source) is not this document.
+    private Optional<Document> loadedDocumentAt(Path filePath, Project project) {
+        return document(filePath, project, null)
+                .filter(doc -> project.documentPath(doc.documentId()).filter(filePath::equals).isPresent());
+    }
+
+    // Takes the new content of a document already in the project, which is far cheaper than reloading the project.
+    private boolean syncDocumentFromDisk(Path filePath, ProjectContext projectContext) {
+        Lock lock = projectContext.lockAndGet();
+        try {
+            Optional<Document> loadedDocument = loadedDocumentAt(filePath, projectContext.project());
+            if (loadedDocument.isEmpty()) {
+                return false;
+            }
+            String content = Files.readString(filePath);
+            projectContext.setProject(loadedDocument.get().modify().withContent(content).apply().module().project());
+            return true;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     private void createBalDocument(Path filePath, String content, ProjectContext projectContext)
             throws WorkspaceDocumentException {
         // Lock Project Instance
         Lock lock = projectContext.lockAndGet();
         try {
+            // Reloading from disk is only needed to pick up a new file; it also discards the loaded compilation.
+            Optional<Document> loadedDocument = loadedDocumentAt(filePath, projectContext.project());
+            // Without the file watcher, opening a file is the only point where changes made on disk are picked up.
+            boolean watchesFiles = LSClientConfigHolder.getInstance(serverContext).getConfig().isEnableFileWatcher();
+            if (loadedDocument.isPresent() && watchesFiles) {
+                // The text of a closed document is read from disk, so compare with what was parsed and compiled.
+                if (!loadedDocument.get().syntaxTree().toSourceCode().equals(content)) {
+                    projectContext.setProject(
+                            loadedDocument.get().modify().withContent(content).apply().module().project());
+                }
+                return;
+            }
             Optional<ProjectContext> newProjectContext =
                     createProjectContext(filePath, LSContextOperation.TXT_DID_OPEN.getName());
             if (newProjectContext.isEmpty()) {

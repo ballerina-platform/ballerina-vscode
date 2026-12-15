@@ -85,10 +85,17 @@ async function fillExpression(webview: Frame, key: string, value: string): Promi
 // and the canvas is read-only while the side panel is open: after a capability save the panel keeps its
 // loader up until the refreshed model has rendered, so a click that follows a save too soon finds nothing.
 async function clickAffordance(webview: Frame, kind: 'event' | 'humanTask'): Promise<void> {
-    await webview.getByTestId('side-panel').waitFor({ state: 'hidden', timeout: 60000 }).catch(() => undefined);
-    const affordance = webview.getByTestId(`durable-agent-affordance-${kind}`).first();
+    const sidePanel = webview.getByTestId('side-panel');
+    await sidePanel.waitFor({ state: 'hidden', timeout: 60000 }).catch(() => undefined);
+    const affordance = webview.getByTestId(`durable-agent-add-${kind}`).first();
     await affordance.waitFor({ state: 'visible', timeout: 60000 });
-    await affordance.click({ force: true });
+    // The canvas ignores clicks while it refreshes after a save, so click again until the form opens.
+    await expect(async () => {
+        if (!await sidePanel.isVisible()) {
+            await affordance.click({ force: true });
+        }
+        await sidePanel.waitFor({ state: 'visible', timeout: 5000 });
+    }).toPass({ timeout: 60000 });
 }
 
 // Opens the AI section's Model Provider list and picks a declared provider. The list is fetched after the
@@ -165,7 +172,7 @@ export default function createTests() {
             const panel = webview.getByTestId('side-panel');
             await fillTextField(panel, 'Event Name', 'bill');
             await fillUnderLabel(panel, 'Request Type', 'json', webview);
-            await selectDropdown(panel, /Cardinality/, 'SINGLE_EVENT');
+            await selectDropdown(panel, /Cardinality/, 'Single Event');
             await saveForm(panel, webview);
             // The map form the module declares, keyed by the name — not a list of {name: ...} records.
             // The comma follows the previous entry on its line: the designer once wrote it on a line of its own.
@@ -255,6 +262,8 @@ export default function createTests() {
             // No token binding: the compiler plugin rejects one on a one-way channel.
             await expect.poll(mainSource, { timeout: 90000 })
                 .toMatch(/_ = check supportAgent\.sendData\(workflowId, "bill", payload\);/);
+            // The source changes before the panel closes; a click on the + meanwhile lands on the panel's overlay.
+            await panel.waitFor({ state: 'hidden', timeout: 30000 });
 
             logStep('Send on chat, which declares a response: the token is bound');
             // Below Start again: the saved node's label wraps in its box, so its text is not matched whole,
@@ -318,6 +327,7 @@ export default function createTests() {
             await saveForm(panel, webview);
             // File Url is a text field, so the typed name is written as a literal; the call is what matters here.
             await expect.poll(mainSource, { timeout: 90000 }).toMatch(/receiptId = check fetchReceiptId\("fileUrl"\);/);
+            await panel.waitFor({ state: 'hidden', timeout: 30000 });
 
             logStep('Right after, add Generate below the call, with BillDetails as the expected type');
             sidePanel = await openPaletteBelow(webview, 'Start');

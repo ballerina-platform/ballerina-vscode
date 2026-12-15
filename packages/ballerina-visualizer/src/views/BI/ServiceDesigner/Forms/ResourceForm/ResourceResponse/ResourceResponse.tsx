@@ -17,14 +17,18 @@
  */
 // tslint:disable: jsx-no-multiline-js
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import _ from 'lodash';
 import { Codicon, LinkButton, Typography } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
 import { ResponseItem } from './ResponseItem';
 import { ResponseEditor } from './ResponseEditor';
 import { getDefaultResponse, HTTP_METHOD } from '../../../utils';
-import { ReturnTypeModel, StatusCodeResponse } from '@wso2/ballerina-core';
+import { ReturnTypeModel, StatusCodeResponse, VisibleTypesResponse } from '@wso2/ballerina-core';
+import { useRpcContext } from '@wso2/ballerina-rpc-client';
+import { AssistMark, useAssistSource } from '@wso2/ballerina-side-panel';
+import { TypeHelperContext } from '../../../../../../constants';
+import { applyResponses, describeResponses, RESPONSES_GROUP } from './responsesAssist';
 
 export interface ResourceParamProps {
     method: HTTP_METHOD;
@@ -51,6 +55,24 @@ export function ResourceResponse(props: ResourceParamProps) {
     const [editingSegmentId, setEditingSegmentId] = useState<number>(-1);
 
     const [editModel, setEditModel] = useState<StatusCodeResponse>(undefined);
+    // The editor rebuilds its fields when this object changes, so a re-render must not pass a new one.
+    const editResponse = useMemo(() => editModel && { ...editModel }, [editModel]);
+
+    const { rpcClient } = useRpcContext();
+    const [responseCodes, setResponseCodes] = useState<VisibleTypesResponse>([]);
+
+    useEffect(() => {
+        rpcClient.getServiceDesignerRpcClient().getResourceReturnTypes({ filePath: undefined, context: TypeHelperContext.HTTP_STATUS_CODE }).then(setResponseCodes);
+    }, []);
+
+    useAssistSource({
+        describe: () => ({ slots: [], groups: readonly ? [] : describeResponses(response, responseCodes) }),
+        // An open editor holds a response the rows may have moved or removed.
+        apply: ({ groups = {} }) => {
+            onChange(applyResponses(response, groups[RESPONSES_GROUP]));
+            onParamEditCancel();
+        },
+    });
 
     const onEdit = (param: StatusCodeResponse, id: number) => {
         setEditingSegmentId(id);
@@ -102,6 +124,7 @@ export function ResourceResponse(props: ResourceParamProps) {
 
     return (
         <ResourceResponseContainer>
+            <AssistMark fieldKey={RESPONSES_GROUP} />
             {!editModel && response.responses.map((response: StatusCodeResponse, index) => {
                 return (
                     <ResponseItem
@@ -126,7 +149,8 @@ export function ResourceResponse(props: ResourceParamProps) {
                 <ResponseEditor
                     index={editingSegmentId}
                     method={method}
-                    response={{ ...editModel }}
+                    response={editResponse}
+                    responseCodes={responseCodes}
                     isEdit={editingSegmentId !== 999}
                     onSave={onSaveParam}
                     onCancel={onParamEditCancel}

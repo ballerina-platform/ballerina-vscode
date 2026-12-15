@@ -80,6 +80,7 @@ export function useAttachments({ attachmentOptions, activeCommand, activeSkillCo
 
     return {
         attachments,
+        setAttachments,
         handleAttachClick,
         removeAttachment,
         removeAllAttachments,

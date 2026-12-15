@@ -23,7 +23,7 @@ import { DocumentIdentifier, LinePosition, LineRange, NOT_SUPPORTED_TYPE, Positi
 import { BallerinaConnectorInfo, BallerinaExampleCategory, BallerinaModuleResponse, BallerinaModulesRequest, BallerinaTrigger, BallerinaTriggerInfo, BallerinaConnector, ExecutorPosition, ExpressionRange, JsonToRecordMapperDiagnostic, MainTriggerModifyRequest, NoteBookCellOutputValue, NotebookCellMetaInfo, OASpec, PackageSummary, PartialSTModification, ResolvedTypeForExpression, ResolvedTypeForSymbol, STModification, SequenceModel, SequenceModelDiagnostic, ServiceTriggerModifyRequest, SymbolDocumentation, XMLToRecordConverterDiagnostic, TypeField, ComponentInfo } from "./ballerina";
 import { ModulePart, STNode } from "@wso2/syntax-tree";
 import { CodeActionParams, DefinitionParams, DocumentSymbolParams, ExecuteCommandParams, InitializeParams, InitializeResult, LocationLink, RenameParams } from "vscode-languageserver-protocol";
-import { Category, Flow, FlowNode, CodeData, ConfigVariable, FunctionNode, Property, PropertyTypeMemberInfo, DIRECTORY_MAP, Imports, NodeKind, InputType, FormFieldInputType, ProjectStructureArtifactResponse, VISIBILITY } from "./bi";
+import { AvailableNode, Category, Flow, FlowNode, CodeData, ConfigVariable, FunctionNode, Property, PropertyTypeMemberInfo, DIRECTORY_MAP, Imports, NodeKind, InputType, FormFieldInputType, ProjectStructureArtifactResponse, VISIBILITY } from "./bi";
 import { ConnectorRequest, ConnectorResponse } from "../rpc-types/connector-wizard/interfaces";
 import { SqFlow } from "../rpc-types/sequence-diagram/interfaces";
 import { FieldType, FunctionModel, ListenerModel, PropertyModel, ServiceClassModel, ServiceInitModel, ServiceModel, ValidationResult } from "./service";
@@ -641,6 +641,34 @@ export interface FunctionLineRange {
     endLine: LinePosition;
 }
 
+export interface EvaluationTemplate {
+    symbol: string;
+    label: string;
+    description: string;
+    kind: string;
+    needsEvalset: boolean;
+}
+
+export interface EvaluationAgent {
+    name: string;
+    lineRange: FunctionLineRange;
+}
+
+export interface Evaluation {
+    functionName: string;
+    lineRange: FunctionLineRange;
+    template?: EvaluationTemplate;
+    agents: EvaluationAgent[];
+    /** Evalset the data provider loads, relative to the package. */
+    evalSetFile?: string;
+}
+
+export interface EvaluationsDiscoveryResponse {
+    evaluations?: Evaluation[];
+    errorMsg?: string;
+    stacktrace?: string;
+}
+
 export interface ICPEnabledRequest {
     projectPath: string;
 }
@@ -653,6 +681,10 @@ export interface ICPEnabledResponse {
 
 export interface WorkflowManagementRequest {
     projectPath: string;
+}
+
+export interface WorkflowManagementLocalAccessRequest extends WorkflowManagementRequest {
+    localAccess: boolean;
 }
 
 // `mode` under `[ballerina.workflow]` in Config.toml; the module default is LOCAL.
@@ -670,6 +702,15 @@ export interface WorkflowManagementResponse {
     enabled?: boolean;
     // Syntax-level signal that this is a workflow integration; stable while artifacts are still resolving.
     workflowImported?: boolean;
+    // From Config.toml: basic auth turned off for local testing.
+    localAccess?: boolean;
+    // Basic auth is on and no user is configured, so every API call gets 401.
+    authUnconfigured?: boolean;
+    // JWT, OAuth or API key authentication is on, so turning basic auth off does not open the API.
+    otherAuth?: boolean;
+    // The change was not fully applied; the rest of the response is still the current state.
+    warning?: string;
+    port?: number;
     errorMsg?: string;
     stacktrace?: string;
 }
@@ -692,6 +733,8 @@ export interface AddOrUpdateTestFunctionRequest {
             queries?: string[];
         };
     };
+    /** Agent a custom evaluation starts by running, so it is linked to that agent. */
+    targetAgent?: string;
 }
 
 export interface TestSourceEditResponse {
@@ -920,6 +963,10 @@ export interface BISourceCodeRequest {
     isFunctionNodeUpdate?: boolean;
     isHelperPaneChange?: boolean;
     artifactData?: ArtifactData;
+    // Ask the LS to fold the edits into one formatted edit per document.
+    formatted?: boolean;
+    // Further nodes generated in the same request, each in its own file.
+    nodes?: { filePath: string; flowNode: FlowNode }[];
 }
 
 /**
@@ -1014,18 +1061,30 @@ export type BISourceCodeResponse = {
     };
     errorMsg?: string;
     stacktrace?: string;
+    // Set when the LS folded the edits into one formatted edit per document.
+    formatted?: boolean;
+    // The edits before formatting, sent alongside formatted ones.
+    sourceEdits?: {
+        [key: string]: TextEdit[];
+    };
 };
 
 export type BIDeleteByComponentInfoRequest = {
     filePath: string;
     component: ComponentInfo;
     nodeType?: string;
+    // Components of filePath deleted together in one edit instead of component.
+    components?: ComponentInfo[];
+    // Undo label; defaults to one naming the deleted component.
+    description?: string;
+    formatted?: boolean;
 }
 
 export type BIDeleteByComponentInfoResponse = {
     textEdits: {
         [key: string]: TextEdit[];
     };
+    artifacts?: ProjectStructureArtifactResponse[];
 };
 
 export interface BIAvailableNodesRequest {
@@ -1040,6 +1099,17 @@ export type BIAvailableNodesResponse = {
     categories: Category[];
 };
 
+export interface BILibraryActionsRequest {
+    filePath: string;
+    codedata: CodeData;
+    // Answer only from packages already in the local repositories, never pulling from Central.
+    offline?: boolean;
+}
+
+export type BILibraryActionsResponse = {
+    actions: AvailableNode[];
+};
+
 export interface BIGetVisibleVariableTypesRequest {
     filePath: string;
     position: LinePosition;
@@ -1047,6 +1117,25 @@ export interface BIGetVisibleVariableTypesRequest {
 
 export interface BIGetVisibleVariableTypesResponse {
     categories: VisibleType[];
+}
+
+export interface BIGetTypeShapeRequest {
+    filePath: string;
+    // With its module prefix when it comes from a library: orders:CheckoutPaymentIntent.
+    type: string;
+}
+
+export interface FieldShape {
+    // Has fields, an item of a record list, or enum members to open.
+    opens: boolean;
+    values: string[];
+}
+
+export interface BIGetTypeShapeResponse {
+    // Expressions, e.g. "CAPTURE" or orders:PAID; empty when the type allows any value of a kind.
+    values: string[];
+    // Each field of a record type, by name.
+    fields: Record<string, FieldShape>;
 }
 
 export interface BINodeTemplateRequest {
@@ -1077,6 +1166,8 @@ export type SearchQueryParams = {
     orgName?: string;
     /** Keeps raw pagination offsets tied to the source that emitted them. */
     functionSource?: "central" | "index";
+    /** FUNCTION search: "true" returns workspace and imported functions without the library sections. */
+    excludeLibrary?: string;
     includeAvailableFunctions?: string;
     filterByCurrentOrg?: boolean;
     /** ACTIVITY_CALL search: "true" hides the prebuilt (builtin) activities. */
@@ -1087,6 +1178,8 @@ export type SearchQueryParams = {
     /** AGENT search: `org/name:version` — lists the agent definitions inside that package. */
     package?: string;
     connectorSet?: "GROUPED";
+    /** AI component search: "true" returns only the components the LS already knows, without calling Central. */
+    cachedOnly?: string;
 }
 
 export type SearchKind =
@@ -1381,6 +1474,8 @@ export interface ExpressionEditorContext {
      * (`'type`, `issue\-number`). A plain name such as `issue-number` is then reported instead of accepted.
      */
     sourceFormName?: boolean;
+    // The form field being checked, so a check replaces only that field's earlier one.
+    fieldKey?: string;
 }
 
 export interface ExpressionCompletionsRequest {
@@ -1696,12 +1791,14 @@ export interface ListenerModelResponse {
 export interface ListenerSourceCodeRequest {
     filePath: string;
     listener: ListenerModel;
+    formatted?: boolean;
 }
 export interface ListenerSourceCodeResponse {
     textEdits: {
         [key: string]: TextEdit[];
     };
     validationErrors?: ValidationResult[];
+    formatted?: boolean;
 }
 export interface ServiceModelRequest {
     filePath: string;
@@ -1712,6 +1809,11 @@ export interface ServiceModelRequest {
     version?: string;
     projectPath?: string;
     isLocalRepository?: boolean;
+    agentName?: string;
+    agentOrgName?: string;
+    agentKind?: string;
+    eventChannel?: string;
+    eventResponse?: string;
 }
 export interface ServiceModelResponse {
     service: ServiceModel;
@@ -1720,6 +1822,7 @@ export interface ServiceModelResponse {
 export interface ServiceSourceCodeRequest {
     filePath: string;
     service: ServiceModel;
+    formatted?: boolean;
 }
 export interface ServiceSourceCodeResponse {
     textEdits: {
@@ -1787,6 +1890,7 @@ export interface SourceEditResponse {
     errorMsg?: string;
     stacktrace?: string;
     validationErrors?: ValidationResult[];
+    formatted?: boolean;
 }
 
 export interface ServiceClassSourceRequest {
@@ -1856,6 +1960,7 @@ export interface ServiceInitSourceRequest {
     filePath: string;
     serviceInitModel: ServiceInitModel;
     projectPath?: string;
+    formatted?: boolean;
 }
 
 /**
@@ -2172,6 +2277,7 @@ export interface FunctionSourceCodeRequest {
     };
     service?: ServiceModel;
     artifactType?: DIRECTORY_MAP;
+    formatted?: boolean;
 }
 export interface ResourceSourceCodeResponse {
     textEdits: {
@@ -2182,6 +2288,7 @@ export interface ResourceSourceCodeResponse {
     // is empty whenever this is set (see CommonSourceResponse(Throwable) on the language server).
     errorMsg?: string;
     stacktrace?: string;
+    formatted?: boolean;
 }
 
 export interface ResourceReturnTypesRequest {
@@ -2306,6 +2413,11 @@ export interface McpToolsResponse {
         description?: string;
     }>;
     errorMsg?: string;
+    // How the server names itself: its serverInfo title or name, else its OAuth resource_name. Present even when
+    // the server rejected the request for lack of authorization.
+    serverName?: string;
+    // An http(s) icon the server advertises in serverInfo.icons.
+    serverIcon?: string;
 }
 
 export interface AIGentToolsResponse {
@@ -2455,6 +2567,7 @@ export interface BaseArtifact<T = any> {
     icon?: IconDescriptor | string; // Resolved icon descriptor; a bare string (legacy URL) is accepted
     children?: Record<string, BaseArtifact>; // To allow nested structures
     accessor?: string; // Specific to Entry Points
+    metadata?: { connectorType?: string };
     value?: T; // Generic value property to hold different types
 }
 
@@ -2471,7 +2584,8 @@ export enum ARTIFACT_TYPE {
     NaturalFunctions = "Natural Functions",
     DataMappers = "Data Mappers",
     Configurations = "Configurations",
-    Variables = "Variables"
+    Variables = "Variables",
+    AgentTools = "Agent Tools"
 }
 
 export enum PROJECT_KIND {
@@ -2491,6 +2605,7 @@ export interface Artifacts {
     [ARTIFACT_TYPE.NaturalFunctions]: Record<string, BaseArtifact>;
     [ARTIFACT_TYPE.DataMappers]: Record<string, BaseArtifact>;
     [ARTIFACT_TYPE.Configurations]: Record<string, BaseArtifact>;
+    [ARTIFACT_TYPE.AgentTools]?: Record<string, BaseArtifact>;
 }
 
 export interface ArtifactsNotification {
@@ -2545,15 +2660,19 @@ export interface BIInterface extends BaseLangClientInterface {
     getSequenceDiagramModel: (params: SequenceModelRequest) => Promise<SequenceModelResponse>;
     generateServiceFromOAS: (params: ServiceFromOASRequest) => Promise<ServiceFromOASResponse>;
     getExpressionCompletions: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
+    getExpressionCompletionsNow: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
     getConfigVariablesV2: (params: ConfigVariableRequest) => Promise<ConfigVariableResponse>;
     updateConfigVariablesV2: (params: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>;
     deleteConfigVariableV2: (params: DeleteConfigVariableRequestV2) => Promise<DeleteConfigVariableResponseV2>;
     getConfigVariableNodeTemplate: (params: GetConfigVariableNodeTemplateRequest) => Promise<BINodeTemplateResponse>;
     getComponentsFromContent: (params: ComponentsFromContent) => Promise<BallerinaProjectComponents>;
     getSignatureHelp: (params: SignatureHelpRequest) => Promise<SignatureHelpResponse>;
+    getSignatureHelpNow: (params: SignatureHelpRequest) => Promise<SignatureHelpResponse>;
     getVisibleTypes: (params: VisibleTypesRequest) => Promise<VisibleTypesResponse>;
     getFormDiagnostics: (params: FormDiagnosticsRequest) => Promise<FormDiagnosticsResponse>;
     getExpressionDiagnostics: (params: ExpressionDiagnosticsRequest) => Promise<ExpressionDiagnosticsResponse>;
+    checkExpression: (params: ExpressionDiagnosticsRequest) => Promise<ExpressionDiagnosticsResponse>;
+    getExpectedType: (params: ExpressionDiagnosticsRequest) => Promise<{ type?: string }>;
     getOpenApiGeneratedModules: (params: OpenAPIGeneratedModulesRequest) => Promise<OpenAPIGeneratedModulesResponse>
 
     // New Service Designer APIs

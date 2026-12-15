@@ -18,6 +18,7 @@
 
 package io.ballerina.designmodelgenerator.core;
 
+import io.ballerina.compiler.api.ModuleID;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.AnnotationAttachmentSymbol;
 import io.ballerina.compiler.api.symbols.AnnotationSymbol;
@@ -27,6 +28,7 @@ import io.ballerina.compiler.api.symbols.ConstantSymbol;
 import io.ballerina.compiler.api.symbols.FunctionSymbol;
 import io.ballerina.compiler.api.symbols.FunctionTypeSymbol;
 import io.ballerina.compiler.api.symbols.MethodSymbol;
+import io.ballerina.compiler.api.symbols.ModuleSymbol;
 import io.ballerina.compiler.api.symbols.ObjectTypeSymbol;
 import io.ballerina.compiler.api.symbols.ParameterSymbol;
 import io.ballerina.compiler.api.symbols.Qualifier;
@@ -44,6 +46,7 @@ import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
 import io.ballerina.compiler.syntax.tree.ClientResourceAccessActionNode;
 import io.ballerina.compiler.syntax.tree.CompoundAssignmentStatementNode;
 import io.ballerina.compiler.syntax.tree.DoStatementNode;
+import io.ballerina.compiler.syntax.tree.ElseBlockNode;
 import io.ballerina.compiler.syntax.tree.ExplicitNewExpressionNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.ExpressionStatementNode;
@@ -68,9 +71,12 @@ import io.ballerina.compiler.syntax.tree.ModuleVariableDeclarationNode;
 import io.ballerina.compiler.syntax.tree.NameReferenceNode;
 import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
 import io.ballerina.compiler.syntax.tree.NamedWorkerDeclarationNode;
+import io.ballerina.compiler.syntax.tree.NamedWorkerDeclarator;
 import io.ballerina.compiler.syntax.tree.NewExpressionNode;
 import io.ballerina.compiler.syntax.tree.Node;
+import io.ballerina.compiler.syntax.tree.NodeList;
 import io.ballerina.compiler.syntax.tree.NodeVisitor;
+import io.ballerina.compiler.syntax.tree.ObjectFieldNode;
 import io.ballerina.compiler.syntax.tree.PanicStatementNode;
 import io.ballerina.compiler.syntax.tree.PositionalArgumentNode;
 import io.ballerina.compiler.syntax.tree.QualifiedNameReferenceNode;
@@ -90,12 +96,15 @@ import io.ballerina.compiler.syntax.tree.TransactionStatementNode;
 import io.ballerina.compiler.syntax.tree.VariableDeclarationNode;
 import io.ballerina.compiler.syntax.tree.WhileStatementNode;
 import io.ballerina.designmodelgenerator.core.model.Activity;
+import io.ballerina.designmodelgenerator.core.model.AgentCall;
 import io.ballerina.designmodelgenerator.core.model.Connection;
+import io.ballerina.designmodelgenerator.core.model.ConnectionKind;
 import io.ballerina.designmodelgenerator.core.model.Listener;
 import io.ballerina.designmodelgenerator.core.model.Location;
 import io.ballerina.designmodelgenerator.core.model.Workflow;
 import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.utils.WorkflowUtil;
+import io.ballerina.modelgenerator.commons.A2aExecutorTypes;
 import io.ballerina.modelgenerator.commons.GraphqlTypeMapper;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.service.TcpConnectionServiceResolver;
@@ -104,11 +113,15 @@ import io.ballerina.modelgenerator.commons.trigger.models.ArtifactIcon;
 import io.ballerina.tools.text.LineRange;
 
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Code analyzer to analyze ST and update the intermediate model.
@@ -126,7 +139,14 @@ public class CodeAnalyzer extends NodeVisitor {
     private final ConnectionFinder connectionFinder;
     private IntermediateModel.ServiceClassModel currentServiceClass;
     private String serviceClassName;
+    // The class whose members are being visited (any class definition), so its methods are keyed per class.
+    private String currentClassName;
     private Workflow currentWorkflow;
+    // Enclosing if/match/fork/loop constructs of the statement being visited, outermost first.
+    private final Deque<AgentCall.Group> agentCallGroups = new ArrayDeque<>();
+    private static final String SELF = "self";
+    private static final Set<String> A2A_AGENT_RUNNING_METHODS = Set.of("handleSendMessage",
+            "handleSendStreamingMessage");
 
     private static final String RUN_WORKFLOW_FN_ARG = "processFunction";
     private static final String SEND_DATA_WORKFLOW_FN_ARG = "workflow";
@@ -164,17 +184,31 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(ClassDefinitionNode classDefinitionNode) {
-        classDefinitionNode.classTypeQualifiers().stream()
-                .filter(qualifier -> qualifier.kind() == SyntaxKind.SERVICE_KEYWORD)
-                .findAny()
-                .ifPresent(qualifier -> {
-                    serviceClassName = classDefinitionNode.className().text();
-                    currentServiceClass = new IntermediateModel.ServiceClassModel(serviceClassName);
-                    intermediateModel.serviceClassModelMap.put(serviceClassName, currentServiceClass);
-                });
+        boolean isServiceClass = classDefinitionNode.classTypeQualifiers().stream()
+                .anyMatch(qualifier -> qualifier.kind() == SyntaxKind.SERVICE_KEYWORD);
+        if (isServiceClass || A2aExecutorTypes.isAgentExecutor(semanticModel, classDefinitionNode)) {
+            serviceClassName = classDefinitionNode.className().text();
+            currentServiceClass = new IntermediateModel.ServiceClassModel(serviceClassName);
+            intermediateModel.serviceClassModelMap.put(serviceClassName, currentServiceClass);
+        }
+        currentClassName = classDefinitionNode.className().text();
         classDefinitionNode.members().forEach(member -> member.accept(this));
+        currentClassName = null;
         serviceClassName = null;
         currentServiceClass = null;
+    }
+
+    @Override
+    public void visit(ObjectFieldNode objectFieldNode) {
+        if (currentServiceModel == null || currentFunctionModel != null || objectFieldNode.expression().isEmpty()) {
+            return;
+        }
+        IntermediateModel.FunctionModel initializer =
+                new IntermediateModel.FunctionModel(objectFieldNode.fieldName().text());
+        currentFunctionModel = initializer;
+        objectFieldNode.expression().get().accept(this);
+        currentFunctionModel = null;
+        currentServiceModel.fieldInitializers.put(objectFieldNode.fieldName().text(), initializer);
     }
 
     @Override
@@ -192,6 +226,14 @@ public class CodeAnalyzer extends NodeVisitor {
                 TypeSymbol typeSymbol = typeDescriptor.get();
                 serviceType = CommonUtils.getTypeSignature(typeSymbol,
                         CommonUtils.ModuleInfo.from(serviceDeclarationSymbol.getModule().get().id()));
+                // A non-default module (e.g. mcp.v2 of ballerina/mcp) has no prefix of its own to derive; its
+                // last segment ("v2") is not what the source imports it as, so keep the prefix it is written with.
+                ModuleID typeModule = typeSymbol.getModule().get().id();
+                Node typeNode = serviceDeclarationNode.typeDescriptor().get();
+                if (!typeModule.moduleName().equals(typeModule.packageName())
+                        && typeNode.kind() == SyntaxKind.QUALIFIED_NAME_REFERENCE) {
+                    serviceType = typeNode.toSourceCode().trim();
+                }
             }
         }
         String absoluteResourcePath = String.join("", serviceDeclarationNode.absoluteResourcePath()
@@ -224,7 +266,8 @@ public class CodeAnalyzer extends NodeVisitor {
                 Object icon = resolveArtifactIcon(symbol);
                 Listener listener = new Listener("ANON", sortText,
                         getLocation(serviceDeclarationNode.lineRange()),
-                        explicitNewExpressionNode.typeDescriptor().toSourceCode(), icon,
+                        declaredModuleType(explicitNewExpressionNode.typeDescriptor().toSourceCode(),
+                                symbol.filter(TypeSymbol.class::isInstance).map(TypeSymbol.class::cast)), icon,
                         Listener.Kind.ANON, arguments);
                 serviceModel.anonListeners.add(listener);
                 intermediateModel.listeners.put(listener.getUuid(), listener);
@@ -283,6 +326,10 @@ public class CodeAnalyzer extends NodeVisitor {
                     this.currentServiceModel.otherFunctions.put(functionName, this.currentFunctionModel);
                 }
             }
+        } else if (this.currentClassName != null) {
+            this.currentFunctionModel.ownerClass = this.currentClassName;
+            intermediateModel.functionModelMap.put(
+                    IntermediateModel.methodKey(this.currentClassName, functionName), this.currentFunctionModel);
         } else {
             intermediateModel.functionModelMap.put(functionDefinitionNode.functionName().text(),
                     this.currentFunctionModel);
@@ -310,11 +357,11 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(FunctionBodyBlockNode functionBodyBlockNode) {
+        functionBodyBlockNode.namedWorkerDeclarator()
+                .ifPresent(namedWorkerDeclarator -> namedWorkerDeclarator.accept(this));
         for (StatementNode statement : functionBodyBlockNode.statements()) {
             statement.accept(this);
         }
-        // TODO: Check if we need this?
-        super.visit(functionBodyBlockNode);
     }
 
     @Override
@@ -335,10 +382,17 @@ public class CodeAnalyzer extends NodeVisitor {
             return;
         }
         if (this.currentFunctionModel != null) {
-            this.currentFunctionModel.dependentFuncs.add(functionCallExpressionNode.functionName()
-                    .toSourceCode().trim());
+            String functionName = functionCallExpressionNode.functionName().toSourceCode().trim();
+            this.currentFunctionModel.dependentFuncs.add(functionName);
+            recordHelperCall(functionName, false, functionCallExpressionNode);
         }
         functionCallExpressionNode.arguments().forEach(arg -> arg.accept(this));
+    }
+
+    private void recordHelperCall(String name, boolean method, Node callNode) {
+        int line = callNode.lineRange().startLine().line();
+        this.currentFunctionModel.addHelperCall(
+                new IntermediateModel.HelperCall(name, method, line, List.copyOf(agentCallGroups)));
     }
 
     private void handleWorkflowCall(QualifiedNameReferenceNode qualifiedName,
@@ -438,14 +492,27 @@ public class CodeAnalyzer extends NodeVisitor {
         if (this.currentFunctionModel != null) {
             String methodName = methodCallExpressionNode.methodName().toSourceCode().trim();
             this.currentFunctionModel.dependentObjFuncs.add(methodName);
+            if (SELF.equals(methodCallExpressionNode.expression().toSourceCode().trim())) {
+                recordHelperCall(methodName, true, methodCallExpressionNode);
+            }
             handleDurableAgentCall(methodCallExpressionNode);
+            recordAgentRunningFieldCall(methodCallExpressionNode, methodName);
         }
 
         if (isAiMethodCall(methodCallExpressionNode.expression())) {
-            handleConnectionExpr(methodCallExpressionNode.expression());
+            handleConnectionExpr(methodCallExpressionNode.expression())
+                    .ifPresent(connection -> recordAgentCallIfAgent(methodCallExpressionNode, connection));
         }
 
         methodCallExpressionNode.arguments().forEach(arg -> arg.accept(this));
+    }
+
+    private void recordAgentRunningFieldCall(MethodCallExpressionNode methodCallExpressionNode, String methodName) {
+        if (A2A_AGENT_RUNNING_METHODS.contains(methodName)
+                && methodCallExpressionNode.expression() instanceof FieldAccessExpressionNode fieldAccess
+                && SELF.equals(fieldAccess.expression().toSourceCode().trim())) {
+            this.currentFunctionModel.usedFields.add(fieldAccess.fieldName().toSourceCode().trim());
+        }
     }
 
     /**
@@ -494,8 +561,17 @@ public class CodeAnalyzer extends NodeVisitor {
     @Override
     public void visit(RemoteMethodCallActionNode remoteMethodCallActionNode) {
         handleWorkflowContextCall(remoteMethodCallActionNode);
-        handleConnectionExpr(remoteMethodCallActionNode.expression());
+        handleConnectionExpr(remoteMethodCallActionNode.expression())
+                .ifPresent(connection -> recordAgentCallIfAgent(remoteMethodCallActionNode, connection));
         remoteMethodCallActionNode.arguments().forEach(arg -> arg.accept(this));
+    }
+
+    private void recordAgentCallIfAgent(Node callNode, Connection connection) {
+        if (!ConnectionKind.AGENT.toString().equals(connection.getKind())) {
+            return;
+        }
+        int line = callNode.lineRange().startLine().line();
+        this.currentFunctionModel.addAgentCall(new AgentCall(connection.getUuid(), line, List.copyOf(agentCallGroups)));
     }
 
     private void handleWorkflowContextCall(RemoteMethodCallActionNode remoteMethodCallActionNode) {
@@ -589,37 +665,40 @@ public class CodeAnalyzer extends NodeVisitor {
                 .forEach(expr -> expr.accept(this)));
     }
 
-    private void handleConnectionExpr(ExpressionNode expressionNode) {
-        if (this.currentFunctionModel != null) {
-            if (expressionNode instanceof FieldAccessExpressionNode fieldAccessExpressionNode) {
-                NameReferenceNode fieldName = fieldAccessExpressionNode.fieldName();
-                Optional<Symbol> fieldNameSymbol = semanticModel.symbol(fieldName);
-                if (fieldNameSymbol.isPresent()) {
-                    connectionFinder.findConnection(fieldNameSymbol.get(), new ArrayList<>());
-                    String hashCode = String.valueOf(fieldNameSymbol.get().getLocation().get().hashCode());
-                    if (intermediateModel.connectionMap.containsKey(hashCode)) {
-                        Connection connection = intermediateModel.connectionMap.get(hashCode);
-                        this.currentFunctionModel.connections.add(connection.getUuid());
-                    }
+    private Optional<Connection> handleConnectionExpr(ExpressionNode expressionNode) {
+        if (this.currentFunctionModel == null) {
+            return Optional.empty();
+        }
+        Connection connection = null;
+        if (expressionNode instanceof FieldAccessExpressionNode fieldAccessExpressionNode) {
+            NameReferenceNode fieldName = fieldAccessExpressionNode.fieldName();
+            Optional<Symbol> fieldNameSymbol = semanticModel.symbol(fieldName);
+            if (fieldNameSymbol.isPresent()) {
+                connectionFinder.findConnection(fieldNameSymbol.get(), new ArrayList<>());
+                String hashCode = String.valueOf(fieldNameSymbol.get().getLocation().get().hashCode());
+                if (intermediateModel.connectionMap.containsKey(hashCode)) {
+                    connection = intermediateModel.connectionMap.get(hashCode);
+                    this.currentFunctionModel.connections.add(connection.getUuid());
                 }
-            } else {
-                Optional<Symbol> symbol = this.semanticModel.symbol(expressionNode);
-                if (symbol.isPresent()) {
-                    String symbolHash = String.valueOf(symbol.get().getLocation().hashCode());
-                    if (intermediateModel.connectionMap.containsKey(symbolHash)) {
-                        Connection connection = intermediateModel.connectionMap.get(symbolHash);
+            }
+        } else {
+            Optional<Symbol> symbol = this.semanticModel.symbol(expressionNode);
+            if (symbol.isPresent()) {
+                String symbolHash = String.valueOf(symbol.get().getLocation().hashCode());
+                if (intermediateModel.connectionMap.containsKey(symbolHash)) {
+                    connection = intermediateModel.connectionMap.get(symbolHash);
+                    this.currentFunctionModel.connections.add(connection.getUuid());
+                } else {
+                    connectionFinder.findConnection(symbol.get(), new ArrayList<>());
+                    String hashCode = String.valueOf(symbol.get().getLocation().get().hashCode());
+                    if (intermediateModel.connectionMap.containsKey(hashCode)) {
+                        connection = intermediateModel.connectionMap.get(hashCode);
                         this.currentFunctionModel.connections.add(connection.getUuid());
-                    } else {
-                        connectionFinder.findConnection(symbol.get(), new ArrayList<>());
-                        String hashCode = String.valueOf(symbol.get().getLocation().get().hashCode());
-                        if (intermediateModel.connectionMap.containsKey(hashCode)) {
-                            Connection connection = intermediateModel.connectionMap.get(hashCode);
-                            this.currentFunctionModel.connections.add(connection.getUuid());
-                        }
                     }
                 }
             }
         }
+        return Optional.ofNullable(connection);
     }
 
     @Override
@@ -629,9 +708,38 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(IfElseStatementNode ifElseStatementNode) {
+        // Every branch of an if/else-if/else chain shares one group id (the outermost statement's
+        // line range), so agent calls in different branches are recognised as alternatives.
+        String chainId = String.valueOf(ifElseStatementNode.lineRange().hashCode());
         ifElseStatementNode.condition().accept(this);
-        ifElseStatementNode.ifBody().statements().forEach(statement -> statement.accept(this));
-        ifElseStatementNode.elseBody().ifPresent(elseBody -> elseBody.accept(this));
+        visitIfChainBranch(ifElseStatementNode.condition().toSourceCode().strip(), chainId,
+                ifElseStatementNode.ifBody());
+        ifElseStatementNode.elseBody().ifPresent(elseBody -> analyzeElseChain(elseBody, chainId));
+    }
+
+    private void visitIfChainBranch(String label, String chainId, BlockStatementNode body) {
+        visitInAgentCallGroup(new AgentCall.Group("if", chainId, label), body.statements());
+    }
+
+    private void visitInAgentCallGroup(AgentCall.Group group, NodeList<StatementNode> statements) {
+        this.agentCallGroups.addLast(group);
+        statements.forEach(statement -> statement.accept(this));
+        this.agentCallGroups.removeLast();
+    }
+
+    private void analyzeElseChain(Node elseBody, String chainId) {
+        switch (elseBody) {
+            case ElseBlockNode elseBlockNode -> analyzeElseChain(elseBlockNode.elseBody(), chainId);
+            case IfElseStatementNode nestedIf -> {
+                nestedIf.condition().accept(this);
+                visitIfChainBranch(nestedIf.condition().toSourceCode().strip(), chainId, nestedIf.ifBody());
+                nestedIf.elseBody().ifPresent(inner -> analyzeElseChain(inner, chainId));
+            }
+            case BlockStatementNode blockStatementNode -> visitIfChainBranch("else", chainId, blockStatementNode);
+            // Grammar allows only the two cases above; this is belt-and-suspenders for an error-recovery tree
+            // mid-edit. Fall back to a plain visit rather than throwing, as the pre-existing code did.
+            default -> elseBody.accept(this);
+        }
     }
 
     @Override
@@ -705,8 +813,22 @@ public class CodeAnalyzer extends NodeVisitor {
         this.intermediateModel.listeners.put(listenerDeclarationNode.variableName().text(),
                 new Listener(listenerDeclarationNode.variableName().text(), sortText,
                         getLocation(listenerDeclarationNode.lineRange()),
-                        typeName,
+                        declaredModuleType(typeName, typeSymbol),
                         icon, Listener.Kind.NAMED, arguments, true));
+    }
+
+    /**
+     * Names a listener type after the module that declares it, so a module imported under another prefix, as in
+     * {@code import ballerina/a2a as a2a2;}, still gives the service type {@code a2a:Service}.
+     */
+    private static String declaredModuleType(String typeName, Optional<TypeSymbol> typeSymbol) {
+        int separator = typeName.indexOf(':');
+        Optional<ModuleSymbol> module = typeSymbol.flatMap(TypeSymbol::getModule);
+        if (separator < 0 || separator != typeName.lastIndexOf(':') || module.isEmpty()) {
+            return typeName;
+        }
+        String moduleName = module.get().id().moduleName();
+        return moduleName.substring(moduleName.lastIndexOf('.') + 1) + typeName.substring(separator);
     }
 
     @Override
@@ -732,6 +854,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     if (expressionNode instanceof NewExpressionNode newExpressionNode) {
                         SeparatedNodeList<FunctionArgumentNode> argList =
                                 connectionFinder.getArgList(newExpressionNode);
+                        connectionFinder.extractAgentConfig(connection, argList, rawType);
                         List<ExpressionNode> argExprs = connectionFinder.getInitMethodArgExprs(argList);
                         for (ExpressionNode argExpr : argExprs) {
                             connectionFinder.handleInitMethodArgs(connection, argExpr);
@@ -771,9 +894,15 @@ public class CodeAnalyzer extends NodeVisitor {
     @Override
     public void visit(WhileStatementNode whileStatementNode) {
         whileStatementNode.condition().accept(this);
-        whileStatementNode.whileBody().statements().forEach(statement -> statement.accept(this));
+        visitLoopBody("while", whileStatementNode.lineRange(), whileStatementNode.condition().toSourceCode().strip(),
+                whileStatementNode.whileBody());
         whileStatementNode.onFailClause().ifPresent(onFailClauseNode -> onFailClauseNode.blockStatement()
                 .statements().forEach(statement -> statement.accept(this)));
+    }
+
+    private void visitLoopBody(String kind, LineRange loopRange, String label, BlockStatementNode body) {
+        String id = String.valueOf(loopRange.hashCode());
+        visitInAgentCallGroup(new AgentCall.Group(kind, id, label), body.statements());
     }
 
     @Override
@@ -805,7 +934,16 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(NamedWorkerDeclarationNode namedWorkerDeclarationNode) {
-        namedWorkerDeclarationNode.workerBody().statements().forEach(statement -> statement.accept(this));
+        // A worker's enclosing construct is either a `fork { }` block or, for a bare function-level
+        // worker, the NamedWorkerDeclarator; both read as "fork" (parallel) on the overview.
+        LineRange idRange = switch (namedWorkerDeclarationNode.parent()) {
+            case ForkStatementNode forkStatementNode -> forkStatementNode.lineRange();
+            case NamedWorkerDeclarator namedWorkerDeclarator -> namedWorkerDeclarator.lineRange();
+            default -> namedWorkerDeclarationNode.lineRange();
+        };
+        String id = String.valueOf(idRange.hashCode());
+        visitInAgentCallGroup(new AgentCall.Group("fork", id, namedWorkerDeclarationNode.workerName().text()),
+                namedWorkerDeclarationNode.workerBody().statements());
         namedWorkerDeclarationNode.onFailClause().ifPresent(onFailClauseNode -> onFailClauseNode.blockStatement()
                 .statements().forEach(statement -> statement.accept(this)));
     }
@@ -819,8 +957,10 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(ForEachStatementNode forEachStatementNode) {
-        forEachStatementNode.blockStatement().statements().forEach(statement -> statement.accept(this));
         forEachStatementNode.actionOrExpressionNode().accept(this);
+        String label = forEachStatementNode.typedBindingPattern().bindingPattern().toSourceCode().strip() + " in "
+                + forEachStatementNode.actionOrExpressionNode().toSourceCode().strip();
+        visitLoopBody("foreach", forEachStatementNode.lineRange(), label, forEachStatementNode.blockStatement());
     }
 
     @Override
@@ -838,8 +978,15 @@ public class CodeAnalyzer extends NodeVisitor {
     @Override
     public void visit(MatchStatementNode matchStatementNode) {
         matchStatementNode.condition().accept(this);
+        String id = String.valueOf(matchStatementNode.lineRange().hashCode());
         matchStatementNode.matchClauses().forEach(matchClause -> {
-            matchClause.blockStatement().statements().forEach(statement -> statement.accept(this));
+            String label = matchClause.matchPatterns().stream()
+                    .map(pattern -> pattern.toSourceCode().strip())
+                    .collect(Collectors.joining("|"));
+            if (matchClause.matchGuard().isPresent()) {
+                label += " " + matchClause.matchGuard().get().toSourceCode().strip();
+            }
+            visitInAgentCallGroup(new AgentCall.Group("match", id, label), matchClause.blockStatement().statements());
         });
         matchStatementNode.onFailClause().ifPresent(onFailClauseNode -> onFailClauseNode.blockStatement()
                 .statements().forEach(statement -> statement.accept(this)));
@@ -913,7 +1060,7 @@ public class CodeAnalyzer extends NodeVisitor {
 
         if (expressionNode instanceof FieldAccessExpressionNode fieldAccessExpressionNode) {
             // Check if agent is defined at service scope
-            if (fieldAccessExpressionNode.expression().toSourceCode().trim().equals("self")) {
+            if (fieldAccessExpressionNode.expression().toSourceCode().trim().equals(SELF)) {
                 NameReferenceNode fieldName = fieldAccessExpressionNode.fieldName();
                 Optional<Symbol> fieldSymbol = semanticModel.symbol(fieldName);
 

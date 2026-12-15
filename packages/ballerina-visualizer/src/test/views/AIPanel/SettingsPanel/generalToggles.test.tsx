@@ -31,10 +31,17 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockSeededMode = "integrator";
+
 // The core barrel pulls in ESM-only LS transport modules that jest cannot load.
 jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
     AIMachineEventType: { LOGOUT: "LOGOUT" },
+    ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
+    seededProductMode: () => mockSeededMode,
+    assistantName: () => "Choreo Integrator Copilot",
+    shortAssistantName: (mode: string) => (mode === "agent-builder" ? "Agent Builder Copilot" : "Integrator Copilot"),
+    assistantTagline: () => "",
 }));
 
 jest.mock("@wso2/ballerina-rpc-client", () => {
@@ -172,5 +179,16 @@ describe("SettingsPanel General toggles", () => {
 
         const headers = Array.from(container.querySelectorAll("h3"), (h) => h.textContent);
         expect(headers).toEqual(["Customize Copilot", "General", "Integrations", "Account"]);
+    });
+
+    it("names the product in the Customize header in Agent Builder", async () => {
+        mockSeededMode = "agent-builder";
+        try {
+            await render(makeRpcClient(true).client);
+            const headers = Array.from(container.querySelectorAll("h3"), (h) => h.textContent);
+            expect(headers[0]).toBe("Customize Agent Builder Copilot");
+        } finally {
+            mockSeededMode = "integrator";
+        }
     });
 });

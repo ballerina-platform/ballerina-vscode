@@ -17,13 +17,16 @@
  */
 
 import {
+    CloudDeployActionRequest,
+    CloudDeployForm,
+    CloudDeployRequest,
+    CloudDeployResponse,
+    CloudDeploySourceCheck,
+    CloudDeployStatus,
     onPlatformExtStoreStateChange,
     PlatformExtAPI,
     SyntaxTree,
-    DIRECTORY_MAP,
-    findDevantScope,
     AvailableNode,
-    hasWorkflowArtifacts,
     isSamePath,
 } from "@wso2/ballerina-core";
 import { Uri, window, WorkspaceEdit } from "vscode";
@@ -89,6 +92,7 @@ import {
     MARKETPLACE_ITEM_UNAVAILABLE,
 } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { StateMachine } from "../../stateMachine";
+import * as cloudDeploy from "../../features/devant/cloud-deploy";
 import { CaptureBindingPattern, ModulePart, ModuleVarDecl, STKindChecker } from "@wso2/syntax-tree";
 import { DeleteBiDevantConnectionReq } from "./types";
 import { beginConnectionRefresh, hydratePlatformExtStore, platformExtStore } from "./platform-store";
@@ -198,7 +202,7 @@ export function noticeMissingCloudAccess(access: CloudAccess | undefined, allow:
         if (choice === allowAccess) {
             return allow();
         }
-    }).catch((error) => log(`Failed to ask for access to the WSO2 Cloud session: ${error}`));
+    }).catch((error) => log(`Failed to ask for access to the Choreo Cloud session: ${error}`));
 }
 
 /** Test keys of local runs, kept in the person's secret storage by organization, service and environment until they sign out. */
@@ -243,7 +247,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         });
         if (!verdict.gate) {
             PlatformExtRpcManager.incompatibleVersion = verdict.version ?? null;
-            const message = `WSO2 Integrator exports platform API version ${verdict.version ?? "unknown"}; this extension needs ${SUPPORTED_PLATFORM_API_VERSION}. Cloud features are off until both extensions are updated.`;
+            const message = `Choreo Integrator exports platform API version ${verdict.version ?? "unknown"}; this extension needs ${SUPPORTED_PLATFORM_API_VERSION}. Cloud features are off until both extensions are updated.`;
             log(message);
             void vscode.window.showWarningMessage(message);
             return undefined;
@@ -280,7 +284,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     /** For calls the person made: asks for access to the session when this extension has none yet. */
     private async requirePlatformExt(): Promise<IWso2PlatformExtensionAPI> {
         if (!(await this.getPlatformGate())) {
-            throw new Error("WSO2 Integrator's cloud features are not available. Install or update the WSO2 Integrator extension.");
+            throw new Error("Choreo Integrator's cloud features are not available. Install or update the Choreo Integrator extension.");
         }
         const platformExt = await connectPlatformAPI({ askAccess: true });
         if (!platformExt) {
@@ -384,7 +388,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         });
         // Sign-in, sign-out and an organization switch replace the key; the store is subscribed again through the new session.
         const debouncedSessionChange = debounce(() => {
-            this.initSessionState(projectPath).catch((err) => log(`Failed to follow the WSO2 Cloud session change: ${err}`));
+            this.initSessionState(projectPath).catch((err) => log(`Failed to follow the Choreo Cloud session change: ${err}`));
         }, 250);
         onDidChangeCloudSessions(debouncedSessionChange);
 
@@ -418,7 +422,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             selectedContext = platformExt?.getSelectedContext() ?? undefined;
         } catch (error) {
             // A key replaced while this ran: the session change that replaced it runs this again.
-            log(`Failed to read the WSO2 Cloud session from WSO2 Integrator: ${error}`);
+            log(`Failed to read the Choreo Cloud session from Choreo Integrator: ${error}`);
             platformExt = undefined;
             authState = undefined;
             selectedContext = undefined;
@@ -945,7 +949,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         // Silent: the overview polls this, and a poll must not ask for the session or badge the Accounts menu.
         const status = await cloudIntegrationStatus(() => this.getPlatformExt({ silent: true }), params.projectPath);
         if (status?.error) {
-            log(`Could not read all of the WSO2 Cloud status of ${status.integrationName}: ${status.error}`);
+            log(`Could not read all of the Choreo Cloud status of ${status.integrationName}: ${status.error}`);
         }
         return status;
     }
@@ -996,7 +1000,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 configurable: url,
             });
         } catch (err) {
-            log(`Failed to create WSO2 Cloud connection: ${err}`);
+            log(`Failed to create Choreo Cloud connection: ${err}`);
             throw err;
         }
     }
@@ -1016,7 +1020,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             if (access === "organization") {
                 throw err;
             }
-            log(`Could not read the security of ${target.integration} in WSO2 Cloud, so its connection has no API key: ${err}`);
+            log(`Could not read the security of ${target.integration} in Choreo Cloud, so its connection has no API key: ${err}`);
             return undefined;
         });
         return apiKeyHeaderFor(access, security, target.integration);
@@ -1067,22 +1071,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             return;
         }
 
-        const services = project.directoryMap[DIRECTORY_MAP.SERVICE];
-        const automation = project.directoryMap[DIRECTORY_MAP.AUTOMATION];
-
-        let scopes: DevantScopes[] = [];
-        if (services?.length > 0) {
-            const svcScopes = services
-                .map((svc) => findDevantScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName))
-                .filter((svc) => svc !== undefined);
-            scopes.push(...Array.from(new Set(svcScopes)));
-        }
-        if (hasWorkflowArtifacts(project)) {
-            scopes.push(DevantScopes.WORKFLOW);
-        }
-        if (automation?.length > 0) {
-            scopes.push(DevantScopes.AUTOMATION);
-        }
+        const scopes = cloudDeploy.scopesOf(project);
 
         if (scopes.length === 0) {
             promptToAddConstruct();
@@ -1125,6 +1114,26 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         vscode.commands.executeCommand(WICommandIds.CreateNewComponent, deployementParams);
     }
 
+    getCloudDeployStatus(params: { projectPath: string; preparation?: boolean }): Promise<CloudDeployStatus> {
+        return cloudDeploy.getCloudDeployStatus(params.projectPath, params.preparation);
+    }
+
+    inspectCloudDeploySource(params: { projectPath: string; gitRemote?: string; branch?: string }): Promise<CloudDeploySourceCheck> {
+        return cloudDeploy.inspectCloudDeploySource(params.projectPath, params.gitRemote, params.branch);
+    }
+
+    getCloudDeployForm(params: { projectPath: string }): Promise<CloudDeployForm> {
+        return cloudDeploy.getCloudDeployForm(params.projectPath);
+    }
+
+    startCloudDeploy(params: CloudDeployRequest): Promise<CloudDeployResponse> {
+        return cloudDeploy.startCloudDeploy(params);
+    }
+
+    runCloudDeployAction(params: CloudDeployActionRequest): Promise<CloudDeployResponse> {
+        return cloudDeploy.runCloudDeployAction(params);
+    }
+
     async getAllConnections(): Promise<ConnectionListItem[]> {
         try {
             const state = platformExtStore.getState().state;
@@ -1150,7 +1159,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     async setupDevantProxyForDebugging(debugConfig: vscode.DebugConfiguration): Promise<void> {
         // A fast run starts the program through the language server, which passes it no variables.
         if (debugConfig.noDebug && vscode.workspace.getConfiguration().get<boolean>("ballerina.enableRunFast")) {
-            log("Local run: fast run, which passes no variables, so none are read from WSO2 Cloud");
+            log("Local run: fast run, which passes no variables, so none are read from Choreo Cloud");
             return;
         }
         const localEnv = await this.startProxyServer(debugConfig);
@@ -1160,7 +1169,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         debugConfig.env = { ...(debugConfig.env || {}), ...localEnv.envVars };
         delete debugConfig.env[ProxyConfigEnvVars.proxyHost.envName];
         delete debugConfig.env[ProxyConfigEnvVars.proxyPort.envName];
-        log(`Local run: variables set from WSO2 Cloud: ${Object.keys(localEnv.envVars).join(", ") || "(none)"}; ${debugConfig.noDebug ? "run" : "debug"}`);
+        log(`Local run: variables set from Choreo Cloud: ${Object.keys(localEnv.envVars).join(", ") || "(none)"}; ${debugConfig.noDebug ? "run" : "debug"}`);
     }
 
     /**
@@ -1187,20 +1196,20 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         const envVars: Record<string, string> = {};
         const { orgName, packageName } = getOrgPackageName(StateMachine.context().projectPath);
         if (!orgName || !packageName) {
-            log("Local run: no WSO2 Cloud service addresses, as the package's org and name could not be read");
+            log("Local run: no Choreo Cloud service addresses, as the package's org and name could not be read");
             return { envVars, warnings: [] };
         }
         let links: EndpointLink[];
         try {
             links = await platformExt.connections.listEndpointLinks(request.integration, request.projectName);
         } catch (err) {
-            log(`Local run: could not read the integration's WSO2 Cloud links: ${err}`);
+            log(`Local run: could not read the integration's Choreo Cloud links: ${err}`);
             return { envVars, warnings: [`Couldn't read the Choreo Cloud services this integration connects to, so their connections have no address in this run: ${(err as Error).message}`] };
         }
         const reads = configurableEnvReads(request.declarations);
         const skipped = new Set(request.skip.map((name) => connectionVarName(name, SERVICE_CONNECTION_VARS.ServiceURL)));
         const services = localRunServices(links, reads, configurableId(orgName, packageName, "")).filter((service) => !skipped.has(service.urlVar));
-        log(`Local run of ${request.integration} in ${request.environment}: ${links.length} WSO2 Cloud links; services ${JSON.stringify(services)}`);
+        log(`Local run of ${request.integration} in ${request.environment}: ${links.length} Choreo Cloud links; services ${JSON.stringify(services)}`);
 
         const listed = new Map<string, Promise<EndpointResources[]>>();
         const listEndpoints = (project: string, component: string) => {
@@ -1256,7 +1265,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     envVars[service.apiKeyVar] = key.apiKey;
                     return { label, key: { created: key.created, expiresAt: key.expiresAt } };
                 } catch (err) {
-                    log(`Local run: could not read ${label} in WSO2 Cloud: ${err}`);
+                    log(`Local run: could not read ${label} in Choreo Cloud: ${err}`);
                     return { label, failed: (err as Error).message };
                 }
             }),
@@ -1382,7 +1391,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     .then(
                         (env) => env,
                         (err) => {
-                            log(`Local run: could not read the integration's variables in WSO2 Cloud: ${err}`);
+                            log(`Local run: could not read the integration's variables in Choreo Cloud: ${err}`);
                             return { envVars: {}, missingSecrets: [] };
                         },
                     );
@@ -1431,8 +1440,8 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 return { envVars: localEnv.envVars, proxyServerPort: 0, requiresProxy };
             }
             log(
-                `Local run: WSO2 Cloud environment not read (launch request ${debugConfig.request === "launch"}, WSO2 Integrator API ${!!platformExt}, signed in ${!!state?.isLoggedIn}, ` +
-                    `project ${state?.selectedContext?.projectName ?? "(none)"}, connected to WSO2 Cloud ${!!state?.devantConns?.connectedToDevant})`,
+                `Local run: Choreo Cloud environment not read (launch request ${debugConfig.request === "launch"}, Choreo Integrator API ${!!platformExt}, signed in ${!!state?.isLoggedIn}, ` +
+                    `project ${state?.selectedContext?.projectName ?? "(none)"}, connected to Choreo Cloud ${!!state?.devantConns?.connectedToDevant})`,
             );
             return { envVars: {}, proxyServerPort: 0, requiresProxy };
         } catch (err) {
@@ -1601,7 +1610,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         } catch (err) {
             StateMachine.setReadyMode();
             window.showErrorMessage(`Failed to initialize Choreo Cloud connection: ${(err as Error).message}`);
-            log(`Failed to initialize WSO2 Cloud connection: ${err}`);
+            log(`Failed to initialize Choreo Cloud connection: ${err}`);
         }
     }
 

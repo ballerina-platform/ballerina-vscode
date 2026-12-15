@@ -44,7 +44,7 @@ jest.mock("../../../../../views/BI/Connection/ConnectionConfigurationPopup", () 
 jest.mock("../../../../../views/BI/Connection/DatabaseConnectionPopup", () => ({ __esModule: true, default: (): null => null }));
 jest.mock("../../../../../views/BI/Connection/styles", () => {
     const Box = ({ children }: any) => <div>{children}</div>;
-    return { __esModule: true, PopupOverlay: Box, PopupContainer: Box, PopupHeader: Box, PopupTitle: Box, CloseButton: Box };
+    return { __esModule: true, PopupOverlay: Box, PopupContainer: Box, ConnectionPopupContainer: Box, PopupHeader: Box, PopupTitle: Box, CloseButton: Box };
 });
 jest.mock("../../../../../views/BI/Connection/AddConnectionPopup/styles", () => ({
     __esModule: true,

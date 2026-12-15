@@ -91,10 +91,8 @@ public class AgentBuilder extends CallBuilder {
             sourceBuilder.newVariable();
         }
 
-        sourceBuilder.token()
-                .keyword(SyntaxKind.CHECK_KEYWORD)
-                .keyword(SyntaxKind.NEW_KEYWORD)
-                .stepOut()
+        sourceBuilder.checkUnlessUnchecked()
+                .newExpression()
                 .functionParameters(flowNode, Set.of(Property.VARIABLE_KEY, Property.TYPE_KEY,
                         Property.SCOPE_KEY, Property.CHECK_ERROR_KEY,
                         AgentCallBuilder.ROLE, AgentCallBuilder.INSTRUCTIONS), true);
@@ -124,12 +122,17 @@ public class AgentBuilder extends CallBuilder {
         metadata().addData(PARAMS_TO_HIDE, List.of(TOOLS, TYPE));
         hideAgentConfigProperties(this);
         AgentCallBuilder.setAdditionalAgentProperties(this, null, false);
+        AiUtils.setOptionalPropertiesAdvanced(this);
     }
 
     @Override
     protected void setReturnTypeProperties(FunctionData functionData, TemplateContext context,
                                            String label, String doc, boolean hidden) {
-        super.setReturnTypeProperties(functionData, context, "Agent Name", "Name of the agent", hidden);
+        properties()
+                .type(functionData.returnType(), false, functionData.importStatements(), hidden,
+                        Property.RESULT_TYPE_LABEL)
+                .data(functionData.returnType(), context.getAllVisibleSymbolNames(), "Agent Name",
+                        "Name of the agent", true);
     }
 
     public static void hideAgentConfigProperties(NodeBuilder nodeBuilder) {

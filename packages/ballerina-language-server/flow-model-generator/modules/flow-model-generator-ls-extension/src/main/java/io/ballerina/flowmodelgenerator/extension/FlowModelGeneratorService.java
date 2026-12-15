@@ -22,11 +22,14 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.flowmodelgenerator.core.AgentsGenerator;
 import io.ballerina.flowmodelgenerator.core.AvailableNodesGenerator;
 import io.ballerina.flowmodelgenerator.core.ClassMemberManager;
+import io.ballerina.flowmodelgenerator.core.ConnectionActionProvider;
+import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.CopilotContextGenerator;
 import io.ballerina.flowmodelgenerator.core.DeleteNodeHandler;
 import io.ballerina.flowmodelgenerator.core.EnclosedNodeFinder;
@@ -39,11 +42,15 @@ import io.ballerina.flowmodelgenerator.core.SuggestedModelGenerator;
 import io.ballerina.flowmodelgenerator.core.UserFacingException;
 import io.ballerina.flowmodelgenerator.core.analyzers.function.ModuleNodeAnalyzer;
 import io.ballerina.flowmodelgenerator.core.diagnostics.DiagnosticRequest;
-import io.ballerina.flowmodelgenerator.core.diagnostics.DiagnosticsDebouncer;
+import io.ballerina.flowmodelgenerator.core.expressioneditor.Debouncer;
+import io.ballerina.flowmodelgenerator.core.expressioneditor.KeptImports;
+import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
+import io.ballerina.flowmodelgenerator.core.model.Item;
 import io.ballerina.flowmodelgenerator.core.search.SearchCommand;
 import io.ballerina.flowmodelgenerator.core.utils.ConfigTomlKeys;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
+import io.ballerina.flowmodelgenerator.core.utils.WorkspaceProbes;
 import io.ballerina.flowmodelgenerator.extension.request.ClassMemberRequest;
 import io.ballerina.flowmodelgenerator.extension.request.ComponentDeleteRequest;
 import io.ballerina.flowmodelgenerator.extension.request.ConfigurableRenameRequest;
@@ -58,6 +65,7 @@ import io.ballerina.flowmodelgenerator.extension.request.FlowModelSourceGenerato
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelSuggestedGenerationRequest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowNodeDeleteRequest;
 import io.ballerina.flowmodelgenerator.extension.request.FunctionDefinitionRequest;
+import io.ballerina.flowmodelgenerator.extension.request.GetLibraryActionsRequest;
 import io.ballerina.flowmodelgenerator.extension.request.SaveClassMemberRequest;
 import io.ballerina.flowmodelgenerator.extension.request.SearchNodesRequest;
 import io.ballerina.flowmodelgenerator.extension.request.SearchRequest;
@@ -73,9 +81,11 @@ import io.ballerina.flowmodelgenerator.extension.response.FlowModelNodeTemplateR
 import io.ballerina.flowmodelgenerator.extension.response.FlowModelSourceGeneratorResponse;
 import io.ballerina.flowmodelgenerator.extension.response.FlowNodeDeleteResponse;
 import io.ballerina.flowmodelgenerator.extension.response.FunctionDefinitionResponse;
+import io.ballerina.flowmodelgenerator.extension.response.GetLibraryActionsResponse;
 import io.ballerina.flowmodelgenerator.extension.response.SearchNodesResponse;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.FileSystemUtils;
+import io.ballerina.modelgenerator.commons.FormattedEdits;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.projects.Document;
@@ -106,6 +116,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
 
 import static io.ballerina.modelgenerator.commons.CommonUtils.BALLERINAX_ORG_NAME;
@@ -276,14 +287,40 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
         return CompletableFuture.supplyAsync(() -> {
             FlowModelSourceGeneratorResponse response = new FlowModelSourceGeneratorResponse();
             try {
-                SourceGenerator sourceGenerator =
-                        new SourceGenerator(this.workspaceManagerProxy.get(), Path.of(request.filePath()));
-                response.setTextEdits(sourceGenerator.toSourceCode(request.flowNode(), lsClientLogger));
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
+                SourceGenerator sourceGenerator = new SourceGenerator(workspaceManager, Path.of(request.filePath()));
+                boolean multiNode = request.nodes() != null && !request.nodes().isEmpty();
+                rejectSummary(request.flowNode());
+                if (multiNode) {
+                    request.nodes().forEach(node -> rejectSummary(node.flowNode()));
+                }
+                if (request.formatted() || multiNode) {
+                    SourceGenerator.FormattedSource source = multiNode
+                            ? SourceGenerator.toFormattedSourceCode(workspaceManager, request.nodes().stream()
+                                    .map(node -> Map.entry(Path.of(node.filePath()), node.flowNode())).toList(),
+                                    lsClientLogger)
+                            : sourceGenerator.toFormattedSourceCode(request.flowNode(), lsClientLogger);
+                    response.setFormatted(source.textEdits() != null);
+                    response.setTextEdits(source.textEdits() != null ? source.textEdits() : source.sourceEdits());
+                    response.setSourceEdits(source.sourceEdits());
+                } else {
+                    response.setTextEdits(sourceGenerator.toSourceCode(request.flowNode(), lsClientLogger));
+                }
             } catch (Throwable e) {
                 response.setError(e);
             }
             return response;
         });
+    }
+
+    // Saving a summary would regenerate the constructor without the user's arguments.
+    private static void rejectSummary(JsonElement node) {
+        JsonElement data = Optional.ofNullable(node).filter(JsonElement::isJsonObject)
+                .map(n -> n.getAsJsonObject().get("codedata")).filter(JsonElement::isJsonObject)
+                .map(codedata -> codedata.getAsJsonObject().get("data")).orElse(null);
+        if (data != null && data.isJsonObject() && data.getAsJsonObject().has(Constants.CONNECTION_SUMMARY_KEY)) {
+            throw new UserFacingException("This connection was loaded for display only. Reopen it to edit it.");
+        }
     }
 
     /**
@@ -472,6 +509,33 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                 generator -> generator.getAvailableModelProviders(request.position()));
     }
 
+    // Lists a class's actions (e.g. a knowledge base's retrieve/ingest) by library coordinates,
+    // before any instance of it is declared in source.
+    @JsonRequest
+    public CompletableFuture<GetLibraryActionsResponse> getLibraryActions(GetLibraryActionsRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            GetLibraryActionsResponse response = new GetLibraryActionsResponse();
+            try {
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
+                Path filePath = Path.of(request.filePath());
+                Codedata codedata = request.codedata();
+                // A generated connector is project source, so it is never in a package repository.
+                if (request.offline() && !Boolean.TRUE.equals(codedata.isGenerated())
+                        && !PackageUtil.isAvailableOffline(codedata.org(), codedata.resolvePackageName(),
+                        codedata.version())) {
+                    response.setActions(new JsonArray());
+                    return response;
+                }
+                List<Item> actions = ConnectionActionProvider.getInstance()
+                        .getActions(codedata, workspaceManager, filePath);
+                response.setActions(new Gson().toJsonTree(actions).getAsJsonArray());
+            } catch (Throwable e) {
+                response.setError(e);
+            }
+            return response;
+        });
+    }
+
     private CompletableFuture<FlowModelAvailableNodesResponse> handleAvailableNodesRequest(
             FlowModelAvailableNodesRequest request,
             Function<AvailableNodesGenerator, JsonArray> categoryProvider) {
@@ -599,13 +663,24 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                 if (semanticModel.isEmpty() || document.isEmpty()) {
                     return response;
                 }
-                response.setTextEdits(
-                        deleteNodeHandler.getTextEditsToDeletedNode(document.get(), project));
+                JsonElement textEdits = deleteNodeHandler.getTextEditsToDeletedNode(document.get(), project);
+                Optional<JsonElement> formattedEdits = request.formatted()
+                        ? formatEdits(workspaceManager, textEdits)
+                        : Optional.empty();
+                response.setFormatted(formattedEdits.isPresent());
+                response.setTextEdits(formattedEdits.orElse(textEdits));
             } catch (Throwable e) {
                 response.setError(e);
             }
             return response;
         });
+    }
+
+    private static Optional<JsonElement> formatEdits(WorkspaceManager workspaceManager, JsonElement textEdits) {
+        Gson gson = new Gson();
+        Map<String, List<org.eclipse.lsp4j.TextEdit>> editsByFile = gson.fromJson(textEdits,
+                new TypeToken<Map<String, List<org.eclipse.lsp4j.TextEdit>>>() { }.getType());
+        return FormattedEdits.foldByPathString(workspaceManager, editsByFile).map(gson::toJsonTree);
     }
 
     @JsonRequest
@@ -621,9 +696,15 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                 if (semanticModel.isEmpty() || document.isEmpty()) {
                     return response;
                 }
-                response.setTextEdits(DeleteNodeHandler.getTextEditsToDeletedNode(
-                        request.component(), filePath, document.get(), project
-                ));
+                JsonElement textEdits = request.components() != null && !request.components().isEmpty()
+                        ? DeleteNodeHandler.getTextEditsToDeletedNodes(request.components(), filePath, document.get())
+                        : DeleteNodeHandler.getTextEditsToDeletedNode(request.component(), filePath, document.get(),
+                                project);
+                Optional<JsonElement> formattedEdits = request.formatted()
+                        ? formatEdits(workspaceManager, textEdits)
+                        : Optional.empty();
+                response.setFormatted(formattedEdits.isPresent());
+                response.setTextEdits(formattedEdits.orElse(textEdits));
             } catch (Throwable e) {
                 response.setError(e);
             }
@@ -708,25 +789,32 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
         DiagnosticRequest diagnosticsRequest = new DiagnosticRequest(
                 request.filePath(),
                 request.flowNode(),
-                workspaceManagerProxy.get(CommonUtils.getExprUri(request.filePath()))
+                workspaceManagerProxy.get(CommonUtils.getExprUri(request.filePath())),
+                workspaceManagerProxy.get()
         );
-
-        // Use debouncer to schedule the diagnostics request
-        return DiagnosticsDebouncer.getInstance().debounce(diagnosticsRequest)
-                .thenApply(flowNode -> {
-                    FlowModelNodeTemplateResponse response = new FlowModelNodeTemplateResponse();
+        // The check edits the shadow document, which the expression editor's requests also edit.
+        Lock copyLock = workspaceManagerProxy.exprCopyLock();
+        return Debouncer.getInstance().submit(() -> {
+            FlowModelNodeTemplateResponse response = new FlowModelNodeTemplateResponse();
+            try {
+                // Takes turns with the other probes, and restores the documents before answering: a request the
+                // answer prompts must find the document as it was.
+                response.setFlowNode(WorkspaceProbes.exclusively(() -> {
+                    copyLock.lock();
                     try {
-                        response.setFlowNode(flowNode);
-                    } catch (Throwable e) {
-                        response.setError(e);
+                        KeptImports.release(workspaceManagerProxy.get(CommonUtils.getExprUri(request.filePath())),
+                                Path.of(request.filePath()));
+                        return diagnosticsRequest.call();
+                    } finally {
+                        diagnosticsRequest.revertDocument();
+                        copyLock.unlock();
                     }
-                    return response;
-                })
-                .exceptionally(throwable -> {
-                    FlowModelNodeTemplateResponse response = new FlowModelNodeTemplateResponse();
-                    response.setError(throwable);
-                    return response;
-                });
+                }));
+            } catch (Throwable e) {
+                response.setError(e);
+            }
+            return response;
+        });
     }
 
     @JsonRequest

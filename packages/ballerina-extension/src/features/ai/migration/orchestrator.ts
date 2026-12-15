@@ -613,7 +613,7 @@ interface StageRunnerOpts {
 function shortStageName(name: string): string {
     const stripped = name.replace(/^\[.*?\]\s*/, ""); // remove "[pkgName] " prefix
     if (stripped.includes("Fidelity Check")) { return "Fidelity Check"; }
-    if (stripped.includes("Diagnostics")) {    return "Diagnostics"; }
+    if (stripped.includes("Diagnostics")) { return "Diagnostics"; }
     if (stripped.includes("Test Refinement")) { return "Test Refinement"; }
     if (stripped.includes("Final Validation")) { return "Final Validation"; }
     if (stripped.includes("Workspace Validation")) { return "Workspace Validation"; }

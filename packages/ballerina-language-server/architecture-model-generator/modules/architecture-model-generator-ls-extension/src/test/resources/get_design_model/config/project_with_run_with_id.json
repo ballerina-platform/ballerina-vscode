@@ -22,6 +22,7 @@
           "dependentFunctions": [],
           "dependentConnection": [],
           "kind": "Model Provider",
+          "typeName": "Wso2ModelProvider",
           "uuid": "fcb65371-278f-4a60-577a-7c374bf6f2c1",
           "enableFlowModel": true,
           "sortText": "workflows.bal3"
@@ -176,6 +177,7 @@
           ],
           "invalidSendDataServices": [],
           "invalidSendDataFunctions": [],
+          "role": "Support triage",
           "uuid": "76725fd5-a954-593b-aff7-dccffe410a95",
           "enableFlowModel": true,
           "sortText": "workflows.bal5"

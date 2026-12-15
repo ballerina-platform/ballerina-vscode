@@ -29,6 +29,8 @@ import { indentedFieldStyles } from "../Form/styles";
 import { useFormContext } from "../../context";
 import { PanelContainer } from "../Panel";
 import { WarningBanner } from "../Form/WarningBanner";
+import { useAssistSource } from "./FieldAssist/AssistHost";
+import { AssistMark } from "./FieldAssist/AssistMark";
 
 // Same layout as CheckBoxConditionalEditor, which this field replaces for the agent-tool
 // "Requires Approval" gate: a checkbox row, then an indented section revealed while checked.
@@ -184,6 +186,7 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const APPROVAL_FUNCTION_LABEL = "Approval Function";
 export const APPROVAL_FUNCTION_DESCRIPTION =
     "Optional. Decides per call whether approval is needed. Without one, every call pauses for approval.";
+const FUNCTION_NAME = { types: [{ fieldType: "IDENTIFIER", selected: true }] } as unknown as ExpressionProperty;
 
 function paramsSignature(params: ApprovalFunctionParam[]): string {
     return params.map((param) => `${param.type.replace(/\s+/g, "")} ${param.name}`).join(",");
@@ -442,6 +445,23 @@ export function ApprovalEditor(props: ApprovalEditorProps) {
         setValue(config.generateKey, false, { shouldDirty: true });
     };
 
+    useAssistSource({
+        describe: () => ({
+            slots: [{
+                path: config.functionKey, label: APPROVAL_FUNCTION_LABEL, value: functionName, optional: true, property: FUNCTION_NAME,
+                description: `${APPROVAL_FUNCTION_DESCRIPTION} A name no function has yet creates that function when the tool is saved; empty removes it.`,
+                when: [{ path: field.key, values: ["true"] }],
+            }],
+            groups: [],
+        }),
+        apply: ({ values = {} }) => {
+            const name = values[config.functionKey]?.trim();
+            if (name !== undefined) {
+                name ? attach(name) : remove();
+            }
+        },
+    });
+
     const resolve = (value: ApprovalFieldConfig["toolName"]): string | undefined =>
         typeof value === "function" ? value(values) : value;
     const toolName = resolve(config.toolName)?.trim() || undefined;
@@ -493,6 +513,7 @@ export function ApprovalEditor(props: ApprovalEditorProps) {
             </CheckBoxGroup>
             {checked && (
                 <FormSection>
+                    <AssistMark fieldKey={config.functionKey} />
                     <Label>{APPROVAL_FUNCTION_LABEL}</Label>
                     <Description>{APPROVAL_FUNCTION_DESCRIPTION}</Description>
                     {functionName ? (

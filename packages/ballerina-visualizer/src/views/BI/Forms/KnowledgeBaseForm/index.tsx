@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 
@@ -99,6 +99,8 @@ interface KnowledgeBaseFormProps {
     disableSaveButton?: boolean;
     navigateToPanel?: (panel: SidePanelView, connectionKind?: ConnectionKind) => void;
     footerActionButton?: boolean;
+    onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
+    injectedComponents?: { component: ReactNode; index: number }[];
     /** The host's log of in-place renames: the node is saved with its range moved by them. */
     renameLog?: IdentifierRenameLog;
 }
@@ -116,6 +118,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         subPanelView,
         showProgressIndicator,
         footerActionButton,
+        onChange,
+        injectedComponents,
         renameLog
     } = props;
 
@@ -134,7 +138,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         fieldKey?: string;
         currentValue?: string;
         recordTypeField?: RecordTypeField;
-        onChangeCallback?: (value: string) => void;
+        onChangeCallback?: (value: string, isUserEdit?: boolean) => void;
     }>({ isOpen: false });
 
     useEffect(() => {
@@ -269,7 +273,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         fieldKey: string,
         currentValue: string,
         recordTypeField: RecordTypeField,
-        onChangeCallback: (value: string) => void
+        onChangeCallback: (value: string, isUserEdit?: boolean) => void
     ) => {
         setRecordConfigPageState({ isOpen: true, fieldKey, currentValue, recordTypeField, onChangeCallback });
     }, []);
@@ -320,7 +324,9 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                     const isValid = allValues["vectorStore"] !== "" && allValues["embeddingModel"] !== "";
                                     setIsFormValid(isValid);
                                     setKnowledgeBaseFormValues(allValues);
+                                    onChange?.(fieldKey, value, allValues);
                                 }}
+                                injectedComponents={injectedComponents}
                             />
                         </S.FormWrapper>
                     )}
@@ -348,8 +354,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                     <ConfigureRecordPage
                         fileName={fileName}
                         targetLineRange={targetLineRange}
-                        onChange={(value: string) => {
-                            recordConfigPageState.onChangeCallback!(value);
+                        onChange={(value: string, _isRecordConfigureChange: boolean, isUserEdit?: boolean) => {
+                            recordConfigPageState.onChangeCallback!(value, isUserEdit);
                         }}
                         currentValue={recordConfigPageState.currentValue || ""}
                         recordTypeField={recordConfigPageState.recordTypeField}

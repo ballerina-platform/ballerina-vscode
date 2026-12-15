@@ -176,6 +176,8 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
             fs.mkdirSync(targetDir);
         }
 
+        TracerMachine.startServer(projectPath);
+
         if (selectedService.type === ServiceType.HTTP) {
             const openapiSpec: OAISpec = await getOpenAPIDefinition(selectedService);
             const selectedPort: number = await getServicePort(projectPath, selectedService, openapiSpec);
@@ -201,9 +203,6 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
 
             await openMcpInspector(serviceUrl);
         } else {
-            // AI Agent service - start the tracing server if enabled
-            TracerMachine.startServer();
-
             // Gather all agent services for multi-agent support
             const allAgentServices = services.filter(s => s.type === ServiceType.AGENT);
             const agentServicesWithPorts: { service: ServiceInfo; port: number }[] = [];
@@ -1021,7 +1020,7 @@ function setupErrorLogWatcher(targetDir: string) {
                 ).then(selection => {
                     if (selection === 'Show Details') {
                         // Show the full error in an output channel
-                        const outputChannel = window.createOutputChannel('WSO2 Integrator Tryit - Log');
+                        const outputChannel = window.createOutputChannel('Choreo Integrator Tryit - Log');
                         outputChannel.appendLine(content.trim());
                         outputChannel.show();
                     }

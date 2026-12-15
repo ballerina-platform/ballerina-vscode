@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { DataBrowserScope, takesExpressions, takesPrompts } from "../../DataBrowser";
 import { validateWorkflowAudience } from "./workflowAudienceValidation";
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import {
@@ -59,6 +60,7 @@ import {
     FormField,
     FormValues,
     Form,
+    FormHandle,
     ExpressionFormField,
     FormExpressionEditorProps,
     PanelContainer,
@@ -68,6 +70,8 @@ import {
     ExpressionEditorDevantProps,
     getTypeCompletionSearchText,
     getInputModeFromTypes,
+    InjectedComponent,
+    useReportUnsavedChanges,
     IdentifierRenameLog,
     useTrustedRange,
     UNTRUSTED_RANGE_MESSAGE,
@@ -125,7 +129,11 @@ import {
     processFormData,
     removeEmptyNodes,
     updateNodeWithProperties,
+    assistExpressionInForm,
+    runAssistActions,
+    AssistInput,
 } from "../form-utils";
+import { NodeFormAssist, hasNodeFormAssist } from "../form-assist/NodeFormAssist";
 import ForkForm from "../ForkForm";
 import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
@@ -161,10 +169,11 @@ import React from "react";
 import { SidePanelView } from "../../FlowDiagram/PanelManager";
 import { ConnectionKind, useCreateNode } from "../../../../components/ConnectionSelector";
 import { getFilteredTypesByKind } from "../../TypeEditor/utils";
+import { useAssistTarget } from "../../AIChatAgent/agentScope";
 import { useModalStack } from "../../../../Context";
 import { getArrayElementValues, getArraySubFormFieldFromTypes, stringToRawArrayElements, stringToRawObjectEntries } from "@wso2/ballerina-side-panel/lib/components/editors/utils";
 import { useAssistantName } from "../../../../hooks/useProductMode";
-import { getTypeInputModes, getVariableExpressionTypes } from "./variableInputModes";
+import { getTypeInputModes, getVariableExpressionTypes, withDeclaredType } from "./variableInputModes";
 
 interface FlowNodeTypeEditorState {
     isOpen: boolean;
@@ -226,11 +235,7 @@ interface FlowNodeFormProps {
     isInModal?: boolean;
     scopeFieldAddon?: React.ReactNode;
     onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
-    injectedComponents?: {
-        component: React.ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     navigateToPanel?: (panel: SidePanelView, connectionKind?: ConnectionKind) => void;
     fieldPriority?: Record<string, number>; // Map of field keys to priority numbers (lower = rendered first)
     fieldOverrides?: Record<string, Partial<FormField>>;
@@ -242,8 +247,12 @@ interface FlowNodeFormProps {
     customValidator?: (fieldKey: string, value: any, allValues: FormValues) => string | undefined; // Custom validation function for form fields
     defaultExpandAdvanced?: boolean;
     onConnectionCreated?: () => void; // Notified when a connection (e.g. model provider) is created from a field
+    onClose?: () => void;
 }
 
+const SUPERSEDED = Symbol("superseded");
+// Nodes with their own form; the others are rebuilt from their properties.
+const CUSTOM_FORM_NODES = new Set(["IF", "MATCH", "FORK"]);
 // How many times, and how far apart, the connection is looked for after a configurable's rename edited its source.
 const RANGE_LOOKUP_ATTEMPTS = 3;
 const RANGE_LOOKUP_RETRY_MS = 500;
@@ -255,6 +264,50 @@ const EXPRESSION_FIELD_TYPES = new Set([
     "ACTION_EXPRESSION",
     "EXPRESSION_SET",
 ]);
+
+const propertyDiagnostics = (nodeWithDiagnostics: FlowNode | null): DiagnosticMessage[] =>
+    Object.values(nodeWithDiagnostics?.properties ?? {}).flatMap((property): DiagnosticMessage[] => {
+        if (property?.types?.length === 1 && getPrimaryInputType(property.types)?.fieldType === "REPEATABLE_LIST") {
+            // For repeatable list, check diagnostics for each element in the list
+            return Array.isArray(property.value)
+                ? property.value.map((val: any) => val?.diagnostics?.diagnostics ?? []).flat()
+                : [];
+        }
+        if (property?.types?.some(t => t.fieldType === "REPEATABLE_MAP") && typeof property.value === 'object' && property.value !== null && !Array.isArray(property.value)) {
+            // For repeatable map, check diagnostics for each entry in the map
+            return Object.values(property.value as Record<string, any>).map((val) => val?.diagnostics?.diagnostics ?? []).flat();
+        }
+        return property?.diagnostics?.diagnostics ?? [];
+    });
+
+const hasPropertyDiagnosticMessages = (nodeWithDiagnostics: FlowNode | null): boolean =>
+    propertyDiagnostics(nodeWithDiagnostics).some((diagnostic) => Boolean(diagnostic?.message?.trim()));
+
+// The node's diagnostics that no field shows; a field's own error is fixed from that field.
+const nodeOnlyDiagnostics = (nodeWithDiagnostics: FlowNode | null): DiagnosticMessage[] => {
+    const shownOnFields = new Set(propertyDiagnostics(nodeWithDiagnostics).map((diagnostic) => diagnostic.message));
+    return (nodeWithDiagnostics?.diagnostics?.diagnostics ?? []).filter((diagnostic) => !shownOnFields.has(diagnostic.message));
+};
+
+// Statement-level errors (an empty `return;`) belong to the form's only expression field when it has one, so they
+// show and get fixed there; anything else stays on the form. `keepOnly` limits them to errors already on screen.
+const placeNodeDiagnostics = (fields: FormField[], nodeWithDiagnostics: FlowNode | null, keepOnly?: Set<string>) => {
+    const nodeDiagnostics = nodeOnlyDiagnostics(nodeWithDiagnostics)
+        .filter((diagnostic) => !keepOnly || keepOnly.has(diagnostic.message));
+    const expressionFields = fields.filter((field) => !field.hidden && !field.advanced && field.editable !== false
+        && field.types?.some((type) => EXPRESSION_FIELD_TYPES.has(type.fieldType)));
+    if (nodeDiagnostics.length === 0 || expressionFields.length !== 1) {
+        return { fields, formDiagnostics: nodeDiagnostics, shown: nodeDiagnostics };
+    }
+    const owner = expressionFields[0];
+    return {
+        fields: fields.map((field) => field === owner
+            ? { ...field, diagnostics: [...(field.diagnostics ?? []), ...nodeDiagnostics] }
+            : field),
+        formDiagnostics: [] as DiagnosticMessage[],
+        shown: nodeDiagnostics,
+    };
+};
 
 type RepeatableMapEntry = {
     key: string;
@@ -348,7 +401,13 @@ export const BreadcrumbSeparator = styled.span`
     font-size: var(--vscode-font-size);
 `;
 
-export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProps>(function FlowNodeForm(props: FlowNodeFormProps, ref: React.ForwardedRef<FormExpressionEditorRef>) {
+// The seeded node holds only the form's properties; an empty value is the same however it is written.
+const changesProperties = (seeded: FlowNode, saved: FlowNode) =>
+    Object.entries(seeded.properties ?? {}).some(([key, property]) =>
+        JSON.stringify(property?.value ?? "") !== JSON.stringify(saved.properties?.[key as keyof typeof saved.properties]?.value ?? ""));
+
+const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeFormContent(props: FlowNodeFormProps, ref: React.ForwardedRef<FormHandle>) {
+    const assistantName = useAssistantName();
     const {
         fileName,
         node,
@@ -380,6 +439,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     } = props;
 
     const { rpcClient } = useRpcContext();
+    const assistTarget = useAssistTarget(rpcClient);
 
     // Renaming a configurable the connection uses across the project can make the connection's source longer or
     // shorter; the range it is saved at is then read again. A different range given to the form starts over from it.
@@ -442,7 +502,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     // The live editor of the type field that opened "Create New Type", so the created type lands in that field,
     // also when it sits inside a sub-form (a Data Waits entry) whose values live in a nested form.
     const typeHelperOnChangeRef = useRef<(newType: string, newCursorPosition: number) => void>();
-     const [isTypeEditorOpen, setIsTypeEditorOpen] = useState<boolean>(false);
+    const [isTypeEditorOpen, setIsTypeEditorOpen] = useState<boolean>(false);
     const [editingTypeName, setEditingTypeName] = useState<string>("");
     const [visualizableField, setVisualizableField] = useState<VisualizableField>();
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
@@ -461,10 +521,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     }, [baseFields, props.fieldOverrides]);
 
     /* Expression editor related state and ref variables */
-    const assistantName = useAssistantName();
     const prevCompletionFetchText = useRef<string>("");
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const completionsRef = useRef<CompletionItem[]>([]);
+    // completionNow is not cancelled by a newer request, so only the newest response may publish.
+    const completionsGate = useRef(createRequestGate()).current;
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const [types, setTypes] = useState<CompletionItem[]>([]);
     // The last fetched list, set only together with typesCacheKeyRef so the two always describe the same fetch.
@@ -586,8 +647,18 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         });
     }
 
+    // Each popup edits its own level, so the parent's edits never land on the type created from one of its fields.
+    const levelEditorContext = (level: number) => ({
+        stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack,
+        replaceTop: (item: StackItem) => {
+            setStack((prev) => prev.map((current, i) =>
+                i === level ? { ...item, fieldIndex: item.fieldIndex ?? current.fieldIndex } : current));
+        },
+    });
+
+    // Called when a popup opens, not only on close: the closing popup's editor can still write to the stack.
     const resetStack = () => {
-        setStack([getDefaultValue()]);
+        setStack([{ isDirty: false, type: undefined }]);
     }
 
     const setRefetchForCurrentModal = (shouldRefetch: boolean) => {
@@ -726,8 +797,30 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         });
     };
 
+    // The form assist rebuilds the form from the node it filled; a new node from outside starts over.
+    const formValuesRef = useRef<FormValues>({});
+    const [assistSeed, setAssistSeed] = useState<{ node: FlowNode; key: number }>();
+    // The form Copilot rebuilds the form under a new key; the replaced form still reports a blur as it goes.
+    const reseedsRef = useRef(0);
+    const formReseeds = reseedsRef.current;
+    useEffect(() => {
+        setAssistSeed(undefined);
+        formValuesRef.current = {};
+    }, [node]);
+    const trackFormValues = (_key: string, _value: unknown, allValues: FormValues) => { formValuesRef.current = allValues; };
+    const reseedForm = (patched: FlowNode) => {
+        // A check still running reads the values from before.
+        diagnosticsRequestRef.current++;
+        reseedsRef.current++;
+        if (!CUSTOM_FORM_NODES.has(patched.codedata.node)) {
+            initForm(patched);
+        }
+        setAssistSeed((seed) => ({ node: patched, key: (seed?.key ?? 0) + 1 }));
+    };
+    // The rebuilt form starts from the Copilot's values, so it holds no edits of its own until the user makes some.
+    useReportUnsavedChanges(!!assistSeed && changesProperties(assistSeed.node, node));
+
     const initForm = (node: FlowNode) => {
-        setFormDiagnostics(node.diagnostics?.diagnostics ?? []);
         const formProperties = getFormProperties(node);
         let enrichedNodeProperties;
         if (nodeFormTemplate) {
@@ -804,7 +897,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             fields = withRecordModeOnly(fields, new Set(recordTypeFields.map((recordField) => recordField.key)));
         }
 
-        const sortedFields = sortFieldsByPriority(fields);
+        const placed = placeNodeDiagnostics(sortFieldsByPriority(fields), node);
+        shownNodeErrors.current = new Set(placed.shown.map((diagnostic) => diagnostic.message));
+        setFormDiagnostics(placed.formDiagnostics);
+        const sortedFields = placed.fields;
         // `Form` reports every field as changed on first render; the opening values must not count.
         retypedForRef.current = Object.fromEntries(sortedFields.map((field) => [field.key, field.value]));
         // A template still in flight for the node that was open belongs to that node, not this one.
@@ -820,9 +916,13 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     };
 
     const diagnosticsRequestRef = useRef(0);
+    // Node-level errors on screen; a blur check of a half-filled form may only clear them, never add new ones.
+    const shownNodeErrors = useRef(new Set<string>());
+    // The newest check asked for, and the tail of the checks queued before it.
+    const latestDiagnostics = useRef<{ form: string; result: Promise<FlowNode | null> }>();
+    const diagnosticsQueue = useRef<Promise<unknown>>(Promise.resolve());
 
-    const setDiagnosticsToFields = (data: FormValues, nodeWithDiagnostics: FlowNode) => {
-        setFormDiagnostics(nodeWithDiagnostics?.diagnostics?.diagnostics ?? []);
+    const setDiagnosticsToFields = (data: FormValues, nodeWithDiagnostics: FlowNode, onBlur = false) => {
         const updatedFields = fields.map((field) => {
             const updatedField = { ...field };
 
@@ -940,7 +1040,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             }
             return updatedField;
         });
-        setBaseFields(updatedFields);
+        const placed = placeNodeDiagnostics(updatedFields, nodeWithDiagnostics, onBlur ? shownNodeErrors.current : undefined);
+        shownNodeErrors.current = new Set(placed.shown.map((diagnostic) => diagnostic.message));
+        setFormDiagnostics(placed.formDiagnostics);
+        setBaseFields(placed.fields);
     }
 
     const handleOnSubmit = (data: FormValues, dirtyFields: any) => {
@@ -1023,6 +1126,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     };
 
     const handleOnBlur = async (data: FormValues, dirtyFields: any) => {
+        if (formReseeds !== reseedsRef.current) {
+            return;
+        }
         if (node && targetLineRange && !skipFormValidation) {
             const validationData = buildValidationData(data);
 
@@ -1031,7 +1137,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             const nodeWithDiagnostics = await getFormWithDiagnostics(updatedNode);
             // No LS verdict: keep the diagnostics already shown rather than clearing them
             if (nodeWithDiagnostics && requestId === diagnosticsRequestRef.current) {
-                setDiagnosticsToFields(data, nodeWithDiagnostics);
+                setDiagnosticsToFields(data, nodeWithDiagnostics, true);
             }
         }
     };
@@ -1232,6 +1338,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             if (isFieldDirty) {
                 setFormDiagnostics(prev => prev.length > 0 ? [] : prev);
             }
+            formValuesRef.current = allValues;
             void retypeDependentFields(fieldKey, value);
             onChange?.(fieldKey, value, allValues);
         },
@@ -1372,6 +1479,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         setBaseFields(updatedFields);
         const newTypeValue = typeof newType === 'string' ? newType : f[editingField?.key];
         typeHelperOnChangeRef.current = undefined;
+        resetStack();
         setTypeEditorState({ isOpen, fieldKey: editingField?.key, newTypeValue, typedesc: takesTypedesc(editingField?.types) });
     };
 
@@ -1446,6 +1554,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             offset: number,
             triggerCharacter?: string
         ) => {
+            const request = completionsGate.begin();
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
                 .slice(0, offset)
@@ -1467,7 +1576,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     .sort((a, b) => a.sortText.localeCompare(b.sortText));
             } else {
                 const { lineOffset, charOffset } = calculateExpressionOffsets(value, offset);
-                let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletions({
+                let completions = await rpcClient.getBIDiagramRpcClient().getExpressionCompletionsNow({
                     filePath: fileName,
                     context: {
                         expression: value,
@@ -1492,6 +1601,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
+                if (!completionsGate.isCurrent(request)) {
+                    return convertedCompletions;
+                }
                 setCompletions(convertedCompletions);
 
                 if (triggerCharacter) {
@@ -1515,7 +1627,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         [rpcClient, fileName, targetLineRange, node]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        // The first keystroke fetches at once; keystrokes after it are coalesced.
+        () => debounce(fetchCompletions, 250, { leading: true }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(
         async (
@@ -1703,68 +1819,46 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         return await convertToFnSignature(signatureHelp);
     };
 
-    const getFormWithDiagnostics = async (node: FlowNode): Promise<FlowNode | null> => {
-        // Update node with new line range only for creation forms (not edit forms)
-        const nodeToProcess = props.editForm
-            ? node
-            : createNodeWithUpdatedLineRange(node, currentTargetLineRange());
-
-        const issueRequest = () =>
-            rpcClient.getBIDiagramRpcClient().getFormDiagnostics({
+    const requestFormDiagnostics = async (node: FlowNode, nodeToProcess: FlowNode): Promise<FlowNode | null> => {
+        try {
+            const response = await rpcClient.getBIDiagramRpcClient().getFormDiagnostics({
                 flowNode: nodeToProcess,
                 filePath: fileName
             });
-
-        const isDebounceCancellation = (resp: any) =>
-            !resp?.flowNode &&
-            typeof resp?.errorMsg === "string" &&
-            resp.errorMsg.includes("Debounced");
-
-        try {
-            let response = await issueRequest();
-            // The backend debounces concurrent diagnostics requests; the older one resolves
-            // with a cancellation envelope. Retry past the debounce window so save sees the
-            // real verdict instead of treating cancellation as "no diagnostics".
-            let retries = 2;
-            while (isDebounceCancellation(response) && retries-- > 0) {
-                await new Promise(resolve => setTimeout(resolve, 300));
-                response = await issueRequest();
-            }
-
-            if (response.flowNode) {
-                return response.flowNode as FlowNode;
-            }
             // No LS verdict: the node passed in still carries the diagnostics it opened with
-            return null;
+            return (response.flowNode as FlowNode) ?? null;
         } catch (error) {
             console.error(">>> Error getting form diagnostics", error);
             return null;
         }
     };
 
-    const hasPropertyDiagnosticMessages = (nodeWithDiagnostics: FlowNode | null): boolean => {
-        const nodeProperties = nodeWithDiagnostics?.properties;
-        if (!nodeProperties) {
-            return false;
+    // One check at a time: an unchanged form shares the running check; an overtaken check is skipped unless a save needs it.
+    const getFormWithDiagnostics = (node: FlowNode, ownValues = false): Promise<FlowNode | null> => {
+        // Update node with new line range only for creation forms (not edit forms)
+        const nodeToProcess = props.editForm
+            ? node
+            : createNodeWithUpdatedLineRange(node, currentTargetLineRange());
+        const form = JSON.stringify(nodeToProcess);
+        if (latestDiagnostics.current?.form === form) {
+            return latestDiagnostics.current.result;
         }
-
-        return Object.values(nodeProperties).some((property) => {
-            let diagnostics: DiagnosticMessage[] = [];
-            if (property?.types?.length === 1 && getPrimaryInputType(property.types)?.fieldType === "REPEATABLE_LIST") {
-                // For repeatable list, check diagnostics for each element in the list
-                const valueDiagnostics = Array.isArray(property.value)
-                    ? property.value.map((val: any) => val?.diagnostics?.diagnostics ?? []).flat()
-                    : [];
-                diagnostics = [...diagnostics, ...valueDiagnostics];
-            } else if (property?.types?.some(t => t.fieldType === "REPEATABLE_MAP") && typeof property.value === 'object' && property.value !== null && !Array.isArray(property.value)) {
-                // For repeatable map, check diagnostics for each entry in the map
-                const valueDiagnostics = Object.values(property.value as Record<string, any>)?.map((val) => val?.diagnostics?.diagnostics ?? []).flat() ?? [];
-                diagnostics = [...diagnostics, ...valueDiagnostics];
-            } else {
-                diagnostics = property.diagnostics?.diagnostics ?? [];
+        const turn = diagnosticsQueue.current.then<FlowNode | null | typeof SUPERSEDED>(() =>
+            ownValues || latestDiagnostics.current?.form === form ? requestFormDiagnostics(node, nodeToProcess) : SUPERSEDED
+        );
+        diagnosticsQueue.current = turn;
+        const check = {
+            form,
+            result: turn.then((result) => (result === SUPERSEDED ? latestDiagnostics.current!.result : result))
+        };
+        latestDiagnostics.current = check;
+        // A settled answer goes stale when other code changes, so only a running check is shared.
+        check.result.finally(() => {
+            if (latestDiagnostics.current === check) {
+                latestDiagnostics.current = undefined;
             }
-            return Array.isArray(diagnostics) && diagnostics.some((diagnostic) => Boolean(diagnostic?.message?.trim()));
         });
+        return check.result;
     };
 
     const hasNodeErrorMessages = (nodeWithDiagnostics: FlowNode | null): boolean =>
@@ -1790,14 +1884,14 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             const validationData = buildValidationData(data);
             const updatedNode = mergeFormDataWithFlowNode(validationData, targetLineRange, dirtyFields);
             const requestId = ++diagnosticsRequestRef.current;
-            const nodeWithDiagnostics = await getFormWithDiagnostics(updatedNode);
+            const nodeWithDiagnostics = await getFormWithDiagnostics(updatedNode, true);
             // No LS verdict: keep the diagnostics already shown rather than clearing them
             if (nodeWithDiagnostics && requestId === diagnosticsRequestRef.current) {
                 setDiagnosticsToFields(data, nodeWithDiagnostics);
             }
 
             // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message. Node-level errors also block,
-            // since a call-wide error sits only on the node and the banner shows it.
+            // since a call-wide error sits only on the node and the banner or the only expression field shows it.
             if (nodeWithDiagnostics?.diagnostics?.hasDiagnostics &&
                 (hasPropertyDiagnosticMessages(nodeWithDiagnostics) || hasNodeErrorMessages(nodeWithDiagnostics))) {
                 return false
@@ -1816,17 +1910,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 key: string,
                 property: ExpressionProperty,
                 setDiagnosticsInfo: (diagnostics: FormDiagnostics) => void,
-                shouldUpdateNode?: boolean,
+                isVariableNode?: boolean,
                 variableType?: string
             ) => {
                 if (!showDiagnostics) {
                     setDiagnosticsInfo({ key, diagnostics: [] });
                     return;
-                }
-
-                // HACK: For variable nodes, update the type value in the node
-                if (shouldUpdateNode) {
-                    node.properties["type"].value = variableType || "any";
                 }
 
                 // Add form imports
@@ -1835,9 +1924,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 const mergedImports = newImports
                     ? { ...(existingImports || {}), ...newImports }
                     : existingImports;
+                const types = withDeclaredType(property.types, isVariableNode && key === "expression", variableType);
                 const updatedProperty = mergedImports !== undefined
-                    ? { ...property, imports: mergedImports, types: property.types.map(t => ({ ...t })) }
-                    : { ...property, types: property.types.map(t => ({ ...t })) };
+                    ? { ...property, imports: mergedImports, types }
+                    : { ...property, types };
 
                 try {
                     const response = await rpcClient.getBIDiagramRpcClient().getExpressionDiagnostics({
@@ -1849,6 +1939,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                             offset: 0,
                             codedata: node.codedata,
                             property: updatedProperty,
+                            fieldKey: key,
                         },
                     });
 
@@ -1870,6 +1961,16 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         ),
         [rpcClient, fileName, targetLineRange, node, formImportsRef.current]
     );
+
+    const handleAssistExpression = useCallback((input: AssistInput) => {
+        ensureFormOpened();
+        return assistExpressionInForm(rpcClient, {
+            fileName,
+            startLine: updateLineRange(targetLineRange, expressionOffsetRef.current).startLine,
+            codedata: node.codedata,
+            imports: formImportsRef.current[input.key],
+        }, input, assistTarget.agent);
+    }, [rpcClient, fileName, targetLineRange, node, assistTarget.agent]);
 
     const handleCompletionItemSelect = async (
         value: string,
@@ -2031,6 +2132,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         const handleCreateNewType = (typeName: string) => {
             typeHelperOnChangeRef.current = onChange;
             onTypeCreate();
+            resetStack();
             setTypeEditorState({ isOpen: true, newTypeValue: typeName, fieldKey: fieldKey, typedesc: takesTypedesc(types) });
         }
 
@@ -2085,12 +2187,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         fieldKey?: string;
         currentValue?: string;
         recordTypeField?: RecordTypeField;
-        onChangeCallback?: (value: string) => void;
+        onChangeCallback?: (value: string, isUserEdit?: boolean, imports?: Imports) => void;
     }>({
         isOpen: false
     });
 
-    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string) => void) => {
+    const openRecordConfigPage = (fieldKey: string, currentValue: string, recordTypeField: RecordTypeField, onChangeCallback: (value: string, isUserEdit?: boolean, imports?: Imports) => void) => {
         // A field showing configurable names opens on the values they stand for.
         const openingValue = withConfigurableValues(fieldKey, currentValue);
         latestRecordValueRef.current[fieldKey] = openingValue;
@@ -2140,6 +2242,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,
             onOpenRecordConfigPage: openRecordConfigPage,
+            assistExpression: handleAssistExpression,
+            abortExpressionAssist: (requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId }),
+            runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
             helperPaneOrigin: "vertical" as const,
             helperPaneHeight: "default" as const,
         } satisfies FormExpressionEditorProps;
@@ -2152,10 +2257,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         handleGetVisibleTypes,
         handleGetHelperPane,
         handleExpressionFormDiagnostics,
+        handleAssistExpression,
         handleCompletionItemSelect,
         handleExpressionEditorBlur,
         handleExpressionEditorCancel,
         openRecordConfigPage,
+        fileName,
     ]);
 
     const fetchVisualizableFields = async (filePath: string, typeName?: string) => {
@@ -2196,6 +2303,8 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 newStack[newStack.length - 2] = newTop;
                 newStack.pop();
                 setStack(newStack);
+                // The closed popup's entry goes with it, so the refetch below reaches the popup that holds the new type's field.
+                setRefetchStates((prev) => prev.slice(0, -1));
             }
             setRefetchForCurrentModal(true);
         }
@@ -2463,12 +2572,42 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         pushTypeStack(getDefaultValue(typeName));
     }
 
+    const typeEditorAt = (item: StackItem, i: number) => (
+        <EditorContext.Provider value={levelEditorContext(i)}>
+            <FormTypeEditor
+                type={item.type}
+                newType={item.isDirty}
+                newTypeValue={typeEditorState.newTypeValue}
+                isGraphql={isGraphql}
+                onTypeChange={(type) => onTypeChange(type, i === 0)}
+                onSaveType={onSaveType}
+                onTypeCreate={() => { }}
+                isPopupTypeForm={true}
+                getNewTypeCreateForm={getNewTypeCreateForm}
+                refetchTypes={refetchStates[i]}
+            />
+        </EditorContext.Provider>
+    );
+
+    const nodeAssist = (toNode: () => FlowNode) => (
+        <NodeFormAssist
+            node={assistSeed?.node ?? node}
+            saved={node}
+            location={{ fileName, startLine: targetLineRange.startLine, codedata: (assistSeed?.node ?? node).codedata }}
+            toNode={toNode}
+            reseed={reseedForm}
+            onClose={props.onClose}
+        />
+    );
+
     // handle if node form
     if (node?.codedata.node === "IF") {
         return (
             <IfForm
+                key={assistSeed?.key}
                 fileName={fileName}
-                node={node}
+                node={assistSeed?.node ?? node}
+                assist={nodeAssist}
                 targetLineRange={targetLineRange}
                 expressionEditor={expressionEditor}
                 showProgressIndicator={showProgressIndicator}
@@ -2485,8 +2624,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     if (node?.codedata.node === "MATCH") {
         return (
             <MatchForm
+                key={assistSeed?.key}
                 fileName={fileName}
-                node={node}
+                node={assistSeed?.node ?? node}
+                assist={nodeAssist}
                 targetLineRange={targetLineRange}
                 expressionEditor={expressionEditor}
                 onSubmit={onSubmit}
@@ -2504,8 +2645,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         return (
             <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
                 <ForkForm
+                    key={assistSeed?.key}
                     fileName={fileName}
-                    node={node}
+                    node={assistSeed?.node ?? node}
+                    assist={nodeAssist}
                     targetLineRange={targetLineRange}
                     openRecordEditor={handleOpenTypeEditor}
                     expressionEditor={expressionEditor}
@@ -2538,18 +2681,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                             </BreadcrumbContainer>
                         )}
                         <div style={{ height: '560px', overflow: 'auto' }}>
-                            <FormTypeEditor
-                                type={peekTypeStack()?.type}
-                                newType={peekTypeStack() ? peekTypeStack().isDirty : false}
-                                newTypeValue={typeEditorState.newTypeValue}
-                                isGraphql={isGraphql}
-                                onTypeChange={(type) => onTypeChange(type, i === 0)}
-                                onSaveType={onSaveType}
-                                onTypeCreate={() => { }}
-                                isPopupTypeForm={true}
-                                getNewTypeCreateForm={getNewTypeCreateForm}
-                                refetchTypes={refetchStates[i]}
-                            />
+                            {typeEditorAt(item, i)}
                         </div>
                     </DynamicModal>)
                 }
@@ -2557,12 +2689,25 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         );
     }
 
+    const formAssist = node && targetLineRange && (
+        <NodeFormAssist
+            node={node}
+            location={{ fileName, startLine: updateLineRange(targetLineRange, expressionOffsetRef.current).startLine, codedata: node.codedata }}
+            toNode={() => mergeFormDataWithFlowNode({ ...formValuesRef.current }, targetLineRange)}
+            reseed={reseedForm}
+            onClose={props.onClose}
+        />
+    );
+
     // handle vector knowledge base form
     if (node?.codedata.node === "KNOWLEDGE_BASE") {
         return (
             <KnowledgeBaseForm
+                key={assistSeed?.key}
                 fileName={fileName}
-                node={node}
+                node={assistSeed?.node ?? node}
+                onChange={trackFormValues}
+                injectedComponents={[{ component: formAssist, index: 0 }]}
                 targetLineRange={trackedTargetLineRange}
                 renameLog={renameLogRef.current}
                 expressionEditor={expressionEditor}
@@ -2612,10 +2757,13 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         return (
             <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
                 <VariableForm
+                    key={assistSeed?.key}
                     formFields={fields}
                     renameLog={renameLogRef.current}
                     projectPath={projectPath}
                     selectedNode={node.codedata.node}
+                    onChange={trackFormValues}
+                    injectedComponents={[{ component: formAssist, index: 0 }]}
                     openRecordEditor={handleOpenTypeEditor}
                     onSubmit={handleOnSubmit}
                     onBlur={handleOnBlur}
@@ -2642,6 +2790,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     recordTypeFields={recordTypeFields}
                     isInferredReturnType={!!node.codedata?.inferredReturnType}
                     formImports={formImportsRef.current}
+                    updateImports={handleUpdateImports}
                     handleSelectedTypeChange={handleSelectedTypeChange}
                     preserveOrder={
                         node.codedata.node === ("VARIABLE" as NodeKind) ||
@@ -2684,18 +2833,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                             </BreadcrumbContainer>
                         )}
                         <div style={{ height: '560px', overflow: 'auto' }}>
-                            <FormTypeEditor
-                                type={peekTypeStack()?.type}
-                                newType={peekTypeStack() ? peekTypeStack().isDirty : false}
-                                newTypeValue={typeEditorState.newTypeValue}
-                                isGraphql={isGraphql}
-                                onTypeChange={(type) => onTypeChange(type, i === 0)}
-                                onSaveType={onSaveType}
-                                onTypeCreate={() => { }}
-                                isPopupTypeForm={true}
-                                getNewTypeCreateForm={getNewTypeCreateForm}
-                                refetchTypes={refetchStates[i]}
-                            />
+                            {typeEditorAt(item, i)}
                         </div>
                     </DynamicModal>)
                 }
@@ -2720,9 +2858,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                             <ConfigureRecordPage
                                 fileName={fileName}
                                 targetLineRange={updateLineRange(targetLineRange, expressionOffsetRef.current)}
-                                onChange={(value: string, isRecordConfigureChange: boolean) => {
+                                onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
                                     latestRecordValueRef.current[recordConfigPageState.fieldKey!] = value;
-                                    recordConfigPageState.onChangeCallback!(value);
+                                    recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
                                 }}
                                 currentValue={recordConfigPageState.currentValue || ""}
                                 recordTypeField={recordConfigPageState.recordTypeField}
@@ -2752,8 +2890,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     if (node?.codedata.node === "SEND_DATA" || node?.codedata.node === "CHILD_WORKFLOW_SEND_DATA") {
         return (
             <SendEventForm
+                key={assistSeed?.key}
                 fileName={fileName}
-                node={node}
+                node={assistSeed?.node ?? node}
                 targetLineRange={targetLineRange}
                 expressionEditor={expressionEditor}
                 formFields={fields}
@@ -2767,9 +2906,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 submitText={submitText}
                 footerActionButton={footerActionButton}
                 scopeFieldAddon={scopeFieldAddon}
-                onChange={onChange}
+                onChange={(fieldKey, value, allValues) => {
+                    formValuesRef.current = allValues;
+                    onChange?.(fieldKey, value, allValues);
+                }}
                 projectPath={projectPath}
-                injectedComponents={injectedComponents}
+                injectedComponents={[...(injectedComponents ?? []), { component: formAssist, index: 0 }]}
             />
         );
     }
@@ -2782,17 +2924,18 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             {fields && adoptingConfigurables && <FormSkeleton />}
             {fields && !adoptingConfigurables && (
                 <Form
+                    key={assistSeed?.key}
                     ref={ref}
                     formFields={fields}
                     renameLog={renameLogRef.current}
                     formDiagnostics={formDiagnostics}
-                    formDiagnosticsAction={formDiagnostics.length > 0 ? (
+                    formDiagnosticsAction={formDiagnostics.length > 0 && !hasNodeFormAssist(node) ? (
                         <Tooltip content={formDiagnosticsFixTooltip}>
                             <span style={{ display: "block" }}>
                                 <ActionButton onClick={handleFixFormDiagnostics} disabled={!canFixFormDiagnostics} appearance='primary'>
-                                <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
-                                Fix with AI
-                            </ActionButton>
+                                    <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
+                                    Fix with AI
+                                </ActionButton>
                             </span>
                         </Tooltip>
                     ) : undefined}
@@ -2829,6 +2972,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     formImports={formImportsRef.current}
                     handleSelectedTypeChange={handleSelectedTypeChange}
                     preserveOrder={
+                        Boolean(fieldPriority) ||
                         node.codedata.node === ("VARIABLE" as NodeKind) ||
                         node.codedata.node === ("CONFIG_VARIABLE" as NodeKind) ||
                         node.codedata.node === ("ASSIGN" as NodeKind) ||
@@ -2840,7 +2984,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     }
                     scopeFieldAddon={scopeFieldAddon}
                     onChange={handleFormChange}
-                    injectedComponents={injectedComponents}
+                    injectedComponents={[...(injectedComponents ?? []), { component: formAssist, index: 0 }]}
                     derivedFields={props.derivedFields}
                     bottomFields={props.bottomFields}
                     updateImports={handleUpdateImports}
@@ -2889,18 +3033,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         </BreadcrumbContainer>
                     )}
                     <div style={{ height: '560px', overflow: 'auto' }}>
-                        <FormTypeEditor
-                            type={peekTypeStack()?.type}
-                            newType={peekTypeStack() ? peekTypeStack().isDirty : false}
-                            newTypeValue={typeEditorState.newTypeValue}
-                            isPopupTypeForm={true}
-                            isGraphql={isGraphql}
-                            onTypeChange={(type) => onTypeChange(type, i === 0)}
-                            onSaveType={onSaveType}
-                            onTypeCreate={() => { }}
-                            getNewTypeCreateForm={getNewTypeCreateForm}
-                            refetchTypes={refetchStates[i]}
-                        />
+                        {typeEditorAt(item, i)}
                     </div>
                 </DynamicModal>
             ))}
@@ -2925,9 +3058,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         <ConfigureRecordPage
                             fileName={fileName}
                             targetLineRange={updateLineRange(targetLineRange, expressionOffsetRef.current)}
-                            onChange={(value: string, isRecordConfigureChange: boolean) => {
+                            onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
                                 latestRecordValueRef.current[recordConfigPageState.fieldKey!] = value;
-                                recordConfigPageState.onChangeCallback!(value);
+                                recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
                             }}
                             currentValue={recordConfigPageState.currentValue || ""}
                             recordTypeField={recordConfigPageState.recordTypeField}
@@ -2949,6 +3082,21 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     </DynamicModal>
                 )}
         </EditorContext.Provider>
+    );
+});
+
+export const FlowNodeForm = forwardRef<FormHandle, FlowNodeFormProps>(function FlowNodeForm(props, ref) {
+    return (
+        <DataBrowserScope
+            fileName={props.fileName}
+            targetLineRange={props.targetLineRange}
+            codedata={props.node?.codedata}
+            cloud={props.devantExpressionEditor}
+            enabled={takesExpressions(Object.values(props.node?.properties ?? {}))}
+            takesPrompts={takesPrompts(Object.values(props.node?.properties ?? {}))}
+        >
+            <FlowNodeFormContent {...props} ref={ref} />
+        </DataBrowserScope>
     );
 });
 

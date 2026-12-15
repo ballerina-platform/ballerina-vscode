@@ -16,37 +16,30 @@
  * under the License.
  */
 
-import { DEVANT_DEPLOY_WORDS } from "../Connection/DevantLegacyConnections/deploy-words";
-import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { OpenInConsoleParams } from "@wso2/wso2-cloud-client/contract";
-import { useQuery } from "@tanstack/react-query";
-import { EditableTitle } from "../../../components/EditableTitle";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ProjectStructure,
     EVENT_TYPE,
     MACHINE_VIEW,
-    BuildMode,
     BI_COMMANDS,
     DIRECTORY_MAP,
-    hasWorkflowArtifacts,
     isSamePath,
-    WorkflowRuntimeStatusResponse,
 } from "@wso2/ballerina-core";
-import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { Typography, Codicon, ProgressRing, Button, Icon, Divider, CheckBox, ProgressIndicator, Overlay, Dropdown, Tooltip } from "@wso2/ui-toolkit";
+import { Typography, Codicon, ProgressRing, Button, Icon, ProgressIndicator, Overlay, Dropdown } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { ThemeColors } from "@wso2/ui-toolkit";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import { Markdown } from "../../../components/Markdown";
-import { WICommandIds } from "@wso2/wso2-platform-core";
 import { AlertBoxWithClose } from "../../AIPanel/AlertBoxWithClose";
-import { getIntegrationTypes, validateComponentName } from "./utils";
-import { CloudTone, cloudHeadline, cloudRefetchInterval, cloudStatusNote, cloudStatusRows } from "./cloudStatus";
-import { UndoRedoGroup } from "../../../components/UndoRedoGroup";
-import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { getIntegrationTypes, hasWorkflowArtifacts, hasAgentArtifacts, validateComponentName, useProjectContentRefresh } from "./utils";
+import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { TitleBar } from "../../../components/TitleBar";
+import { PageHeader } from "../components/PageHeader";
+import { DeploymentPanel } from "../../../components/DeploymentControl";
+import { useDeploymentControl } from "../../../hooks/useDeploymentControl";
+import { useTracingStatus } from "../../../hooks/useProductMode";
 import { PublishToCentralButton } from "./PublishToCentralButton";
 import { LibraryOverview } from "./LibraryOverview";
 import { CopilotComposer } from "./CopilotComposer";
@@ -58,15 +51,13 @@ import { useAgentRunState, useAiPanelOpen } from "../../../components/AgentStatu
  *  fills in a moment later, and the prefetcher usually has it warm before then. */
 const LazyComponentDiagram = React.lazy(() => import("../ComponentDiagram"));
 
+const contextCache = new Map<string, { project: ProjectStructure; isInProject: boolean }>();
+
 const SpinnerContainer = styled.div`
     display: flex;
     justify-content: center;
     align-items: center;
     height: 100%;
-`;
-
-const Title = styled(Typography)`
-    margin: 8px 0;
 `;
 
 const Description = styled(Typography)`
@@ -116,23 +107,6 @@ const PageLayout = styled.div`
     flex-direction: column;
     height: 100vh;
     overflow: hidden;
-`;
-
-const HeaderRow = styled.div<{ isBallerinaWorkspace?: boolean }>`
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 16px 0 16px 16px;
-    background: var(--vscode-editor-background);
-    border-bottom: 1px solid var(--vscode-dropdown-border);
-    margin: ${(props: { isBallerinaWorkspace?: boolean }) => props.isBallerinaWorkspace ? '0 16px 0 16px' : '16px 16px 0 16px'};
-`;
-
-const HeaderControls = styled.div`
-    display: flex;
-    gap: 8px;
-    margin-right: 16px;
-    align-items: center;
 `;
 
 const MainContent = styled.div<{ fullWidth?: boolean, sideCollapsed?: boolean }>`
@@ -344,38 +318,6 @@ const ReadmeContent = styled.div`
     }
 `;
 
-const TitleContainer = styled.div`
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-`;
-
-const ProjectTitle = styled.h1`
-    font-weight: bold;
-    font-size: 1.5rem;
-    margin-bottom: 0;
-    margin-top: 0;
-    @media (min-width: 768px) {
-        font-size: 1.875rem;
-    }
-`;
-
-const ProjectSubtitle = styled.h2`
-    display: none;
-    font-weight: 200;
-    font-size: 1.5rem;
-    opacity: 0.3;
-    margin-bottom: 0;
-    margin-top: 0;
-    @media (min-width: 640px) {
-        display: block;
-    }
-
-    @media (min-width: 768px) {
-        font-size: 1.875rem;
-    }
-`;
-
 const DeployButton = styled.div`
     border: 1px solid var(--vscode-welcomePage-tileBorder);
     cursor: default !important;
@@ -387,835 +329,6 @@ const DeployButton = styled.div`
     padding: 10px;
     flex-direction: column;
 `;
-
-interface DeploymentOptionContainerProps {
-    isExpanded: boolean;
-}
-
-const DeploymentOptionContainer = styled.div<DeploymentOptionContainerProps>`
-    cursor: pointer;
-    border: ${(props: DeploymentOptionContainerProps) => props.isExpanded ? '1px solid var(--vscode-welcomePage-tileBorder)' : 'none'};
-    background: ${(props: DeploymentOptionContainerProps) => props.isExpanded ? 'var(--vscode-welcomePage-tileBackground)' : 'transparent'};
-    border-radius: 6px;
-    display: flex;
-    overflow: hidden;
-    width: 100%;
-    padding: 10px;
-    flex-direction: column;
-    margin-bottom: 8px;
-
-    &:hover {
-        background: var(--vscode-welcomePage-tileHoverBackground);
-    }
-`;
-
-const DeploymentHeader = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    h3 {
-        font-size: 13px;
-        font-weight: 600;
-        margin: 0;
-        width: 100%;
-    }
-`;
-
-const DevantHeaderWrap = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-`;
-
-const CloudTitle = styled.span`
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-`;
-
-const CloudStatusList = styled.ul`
-    list-style: none;
-    margin: 0 0 12px;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-`;
-
-const CloudStatusItem = styled.li`
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-`;
-
-const CloudStatusNote = styled.li`
-    color: var(--vscode-descriptionForeground);
-    font-size: 12px;
-    font-style: italic;
-`;
-
-const CloudStatusCommit = styled.code`
-    color: var(--vscode-descriptionForeground);
-    font-size: 11px;
-`;
-
-const TONE_ICONS: Record<"ok" | "error", { name: string; color: string }> = {
-    ok: { name: "pass-filled", color: "var(--vscode-testing-iconPassed)" },
-    error: { name: "error", color: "var(--vscode-errorForeground)" },
-};
-
-/** Under way, fine or failed; nothing for a state with nothing to say. */
-function CloudToneIcon({ tone }: { tone: CloudTone }) {
-    if (tone === "progress") {
-        return <ProgressRing sx={{ width: 14, height: 14 }} />;
-    }
-    if (tone === "idle") {
-        return null;
-    }
-    const icon = TONE_ICONS[tone];
-    return <Codicon name={icon.name} sx={{ color: icon.color, fontSize: 14 }} />;
-}
-
-interface DeploymentBodyProps {
-    isExpanded: boolean;
-}
-
-const DeploymentBody = styled.div<DeploymentBodyProps>`
-    max-height: ${(props: DeploymentBodyProps) => props.isExpanded ? 'none' : '0'};
-    overflow: hidden;
-    transition: max-height 0.3s ease-in-out;
-    margin-top: ${(props: DeploymentBodyProps) => props.isExpanded ? '8px' : '0'};
-`;
-
-interface DeploymentOptionProps {
-    title: ReactNode;
-    description: string;
-    buttonText: string;
-    isExpanded: boolean;
-    onToggle: () => void;
-    onDeploy: () => void;
-    learnMoreLink?: string;
-    hasDeployableIntegration?: boolean;
-    /** Shown under the description. */
-    details?: ReactNode;
-    secondaryAction?: {
-        description: string;
-        buttonText: string;
-        onClick: () => void;
-    };
-}
-
-function DeploymentOption({
-    title,
-    description,
-    buttonText,
-    isExpanded,
-    onToggle,
-    onDeploy,
-    learnMoreLink,
-    secondaryAction,
-    hasDeployableIntegration,
-    details
-}: DeploymentOptionProps) {
-    const { rpcClient } = useRpcContext();
-
-    const openLearnMoreURL = () => {
-        rpcClient.getCommonRpcClient().openExternalUrl({
-            url: learnMoreLink
-        })
-    };
-
-    return (
-        <DeploymentOptionContainer
-            isExpanded={isExpanded}
-            onClick={onToggle}
-        >
-            <DeploymentHeader>
-                {isExpanded ? (
-                    <Codicon
-                        name={'triangle-down'}
-                        sx={{ color: 'var(--vscode-textLink-foreground)' }}
-                    />
-                ) : (
-                    <Codicon
-                        name={'triangle-right'}
-                        sx={{ color: 'inherit' }}
-                    />
-                )}
-                <h3>{title}</h3>
-            </DeploymentHeader>
-            <DeploymentBody isExpanded={isExpanded}>
-                <p style={{ marginTop: 8 }}>
-                    {description}
-                    {learnMoreLink && (
-                        <VSCodeLink onClick={openLearnMoreURL} style={{ marginLeft: '4px' }}>Learn more</VSCodeLink>
-                    )}
-                </p>
-                {details}
-                <Button
-                    appearance="secondary"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onDeploy();
-                    }}
-                    disabled={!hasDeployableIntegration}
-                    tooltip={hasDeployableIntegration ? "" : "No deployable integration found"}
-                >
-                    {buttonText}
-                </Button>
-                {secondaryAction && (
-                    <>
-                        <p>{secondaryAction.description}</p>
-                        <Button appearance="primary" onClick={(e) => {
-                            e.stopPropagation();
-                            secondaryAction.onClick()
-                        }}>
-                            {secondaryAction.buttonText}
-                        </Button>
-                    </>
-                )}
-            </DeploymentBody>
-        </DeploymentOptionContainer>
-    );
-}
-
-interface DeploymentOptionsProps {
-    handleDockerBuild: () => void;
-    handleJarBuild: () => void;
-    handleDeploy: () => Promise<void>;
-    goToDevant: () => void;
-    hasDeployableIntegration: boolean;
-    projectPath: string;
-}
-
-function DeploymentOptions({
-    handleDockerBuild,
-    handleJarBuild,
-    handleDeploy,
-    goToDevant,
-    hasDeployableIntegration,
-    projectPath
-}: DeploymentOptionsProps) {
-    const [expandedOptions, setExpandedOptions] = useState<Set<string>>(new Set(['cloud', 'devant']));
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const { rpcClient } = useRpcContext();
-    const { platformExtState } = usePlatformExtContext();
-
-    const toggleOption = (option: string) => {
-        setExpandedOptions(prev => {
-            const newSet = new Set(prev);
-            if (newSet.has(option)) {
-                newSet.delete(option);
-            } else {
-                newSet.add(option);
-            }
-            return newSet;
-        });
-    };
-
-    const { data: devantMetadata, isLoading: isDevantLoading, refetch: refetchDevantMetadata } = useQuery({
-        queryKey: ["project-devant-metadata", projectPath],
-        queryFn: () => rpcClient.getBIDiagramRpcClient().getWorkspaceDevantMetadata(),
-        enabled: platformExtState.isExtInstalled,
-        refetchInterval: 5000,
-    });
-    const currentProjectMeta = devantMetadata?.projectsMetadata?.find(p => isSamePath(p.projectPath, projectPath));
-    const isDeployed = devantMetadata?.isLoggedIn
-        ? (currentProjectMeta?.hasComponent ?? false)
-        : false;
-    const hasLocalChanges = isDeployed && !!currentProjectMeta?.hasLocalChanges;
-
-    // When the last push was made: the build it starts shows up a little later, so the status is read often meanwhile.
-    const [pushedAt, setPushedAt] = useState<number>();
-
-    // What WSO2 Cloud is doing with it: read often while a build or rollout is under way.
-    const { data: cloudStatus, refetch: refetchCloudStatus } = useQuery({
-        queryKey: ["cloud-integration-status", projectPath],
-        // null, not undefined: an absent status is kept as such and clears what was read before.
-        queryFn: async () => (await rpcClient.getPlatformRpcClient().getCloudIntegrationStatus({ projectPath })) ?? null,
-        // Devant's card shows no build or rollout.
-        enabled: platformExtState.isExtInstalled && isDeployed && platformExtState.platform !== DEVANT_PLATFORM,
-        refetchInterval: (query) => cloudRefetchInterval(query.state.data, pushedAt, Date.now()),
-    });
-    const headline = cloudHeadline(cloudStatus);
-    const statusRows = cloudStatusRows(cloudStatus);
-    const statusNote = cloudStatusNote(cloudStatus);
-
-    const handlePushChanges = async () => {
-        try {
-            await rpcClient.getCommonRpcClient().executeCommand({
-                commands: [WICommandIds.CommitAndPushToGit, { componentPath: projectPath }],
-            });
-        } catch (error) {
-            // WSO2 Integrator reports a failed push itself; this is the command not running at all.
-            rpcClient.getCommonRpcClient().showErrorMessage({
-                message: `Could not push the changes to Choreo Cloud: ${error instanceof Error ? error.message : String(error)}`,
-            });
-        } finally {
-            setPushedAt(Date.now());
-            await Promise.all([refetchDevantMetadata(), refetchCloudStatus()]);
-        }
-    };
-
-    const stopRefreshing = useCallback(() => {
-        setIsRefreshing(false);
-    }, []);
-
-    const handleRefreshDeploymentStatus = async (e: React.MouseEvent) => {
-        e.stopPropagation();
-        setIsRefreshing(true);
-        try {
-            await rpcClient.getCommonRpcClient().executeCommand({
-                commands: [WICommandIds.RefreshDirectoryContext],
-            });
-            await Promise.all([refetchDevantMetadata(), isDeployed ? refetchCloudStatus() : undefined]);
-        } finally {
-            stopRefreshing();
-        }
-    };
-
-    return (
-        <>
-            <div>
-                <Title variant="h3">Deployment Options</Title>
-
-                {/* Devant's card: creating an integration there deploys it. */}
-                {platformExtState.isExtInstalled && !isDevantLoading && platformExtState.platform === DEVANT_PLATFORM && (
-                    <DeploymentOption
-                        title={
-                            isDeployed ? (
-                                <DevantHeaderWrap>
-                                    <span>{DEVANT_DEPLOY_WORDS.deployedTitle}</span>
-                                    {isRefreshing ? (
-                                        <ProgressRing sx={{ width: 16, height: 16 }} />
-                                    ) : (
-                                        <Button appearance="icon" tooltip={DEVANT_DEPLOY_WORDS.refreshTooltip} onClick={handleRefreshDeploymentStatus}>
-                                            <Codicon name="refresh" />
-                                        </Button>
-                                    )}
-                                </DevantHeaderWrap>
-                            ) : (
-                                DEVANT_DEPLOY_WORDS.notDeployedTitle
-                            )
-                        }
-                        description={isDeployed ? DEVANT_DEPLOY_WORDS.packageDeployed : DEVANT_DEPLOY_WORDS.packageNotDeployed}
-                        buttonText={isDeployed ? "View in Console" : DEVANT_DEPLOY_WORDS.deployButton}
-                        isExpanded={expandedOptions.has("devant")}
-                        onToggle={() => toggleOption("devant")}
-                        onDeploy={isDeployed ? () => goToDevant() : handleDeploy}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
-                        hasDeployableIntegration={hasDeployableIntegration && !isRefreshing}
-                        secondaryAction={
-                            hasLocalChanges
-                                ? {
-                                    description: DEVANT_DEPLOY_WORDS.redeploy,
-                                    buttonText: "Open Source Control",
-                                    onClick: () => rpcClient.getCommonRpcClient().executeCommand({ commands: ["workbench.scm.focus"] }),
-                                }
-                                : undefined
-                        }
-                    />
-                )}
-
-                {platformExtState.isExtInstalled && !isDevantLoading && platformExtState.platform !== DEVANT_PLATFORM && (
-                    <DeploymentOption
-                        title={
-                            isDeployed ? (
-                                <DevantHeaderWrap>
-                                    <CloudTitle>
-                                        <CloudToneIcon tone={headline.tone} />
-                                        <span>{headline.title}</span>
-                                    </CloudTitle>
-                                    {isRefreshing ? (
-                                        <ProgressRing sx={{ width: 16, height: 16 }} />
-                                    ) : (
-                                        <Button appearance="icon" tooltip="Refresh the Choreo Cloud status" onClick={handleRefreshDeploymentStatus}>
-                                            <Codicon name="refresh" />
-                                        </Button>
-                                    )}
-                                </DevantHeaderWrap>
-                            ) : (
-                                "Create in Choreo Cloud"
-                            )
-                        }
-                        description={
-                            isDeployed
-                                ? headline.description
-                                : "Create your integration in Choreo Cloud. Its first build starts with the create; deploy it from the console."
-                        }
-                        details={
-                            isDeployed && (statusRows.length > 0 || statusNote) ? (
-                                <CloudStatusList>
-                                    {statusRows.map((row) => (
-                                        <CloudStatusItem key={row.text}>
-                                            <CloudToneIcon tone={row.tone} />
-                                            <span>{row.text}</span>
-                                            {row.commit && <CloudStatusCommit>{row.commit}</CloudStatusCommit>}
-                                        </CloudStatusItem>
-                                    ))}
-                                    {statusNote && <CloudStatusNote>{statusNote}</CloudStatusNote>}
-                                </CloudStatusList>
-                            ) : undefined
-                        }
-                        buttonText={isDeployed ? "View in Console" : "Create"}
-                        isExpanded={expandedOptions.has("devant")}
-                        onToggle={() => toggleOption("devant")}
-                        onDeploy={isDeployed ? () => goToDevant() : handleDeploy}
-                        learnMoreLink={"https://wso2.com/integration-platform/docs/deploy/cloud/push-from-ide/"}
-                        hasDeployableIntegration={hasDeployableIntegration && !isRefreshing}
-                        secondaryAction={
-                            hasLocalChanges
-                                ? {
-                                    description: "Local changes are not in Choreo Cloud. Push them to start a build.",
-                                    buttonText: "Push Changes",
-                                    onClick: handlePushChanges,
-                                }
-                                : undefined
-                        }
-                    />
-                )}
-
-                <DeploymentOption
-                    title="Deploy with Docker"
-                    description="Create a Docker image of your integration and deploy it to any Docker-enabled system."
-                    buttonText="Create Docker Image"
-                    isExpanded={expandedOptions.has('docker')}
-                    onToggle={() => toggleOption('docker')}
-                    onDeploy={handleDockerBuild}
-                    hasDeployableIntegration={hasDeployableIntegration}
-                />
-
-                <DeploymentOption
-                    title="Deploy on a VM"
-                    description="Create a self-contained Ballerina executable and run it on any system with Java installed."
-                    buttonText="Create Executable"
-                    isExpanded={expandedOptions.has('vm')}
-                    onToggle={() => toggleOption('vm')}
-                    onDeploy={handleJarBuild}
-                    hasDeployableIntegration={hasDeployableIntegration}
-                />
-            </div>
-        </>
-    );
-}
-
-interface IntegrationControlPlaneProps {
-    enabled: boolean;
-    handleICP: (checked: boolean) => void;
-}
-
-function IntegrationControlPlane({ enabled, handleICP }: IntegrationControlPlaneProps) {
-    const { rpcClient } = useRpcContext();
-
-    const openLearnMoreURL = () => {
-        rpcClient.getCommonRpcClient().openExternalUrl({
-            url: "https://wso2.com/integrator/integration-control-plane/"
-        })
-    };
-
-    return (
-        <div>
-            <Title variant="h3">Integration Control Plane</Title>
-            <p>
-                {"Monitor and manage your integration deployments using a single enhanced interface, and streamline operations and increase efficiency."}
-                <VSCodeLink onClick={openLearnMoreURL} style={{ marginLeft: '4px' }}> Learn More </VSCodeLink>
-            </p>
-            <div style={{ paddingLeft: 10 }}>
-                <CheckBox
-                    checked={enabled}
-                    onChange={handleICP}
-                    label="Enable ICP monitoring"
-                />
-            </div>
-        </div>
-    );
-}
-
-interface WorkflowSectionProps {
-    managementEnabled: boolean;
-    handleWorkflowManagement: (checked: boolean) => void;
-    // undefined while the runtime check is in flight.
-    runtime: WorkflowRuntimeStatusResponse | undefined;
-    runtimeCheckFailed: boolean;
-    switchingRuntime: boolean;
-    switchError?: string;
-    onUseInMemoryRuntime: () => void;
-    onUseLocalRuntime: () => void;
-    onConfigureRuntime: () => void;
-    onRecheckRuntime: () => void;
-}
-
-const RuntimeActions = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 0;
-`;
-
-// A div: the tooltip and the checkbox render block elements, which a <p> may not hold.
-const RuntimeStatusLine = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin: 8px 0;
-`;
-
-// Short lines on the panel; the explanations live in the tooltips.
-export const WORKFLOW_RUNTIME_EXPLAINED =
-    "A workflow runtime stores each run's progress, so runs survive restarts and can wait for people and timers. Its URL is set in the Configuration view under ballerina/workflow.";
-export const NO_RUNTIME_TITLE = "No workflow runtime";
-export const RUNTIME_CHECK_FAILED = "Could not check for a workflow runtime";
-export const SWITCH_FAILED = "Could not switch the workflow runtime";
-// A TCP connect is all the probe does, so the line claims no more than reachability.
-export const RUNTIME_DETECTED = "Workflow runtime reachable";
-export const IN_MEMORY_RUNTIME = "Using the in-memory runtime (testing only)";
-export const MANAGED_RUNTIME = "Using a managed workflow runtime";
-export const USE_IN_MEMORY_LABEL = "Use in-memory runtime";
-export const USE_IN_MEMORY_TOOLTIP =
-    "Testing only: runs are lost when the integration stops. Sets the workflow mode to IN_MEMORY.";
-export const USE_LOCAL_LABEL = "Use local runtime";
-export const USE_LOCAL_TOOLTIP =
-    "Sets the workflow mode back to LOCAL: a workflow server at the configured url.";
-export const CONFIGURE_RUNTIME_LABEL = "Configure runtime";
-export const CONFIGURE_RUNTIME_TOOLTIP =
-    "Opens the Configuration view. Set mode and url under ballerina/workflow to use a running workflow server; today that is a Temporal server.";
-export const MANAGEMENT_API_TOOLTIP =
-    "Adds a REST API to this integration for managing its workflow instances, human tasks and reviews.";
-
-function InfoTip({ content }: { content: string }) {
-    return (
-        <Tooltip content={content} position="bottom-end" sx={{ whiteSpace: "normal", maxWidth: 260 }}>
-            <Codicon name="info" sx={{ color: "var(--vscode-descriptionForeground)", cursor: "help" }} />
-        </Tooltip>
-    );
-}
-
-function RuntimeStatus({ icon, color, text, tooltip, children }: {
-    icon: string; color?: string; text: string; tooltip: string; children?: ReactNode;
-}) {
-    return (
-        <RuntimeStatusLine>
-            <Codicon name={icon} sx={color ? { color } : undefined} />
-            <span>{text}</span>
-            <InfoTip content={tooltip} />
-            {children}
-        </RuntimeStatusLine>
-    );
-}
-
-function WorkflowSection({
-    managementEnabled,
-    handleWorkflowManagement,
-    runtime,
-    runtimeCheckFailed,
-    switchingRuntime,
-    switchError,
-    onUseInMemoryRuntime,
-    onUseLocalRuntime,
-    onConfigureRuntime,
-    onRecheckRuntime,
-}: WorkflowSectionProps) {
-    const recheck = (
-        <Button appearance="icon" onClick={onRecheckRuntime} tooltip="Check again" data-testid="workflow-runtime-recheck">
-            <Codicon name="refresh" />
-        </Button>
-    );
-    let status: ReactNode;
-    if (!runtime && runtimeCheckFailed) {
-        status = (
-            <RuntimeStatusLine>
-                <Codicon name="warning" sx={{ color: "var(--vscode-editorWarning-foreground)" }} />
-                <span>{RUNTIME_CHECK_FAILED}.</span>
-                {recheck}
-            </RuntimeStatusLine>
-        );
-    } else if (!runtime) {
-        // Only before the first answer: a re-check keeps the last status on screen.
-        status = <RuntimeStatusLine>Checking for a workflow runtime...</RuntimeStatusLine>;
-    } else if (runtime.mode === "IN_MEMORY") {
-        status = (
-            <>
-                <RuntimeStatus icon="beaker" text={`${IN_MEMORY_RUNTIME}.`}
-                    tooltip="Runs are lost when the integration stops. Switch to a workflow server before deploying." />
-                <RuntimeActions data-testid="workflow-runtime-actions">
-                    <Button appearance="secondary" onClick={onUseLocalRuntime} disabled={switchingRuntime}
-                        tooltip={USE_LOCAL_TOOLTIP}>
-                        {USE_LOCAL_LABEL}
-                    </Button>
-                    <Button appearance="secondary" onClick={onConfigureRuntime} tooltip={CONFIGURE_RUNTIME_TOOLTIP}>
-                        {CONFIGURE_RUNTIME_LABEL}
-                    </Button>
-                </RuntimeActions>
-                {switchError && (
-                    <RuntimeStatusLine>
-                        <Codicon name="error" sx={{ color: "var(--vscode-errorForeground)" }} />
-                        <span>{switchError}</span>
-                    </RuntimeStatusLine>
-                )}
-            </>
-        );
-    } else if (runtime.mode === "CLOUD") {
-        status = (
-            <RuntimeStatus icon="cloud" text={`${MANAGED_RUNTIME} at ${runtime.url}.`} tooltip={WORKFLOW_RUNTIME_EXPLAINED} />
-        );
-    } else if (runtime.reachable) {
-        status = (
-            <RuntimeStatus icon="pass" color="var(--vscode-testing-iconPassed)"
-                text={`${RUNTIME_DETECTED} at ${runtime.url}.`} tooltip={WORKFLOW_RUNTIME_EXPLAINED} />
-        );
-    } else {
-        status = (
-            <>
-                <RuntimeStatus icon="warning" color="var(--vscode-editorWarning-foreground)"
-                    text={`${NO_RUNTIME_TITLE} at ${runtime.url}.`}
-                    tooltip={`${WORKFLOW_RUNTIME_EXPLAINED} Nothing is listening there.`}>
-                    {recheck}
-                </RuntimeStatus>
-                <RuntimeActions data-testid="workflow-runtime-actions">
-                    {/* A self-hosted server that is briefly down is a deliberate choice, not one to overwrite. */}
-                    {runtime.mode === "LOCAL" && (
-                        <Button appearance="secondary" onClick={onUseInMemoryRuntime} disabled={switchingRuntime}
-                            tooltip={USE_IN_MEMORY_TOOLTIP}>
-                            {USE_IN_MEMORY_LABEL}
-                        </Button>
-                    )}
-                    <Button appearance="secondary" onClick={onConfigureRuntime} tooltip={CONFIGURE_RUNTIME_TOOLTIP}>
-                        {CONFIGURE_RUNTIME_LABEL}
-                    </Button>
-                </RuntimeActions>
-                {switchError && (
-                    <RuntimeStatusLine>
-                        <Codicon name="error" sx={{ color: "var(--vscode-errorForeground)" }} />
-                        <span>{switchError}</span>
-                    </RuntimeStatusLine>
-                )}
-            </>
-        );
-    }
-
-    return (
-        <div data-testid="workflow-section">
-            <Title variant="h3">Workflow</Title>
-            <div style={{ paddingLeft: 10 }}>
-                {status}
-                <RuntimeStatusLine>
-                    <CheckBox
-                        checked={managementEnabled}
-                        onChange={handleWorkflowManagement}
-                        label="Enable Workflow Management REST API"
-                    />
-                    <InfoTip content={MANAGEMENT_API_TOOLTIP} />
-                </RuntimeStatusLine>
-            </div>
-        </div>
-    );
-}
-
-const LocalICPBody = styled.div<DeploymentBodyProps>`
-    max-height: ${(props: DeploymentBodyProps) => props.isExpanded ? '400px' : '0'};
-    visibility: ${(props: DeploymentBodyProps) => props.isExpanded ? 'visible' : 'hidden'};
-    overflow: hidden;
-    transition: max-height 0.3s ease-in-out,
-        visibility 0s linear ${(props: DeploymentBodyProps) => props.isExpanded ? '0s' : '0.3s'};
-    margin-top: ${(props: DeploymentBodyProps) => props.isExpanded ? '8px' : '0'};
-`;
-
-function LocalICPDeployment() {
-    const { rpcClient } = useRpcContext();
-    const [isExpanded, setIsExpanded] = useState(false);
-    const [serverRunning, setServerRunning] = useState(false);
-    const [serverBusy, setServerBusy] = useState(false);
-
-    const refreshStatus = async () => {
-        try {
-            const res = await rpcClient.getICPRpcClient().isICPServerRunning({ projectPath: '' });
-            setServerRunning(!!res.enabled);
-        } catch (err) {
-            console.error('[ICP] Failed to refresh ICP server status:', err);
-        }
-    };
-
-    useEffect(() => {
-        refreshStatus();
-        const interval = setInterval(refreshStatus, 3000);
-        return () => clearInterval(interval);
-    }, []);
-
-    useEffect(() => {
-        if (serverRunning) {
-            setIsExpanded(true);
-        }
-    }, [serverRunning]);
-
-    const handleServerToggle = async (e: React.MouseEvent) => {
-        e.stopPropagation();
-        setServerBusy(true);
-        try {
-            await rpcClient.getCommonRpcClient().executeCommand({
-                commands: [serverRunning ? 'ballerina.icp.stop' : 'ballerina.icp.start']
-            });
-            await refreshStatus();
-        } catch (err) {
-            console.error('[ICP] Failed to toggle ICP server:', err);
-        } finally {
-            setServerBusy(false);
-        }
-    };
-
-    const handleViewInICP = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        rpcClient.getICPRpcClient().viewInICP({ projectPath: '' }).catch((err) => {
-            console.error('[ICP] Failed to open ICP dashboard:', err);
-        });
-    };
-
-    const toggleExpanded = () => setIsExpanded(prev => !prev);
-
-    const handleHeaderKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggleExpanded();
-        }
-    };
-
-    return (
-        <DeploymentOptionContainer
-            isExpanded={isExpanded}
-            onClick={toggleExpanded}
-            onKeyDown={handleHeaderKeyDown}
-            role="button"
-            tabIndex={0}
-            aria-expanded={isExpanded}
-        >
-            <DeploymentHeader>
-                {isExpanded ? (
-                    <Codicon name={'triangle-down'} sx={{ color: 'var(--vscode-textLink-foreground)' }} />
-                ) : (
-                    <Codicon name={'triangle-right'} sx={{ color: 'inherit' }} />
-                )}
-                <h3>Publish to local ICP</h3>
-            </DeploymentHeader>
-            <LocalICPBody isExpanded={isExpanded}>
-                <p style={{ marginTop: 8 }}>Publish to a local ICP server to try it out.</p>
-                <ol style={{ marginTop: 0, paddingLeft: 20 }}>
-                    <li>Start the ICP server</li>
-                    <li>Enable ICP for the integration</li>
-                    <li>Run the integration — traces will be published to the local ICP server</li>
-                </ol>
-                <ButtonContainer>
-                    <Button
-                        appearance="secondary"
-                        onClick={handleServerToggle}
-                        disabled={serverBusy}
-                    >
-                        <Codicon
-                            name={serverRunning ? "debug-stop" : "play"}
-                            sx={{ marginRight: 8 }}
-                        />
-                        {serverRunning ? "Stop ICP Server" : "Start ICP Server"}
-                    </Button>
-                    {serverRunning && (
-                        <Button appearance="secondary" onClick={handleViewInICP}>
-                            <Codicon name="link-external" sx={{ marginRight: 8 }} />
-                            View in ICP
-                        </Button>
-                    )}
-                </ButtonContainer>
-            </LocalICPBody>
-        </DeploymentOptionContainer>
-    );
-}
-
-function DevantDashboard({ projectStructure, handleDeploy, goToDevant }: { projectStructure: ProjectStructure, handleDeploy: () => void, goToDevant: () => void }) {
-    const { rpcClient } = useRpcContext();
-    const { platformExtState } = usePlatformExtContext();
-    const cloud = useCloudName();
-
-    const handleSaveAndDeployToDevant = () => {
-        handleDeploy();
-    }
-
-    const handlePushChanges = () => {
-        rpcClient.getCommonRpcClient().executeCommand({ commands: [BI_COMMANDS.DEVANT_PUSH_TO_CLOUD] });
-    }
-
-    // Anything that can be deployed: an automation, a service, or a workflow (a durable agent included).
-    const hasDeployableArtifact = (projectStructure?.directoryMap && (
-        (projectStructure.directoryMap.AUTOMATION && projectStructure.directoryMap.AUTOMATION.length > 0) ||
-        (projectStructure.directoryMap.SERVICE && projectStructure.directoryMap.SERVICE.length > 0)
-    )) || hasWorkflowArtifacts(projectStructure);
-
-    return (
-        <React.Fragment>
-            {platformExtState?.selectedIntegration ? <Title variant="h3">Created in {cloud}</Title> : <Title variant="h3">Create in {cloud}</Title>}
-            {!hasDeployableArtifact ? (
-                <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                    Before you can create your integration in {cloud}, please add an artifact (such as a Service or Automation) to your integration.
-                </Typography>
-            ) : (
-                <>
-                    {platformExtState?.selectedIntegration ? (
-                        <>
-                            <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                This integration is in {cloud}. Push your changes to build them.
-                            </Typography>
-                            <Button
-                                appearance="secondary"
-                                disabled={!platformExtState?.hasLocalChanges}
-                                onClick={handlePushChanges}
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    marginTop: "10px",
-                                    mx: "auto"
-                                }}
-                            >
-                                <Codicon name="save" sx={{ marginRight: 8 }} /> Push Changes to {cloud}
-                            </Button>
-                            <Button
-                                appearance="icon"
-                                onClick={goToDevant}
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    marginTop: "10px",
-                                    mx: "auto"
-                                }}
-                            >
-                                <Codicon name="link" sx={{ marginRight: 8 }} /> Open in Console
-                            </Button>
-                        </>
-                    ) : (
-                        <React.Fragment>
-                            <Typography sx={{ color: "var(--vscode-descriptionForeground)" }}>
-                                Create your integration in {cloud}.
-                            </Typography>
-                            <Button
-                                appearance="primary"
-                                onClick={handleSaveAndDeployToDevant}
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    marginTop: "10px",
-                                    mx: "auto"
-                                }}
-                            >
-                                <Codicon name="save" sx={{ marginRight: 8 }} /> Save and Create
-                            </Button>
-                        </React.Fragment>
-                    )}
-                </>
-            )}
-        </React.Fragment>
-    );
-}
-
 
 interface PackageOverviewProps {
     projectPath: string;
@@ -1242,19 +355,12 @@ export function PackageOverview(props: PackageOverviewProps) {
     const { rpcClient } = useRpcContext();
     const [readmeContent, setReadmeContent] = React.useState<string>("");
     const { platformExtState } = usePlatformExtContext();
-    const [enabled, setEnableICP] = useState(false);
-    const [workflowMgmtEnabled, setWorkflowMgmtEnabled] = useState(false);
-    const [workflowImported, setWorkflowImported] = useState(false);
-    const [workflowRuntime, setWorkflowRuntime] = useState<WorkflowRuntimeStatusResponse>();
-    const [runtimeCheckFailed, setRuntimeCheckFailed] = useState(false);
-    const [switchError, setSwitchError] = useState<string>();
-    const [switchingRuntime, setSwitchingRuntime] = useState(false);
-    // Bumped by every context fetch; the runtime check re-runs with it.
-    const [contextEpoch, setContextEpoch] = useState(0);
     const [showAlert, setShowAlert] = React.useState(false);
-    const [projectStructure, setProjectStructure] = useState<ProjectStructure>();
-    const [isInProject, setIsInProject] = useState(false);
-    const [isLibrary, setIsLibrary] = useState<boolean>(false);
+    const [projectStructure, setProjectStructure] = useState<ProjectStructure>(() => contextCache.get(projectPath)?.project);
+    const hasWorkflows = hasWorkflowArtifacts(projectStructure);
+    const hasAgents = hasAgentArtifacts(projectStructure);
+    const [isInProject, setIsInProject] = useState(() => contextCache.get(projectPath)?.isInProject ?? false);
+    const isLibrary = projectStructure?.isLibrary ?? false;
     const [isNPSupported, setIsNPSupported] = useState<boolean>(false);
     const [overviewView, setOverviewView] = useState<"design" | "readme">("design");
     const [deployCollapsed, setDeployCollapsed] = useState<boolean>(loadDeployCollapsed);
@@ -1283,10 +389,11 @@ export function PackageOverview(props: PackageOverviewProps) {
             .getProjectStructure()
             .then((res) => {
                 const project = res.projects.find(project => isSamePath(project.projectPath, projectPath));
-                setIsInProject(res.workspaceName !== undefined);
+                const inProject = res.workspaceName !== undefined;
+                setIsInProject(inProject);
                 if (project) {
+                    contextCache.set(projectPath, { project, isInProject: inProject });
                     setProjectStructure(project);
-                    setIsLibrary(project.isLibrary ?? false);
                 }
             });
 
@@ -1298,25 +405,7 @@ export function PackageOverview(props: PackageOverviewProps) {
             .then((res) => {
                 setReadmeContent(res.content);
             });
-
-        if (isICPSupported) {
-            rpcClient
-                .getICPRpcClient()
-                .isIcpEnabled({ projectPath })
-                .then((res) => {
-                    setEnableICP(res.enabled);
-                });
-        }
-
-        rpcClient
-            .getWorkflowManagementRpcClient()
-            .isWorkflowManagementEnabled({ projectPath })
-            .then((res) => {
-                setWorkflowMgmtEnabled(res.enabled);
-                setWorkflowImported(res.workflowImported ?? false);
-            });
-        setContextEpoch((epoch) => epoch + 1);
-    }, [rpcClient, projectPath, isICPSupported]);
+    }, [rpcClient, projectPath]);
 
     useEffect(() => {
         fetchContext();
@@ -1325,87 +414,20 @@ export function PackageOverview(props: PackageOverviewProps) {
         });
     }, [projectPath, fetchContext]);
 
-    // Keep a stable ref so the subscription callback always calls the latest fetchContext
-    // without needing to re-register the listener every time fetchContext changes.
-    const fetchContextRef = useRef(fetchContext);
-    fetchContextRef.current = fetchContext;
-
-    useEffect(() => {
-        if (!rpcClient) return;
-        const unsubscribe = rpcClient.onProjectContentUpdated((state: boolean) => {
-            if (state) {
-                fetchContextRef.current();
-            }
-        });
-        return unsubscribe;
-    }, [rpcClient]);
+    useProjectContentRefresh(rpcClient, fetchContext);
 
     const deployableIntegrationTypes = useMemo(() => {
         return getIntegrationTypes(projectStructure);
     }, [projectStructure]);
-
-    // The import is the stable signal; the artifact list needs the annotation resolved first.
-    const showWorkflowSection = !isLibrary && (workflowImported || hasWorkflowArtifacts(projectStructure));
-
-    // A late answer from an older check is dropped. The last status stays on screen while a re-check
-    // runs: every source edit re-runs the check, and a blank line would move the section under the cursor.
-    const runtimeCheckRef = useRef(0);
-    const checkWorkflowRuntime = useCallback(() => {
-        const check = ++runtimeCheckRef.current;
-        setRuntimeCheckFailed(false);
-        setSwitchError(undefined);
-        rpcClient.getWorkflowManagementRpcClient().getWorkflowRuntimeStatus({ projectPath })
-            .then((status) => {
-                if (check === runtimeCheckRef.current) {
-                    setWorkflowRuntime(status);
-                }
-            })
-            .catch((): void => {
-                if (check === runtimeCheckRef.current) {
-                    setRuntimeCheckFailed(true);
-                }
-            });
-    }, [rpcClient, projectPath]);
-
-    useEffect(() => {
-        if (showWorkflowSection) {
-            checkWorkflowRuntime();
-        }
-    }, [showWorkflowSection, contextEpoch, checkWorkflowRuntime]);
-
-    // Starting a server changes no file, so coming back to the window is the other moment to look again.
-    useEffect(() => {
-        if (!showWorkflowSection) {
-            return;
-        }
-        const onFocus = () => checkWorkflowRuntime();
-        window.addEventListener("focus", onFocus);
-        return () => window.removeEventListener("focus", onFocus);
-    }, [showWorkflowSection, checkWorkflowRuntime]);
-
-    const switchWorkflowRuntime = (request: Promise<WorkflowRuntimeStatusResponse>) => {
-        setSwitchingRuntime(true);
-        setSwitchError(undefined);
-        const check = ++runtimeCheckRef.current;
-        request
-            .then((status) => {
-                if (check === runtimeCheckRef.current) {
-                    setWorkflowRuntime(status);
-                    // The extension has already shown the full message as a warning.
-                    setSwitchError(status.errorMsg ? `${SWITCH_FAILED}.` : undefined);
-                }
-            })
-            .catch((): void => {
-                if (check === runtimeCheckRef.current) {
-                    setSwitchError(`${SWITCH_FAILED}.`);
-                }
-            })
-            .finally(() => setSwitchingRuntime(false));
-    };
-    const handleUseInMemoryRuntime = () =>
-        switchWorkflowRuntime(rpcClient.getWorkflowManagementRpcClient().useInMemoryWorkflowRuntime({ projectPath }));
-    const handleUseLocalRuntime = () =>
-        switchWorkflowRuntime(rpcClient.getWorkflowManagementRpcClient().useLocalWorkflowRuntime({ projectPath }));
+    // No tracing toggle button on this page, but useTracingStatus still owns the single live
+    // subscription to the backend's tracing-status notification (see useDeploymentControl).
+    const { ampTracingEnabled, setAmpTracingEnabled } = useTracingStatus(rpcClient, projectPath);
+    const deploymentControl = useDeploymentControl(rpcClient, projectPath, {
+        isICPSupported,
+        deployableIntegrationTypes,
+        ampTracingEnabled,
+        setAmpTracingEnabled,
+    });
 
     const integrationTitle = useMemo(() => {
         return projectStructure?.projectTitle || projectStructure?.projectName;
@@ -1462,42 +484,6 @@ export function PackageOverview(props: PackageOverviewProps) {
         });
     };
 
-    const handleDeploy = async () => {
-        await rpcClient.getBIDiagramRpcClient().deployProject({
-            integrationTypes: deployableIntegrationTypes
-        });
-    };
-
-    const handleICP = (icpEnabled: boolean) => {
-        // Update the checkbox state optimistically so it doesn't flicker while the RPC is in flight.
-        setEnableICP(icpEnabled);
-        if (icpEnabled) {
-            rpcClient.getICPRpcClient().addICP({ projectPath })
-                .then((res) => setEnableICP(!!res.enabled))
-                .catch(() => setEnableICP(false));
-        } else {
-            rpcClient.getICPRpcClient().disableICP({ projectPath })
-                .then((res) => setEnableICP(!!res.enabled))
-                .catch(() => setEnableICP(true));
-        }
-    };
-
-    const handleWorkflowManagement = (wfEnabled: boolean) => {
-        // Optimistic update to avoid checkbox flicker during the RPC round-trip.
-        setWorkflowMgmtEnabled(wfEnabled);
-        if (wfEnabled) {
-            rpcClient.getWorkflowManagementRpcClient().addWorkflowManagement({ projectPath })
-                // The RPC reports failures via errorMsg (it resolves rather than rejects), so roll
-                // back to the pre-toggle state instead of trusting enabled on a reported failure.
-                .then((res) => setWorkflowMgmtEnabled(res.errorMsg ? false : (res.enabled ?? true)))
-                .catch(() => setWorkflowMgmtEnabled(false));
-        } else {
-            rpcClient.getWorkflowManagementRpcClient().disableWorkflowManagement({ projectPath })
-                .then((res) => setWorkflowMgmtEnabled(res.errorMsg ? true : (res.enabled ?? false)))
-                .catch(() => setWorkflowMgmtEnabled(true));
-        }
-    };
-
     const handleGenerateWithReadme = () => {
         rpcClient.getBIDiagramRpcClient().openAIChat({
             readme: true,
@@ -1525,24 +511,6 @@ export function PackageOverview(props: PackageOverviewProps) {
             },
         });
     }
-
-    const handleDockerBuild = () => {
-        rpcClient.getBIDiagramRpcClient().buildProject(BuildMode.DOCKER);
-    };
-
-    const handleJarBuild = () => {
-        rpcClient.getBIDiagramRpcClient().buildProject(BuildMode.JAR);
-    };
-
-    const goToDevant = () => {
-        const params: OpenInConsoleParams = {
-            componentFsPath: projectPath,
-            project: platformExtState?.selectedContext?.project,
-            component: platformExtState?.selectedIntegration?.integration,
-            newComponentParams: { buildPackLang: "ballerina" },
-        };
-        rpcClient.getCommonRpcClient().executeCommand({ commands: [WICommandIds.OpenInConsole, params] });
-    };
 
     function handleSettings() {
         rpcClient.getAiPanelRpcClient().openAIPanel({
@@ -1574,19 +542,19 @@ export function PackageOverview(props: PackageOverviewProps) {
         });
     };
 
-    // Labelled only while the panel is hidden; expanded, its own "Deployment Options" heading names it.
+    // Labelled only while the panel is hidden; expanded, its own "Deploy" heading names it.
     const deployPanelToggle = (
         <Button
             appearance="icon"
             onClick={handleToggleDeployPanel}
-            tooltip={deployCollapsed ? "Show deployment panel" : "Hide deployment panel"}
-            aria-label={deployCollapsed ? "Show deployment panel" : "Hide deployment panel"}
+            tooltip={deployCollapsed ? "Show Deploy Panel" : "Hide Deploy Panel"}
+            aria-label={deployCollapsed ? "Show Deploy Panel" : "Hide Deploy Panel"}
             aria-expanded={!deployCollapsed}
             buttonSx={{ padding: "4px 8px" }}
         >
             <Codicon name={deployCollapsed ? "layout-sidebar-right-off" : "layout-sidebar-right"} />
             <DeployToggleLabel ref={deployLabelRef} shown={deployCollapsed} textWidth={deployLabelWidth}>
-                Deployment
+                Deploy
             </DeployToggleLabel>
         </Button>
     );
@@ -1660,22 +628,13 @@ export function PackageOverview(props: PackageOverviewProps) {
                         validateTitle={validateTitle}
                     />
                 ) : (
-                    <HeaderRow>
-                        <TitleContainer>
-                            <EditableTitle
-                                title={integrationTitle}
-                                onCommit={handleTitleUpdate}
-                                validate={validateTitle}
-                            >
-                                <ProjectTitle>{integrationTitle}</ProjectTitle>
-                            </EditableTitle>
-                            <ProjectSubtitle>{isLibrary ? "Library" : "Integration"}</ProjectSubtitle>
-                        </TitleContainer>
-                        <HeaderControls>
-                            <UndoRedoGroup key={Date.now()} />
-                            {headerActions}
-                        </HeaderControls>
-                    </HeaderRow>
+                    <PageHeader
+                        title={integrationTitle}
+                        subtitle={isLibrary ? "Library" : "Integration"}
+                        actions={headerActions}
+                        onTitleEdit={handleTitleUpdate}
+                        validateTitle={validateTitle}
+                    />
                 )}
                 <MainContent fullWidth={isLibrary} sideCollapsed={deployCollapsed}>
                     <LeftContent>
@@ -1712,9 +671,9 @@ export function PackageOverview(props: PackageOverviewProps) {
                             {showAlert && (
                                 <AlertBoxWithClose
                                     subTitle={
-                                        "Please log in to WSO2 AI Platform to access AI features. You won't be able to use AI features until you log in."
+                                        "Please log in to Choreo AI Platform to access AI features. You won't be able to use AI features until you log in."
                                     }
-                                    title={"Login to WSO2 AI Platform"}
+                                    title={"Login to Choreo AI Platform"}
 
                                     btn1Title="Manage Accounts"
                                     btn1IconName="settings-gear"
@@ -1790,51 +749,17 @@ export function PackageOverview(props: PackageOverviewProps) {
                     </LeftContent>
                     {!isLibrary && (
                         <SidePanel collapsed={deployCollapsed} aria-hidden={deployCollapsed}>
-                            {!isInDevant &&
-                                <>
-                                    <DeploymentOptions
-                                        handleDockerBuild={handleDockerBuild}
-                                        handleJarBuild={handleJarBuild}
-                                        handleDeploy={handleDeploy}
-                                        goToDevant={goToDevant}
-                                        hasDeployableIntegration={deployableIntegrationTypes.length > 0}
-                                        projectPath={projectPath}
-                                    />
-                                    {isICPSupported && (
-                                        <>
-                                            <Divider sx={{ margin: "16px 0" }} />
-                                            <IntegrationControlPlane enabled={enabled} handleICP={handleICP} />
-                                            <div style={{ marginTop: 8 }}>
-                                                <LocalICPDeployment />
-                                            </div>
-                                        </>
-                                    )}
-                                    {showWorkflowSection && (
-                                        <>
-                                            <Divider sx={{ margin: "16px 0" }} />
-                                            <WorkflowSection
-                                                managementEnabled={workflowMgmtEnabled}
-                                                handleWorkflowManagement={handleWorkflowManagement}
-                                                runtime={workflowRuntime}
-                                                runtimeCheckFailed={runtimeCheckFailed}
-                                                switchingRuntime={switchingRuntime}
-                                                switchError={switchError}
-                                                onUseInMemoryRuntime={handleUseInMemoryRuntime}
-                                                onUseLocalRuntime={handleUseLocalRuntime}
-                                                onConfigureRuntime={handleLocalConfigure}
-                                                onRecheckRuntime={checkWorkflowRuntime}
-                                            />
-                                        </>
-                                    )}
-                                </>
-                            }
-                            {isInDevant &&
-                                <DevantDashboard
-                                    projectStructure={projectStructure}
-                                    handleDeploy={handleDeploy}
-                                    goToDevant={goToDevant}
-                                />
-                            }
+                            <DeploymentPanel
+                                projectPath={projectPath}
+                                projectStructure={projectStructure}
+                                isInDevant={isInDevant}
+                                isICPSupported={isICPSupported}
+                                hasWorkflows={hasWorkflows}
+                                hasAgents={hasAgents}
+                                hasDeployableIntegration={deployableIntegrationTypes.length > 0}
+                                isOpen={!deployCollapsed}
+                                {...deploymentControl}
+                            />
                         </SidePanel>
                     )}
                 </MainContent>

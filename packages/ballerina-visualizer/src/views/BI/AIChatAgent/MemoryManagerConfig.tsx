@@ -17,19 +17,23 @@
  */
 
 import styled from "@emotion/styled";
-import { CodeData, FlowNode, NodeMetadata, NodePosition, ProjectStructureArtifactResponse } from "@wso2/ballerina-core";
+import { AvailableNode, CodeData, FlowNode, NodeMetadata, NodePosition, ProjectStructureArtifactResponse } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Dropdown } from "@wso2/ui-toolkit";
 import { cloneDeep } from "lodash";
 import { useEffect, useRef, useState } from "react";
 import { RelativeLoader } from "../../../components/RelativeLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
-import { findAgentScopedNode, getAiModuleOrg, getNodeTemplate, refreshAgentNodeLineRange, resolveAgentNodePosition, resolveFilePath } from "./utils";
+import { findAgentScopedNode, getAiModuleOrg, getNodeTemplate, refreshAgentNodeLineRange, resolveAgentNodePosition, resolveFilePath, saveAgentDeclaration } from "./utils";
 import { MemoryStoreConfig } from "./MemoryStoreConfig";
 import { usePanelOverlay } from "../FlowDiagram/hooks/usePanelOverlay";
 import { ConnectionSelectionList } from "../../../components/ConnectionSelector/ConnectionSelectionList";
 import { ConnectionCreator } from "../../../components/ConnectionSelector/ConnectionCreator";
 import { getNodeTemplateForConnection } from "../FlowDiagram/utils";
+import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
+import { AssistedChoice } from "../Forms/form-assist/AssistedChoice";
+
+const MEMORY_TYPE_SLOT = "memoryType";
 
 const Container = styled.div`
     padding: 24px 16px 0;
@@ -209,8 +213,8 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
 
             if (existingMemoryVariable) {
                 // Existing memory variable found - use its line range for editing/replacing
-                const existingType = existingMemoryVariable.properties.type.value.toString();
-                const isSameType = existingType.includes(memoryCodeData.object);
+                // The constructed class, not the declared type: `ai:Memory m = check new ai:ShortTermMemory(...)`.
+                const isSameType = existingMemoryVariable.codedata?.object === memoryCodeData.object;
 
                 targetLineRange.current = existingMemoryVariable.codedata?.lineRange;
                 setMemoryNode(isSameType ? existingMemoryVariable : undefined);
@@ -247,6 +251,8 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
             setIsLoading(false);
         }
     };
+
+    const memoryOptions = availableMemory.map((memory) => ({ value: memory.object, label: memory.object.replace(/([A-Z])/g, ' $1').trim() }));
 
     const handleMemoryChange = async (memoryType: string): Promise<void> => {
         const memoryCodeData = availableMemory.find(
@@ -291,10 +297,9 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
             );
             (updatedAgentNode.properties as any)[memoryPropertyKey].value = updatedNode?.properties.variable.value || "";
 
-            const agentResponse = await rpcClient.getBIDiagramRpcClient().getSourceCode({
-                filePath: agentNodeFilePath,
-                flowNode: updatedAgentNode,
-            });
+            // The panel's agent copy dates from when it opened; the agent keeps the tools it has now.
+            const agentResponse = await saveAgentDeclaration(updatedAgentNode, undefined, rpcClient, (flowNode) =>
+                rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: agentNodeFilePath, flowNode }));
 
             const savedAgentPosition = agentResponse?.artifacts?.find((a) => a.name === agentVarName)?.position
                 ?? await resolveAgentNodePosition(updatedAgentNode, rpcClient);
@@ -382,11 +387,7 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
         // and reveals the already-mounted selection panel (no slide-in).
         const createId = openOverlay({
             title: "Create Memory Store",
-            content: (
-                <LoaderContainer>
-                    <RelativeLoader />
-                </LoaderContainer>
-            ),
+            content: <ComponentFormLoader node={(metadata as { node?: AvailableNode })?.node} />,
             onBack: closeTopOverlay,
             // Fires from closeTopOverlay, backdrop click, and X button — catches every close path
             onClose: () => {
@@ -480,22 +481,23 @@ export function MemoryManagerConfig(props: MemoryConfigProps): JSX.Element {
         <>
             {availableMemory.length > 0 && (
                 <Container>
-                    <Row>
-                        <Dropdown
-                            isRequired
-                            errorMsg=""
-                            id="agent-memory-dropdown"
-                            items={availableMemory.map((memory) => ({
-                                value: memory.object,
-                                content: memory.object.replace(/([A-Z])/g, ' $1').trim(), // Convert camel case to words
-                            }))}
-                            label="Select Memory"
-                            description="Available Memory"
-                            onValueChange={handleMemoryChange}
-                            value={selectedMemoryType}
-                            containerSx={{ width: "100%" }}
-                        />
-                    </Row>
+                    <AssistedChoice path={MEMORY_TYPE_SLOT} label="Memory" options={memoryOptions} value={selectedMemoryType}
+                        description="The kind of memory; a change loads that memory's own fields, set in a later request."
+                        onChange={handleMemoryChange}>
+                        <Row>
+                            <Dropdown
+                                isRequired
+                                errorMsg=""
+                                id="agent-memory-dropdown"
+                                items={memoryOptions.map(({ value, label }) => ({ value, content: label }))}
+                                label="Select Memory"
+                                description="Available Memory"
+                                onValueChange={handleMemoryChange}
+                                value={selectedMemoryType}
+                                containerSx={{ width: "100%" }}
+                            />
+                        </Row>
+                    </AssistedChoice>
                     {selectedMemoryType === "MessageWindowChatMemory" && availableMemory.length > 1 && (
                         <WarningMessage>
                             <Codicon name="warning" />

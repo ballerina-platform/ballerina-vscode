@@ -33,17 +33,20 @@ import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.syntax.tree.BlockStatementNode;
 import io.ballerina.compiler.syntax.tree.DoStatementNode;
 import io.ballerina.compiler.syntax.tree.ElseBlockNode;
+import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.compiler.syntax.tree.IfElseStatementNode;
 import io.ballerina.compiler.syntax.tree.ImportDeclarationNode;
-import io.ballerina.compiler.syntax.tree.ImportOrgNameNode;
 import io.ballerina.compiler.syntax.tree.ImportPrefixNode;
+import io.ballerina.compiler.syntax.tree.ListenerDeclarationNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NodeList;
 import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.ParameterNode;
+import io.ballerina.compiler.syntax.tree.QualifiedNameReferenceNode;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
+import io.ballerina.compiler.syntax.tree.ServiceDeclarationNode;
 import io.ballerina.compiler.syntax.tree.StatementNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.Token;
@@ -54,21 +57,17 @@ import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.node.WaitDataBuilder;
 import io.ballerina.flowmodelgenerator.core.utils.TypeUtils;
 import io.ballerina.modelgenerator.commons.CommonUtils;
-import io.ballerina.projects.DiagnosticResult;
+import io.ballerina.modelgenerator.commons.ImportPrefixReader;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.DocumentId;
+import io.ballerina.projects.Module;
 import io.ballerina.projects.Project;
-import io.ballerina.tools.diagnostics.Diagnostic;
-import io.ballerina.tools.diagnostics.DiagnosticInfo;
-import io.ballerina.tools.diagnostics.DiagnosticProperty;
-import io.ballerina.tools.diagnostics.DiagnosticSeverity;
+import io.ballerina.tools.diagnostics.Location;
 import io.ballerina.tools.text.LinePosition;
 import io.ballerina.tools.text.LineRange;
 import io.ballerina.tools.text.TextDocument;
-import io.ballerina.tools.text.TextDocumentChange;
 import io.ballerina.tools.text.TextRange;
 import org.ballerinalang.langserver.common.utils.PositionUtil;
-import org.ballerinalang.util.diagnostic.DiagnosticErrorCode;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
@@ -76,11 +75,14 @@ import org.eclipse.lsp4j.TextEdit;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static io.ballerina.flowmodelgenerator.core.model.node.WaitDataBuilder.DATA_WAITS_KEY;
@@ -119,7 +121,7 @@ public class DeleteNodeHandler {
         }
 
         LineRange lineRange = nodeToDelete.codedata().lineRange();
-        return getTextEditsToDeletedNode(lineRange, filePath, document, project);
+        return deleteRanges(List.of(lineRange), filePath, document);
     }
 
     public static JsonElement getTextEditsToDeletedNode(JsonElement node, Path filePath,
@@ -136,77 +138,175 @@ public class DeleteNodeHandler {
             }
         }
 
-        return getTextEditsToDeletedNode(lineRange, filePath, document, project);
+        return deleteRanges(List.of(lineRange), filePath, document);
     }
 
-    private static JsonElement getTextEditsToDeletedNode(LineRange lineRange, Path filePath,
-                                                         Document document, Project project) {
-        TextDocument textDocument = document.textDocument();
-        int startTextPosition = textDocument.textPositionFrom(lineRange.startLine());
-        int endTextPosition = textDocument.textPositionFrom(lineRange.endLine());
+    /**
+     * Deletes several components of one document in a single set of edits, so the client applies them at once.
+     *
+     * @param nodes    The components to delete, all in {@code filePath}
+     * @param filePath The file holding the components
+     * @param document The current document of {@code filePath}
+     * @return The text edits keyed by file path
+     */
+    public static JsonElement getTextEditsToDeletedNodes(List<JsonElement> nodes, Path filePath, Document document) {
+        return deleteRanges(nodes.stream().map(DeleteNodeHandler::getNodeLineRange).toList(), filePath, document);
+    }
 
-        io.ballerina.tools.text.TextEdit te = io.ballerina.tools.text.TextEdit.from(TextRange.from(startTextPosition,
-                endTextPosition - startTextPosition), "");
-        TextDocument apply = textDocument
-                .apply(TextDocumentChange.from(List.of(te).toArray(new io.ballerina.tools.text.TextEdit[0])));
-        Document modifiedDoc =
-                project.duplicate().currentPackage().module(document.module().moduleId())
-                        .document(document.documentId()).modify().withContent(String.join(System.lineSeparator(),
-                                apply.textLines())).apply();
-        ModulePartNode modulePartNode = modifiedDoc.syntaxTree().rootNode();
-        NodeList<ImportDeclarationNode> imports = modulePartNode.imports();
+    private static JsonElement deleteRanges(List<LineRange> lineRanges, Path filePath, Document document) {
+        TextDocument textDocument = document.textDocument();
+        List<TextRange> ranges = lineRanges.stream()
+                .map(range -> CommonUtils.toTextRange(textDocument, range)).toList();
+        // A listener deleted explicitly, or freed by two services at once, must be removed only once.
+        Map<String, ListenerRemoval> freedListeners = new LinkedHashMap<>();
+        ranges.stream()
+                .flatMap(range -> unusedListenersOf(document, range.startOffset(), range.endOffset()).stream())
+                .filter(listener -> !overlapsDeleted(document, ranges, listener))
+                .forEach(listener -> freedListeners.putIfAbsent(
+                        listener.documentId() + ":" + listener.node().textRange().startOffset(), listener));
+        List<ListenerRemoval> unusedListeners = new ArrayList<>(freedListeners.values());
+        Map<DocumentId, List<TextRange>> removals = new LinkedHashMap<>();
+        removals.put(document.documentId(), new ArrayList<>(ranges));
+        unusedListeners.forEach(listener -> removals.computeIfAbsent(listener.documentId(), id -> new ArrayList<>())
+                .add(listener.node().textRange()));
+        Function<DocumentId, Path> pathOf = documentId -> documentId.equals(document.documentId()) ? filePath
+                : document.module().project().documentPath(documentId).orElseThrow();
+
+        Map<Path, List<TextEdit>> textEditsMap = new HashMap<>();
+        removals.forEach((documentId, removed) -> {
+            boolean otherFile = !documentId.equals(document.documentId());
+            textEditsMap.put(pathOf.apply(documentId),
+                    unusedImportEdits(document.module().document(documentId), removed, otherFile));
+        });
+        List<TextEdit> textEdits = textEditsMap.get(filePath);
+        for (int i = 0; i < ranges.size(); i++) {
+            LineRange elseRange = checkElseToDelete(document, ranges.get(i).startOffset(), ranges.get(i).endOffset());
+            textEdits.add(new TextEdit(CommonUtils.toRange(elseRange != null ? elseRange : lineRanges.get(i)), ""));
+        }
+        for (ListenerRemoval listener : unusedListeners) {
+            textEditsMap.get(pathOf.apply(listener.documentId()))
+                    .add(new TextEdit(CommonUtils.toRange(listener.node().lineRange()), ""));
+        }
+        return gson.toJsonTree(textEditsMap);
+    }
+
+    // Imports with no `prefix:name` reference left once the ranges are deleted, as the compiler reports them.
+    private static List<TextEdit> unusedImportEdits(Document document, List<TextRange> deletedRanges,
+                                                    boolean keepAlreadyUnused) {
+        ModulePartNode root = document.syntaxTree().rootNode();
+        Set<String> deletedPrefixes = new HashSet<>();
+        Set<String> remainingPrefixes = new HashSet<>();
+        collectModulePrefixes(root, deletedRanges, deletedPrefixes, remainingPrefixes);
 
         List<TextEdit> textEdits = new ArrayList<>();
-        String documentName = modifiedDoc.name();
-        DiagnosticResult diagnostics = modifiedDoc.module().getCompilation().diagnostics();
-        for (Diagnostic diagnostic : diagnostics.diagnostics()) {
-            DiagnosticInfo diagnosticInfo = diagnostic.diagnosticInfo();
-            if (diagnostic.diagnosticInfo().severity() == DiagnosticSeverity.ERROR &&
-                    diagnosticInfo.code().equals(DiagnosticErrorCode.UNUSED_MODULE_PREFIX.diagnosticId())) {
-                if (!diagnostic.location().lineRange().fileName().equals(documentName)) {
-                    continue;
-                }
-                ImportDeclarationNode importNode = getUnusedImport(diagnostic.location().lineRange(), imports);
-                TextEdit deleteImportTextEdit = new TextEdit(CommonUtils.toRange(importNode.lineRange()), "");
-                textEdits.add(deleteImportTextEdit);
+        if (deletedPrefixes.isEmpty()) {
+            return textEdits;
+        }
+        NodeList<ImportDeclarationNode> imports = root.imports();
+        for (ImportDeclarationNode importNode : imports) {
+            String prefix = ImportPrefixReader.prefixOf(importNode);
+            if (prefix.equals(EXPECTED_PREFIX) || remainingPrefixes.contains(prefix)
+                    || (keepAlreadyUnused && !deletedPrefixes.contains(prefix))) {
+                continue;
+            }
+            textEdits.add(new TextEdit(CommonUtils.toRange(importNode.lineRange()), ""));
+            ballerinaxModule(importNode).filter(DB_DRIVERS::contains).flatMap(module ->
+                    driverImport(imports, module + DRIVER_SUFFIX)).ifPresent(driverImport ->
+                    textEdits.add(new TextEdit(CommonUtils.toRange(driverImport.lineRange()), "")));
+        }
+        return textEdits;
+    }
 
-                List<DiagnosticProperty<?>> diagnosticProperties = diagnostic.properties();
-                if (diagnosticProperties != null && !diagnosticProperties.isEmpty()) {
-                    String diagnosticProperty = diagnosticProperties.getFirst().value().toString();
-                    if (DB_DRIVERS.contains(diagnosticProperty)) {
-                        String expectedModuleName = diagnosticProperty + DRIVER_SUFFIX;
-                        for (ImportDeclarationNode importDeclarationNode : imports) {
-                            Optional<ImportOrgNameNode> orgName = importDeclarationNode.orgName();
-                            Optional<ImportPrefixNode> prefix = importDeclarationNode.prefix();
-                            if (prefix.isPresent() &&
-                                    prefix.get().prefix().text().equals(EXPECTED_PREFIX) &&
-                                    orgName.isPresent() &&
-                                    orgName.get().toString().equals("ballerinax/") &&
-                                    importDeclarationNode.moduleName().stream()
-                                            .map(Token::text)
-                                            .collect(Collectors.joining("."))
-                                            .equals(expectedModuleName)
-                                    ) {
-                                TextEdit deleteDriverImportTextEdit =
-                                        new TextEdit(CommonUtils.toRange(importDeclarationNode.lineRange()), "");
-                                textEdits.add(deleteDriverImportTextEdit);
-                                break;
-                            }
-                        }
-                    }
-                }
+    private static void collectModulePrefixes(Node node, List<TextRange> deletedRanges, Set<String> deletedPrefixes,
+                                              Set<String> remainingPrefixes) {
+        if (node.kind() == SyntaxKind.QUALIFIED_NAME_REFERENCE) {
+            TextRange range = node.textRange();
+            boolean deleted = deletedRanges.stream().anyMatch(deletedRange ->
+                    range.startOffset() >= deletedRange.startOffset() && range.endOffset() <= deletedRange.endOffset());
+            String prefix = ((QualifiedNameReferenceNode) node).modulePrefix().text();
+            (deleted ? deletedPrefixes : remainingPrefixes).add(prefix);
+            return;
+        }
+        if (node instanceof NonTerminalNode nonTerminalNode) {
+            for (Node child : nonTerminalNode.children()) {
+                collectModulePrefixes(child, deletedRanges, deletedPrefixes, remainingPrefixes);
             }
         }
+    }
 
-        LineRange nodeRangeToDelete = checkElseToDelete(document, startTextPosition, endTextPosition);
-        if (nodeRangeToDelete == null) {
-            nodeRangeToDelete = lineRange;
+    private static Optional<ImportDeclarationNode> driverImport(NodeList<ImportDeclarationNode> imports,
+                                                                String driverModuleName) {
+        for (ImportDeclarationNode importNode : imports) {
+            Optional<ImportPrefixNode> prefix = importNode.prefix();
+            if (prefix.isPresent() && prefix.get().prefix().text().equals(EXPECTED_PREFIX)
+                    && ballerinaxModule(importNode).filter(driverModuleName::equals).isPresent()) {
+                return Optional.of(importNode);
+            }
         }
-        TextEdit textEdit = new TextEdit(CommonUtils.toRange(nodeRangeToDelete), "");
-        textEdits.add(textEdit);
-        Map<Path, List<TextEdit>> textEditsMap = new HashMap<>();
-        textEditsMap.put(filePath, textEdits);
-        return gson.toJsonTree(textEditsMap);
+        return Optional.empty();
+    }
+
+    private static Optional<String> ballerinaxModule(ImportDeclarationNode importNode) {
+        return importNode.orgName().filter(orgName -> orgName.toString().equals("ballerinax/"))
+                .map(orgName -> importNode.moduleName().stream().map(Token::text).collect(Collectors.joining(".")));
+    }
+
+    private record ListenerRemoval(DocumentId documentId, ListenerDeclarationNode node) {
+    }
+
+    private static boolean overlapsDeleted(Document document, List<TextRange> ranges, ListenerRemoval listener) {
+        TextRange listenerRange = listener.node().textRange();
+        return listener.documentId().equals(document.documentId()) && ranges.stream().anyMatch(range ->
+                range.startOffset() < listenerRange.endOffset() && listenerRange.startOffset() < range.endOffset());
+    }
+
+    // A service's named listeners go with it unless something else uses them; a public one may be used elsewhere.
+    private static List<ListenerRemoval> unusedListenersOf(Document document, int start, int end) {
+        ModulePartNode root = document.syntaxTree().rootNode();
+        Optional<ServiceDeclarationNode> service = root.members().stream()
+                .filter(member -> member.kind() == SyntaxKind.SERVICE_DECLARATION
+                        && start <= member.textRange().startOffset() && member.textRange().endOffset() <= end)
+                .map(ServiceDeclarationNode.class::cast)
+                .findFirst();
+        if (service.isEmpty()) {
+            return List.of();
+        }
+        // The package compilation is resolved; a bare module compilation can miss packages a sibling edit unloaded.
+        SemanticModel semanticModel = document.module().packageInstance().getCompilation()
+                .getSemanticModel(document.module().moduleId());
+        Map<LineRange, ListenerRemoval> unused = new LinkedHashMap<>();
+        for (ExpressionNode expression : service.get().expressions()) {
+            Optional<Symbol> symbol = semanticModel.symbol(expression);
+            Optional<Location> declared = symbol.flatMap(Symbol::getLocation);
+            if (declared.isEmpty()) {
+                continue;
+            }
+            listenerDeclaration(document.module(), declared.get())
+                    .filter(listener -> listener.node().visibilityQualifier().isEmpty())
+                    .filter(listener -> semanticModel.references(symbol.get()).stream()
+                            .allMatch(ref -> ref.lineRange().equals(declared.get().lineRange())
+                                    || (ref.lineRange().fileName().equals(document.name())
+                                    && PositionUtil.isWithinLineRange(ref.lineRange(), service.get().lineRange()))))
+                    .ifPresent(listener -> unused.putIfAbsent(listener.node().lineRange(), listener));
+        }
+        return List.copyOf(unused.values());
+    }
+
+    private static Optional<ListenerRemoval> listenerDeclaration(Module module, Location declared) {
+        for (DocumentId documentId : module.documentIds()) {
+            Document document = module.document(documentId);
+            if (!document.name().equals(declared.lineRange().fileName())) {
+                continue;
+            }
+            ModulePartNode root = document.syntaxTree().rootNode();
+            return root.members().stream()
+                    .filter(member -> member.kind() == SyntaxKind.LISTENER_DECLARATION)
+                    .map(ListenerDeclarationNode.class::cast)
+                    .filter(listener -> listener.variableName().lineRange().equals(declared.lineRange()))
+                    .findFirst()
+                    .map(listener -> new ListenerRemoval(documentId, listener));
+        }
+        return Optional.empty();
     }
 
     private static LineRange getNodeLineRange(JsonElement node) {
@@ -222,16 +322,6 @@ public class DeleteNodeHandler {
         LinePosition endLinePosition = LinePosition.from(
                 jsonObject.get("endLine").getAsInt(), jsonObject.get("endColumn").getAsInt());
         return LineRange.from(jsonObject.get("filePath").getAsString(), startLinePosition, endLinePosition);
-    }
-
-    private static ImportDeclarationNode getUnusedImport(LineRange diagnosticLocation,
-                                                         NodeList<ImportDeclarationNode> imports) {
-        for (ImportDeclarationNode importNode : imports) {
-            if (PositionUtil.isWithinLineRange(diagnosticLocation, importNode.lineRange())) {
-                return importNode;
-            }
-        }
-        throw new IllegalStateException("There should be an import node");
     }
 
     private static LineRange checkElseToDelete(Document document, int nodeStart, int nodeEnd) {
@@ -272,7 +362,7 @@ public class DeleteNodeHandler {
     private static JsonElement handleWaitDataDeletion(FlowNode flowNode, LineRange lineRange,
                                                        Path filePath, Document document, Project project) {
         // Standard deletion of the wait statement
-        JsonElement standardResult = getTextEditsToDeletedNode(lineRange, filePath, document, project);
+        JsonElement standardResult = deleteRanges(List.of(lineRange), filePath, document);
 
         // Extract field names from the futures property
         Optional<Property> futuresProp = flowNode.getProperty(DATA_WAITS_KEY);
@@ -512,7 +602,7 @@ public class DeleteNodeHandler {
                 endTextPosition - startTextPosition));
 
         if (foundNode == null || foundNode.kind() != SyntaxKind.DO_STATEMENT) {
-            return getTextEditsToDeletedNode(lineRange, filePath, document, project);
+            return deleteRanges(List.of(lineRange), filePath, document);
         }
 
         DoStatementNode doStatementNode = (DoStatementNode) foundNode;

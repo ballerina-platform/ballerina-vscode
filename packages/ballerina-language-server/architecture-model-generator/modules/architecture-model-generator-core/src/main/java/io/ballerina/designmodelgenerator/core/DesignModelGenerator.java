@@ -29,6 +29,7 @@ import io.ballerina.compiler.api.symbols.RecordTypeSymbol;
 import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.VariableSymbol;
+import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
@@ -42,8 +43,10 @@ import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.designmodelgenerator.core.model.Activity;
+import io.ballerina.designmodelgenerator.core.model.AgentCall;
 import io.ballerina.designmodelgenerator.core.model.Automation;
 import io.ballerina.designmodelgenerator.core.model.Connection;
+import io.ballerina.designmodelgenerator.core.model.ConnectionKind;
 import io.ballerina.designmodelgenerator.core.model.DesignModel;
 import io.ballerina.designmodelgenerator.core.model.Function;
 import io.ballerina.designmodelgenerator.core.model.Listener;
@@ -59,14 +62,18 @@ import io.ballerina.projects.Package;
 import io.ballerina.tools.text.LineRange;
 
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import static io.ballerina.modelgenerator.commons.CommonUtils.CONNECTOR_TYPE;
 import static io.ballerina.modelgenerator.commons.CommonUtils.PERSIST;
@@ -81,6 +88,8 @@ import static io.ballerina.modelgenerator.commons.CommonUtils.isPersistClient;
  * @since 1.0.0
  */
 public class DesignModelGenerator {
+
+    private static final Set<String> NO_APPROVAL = Set.of("()", "NoApproval");
 
     private final SemanticModel semanticModel;
     private final Module defaultModule;
@@ -120,10 +129,12 @@ public class DesignModelGenerator {
 
         if (intermediateModel.functionModelMap.containsKey(MAIN_FUNCTION_NAME)) {
             IntermediateModel.FunctionModel main = intermediateModel.functionModelMap.get(MAIN_FUNCTION_NAME);
+            foldToolFunctionsFromConnections(intermediateModel, main);
             buildConnectionAndWorkflowGraph(intermediateModel, main, null);
             Automation automation = new Automation(AUTOMATION, main.displayName, "Z", main.location,
                     main.allDependentConnections.stream().toList(),
-                    main.allDependentWorkflows.stream().toList());
+                    main.allDependentWorkflows.stream().toList(),
+                    expandedAgentCalls(intermediateModel, main, null));
             for (String workflowUuid : main.allDependentWorkflows) {
                 Workflow workflow = intermediateModel.uuidToWorkflowMap.get(workflowUuid);
                 if (workflow != null) {
@@ -150,7 +161,9 @@ public class DesignModelGenerator {
                 functions.add(new Function(otherFunction.name, otherFunction.location,
                         otherFunction.allDependentConnections, otherFunction.allDependentWorkflows,
                         otherFunction.allDependentWorkflowSendData,
-                        otherFunction.allDependentInvalidWorkflowSendData, otherFunction.graphqlField));
+                        otherFunction.allDependentInvalidWorkflowSendData,
+                        expandedAgentCalls(intermediateModel, otherFunction, serviceModel),
+                        otherFunction.graphqlField));
             });
 
             List<Function> remoteFunctions = new ArrayList<>();
@@ -160,7 +173,9 @@ public class DesignModelGenerator {
                 remoteFunctions.add(new Function(remoteFunction.name, remoteFunction.location,
                         remoteFunction.allDependentConnections, remoteFunction.allDependentWorkflows,
                         remoteFunction.allDependentWorkflowSendData,
-                        remoteFunction.allDependentInvalidWorkflowSendData, remoteFunction.graphqlField));
+                        remoteFunction.allDependentInvalidWorkflowSendData,
+                        expandedAgentCalls(intermediateModel, remoteFunction, serviceModel),
+                        remoteFunction.graphqlField));
             });
 
             List<ResourceFunction> resourceFunctions = new ArrayList<>();
@@ -170,7 +185,9 @@ public class DesignModelGenerator {
                 resourceFunctions.add(new ResourceFunction(resourceFunction.name, resourceFunction.path,
                         resourceFunction.location, resourceFunction.allDependentConnections,
                         resourceFunction.allDependentWorkflows, resourceFunction.allDependentWorkflowSendData,
-                        resourceFunction.allDependentInvalidWorkflowSendData, resourceFunction.graphqlField));
+                        resourceFunction.allDependentInvalidWorkflowSendData,
+                        expandedAgentCalls(intermediateModel, resourceFunction, serviceModel),
+                        resourceFunction.graphqlField));
             });
             List<Listener> allAttachedListeners = serviceModel.anonListeners;
             for (String listener : serviceModel.namedListeners) {
@@ -214,12 +231,190 @@ public class DesignModelGenerator {
             }
         }
 
+        linkAgentToolTargets(intermediateModel);
+
         return builder
                 .setListeners(intermediateModel.listeners.values().stream().toList())
                 .setConnections(intermediateModel.connectionMap.values().stream().toList())
                 .setWorkflows(intermediateModel.workflowMap.values().stream().toList())
                 .setActivities(intermediateModel.activityMap.values().stream().toList())
                 .build();
+    }
+
+    // A function's agent calls in source order, each helper call replaced by the helper's own calls at the call
+    // site, under the caller's constructs. A helper's own list is expanded once and memoized for the rest of
+    // that entry point's expansion, so a helper called more than once from the same entry point is walked once.
+    private List<AgentCall> expandedAgentCalls(IntermediateModel intermediateModel,
+                                               IntermediateModel.FunctionModel functionModel,
+                                               IntermediateModel.ServiceModel serviceModel) {
+        return expandAgentCalls(intermediateModel, functionModel, serviceModel, new HashSet<>(), new HashMap<>());
+    }
+
+    private List<AgentCall> expandAgentCalls(IntermediateModel intermediateModel,
+                                             IntermediateModel.FunctionModel functionModel,
+                                             IntermediateModel.ServiceModel serviceModel,
+                                             Set<IntermediateModel.FunctionModel> walking,
+                                             Map<IntermediateModel.FunctionModel, List<AgentCall>> expanded) {
+        if (expanded.containsKey(functionModel)) {
+            return expanded.get(functionModel);
+        }
+        walking.add(functionModel);
+        List<AgentCall> calls = new ArrayList<>(functionModel.agentCalls);
+        for (IntermediateModel.HelperCall helperCall : functionModel.helperCalls) {
+            IntermediateModel.FunctionModel helper = resolveHelper(intermediateModel, serviceModel, helperCall);
+            if (helper == null || walking.contains(helper)) {
+                continue;
+            }
+            for (AgentCall inner : expandAgentCalls(intermediateModel, helper, serviceModel, walking, expanded)) {
+                List<AgentCall.Group> groups = new ArrayList<>(helperCall.groups());
+                groups.addAll(inner.groups());
+                calls.add(new AgentCall(inner.connection(), helperCall.line(), groups));
+            }
+        }
+        walking.remove(functionModel);
+        calls.sort(Comparator.comparingInt(AgentCall::line));
+        expanded.put(functionModel, calls);
+        return calls;
+    }
+
+    private IntermediateModel.FunctionModel resolveHelper(IntermediateModel intermediateModel,
+                                                          IntermediateModel.ServiceModel serviceModel,
+                                                          IntermediateModel.HelperCall helperCall) {
+        if (helperCall.method()) {
+            return serviceModel == null ? null : serviceModel.otherFunctions.get(helperCall.name());
+        }
+        return intermediateModel.functionModelMap.get(helperCall.name());
+    }
+
+    /**
+     * For every agent connection, resolves its tool functions' own connections and splits them into
+     * {@code delegatesTo} (other agents, the agent-as-tool pattern) and {@code toolConnections} (everything
+     * else, e.g. an HTTP client a tool calls) so the overview can draw both without a per-agent flow read.
+     * Runs over every agent regardless of whether it is reached from an entry point, so an otherwise
+     * unreachable agent still resolves its own delegation edges.
+     */
+    private void linkAgentToolTargets(IntermediateModel intermediateModel) {
+        for (Connection connection : intermediateModel.uuidToConnectionMap.values()) {
+            if (!ConnectionKind.AGENT.toString().equals(connection.getKind())) {
+                continue;
+            }
+            for (String toolName : connection.getDependentFunctions()) {
+                IntermediateModel.FunctionModel tool =
+                        analyzedFunction(intermediateModel, toolFunctionKey(connection, toolName));
+                if (tool != null) {
+                    walkToolConnections(intermediateModel, tool, connection.getUuid(), agentUuid -> {
+                        connection.addDelegatesTo(agentUuid);
+                        connection.addAgentTool(toolName, agentUuid);
+                    }, connection::addToolConnection);
+                }
+            }
+        }
+        for (Workflow workflow : intermediateModel.workflowMap.values()) {
+            if (Workflow.KIND_DURABLE_AGENT.equals(workflow.getKind())) {
+                linkDurableAgentToolTargets(intermediateModel, workflow);
+            }
+        }
+    }
+
+    private void linkDurableAgentToolTargets(IntermediateModel intermediateModel, Workflow agent) {
+        List<String> toolNames = new ArrayList<>(agent.getTools() == null ? List.of() : agent.getTools());
+        if (agent.getActivityDecls() != null) {
+            agent.getActivityDecls().forEach(decl -> toolNames.add(decl.name()));
+        }
+        for (String toolName : toolNames) {
+            IntermediateModel.FunctionModel tool = analyzedFunction(intermediateModel, toolName);
+            if (tool != null) {
+                // A durable agent is a workflow, not a connection, so the walk can never reach it: no owner to skip.
+                walkToolConnections(intermediateModel, tool, null, agentUuid -> {
+                    agent.addDelegatesTo(agentUuid);
+                    agent.addAgentTool(toolName, agentUuid);
+                }, agent::addToolConnection);
+            }
+        }
+    }
+
+    // The function-map key of an agent's tool: a bare function name, or "Class.method" for the @ai:AgentTool
+    // methods of an agent definition class.
+    private static String toolFunctionKey(Connection connection, String toolName) {
+        String ownerClass = connection.getToolOwnerClass();
+        return ownerClass == null ? toolName : IntermediateModel.methodKey(ownerClass, toolName);
+    }
+
+    private IntermediateModel.FunctionModel analyzedFunction(IntermediateModel intermediateModel, String name) {
+        IntermediateModel.FunctionModel tool = intermediateModel.functionModelMap.get(name);
+        if (tool != null && !tool.analyzed) {
+            buildConnectionAndWorkflowGraph(intermediateModel, tool, null);
+        }
+        return tool;
+    }
+
+    // A tool's connections are the clients it uses itself or through the helper functions it calls
+    // (tool -> helper -> agent.run(...) delegates just like a direct call); what a delegated agent uses (its
+    // memory, its store, its own tools' clients) belongs on that agent's card, so the walk stops at agents.
+    // ownerUuid, when given, is the agent the tool belongs to: it is skipped so the tool draws no self-edge,
+    // whether it calls its own agent directly or through a helper. Hidden AI objects (providers, memories) are
+    // not connections.
+    private void walkToolConnections(IntermediateModel intermediateModel, IntermediateModel.FunctionModel tool,
+                                     String ownerUuid, Consumer<String> onAgent, Consumer<String> onConnection) {
+        Set<String> seen = new HashSet<>();
+        if (ownerUuid != null) {
+            seen.add(ownerUuid);
+        }
+        Deque<String> pending = new ArrayDeque<>(helperChainConnections(intermediateModel, tool));
+        while (!pending.isEmpty()) {
+            String uuid = pending.pop();
+            Connection dependentConnection = intermediateModel.uuidToConnectionMap.get(uuid);
+            if (dependentConnection == null || !seen.add(uuid)) {
+                continue;
+            }
+            if (ConnectionKind.AGENT.toString().equals(dependentConnection.getKind())) {
+                onAgent.accept(uuid);
+                continue;
+            }
+            if (dependentConnection.isFlowModelEnabled()) {
+                onConnection.accept(uuid);
+            }
+            pending.addAll(dependentConnection.getDependentConnection());
+        }
+    }
+
+    /**
+     * The direct connections of a function and of every function it reaches through its source-level helper
+     * calls: module-level functions, and {@code self.method()} calls resolved within the class of a method
+     * (e.g. an {@code @ai:AgentTool} method of an agent definition class). Uses {@code helperCalls} rather than
+     * {@code dependentFuncs}, which also holds the tool functions folded in from the agents a function runs (see
+     * {@link #foldToolFunctionsFromConnections}); following those would cross into a delegated agent's own tools.
+     * <p>
+     * Known limits: calls to functions of other modules ({@code mod:helper()}) are not recorded as helper calls,
+     * so they are not followed; and an agent instantiated inside a function body is not a connection, so a helper
+     * that creates and runs one draws no edge.
+     */
+    private Set<String> helperChainConnections(IntermediateModel intermediateModel,
+                                               IntermediateModel.FunctionModel root) {
+        Set<String> connections = new LinkedHashSet<>();
+        Set<IntermediateModel.FunctionModel> visited = new HashSet<>();
+        Deque<IntermediateModel.FunctionModel> pending = new ArrayDeque<>();
+        pending.push(root);
+        visited.add(root);
+        while (!pending.isEmpty()) {
+            IntermediateModel.FunctionModel function = pending.pop();
+            connections.addAll(function.connections);
+            for (IntermediateModel.HelperCall call : function.helperCalls) {
+                String key;
+                if (!call.method()) {
+                    key = call.name();
+                } else if (function.ownerClass != null) {
+                    key = IntermediateModel.methodKey(function.ownerClass, call.name());
+                } else {
+                    continue;
+                }
+                IntermediateModel.FunctionModel helper = intermediateModel.functionModelMap.get(key);
+                if (helper != null && visited.add(helper)) {
+                    pending.push(helper);
+                }
+            }
+        }
+        return connections;
     }
 
     /**
@@ -261,19 +456,30 @@ public class DesignModelGenerator {
                                         Set<String> connections, Set<String> workflows,
                                         Map<String, Set<String>> serviceSendData,
                                         Set<String> serviceInvalidSendData) {
-        functionModel.connections.forEach(connection -> {
-            Connection conn = intermediateModel.uuidToConnectionMap.get(connection);
-            if (conn != null) {
-                functionModel.dependentFuncs.addAll(conn.getDependentFunctions());
-                functionModel.allDependentConnections.addAll(
-                        conn.getAllTransitiveDependentConnections(intermediateModel.uuidToConnectionMap));
-            }
-        });
+        foldToolFunctionsFromConnections(intermediateModel, functionModel);
         buildConnectionAndWorkflowGraph(intermediateModel, functionModel, serviceModel);
         connections.addAll(functionModel.allDependentConnections);
         workflows.addAll(functionModel.allDependentWorkflows);
         mergeSendData(serviceSendData, functionModel.allDependentWorkflowSendData);
         serviceInvalidSendData.addAll(functionModel.allDependentInvalidWorkflowSendData);
+    }
+
+    /**
+     * Folds a connection's own dependent functions (e.g. an agent's tool functions) into the calling
+     * function's dependency walk, so a resource that only calls {@code agent.run(...)} still picks up
+     * whatever connections those tool functions use.
+     */
+    private void foldToolFunctionsFromConnections(IntermediateModel intermediateModel,
+                                                  IntermediateModel.FunctionModel functionModel) {
+        functionModel.connections.forEach(connectionUuid -> {
+            Connection conn = intermediateModel.uuidToConnectionMap.get(connectionUuid);
+            if (conn != null) {
+                conn.getDependentFunctions()
+                        .forEach(toolName -> functionModel.dependentFuncs.add(toolFunctionKey(conn, toolName)));
+                functionModel.allDependentConnections.addAll(
+                        conn.getAllTransitiveDependentConnections(intermediateModel.uuidToConnectionMap));
+            }
+        });
     }
 
     private void mergeSendData(Map<String, Set<String>> target, Map<String, Set<String>> source) {
@@ -316,6 +522,8 @@ public class DesignModelGenerator {
     }
 
     private void populateModuleLevelWorkflows(IntermediateModel intermediateModel) {
+        // A list, not a map: capability population below mutates fields that Workflow's hashCode is derived from.
+        List<Map.Entry<Workflow, LineRange>> durableAgents = new ArrayList<>();
         for (Symbol symbol : this.semanticModel.moduleSymbols()) {
             if (symbol.getName().isEmpty() || symbol.getLocation().isEmpty()) {
                 continue;
@@ -340,11 +548,13 @@ public class DesignModelGenerator {
                 String sortText = lineRange.fileName() + lineRange.startLine().line();
                 Workflow agent = new Workflow(symbol.getName().get(), sortText, getLocation(lineRange),
                         Workflow.KIND_DURABLE_AGENT);
-                populateAgentDeclaredCapabilities(intermediateModel, agent, lineRange);
+                durableAgents.add(Map.entry(agent, lineRange));
                 intermediateModel.workflowMap.put(symbol.getName().get(), agent);
                 intermediateModel.uuidToWorkflowMap.put(agent.getUuid(), agent);
             }
         }
+        durableAgents.forEach(entry ->
+                populateAgentDeclaredCapabilities(intermediateModel, entry.getKey(), entry.getValue()));
     }
 
     /**
@@ -403,54 +613,55 @@ public class DesignModelGenerator {
      */
     private void populateAgentDeclaredCapabilities(IntermediateModel intermediateModel, Workflow agent,
                                                    LineRange lineRange) {
+        Optional<MappingConstructorExpressionNode> configLiteral =
+                declarationAt(lineRange).flatMap(WorkflowUtil::agentConfigLiteral);
+        if (configLiteral.isEmpty()) {
+            return;
+        }
+        for (MappingFieldNode field : configLiteral.get().fields()) {
+            if (field instanceof SpecificFieldNode specificField && specificField.valueExpr().isPresent()) {
+                readAgentConfigField(intermediateModel, agent, specificField.fieldName().toSourceCode().trim(),
+                        specificField.valueExpr().get());
+            }
+        }
+    }
+
+    private Optional<ModuleVariableDeclarationNode> declarationAt(LineRange lineRange) {
         ModulePartNode root = this.documentMap.get(lineRange.fileName());
         if (root == null) {
-            return;
+            return Optional.empty();
         }
+        int line = lineRange.startLine().line();
         for (ModuleMemberDeclarationNode member : root.members()) {
-            // The symbol's location is the variable-name token, so match by line containment.
-            if (!(member instanceof ModuleVariableDeclarationNode varDecl)
-                    || varDecl.lineRange().startLine().line() > lineRange.startLine().line()
-                    || varDecl.lineRange().endLine().line() < lineRange.startLine().line()
-                    || varDecl.initializer().isEmpty()) {
-                continue;
+            if (member instanceof ModuleVariableDeclarationNode varDecl
+                    && varDecl.lineRange().startLine().line() <= line
+                    && varDecl.lineRange().endLine().line() >= line) {
+                return Optional.of(varDecl);
             }
-            // Shared with the edit paths so an explicit `new workflow:DurableAgent({...})` agent
-            // renders its capability circles too, not just the implicit-new shape.
-            Optional<MappingConstructorExpressionNode> configLiteral = WorkflowUtil.agentConfigLiteral(varDecl);
-            if (configLiteral.isEmpty()) {
-                continue;
-            }
-            for (MappingFieldNode field : configLiteral.get().fields()) {
-                if (!(field instanceof SpecificFieldNode specificField)
-                        || specificField.valueExpr().isEmpty()) {
-                    continue;
-                }
-                String fieldName = specificField.fieldName().toSourceCode().trim();
-                ExpressionNode valueExpr = specificField.valueExpr().get();
-                // The model provider is a module-level client — link it so the overview draws
-                // the agent -> model-provider connection edge.
-                if ("model".equals(fieldName)) {
-                    linkAgentModelProvider(intermediateModel, agent, valueExpr);
-                    continue;
-                }
-                switch (fieldName) {
-                    // Declared either keyed by name — `events: {chat: {request: string}}`, what the
-                    // module documents — or as the list of records it still accepts. Both are read:
-                    // a capability the overview cannot see is one the diagram simply omits.
-                    case "events" -> populateAgentEvents(agent, valueExpr);
-                    case "humanTasks" -> populateAgentHumanTasks(agent, valueExpr);
-                    case "activities" -> {
-                        if (valueExpr instanceof ListConstructorExpressionNode list) {
-                            linkAgentActivities(intermediateModel, agent, list);
-                        }
-                    }
-                    default -> {
-                    }
-                }
-            }
-            return;
         }
+        return Optional.empty();
+    }
+
+    private void readAgentConfigField(IntermediateModel intermediateModel, Workflow agent, String fieldName,
+                                      ExpressionNode valueExpr) {
+        switch (fieldName) {
+            case "systemPrompt" -> agent.setRole(roleFromSystemPrompt(valueExpr));
+            case "model" -> linkAgentModelProvider(intermediateModel, agent, valueExpr);
+            case "events" -> populateAgentEvents(agent, valueExpr);
+            case "humanTasks" -> populateAgentHumanTasks(agent, valueExpr);
+            case "activities" -> linkAgentActivities(intermediateModel, agent, valueExpr);
+            case "tools" -> populateAgentTools(agent, valueExpr);
+            case "peers" -> populateAgentPeers(intermediateModel, agent, valueExpr);
+            default -> {
+            }
+        }
+    }
+
+    private static String roleFromSystemPrompt(ExpressionNode systemPrompt) {
+        if (!(systemPrompt instanceof MappingConstructorExpressionNode prompt)) {
+            return null;
+        }
+        return stringLiteralValue(getMappingFieldExpr(prompt, "role"));
     }
 
     private void populateAgentEvents(Workflow agent, ExpressionNode events) {
@@ -462,8 +673,83 @@ public class DesignModelGenerator {
 
     private void populateAgentHumanTasks(Workflow agent, ExpressionNode tasks) {
         for (WorkflowUtil.CapabilityEntry entry : WorkflowUtil.capabilityEntries(tasks)) {
-            agent.addHumanTask(new Workflow.HumanTask(entry.name(), getLocation(entry.node().lineRange())));
+            agent.addHumanTask(new Workflow.HumanTask(entry.name(), getLocation(entry.node().lineRange()),
+                    rolesOf(entry.config()), getMappingStringField(entry.config(), "title")));
         }
+    }
+
+    private void populateAgentTools(Workflow agent, ExpressionNode tools) {
+        if (!(tools instanceof ListConstructorExpressionNode list)) {
+            return;
+        }
+        for (Node item : list.expressions()) {
+            if (ConnectionFinder.isMcpToolKit(this.semanticModel, item)) {
+                agent.addMcpToolKit(ConnectionFinder.mcpToolKitLabel(item));
+                continue;
+            }
+            String toolName = item instanceof MappingConstructorExpressionNode config
+                    ? getMappingRawField(config, "tool") : referenceName(item);
+            if (toolName != null) {
+                agent.addTool(toolName);
+            }
+        }
+    }
+
+    private void populateAgentPeers(IntermediateModel intermediateModel, Workflow agent, ExpressionNode peers) {
+        if (!(peers instanceof ListConstructorExpressionNode list)) {
+            return;
+        }
+        for (Node item : list.expressions()) {
+            if (!(item instanceof MappingConstructorExpressionNode config)) {
+                continue;
+            }
+            String targetName = getMappingRawField(config, "agent");
+            Workflow target = targetName == null ? null : intermediateModel.workflowMap.get(targetName);
+            if (target == null) {
+                continue;
+            }
+            agent.addPeer(new Workflow.PeerDecl(getMappingStringField(config, "name"), target.getUuid(),
+                    isGated(config), rolesOf(config)));
+            agent.addDelegatesTo(target.getUuid());
+        }
+    }
+
+    private static List<String> rolesOf(MappingConstructorExpressionNode config) {
+        ExpressionNode value = config == null ? null : getMappingFieldExpr(config, "userRoles");
+        if (value == null) {
+            return null;
+        }
+        Iterable<? extends Node> items = value instanceof ListConstructorExpressionNode list
+                ? list.expressions() : List.of(value);
+        List<String> roles = new ArrayList<>();
+        for (Node item : items) {
+            String role = stringLiteralValue(item);
+            if (role != null) {
+                roles.add(role);
+            }
+        }
+        return roles.isEmpty() ? null : roles;
+    }
+
+    // workflow 0.10+ gates with an approvalPolicy, under any module prefix; earlier versions used requiresApproval.
+    private static boolean isGated(MappingConstructorExpressionNode config) {
+        if (config == null) {
+            return false;
+        }
+        String policy = getMappingRawField(config, "approvalPolicy");
+        return "true".equals(getMappingRawField(config, "requiresApproval"))
+                || policy != null && !NO_APPROVAL.contains(policy.strip().replaceFirst("^[\\w']+:", ""));
+    }
+
+    private static String referenceName(Node item) {
+        return item.kind() == SyntaxKind.SIMPLE_NAME_REFERENCE ? item.toSourceCode().trim() : null;
+    }
+
+    private static String stringLiteralValue(Node node) {
+        if (node instanceof BasicLiteralNode literal && literal.kind() == SyntaxKind.STRING_LITERAL) {
+            return stripQuotes(literal.literalToken().text());
+        }
+        return null;
     }
 
     // The agent's `model: <var>` config field references a module-level model-provider client;
@@ -492,17 +778,18 @@ public class DesignModelGenerator {
     // Declared activity functions link the agent to the shared activities column, exactly like
     // ctx->callActivity does for workflow functions.
     private void linkAgentActivities(IntermediateModel intermediateModel, Workflow agent,
-                                     ListConstructorExpressionNode activities) {
-        for (Node item : activities.expressions()) {
-            String activityName = null;
-            if (item.kind() == SyntaxKind.SIMPLE_NAME_REFERENCE) {
-                activityName = item.toSourceCode().trim();
-            } else if (item instanceof MappingConstructorExpressionNode entry) {
-                activityName = getMappingRawField(entry, "activity");
-            }
+                                     ExpressionNode activities) {
+        if (!(activities instanceof ListConstructorExpressionNode list)) {
+            return;
+        }
+        for (Node item : list.expressions()) {
+            MappingConstructorExpressionNode config =
+                    item instanceof MappingConstructorExpressionNode mapping ? mapping : null;
+            String activityName = config == null ? referenceName(item) : getMappingRawField(config, "activity");
             if (activityName == null) {
                 continue;
             }
+            agent.addActivityDecl(new Workflow.ActivityDecl(activityName, isGated(config), rolesOf(config)));
             Activity activity = intermediateModel.activityMap.get(activityName);
             if (activity != null) {
                 agent.addActivity(activity.getUuid());
@@ -511,8 +798,26 @@ public class DesignModelGenerator {
         }
     }
 
+    private static String getMappingStringField(
+            MappingConstructorExpressionNode mapping, String fieldName) {
+        return stripQuotes(getMappingRawField(mapping, fieldName));
+    }
+
+    private static String stripQuotes(String raw) {
+        if (raw != null && raw.length() >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
+            return raw.substring(1, raw.length() - 1);
+        }
+        return raw;
+    }
+
     private static String getMappingRawField(
             MappingConstructorExpressionNode mapping, String fieldName) {
+        ExpressionNode value = getMappingFieldExpr(mapping, fieldName);
+        return value == null ? null : value.toSourceCode().trim();
+    }
+
+    // Some capability entries (a bare name with no `{...}` config) have no mapping to read.
+    private static ExpressionNode getMappingFieldExpr(MappingConstructorExpressionNode mapping, String fieldName) {
         if (mapping == null) {
             return null;
         }
@@ -520,7 +825,7 @@ public class DesignModelGenerator {
             if (field instanceof SpecificFieldNode specificField
                     && fieldName.equals(specificField.fieldName().toSourceCode().trim())
                     && specificField.valueExpr().isPresent()) {
-                return specificField.valueExpr().get().toSourceCode().trim();
+                return specificField.valueExpr().get();
             }
         }
         return null;
@@ -543,13 +848,17 @@ public class DesignModelGenerator {
     private void populateModuleLevelConnections(IntermediateModel intermediateModel) {
         for (Symbol symbol : this.semanticModel.moduleSymbols()) {
             if (symbol instanceof VariableSymbol variableSymbol) {
-                TypeSymbol typeSymbol = CommonUtils.getRawType(variableSymbol.typeDescriptor());
+                TypeSymbol variableType = io.ballerina.modelgenerator.commons.CommonUtils.getConstructedType(
+                        semanticModel, variableSymbol.getLocation()
+                                .map(location -> documentMap.get(location.lineRange().fileName())).orElse(null),
+                        variableSymbol);
+                TypeSymbol typeSymbol = CommonUtils.getRawType(variableType);
                 if (typeSymbol instanceof ObjectTypeSymbol objectTypeSymbol) {
                     boolean isHiddenAiClass = CommonUtils.isHiddenAiClass(objectTypeSymbol);
                     if (objectTypeSymbol.qualifiers().contains(Qualifier.CLIENT) || isHiddenAiClass) {
                         LineRange lineRange = variableSymbol.getLocation().get().lineRange();
                         String sortText = lineRange.fileName() + lineRange.startLine().line();
-                        String icon = CommonUtils.generateIcon(variableSymbol.typeDescriptor());
+                        String icon = CommonUtils.generateIcon(variableType);
                         boolean showConnection = !isHiddenAiClass; // Hide AI non-client classes
                         ClassSymbol persistClassSymbol = null;
                         if (objectTypeSymbol instanceof ClassSymbol cs &&
@@ -557,9 +866,12 @@ public class DesignModelGenerator {
                             persistClassSymbol = cs;
                             icon = getPersistDatabaseIcon(cs).orElse(icon);
                         }
+                        ConnectionKind kind = CommonUtils.getConnectionKind(objectTypeSymbol);
                         Connection connection = new Connection(variableSymbol.getName().get(), sortText,
-                                getLocation(lineRange), Connection.Scope.GLOBAL, icon, showConnection,
-                                CommonUtils.getConnectionKind(objectTypeSymbol));
+                                getLocation(lineRange), Connection.Scope.GLOBAL, icon, showConnection, kind);
+                        if (kind == ConnectionKind.AGENT || kind == ConnectionKind.MODEL_PROVIDER) {
+                            connection.setTypeName(CommonUtils.getTypeName(objectTypeSymbol));
+                        }
                         if (persistClassSymbol != null) {
                             connection.addMetadata(CONNECTOR_TYPE, PERSIST);
                             getPersistModelFilePath(rootPath, persistClassSymbol)
@@ -607,6 +919,19 @@ public class DesignModelGenerator {
                     buildConnectionAndWorkflowGraph(intermediateModel, dependentFunctionModel, serviceModel);
                 }
                 extractFieldsFromFunctionModel(dependentFunctionModel, connections, workflows, workflowSendData,
+                        invalidWorkflowSendData, dependentServiceClasses);
+            });
+
+            functionModel.usedFields.forEach(usedField -> {
+                IntermediateModel.FunctionModel initializer = serviceModel == null ? null
+                        : serviceModel.fieldInitializers.get(usedField);
+                if (initializer == null) {
+                    return;
+                }
+                if (!initializer.analyzed) {
+                    buildConnectionAndWorkflowGraph(intermediateModel, initializer, serviceModel);
+                }
+                extractFieldsFromFunctionModel(initializer, connections, workflows, workflowSendData,
                         invalidWorkflowSendData, dependentServiceClasses);
             });
 

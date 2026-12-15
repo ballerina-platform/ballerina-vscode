@@ -133,6 +133,7 @@ public class FunctionDataBuilder {
     private Project project;
     private boolean isCurrentModule;
     private boolean enableIndex;
+    private boolean withoutParameters;
     private WorkspaceManager workspaceManager;
     private Path filePath;
 
@@ -350,6 +351,12 @@ public class FunctionDataBuilder {
         return this;
     }
 
+    // Resolving parameter defaults can compile the declaring library, which a caller showing no form does not need.
+    public FunctionDataBuilder withoutParameters() {
+        this.withoutParameters = true;
+        return this;
+    }
+
     public FunctionDataBuilder workspaceManager(WorkspaceManager workspaceManager) {
         this.workspaceManager = workspaceManager;
         return this;
@@ -410,6 +417,13 @@ public class FunctionDataBuilder {
                             moduleInfo.org(), moduleInfo.packageName(), moduleInfo.moduleName(), moduleInfo.version());
             if (workspaceResolution.isPresent()) {
                 applyWorkspaceResolution(workspaceResolution.get());
+                return;
+            }
+            // Outside a workspace the edited package is no member above; Central lacks it, so a lookup pulls each time.
+            Package currentPackage = project.currentPackage();
+            if (currentPackage.packageOrg().value().equals(moduleInfo.org())
+                    && currentPackage.packageName().value().equals(moduleInfo.packageName())) {
+                this.resolvedPackage(currentPackage);
                 return;
             }
         }
@@ -647,6 +661,10 @@ public class FunctionDataBuilder {
 
         // Populate ReturnTypeData with links
         populateReturnTypeLinks(functionData, functionTypeSymbol, returnData.returnType());
+        if (withoutParameters) {
+            functionData.setParameters(parameters);
+            return functionData;
+        }
 
         Types types = semanticModel.types();
         TypeBuilder builder = semanticModel.types().builder();
@@ -884,6 +902,7 @@ public class FunctionDataBuilder {
                     returnData.returnError(),
                     returnData.paramForTypeInfer() != null,
                     returnData.importStatements());
+            functionData.setDeprecated(isDeprecated(methodSymbol.annotAttachments()));
 
             // Populate ReturnTypeData with links
             FunctionTypeSymbol methodTypeSymbol = methodSymbol.typeDescriptor();

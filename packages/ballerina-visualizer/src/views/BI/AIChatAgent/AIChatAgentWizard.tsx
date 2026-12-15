@@ -18,11 +18,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { cloneDeep } from 'lodash';
-import { CDModel, EVENT_TYPE, FlowNode, LineRange, Property, isDefaultModelProviderExpr } from '@wso2/ballerina-core';
-import { Button, View, ViewContent } from '@wso2/ui-toolkit';
+import { CDModel, EVENT_TYPE, FlowNode, LineRange, Property, deriveBasePath, isDefaultModelProviderExpr, toKebabCase } from '@wso2/ballerina-core';
+import { BrowserViewContent } from "../DataBrowser";
+import { Button } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { TitleBar } from '../../../components/TitleBar';
+import { AssistView, TitleBar } from '../../../components/TitleBar';
 import { TopNavigationBar } from '../../../components/TopNavigationBar';
 import { RelativeLoader } from '../../../components/RelativeLoader';
 import { FormHeader } from '../../../components/FormHeader';
@@ -63,20 +64,6 @@ export interface AIChatAgentWizardProps {
 const AI_CHAT_AGENT_LISTENER = "chatAgentListener";
 const AGENT_FILE_NAME = "agents.bal";
 const BASE_PATH_KEY = "basePath";
-
-function toKebabCase(varName: string): string {
-    return varName
-        .replace(/_/g, '-')
-        .replace(/([a-z])([A-Z])/g, '$1-$2')
-        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-        .replace(/([a-zA-Z])(\d)/g, '$1-$2')
-        .replace(/(\d)([a-zA-Z])/g, '$1-$2')
-        .toLowerCase();
-}
-
-function deriveBasePath(agentVarName: string): string {
-    return "/" + toKebabCase(agentVarName);
-}
 
 export function AIChatAgentWizard(props: AIChatAgentWizardProps) {
     const { rpcClient } = useRpcContext();
@@ -272,13 +259,13 @@ export function AIChatAgentWizard(props: AIChatAgentWizardProps) {
     };
 
     return (
-        <View>
+        <AssistView>
             <TopNavigationBar projectPath={projectPath.current} />
             <TitleBar
                 title="Chat Agent Service"
                 subtitle="Create a conversational AI agent using an LLM, prompts and tools."
             />
-            <ViewContent padding>
+            <BrowserViewContent padding>
                 {isCreating ? (
                     <LoaderContainer>
                         <RelativeLoader message={steps[currentStep].description} />
@@ -317,7 +304,7 @@ export function AIChatAgentWizard(props: AIChatAgentWizardProps) {
                         <RelativeLoader />
                     </LoaderContainer>
                 )}
-            </ViewContent>
-        </View>
+            </BrowserViewContent>
+        </AssistView>
     );
 }

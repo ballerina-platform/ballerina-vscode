@@ -33,6 +33,8 @@ export function ServiceEditView(props: ServiceEditViewProps) {
     const { filePath, position, onChange, onDirtyChange, onValidityChange } = props;
     const { rpcClient } = useRpcContext();
     const [serviceModel, setServiceModel] = useState<ServiceModel>(undefined);
+    // A model read from source remounts the form, so edits the page saved without submitting stop counting as unsaved.
+    const [loadCount, setLoadCount] = useState(0);
     const [resolutionError, setResolutionError] = useState<ModelResolutionError>(undefined);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -50,6 +52,7 @@ export function ServiceEditView(props: ServiceEditViewProps) {
             if (isMountedRef.current) {
                 if (res?.service) {
                     setServiceModel(res.service);
+                    setLoadCount((count) => count + 1);
                 } else {
                     setServiceModel(undefined);
                     setResolutionError(res?.resolutionError);
@@ -110,7 +113,7 @@ export function ServiceEditView(props: ServiceEditViewProps) {
     return (
         <>
             {!serviceModel && !isLoading && <ServiceModelError error={resolutionError} onRetry={loadServiceModel} />}
-            {serviceModel && <ServiceConfigForm serviceModel={serviceModel} onSubmit={onSubmit} formSubmitText={saving ? "Saving..." : "Save"} isSaving={saving} onChange={handleServiceChange} onDirtyChange={handleServiceDirtyChange} onValidityChange={onValidityChange} serverValidationErrors={serverValidationErrors} />}
+            {serviceModel && <ServiceConfigForm key={loadCount} serviceModel={serviceModel} onSubmit={onSubmit} formSubmitText={saving ? "Saving..." : "Save"} isSaving={saving} onChange={handleServiceChange} onDirtyChange={handleServiceDirtyChange} onValidityChange={onValidityChange} serverValidationErrors={serverValidationErrors} />}
         </>
     );
 };

@@ -43,6 +43,7 @@ import { CONFIG_FILE_NAME, CONFIGURE_DEFAULT_PROVIDER_ACTION, DEFAULT_PROVIDER_A
 import { getCurrentBallerinaProjectFromContext } from '../config-generator/configGenerator';
 import { BallerinaProject, LoginMethod, DefaultProviderKind, GET_DEFAULT_MODEL_PROVIDER, GET_DEFAULT_EMBEDDING_PROVIDER } from '@wso2/ballerina-core';
 import { BallerinaExtension } from 'src/core';
+import { EolSequence, readAndNormalize, restoreEol } from './utils/eol-utils';
 
 // Each WSO2 Cloud environment's Copilot backend is one of its hosts, like its console: WSO2 Integrator's for the
 // environment it works in (getCopilotUrl). Production runs in the United States (prod) and Europe (prod-eu), and WSO2
@@ -55,7 +56,7 @@ function envRootUrl(cloudEnv: string = getCloudEnvName()): string | undefined {
     const root = getCopilotUrl(cloudEnv);
     if (!root && !warnedWithoutBackend.has(cloudEnv)) {
         warnedWithoutBackend.add(cloudEnv);
-        console.warn(`No Copilot backend is set for the WSO2 Cloud ${cloudEnv} environment; Copilot uses the production one, and signing in to it with WSO2 Cloud is off.`);
+        console.warn(`No Copilot backend is set for the Choreo Cloud ${cloudEnv} environment; Copilot uses the production one, and signing in to it with Choreo Cloud is off.`);
     }
     return root;
 }
@@ -262,9 +263,10 @@ function addDefaultModelConfig(
     const configFilePath = findFileCaseInsensitive(projectPath, CONFIG_FILE_NAME);
 
     let fileContent = '';
+    let eol: EolSequence = '\n';
 
     if (fs.existsSync(configFilePath)) {
-        fileContent = fs.readFileSync(configFilePath, 'utf-8');
+        [fileContent, eol] = readAndNormalize(fs.readFileSync(configFilePath, 'utf-8'));
     }
 
     const tableStartIndex = findTableHeaderIndex(fileContent);
@@ -275,7 +277,7 @@ function addDefaultModelConfig(
             fileContent += '\n\n';
         }
         fileContent += `\n${targetTable}\n${urlLine}\n${accessTokenLine}\n`;
-        fs.writeFileSync(configFilePath, fileContent);
+        fs.writeFileSync(configFilePath, restoreEol(fileContent, eol));
         return true;
     }
 
@@ -311,7 +313,7 @@ function addDefaultModelConfig(
     // Join lines and replace the table in the file content
     const updatedTableContent = lines.join('\n');
     fileContent = fileContent.substring(0, tableStartIndex) + updatedTableContent + fileContent.substring(tableEndIndex);
-    fs.writeFileSync(configFilePath, fileContent);
+    fs.writeFileSync(configFilePath, restoreEol(fileContent, eol));
     return true;
 }
 
@@ -450,7 +452,7 @@ function removeDefaultProviderConfigTable(configDir: string): void {
         return;
     }
 
-    const fileContent = fs.readFileSync(configFilePath, 'utf-8');
+    const [fileContent, eol] = readAndNormalize(fs.readFileSync(configFilePath, 'utf-8'));
     const tableStartIndex = findTableHeaderIndex(fileContent);
     if (tableStartIndex === -1) {
         return;
@@ -464,7 +466,7 @@ function removeDefaultProviderConfigTable(configDir: string): void {
         removeStart -= 1;
     }
 
-    fs.writeFileSync(configFilePath, fileContent.substring(0, removeStart) + fileContent.substring(tableEndIndex));
+    fs.writeFileSync(configFilePath, restoreEol(fileContent.substring(0, removeStart) + fileContent.substring(tableEndIndex), eol));
 }
 
 function removeDefaultProviderConfigFromProject(projectPath: string): void {

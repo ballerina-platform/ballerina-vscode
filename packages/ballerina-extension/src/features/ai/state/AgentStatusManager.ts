@@ -21,7 +21,7 @@ import { AgentRunStatus, AgentRunState, ChatNotify, agentRunStatusChanged, SHARE
 import { RPCLayer } from '../../../RPCLayer';
 import { VisualizerWebview } from '../../../views/visualizer/webview';
 import { describeToolCall, describeToolResultProgress } from './toolLabels';
-import { copilotName } from '../../../utils/config';
+import { copilotName, copilotShortName, getProductMode, ProductMode } from '../../../utils/config';
 
 /** How long a terminal (completed/error) status stays visible before resetting to idle. */
 const TERMINAL_STATE_RESET_MS = 20000;
@@ -33,6 +33,10 @@ const SHOW_ORB_SETTING = 'showOrb';
 
 function isOrbVisibleInSettings(): boolean {
     return vscode.workspace.getConfiguration(COPILOT_CONFIG_SECTION).get<boolean>(SHOW_ORB_SETTING, true);
+}
+
+function statusBarCopilotName(): string {
+    return getProductMode() === ProductMode.AGENT_BUILDER ? copilotShortName() : copilotName();
 }
 
 /**
@@ -110,7 +114,7 @@ class AgentStatusManager {
                 this.update({ state: 'running', label: 'Writing a response' });
                 break;
             case 'tool_call':
-                this.update({ state: 'running', label: describeToolCall(msg.toolName, msg.toolInput) });
+                this.update({ state: 'running', label: describeToolCall(msg.toolName, msg.toolInput, getProductMode() === ProductMode.AGENT_BUILDER ? 'agentic integration' : 'integration') });
                 break;
             case 'tool_result': {
                 // Only a partial result (a progress report) moves the label; final results leave the last call's wording.
@@ -233,6 +237,10 @@ class AgentStatusManager {
     }
 
     private update(partial: { state: AgentRunState; label?: string; generationId?: string }): void {
+        // In Agent Builder, a run that finishes in front of the user is already acknowledged, so it needs no 'done' hold.
+        if (partial.state === 'completed' && this.aiPanelVisible && getProductMode() === ProductMode.AGENT_BUILDER) {
+            partial = { ...partial, state: 'idle', label: undefined };
+        }
         if (this.status.state === partial.state && this.status.label === partial.label) {
             return;
         }
@@ -270,21 +278,21 @@ class AgentStatusManager {
                 this.statusBarItem.backgroundColor = undefined;
                 break;
             case 'awaiting-input':
-                this.statusBarItem.text = `$(bi-ai-chat) ${copilotName()} needs your input`;
+                this.statusBarItem.text = `$(bi-ai-chat) ${statusBarCopilotName()} needs your input`;
                 this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
                 break;
             case 'completed':
-                this.statusBarItem.text = `$(check) ${copilotName()} finished`;
+                this.statusBarItem.text = `$(check) ${statusBarCopilotName()} finished`;
                 this.statusBarItem.backgroundColor = undefined;
                 break;
             case 'error':
-                this.statusBarItem.text = `$(error) ${copilotName()} error`;
+                this.statusBarItem.text = `$(error) ${statusBarCopilotName()} error`;
                 this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
                 break;
         }
         const tooltip = new vscode.MarkdownString();
         tooltip.appendMarkdown(`**${copilotName()}**${this.status.label ? ` — ${this.status.label}` : ''}\n\n`);
-        tooltip.appendMarkdown(`Click to open the ${copilotName()} chat.`);
+        tooltip.appendMarkdown(`Click to open the ${statusBarCopilotName()} chat.`);
         this.statusBarItem.tooltip = tooltip;
         this.statusBarItem.show();
     }

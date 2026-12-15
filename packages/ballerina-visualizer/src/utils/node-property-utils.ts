@@ -147,9 +147,10 @@ const AI_MODEL_PROVIDER_TYPE = "ai:ModelProvider";
 const MEMORY_SEARCH_KIND = "MEMORY";
 export const DEFAULT_MODEL_PROVIDER_ITEM = {
     id: "ai:getDefaultModelProvider",
-    label: "Default WSO2 Model Provider",
+    label: "Default Choreo Model Provider",
     value: DEFAULT_MODEL_PROVIDER_EXPR,
     codedata: { module: "ai", node: "MODEL_PROVIDER" } as any,
+    imports: { ai: "ballerina/ai" },
 };
 
 function isInlineExpressionValue(value: unknown): boolean {
@@ -169,7 +170,7 @@ function applyExpressionToggle(
     formField.type = expressionMode ? "EXPRESSION" : "ACTION_EXPRESSION";
     formField.types = [
         { fieldType: "ACTION_EXPRESSION", ballerinaType, selected: !expressionMode },
-        { fieldType: "EXPRESSION", selected: expressionMode },
+        { fieldType: "EXPRESSION", ballerinaType, selected: expressionMode },
     ] as InputType[];
     formField.codedata = {
         ...(formField.codedata || {}),

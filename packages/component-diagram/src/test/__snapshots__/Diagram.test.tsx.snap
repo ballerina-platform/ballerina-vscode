@@ -12,6 +12,7 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-34 {border-radius: 5px;}
+.css-32 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -26,23 +27,20 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
 .css-33 {padding: 4px;}
 .css-29 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-contrastBorder, var(--vscode-button-background)); height: 40px; width: 100%; cursor: pointer; font-family: "GilmerMedium"; font-size: 14px;}
 .css-29:hover {border: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-button-background)); border-radius: 8px;}
-.css-32 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-26 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-23 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-35 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-31 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-36 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-21 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-21 svg {fill: var(--vscode-foreground);}
 .css-21 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-27 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
@@ -52,7 +50,9 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
 .css-30 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -107,10 +107,10 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -128,7 +128,7 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -183,7 +183,7 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -238,7 +238,7 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -282,10 +282,10 @@ exports[`Component Diagram - Snapshot Tests renders ai agent complex correctly: 
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -843,6 +843,7 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-34 {border-radius: 5px;}
+.css-32 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -857,23 +858,20 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
 .css-33 {padding: 4px;}
 .css-29 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-contrastBorder, var(--vscode-button-background)); height: 40px; width: 100%; cursor: pointer; font-family: "GilmerMedium"; font-size: 14px;}
 .css-29:hover {border: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-button-background)); border-radius: 8px;}
-.css-32 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-26 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-23 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-35 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-31 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-36 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-21 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-21 svg {fill: var(--vscode-foreground);}
 .css-21 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-27 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
@@ -883,7 +881,9 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
 .css-30 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -938,10 +938,10 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -959,7 +959,7 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1014,7 +1014,7 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1058,10 +1058,10 @@ exports[`Component Diagram - Snapshot Tests renders connections complex correctl
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -1455,11 +1455,11 @@ exports[`Component Diagram - Snapshot Tests renders empty project correctly: emp
 .css-3>*:not(:last-child) {border-bottom: 1px solid var(--vscode-dropdown-border);}
 .css-16 {display: flex; height: fit-content; width: fit-content;}
 .css-13 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
+.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-11 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {padding: 4px; max-width: 32px;}
-.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-15 {border-radius: 5px;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
 .css-12 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
@@ -1518,19 +1518,19 @@ exports[`Component Diagram - Snapshot Tests renders empty project correctly: emp
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       />
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -1628,6 +1628,7 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-44 {border-radius: 5px;}
+.css-42 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -1642,29 +1643,28 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
 .css-43 {padding: 4px;}
 .css-38 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-contrastBorder, var(--vscode-button-background)); height: 40px; width: 100%; cursor: pointer; font-family: "GilmerMedium"; font-size: 14px;}
 .css-38:hover {border: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-button-background)); border-radius: 8px;}
+.css-28 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; gap: 6px; width: 240px; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 6px;}
 .css-35 {font-size: 12px; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-foreground); opacity: 0.7; -webkit-flex: 0 0 auto; -ms-flex: 0 0 auto; flex: 0 0 auto; max-width: 40%; margin-left: auto;}
-.css-42 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-29 {display: flex; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; cursor: pointer;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-39 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
-.css-28 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; gap: 6px; width: 240px; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 6px;}
 .css-31 {position: relative; display: flex; cursor: inherit; pointer-events: auto; -webkit-flex: 1 1 auto; -ms-flex: 1 1 auto; flex: 1 1 auto; min-width: 0;}
 .css-33 {display: flex; -webkit-align-items: baseline; -webkit-box-align: baseline; -ms-flex-align: baseline; align-items: baseline; -webkit-flex: 1 1 auto; -ms-flex: 1 1 auto; flex: 1 1 auto; min-width: 0; overflow: hidden;}
 .css-23 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-45 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-41 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-46 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-21 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-21 svg {fill: var(--vscode-foreground);}
 .css-21 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
+.css-32 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 100%; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); min-width: 0;}
+.css-32:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-34 {font-size: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1; -webkit-flex: 0 0 auto; -ms-flex: 0 0 auto; flex: 0 0 auto; -webkit-text-decoration: none; text-decoration: none;}
 .css-26 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
@@ -1674,9 +1674,9 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
 .css-40 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
-.css-32 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 100%; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); min-width: 0;}
-.css-32:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-30 svg {fill: var(--vscode-foreground) !important;}
 .css-30 {border-radius: 5px; padding: 2px; display: inline-flex; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; width: 24px; height: 24px; min-width: 24px; color: var(--vscode-foreground);}
 .css-30:hover svg {fill: var(--vscode-contrastActiveBorder, var(--vscode-button-background)) !important;}
@@ -1737,10 +1737,10 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -1758,7 +1758,7 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1813,7 +1813,7 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1868,7 +1868,7 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1923,7 +1923,7 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -1967,10 +1967,10 @@ exports[`Component Diagram - Snapshot Tests renders graphql complex correctly: g
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -2858,6 +2858,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-35 {border-radius: 5px;}
+.css-33 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -2872,23 +2873,20 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
 .css-34 {padding: 4px;}
 .css-30 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-contrastBorder, var(--vscode-button-background)); height: 40px; width: 100%; cursor: pointer; font-family: "GilmerMedium"; font-size: 14px;}
 .css-30:hover {border: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-button-background)); border-radius: 8px;}
-.css-33 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-28 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-23 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-36 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-32 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-37 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-21 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-21 svg {fill: var(--vscode-foreground);}
 .css-21 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-26 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
@@ -2898,7 +2896,9 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
 .css-31 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-25 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-25:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-27 {height: 16px; width: 14px; cursor: pointer; color: #e535ab;}
 
 /* DOM */
@@ -2954,10 +2954,10 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -2975,7 +2975,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -3030,7 +3030,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -3085,7 +3085,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -3140,7 +3140,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -3184,10 +3184,10 @@ exports[`Component Diagram - Snapshot Tests renders multiple connections complex
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -3892,6 +3892,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple services correctly:
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-8 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-26 {border-radius: 5px;}
+.css-24 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -3906,27 +3907,26 @@ exports[`Component Diagram - Snapshot Tests renders multiple services correctly:
 .css-25 {padding: 4px;}
 .css-21 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-contrastBorder, var(--vscode-button-background)); height: 40px; width: 100%; cursor: pointer; font-family: "GilmerMedium"; font-size: 14px;}
 .css-21:hover {border: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-button-background)); border-radius: 8px;}
-.css-24 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-16 {display: flex; height: fit-content; width: fit-content;}
 .css-18 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-29 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-13 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-17 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-17:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-27 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-23 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-28 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-11 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {padding: 4px; max-width: 32px;}
-.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-15 {border-radius: 5px;}
 .css-19 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
 .css-12 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
 .css-22 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
+.css-17 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-17:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -3981,10 +3981,10 @@ exports[`Component Diagram - Snapshot Tests renders multiple services correctly:
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -4002,7 +4002,7 @@ exports[`Component Diagram - Snapshot Tests renders multiple services correctly:
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -4046,10 +4046,10 @@ exports[`Component Diagram - Snapshot Tests renders multiple services correctly:
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -4292,11 +4292,11 @@ exports[`Component Diagram - Snapshot Tests renders only automation correctly: o
 .css-3>*:not(:last-child) {border-bottom: 1px solid var(--vscode-dropdown-border);}
 .css-16 {display: flex; height: fit-content; width: fit-content;}
 .css-13 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
+.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-11 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {padding: 4px; max-width: 32px;}
-.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-15 {border-radius: 5px;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
 .css-12 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
@@ -4355,19 +4355,19 @@ exports[`Component Diagram - Snapshot Tests renders only automation correctly: o
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       />
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -4461,6 +4461,7 @@ exports[`Component Diagram - Snapshot Tests renders simple service correctly: si
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-8 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-24 {border-radius: 5px;}
+.css-22 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -4473,27 +4474,26 @@ exports[`Component Diagram - Snapshot Tests renders simple service correctly: si
 .css-3>*:not(:last-child) {border-bottom: 1px solid var(--vscode-dropdown-border);}
 .css-23 svg {fill: var(--vscode-foreground);}
 .css-23 {padding: 4px;}
-.css-22 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-16 {display: flex; height: fit-content; width: fit-content;}
 .css-18 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-27 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-13 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-17 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-17:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-25 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-21 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-26 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-11 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {padding: 4px; max-width: 32px;}
-.css-9 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-15 {border-radius: 5px;}
 .css-19 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
 .css-12 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
 .css-20 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
+.css-17 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-17:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -4548,10 +4548,10 @@ exports[`Component Diagram - Snapshot Tests renders simple service correctly: si
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -4569,7 +4569,7 @@ exports[`Component Diagram - Snapshot Tests renders simple service correctly: si
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -4613,10 +4613,10 @@ exports[`Component Diagram - Snapshot Tests renders simple service correctly: si
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -4837,6 +4837,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-36 {border-radius: 5px;}
+.css-34 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -4849,23 +4850,20 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
 .css-3>*:not(:last-child) {border-bottom: 1px solid var(--vscode-dropdown-border);}
 .css-35 svg {fill: var(--vscode-foreground);}
 .css-35 {padding: 4px;}
-.css-34 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-30 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-27 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-29 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-29:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-37 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-33 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-38 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-24 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-24 svg {fill: var(--vscode-foreground);}
 .css-24 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-25 {height: 24px; width: 24px; cursor: pointer; font-size: 24px;}
 .css-31 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
@@ -4875,11 +4873,13 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
 .css-26 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
 .css-32 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
+.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-21 {height: 14px; width: 14px; cursor: pointer; font-size: 14px;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-22 {position: absolute; left: 0; top: 50%;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-29 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-29:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -4934,10 +4934,10 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -4955,7 +4955,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 685 300 685 192.04166666666666 970 192.04166666666666 C 1130 192.04166666666666 1130 192.04166666666666 1290 192.04166666666666 C 845 192.04166666666666 845 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5010,7 +5010,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 685 300 685 192.04166666666666 970 192.04166666666666 C 1130 192.04166666666666 1130 192.04166666666666 1290 192.04166666666666 C 845 192.04166666666666 845 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5065,7 +5065,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 685 300 685 65.81828703703701 970 65.81828703703701 C 1130 65.81828703703701 1130 65.81828703703701 1290 65.81828703703701 C 845 65.81828703703701 845 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5120,7 +5120,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5175,7 +5175,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5230,7 +5230,7 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -5274,10 +5274,10 @@ exports[`Component Diagram - Snapshot Tests renders stacked workflows overlap co
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -6059,6 +6059,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
 .css-5 {position: relative; cursor: move; overflow: hidden;}
 .css-18 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; color: var(--vscode-foreground);}
 .css-36 {border-radius: 5px;}
+.css-34 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-1 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; padding: 8px; border-radius: 4px; background-color: var(--vscode-sideBar-background); fill: var(--vscode-foreground); width: 32px; height: 32px; cursor: pointer;}
 .css-1:active {background-color: var(--vscode-editor-inactiveSelectionBackground);}
 .css-1:hover {background-color: var(--vscode-editor-inactiveSelectionBackground);}
@@ -6071,23 +6072,20 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
 .css-3>*:not(:last-child) {border-bottom: 1px solid var(--vscode-dropdown-border);}
 .css-35 svg {fill: var(--vscode-foreground);}
 .css-35 {padding: 4px;}
-.css-34 {display: flex; -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground);}
 .css-17 {display: flex; height: fit-content; width: fit-content;}
 .css-11 svg {fill: var(--vscode-foreground);}
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-30 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #3d7eff; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-27 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
-.css-29 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background);}
-.css-29:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 .css-37 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-align-items: flex-end; -webkit-box-align: flex-end; -ms-flex-align: flex-end; align-items: flex-end; gap: 6px;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-33 {display: flex; -webkit-flex-direction: row-reverse; -ms-flex-direction: row-reverse; flex-direction: row-reverse; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; cursor: pointer;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-38 {font-size: 14px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
 .css-24 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-24 svg {fill: var(--vscode-foreground);}
 .css-24 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-25 {height: 24px; width: 24px; cursor: pointer; font-size: 24px;}
 .css-31 {font-size: 12px; text-transform: uppercase; font-family: "GilmerBold"; background-color: #49cc90; color: #FFF; padding: 4px 8px; border-radius: 4px; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; min-width: 60px; text-align: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; font-weight: bold;}
@@ -6097,11 +6095,13 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
 .css-26 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
 .css-32 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: end; -ms-flex-pack: end; -webkit-justify-content: flex-end; justify-content: flex-end; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; height: 64px; width: 200px; color: var(--vscode-foreground);}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
+.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-21 {height: 14px; width: 14px; cursor: pointer; font-size: 14px;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-22 {position: absolute; left: 0; top: 50%;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-29 {box-sizing: border-box; display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 10px; width: 240px; height: 40px; cursor: pointer; padding: 0 12px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background);}
+.css-29:hover {background-color: var(--vscode-sideBar-background); border-radius: 8px;}
 
 /* DOM */
 <div>
@@ -6156,10 +6156,10 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -6177,7 +6177,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
               d="M 400 300 C 685 300 685 174 970 174 C 1130 174 1130 174 1290 174 C 845 174 845 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -6232,7 +6232,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -6287,7 +6287,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
               d="M 400 300 C 685 300 685 67 970 67 C 1130 67 1130 67 1290 67 C 845 67 845 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -6342,7 +6342,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -6397,7 +6397,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -6441,10 +6441,10 @@ exports[`Component Diagram - Snapshot Tests renders workflow function-port overl
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div
@@ -7240,11 +7240,11 @@ exports[`Component Diagram - Snapshot Tests renders workflow overlap correctly: 
 .css-11 {width: 24px; height: 24px; font-size: 24px;}
 .css-15 {font-size: 12px; max-width: 136px; overflow: hidden; text-overflow: ellipsis; font-family: monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--vscode-foreground); opacity: 0.7;}
 .css-27 {font-size: 14px; max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "GilmerMedium"; color: var(--vscode-foreground); opacity: 1;}
+.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-2 {height: 16px; width: 16px; cursor: pointer; font-size: 16px;}
 .css-24 >div:first-child {width: 24px; height: 24px; font-size: 24px;}
 .css-24 svg {fill: var(--vscode-foreground);}
 .css-24 {padding: 4px; max-width: 32px;}
-.css-19 {box-sizing: border-box; display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 8px; width: 100%; position: relative; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 8px; background-color: var(--vscode-menu-background); padding: 8px;}
 .css-16 {border-radius: 5px;}
 .css-25 {height: 24px; width: 24px; cursor: pointer; font-size: 24px;}
 .css-7 {position: absolute; -webkit-touch-callout: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; cursor: move; pointer-events: all;}
@@ -7252,11 +7252,11 @@ exports[`Component Diagram - Snapshot Tests renders workflow overlap correctly: 
 .css-12 {height: 16px; width: 14px; cursor: pointer;}
 .css-26 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: flex-start; -webkit-box-align: flex-start; -ms-flex-align: flex-start; align-items: flex-start; gap: 6px; width: 100%; cursor: pointer;}
 .css-0 {display: flex; -webkit-flex-direction: column; -ms-flex-direction: column; flex-direction: column; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; gap: 8px; position: absolute; left: 12px; bottom: 12px; z-index: 1000;}
+.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-21 {height: 14px; width: 14px; cursor: pointer; font-size: 14px;}
 .css-9 {display: flex; -webkit-flex-direction: row; -ms-flex-direction: row; flex-direction: row; -webkit-box-pack: start; -ms-flex-pack: start; -webkit-justify-content: flex-start; justify-content: flex-start; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; gap: 12px; width: 100%; cursor: pointer;}
-.css-20 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 28px; height: 28px; position: absolute; left: -15px; top: 22px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); z-index: 1;}
 .css-22 {position: absolute; left: 0; top: 50%;}
-.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 70%, transparent); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
+.css-10 {display: flex; -webkit-box-pack: center; -ms-flex-pack: center; -webkit-justify-content: center; justify-content: center; -webkit-align-items: center; -webkit-box-align: center; -ms-flex-align: center; align-items: center; width: 64px; height: 64px; border: 1.5px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 45%, transparent)); border-radius: 50%; background-color: var(--vscode-menu-background); color: var(--vscode-foreground); aspect-ratio: 1/1;}
 
 /* DOM */
 <div>
@@ -7311,10 +7311,10 @@ exports[`Component Diagram - Snapshot Tests renders workflow overlap correctly: 
       <svg
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <g
@@ -7332,7 +7332,7 @@ exports[`Component Diagram - Snapshot Tests renders workflow overlap correctly: 
               d="M 400 300 C 400 300 400 300 400 300"
               fill="none"
               stroke="var(--vscode-foreground)"
-              stroke-opacity="0.7"
+              stroke-opacity="0.45"
               stroke-width="1.5"
             />
             <defs>
@@ -7376,10 +7376,10 @@ exports[`Component Diagram - Snapshot Tests renders workflow overlap correctly: 
       <div
         class="css-6"
         style="transform: translate(
-				400px,
-				300px)
+				0px,
+				0px)
 			scale(
-				0
+				1
 			);"
       >
         <div

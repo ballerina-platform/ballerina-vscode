@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { StateEffect, StateField, RangeSet, Transaction, SelectionRange, Annotation } from "@codemirror/state";
+import { EditorState, StateEffect, StateField, RangeSet, Transaction, SelectionRange, Annotation } from "@codemirror/state";
 import { WidgetType, Decoration, ViewPlugin, EditorView, ViewUpdate } from "@codemirror/view";
 import {
     filterCompletionsByPrefixAndType,
@@ -25,9 +25,9 @@ import {
     getTokenIndicesInClosedExpressionRanges,
     ParsedToken
 } from "./utils";
-import { HELPER_PANE_WIDTH } from "./constants";
+import { FIELD_BORDER, HELPER_PANE_WIDTH } from "./constants";
 import { defaultKeymap, historyKeymap } from "@codemirror/commands";
-import { CompletionItem, FnSignatureDocumentation } from "@wso2/ui-toolkit";
+import { CompletionItem } from "@wso2/ui-toolkit";
 import { ThemeColors } from "@wso2/ui-toolkit";
 import {
     Completion,
@@ -40,6 +40,7 @@ import { TokenType, TokenMetadata, CompoundTokenSequence } from "./types";
 import {
     CHIP_TEXT_STYLES,
     BASE_CHIP_STYLES,
+    DEFAULT_CHIP_COLOR,
     BASE_ICON_STYLES,
     getTokenIconClass,
     getTokenTypeColor,
@@ -118,7 +119,18 @@ export function createChip(text: string, type: TokenType, start: number, end: nu
         toDOM() {
             const span = document.createElement("span");
             span.dataset.chipWidget = "true";
+            span.draggable = true;
             this.createChip(span);
+
+            // CodeMirror's own mousedown handling would cancel the native drag.
+            span.addEventListener("mousedown", (event) => event.stopPropagation());
+            span.addEventListener("dragstart", () => {
+                const start = this.view.posAtDOM(span);
+                draggedChip = { view: this.view, from: start, to: start + this.end - this.start };
+            });
+            span.addEventListener("dragend", () => {
+                draggedChip = undefined;
+            });
 
             // Add click handler to select the chip text. Value chips also enter edit mode:
             // the chip decoration steps aside so the (now-selected) underlying text is directly
@@ -135,7 +147,43 @@ export function createChip(text: string, type: TokenType, start: number, end: nu
                 this.view.focus();
             });
 
+            // Any chip, not only value chips, turns back into editable text on double-click.
+            span.addEventListener("dblclick", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!this.view.state.facet(EditorView.editable)) {
+                    return;
+                }
+                const start = this.view.posAtDOM(span);
+                this.view.dispatch({
+                    selection: { anchor: start + this.end - this.start },
+                    effects: setActiveEditableTokenEffect.of(start)
+                });
+                this.view.focus();
+            });
+
             return span;
+        }
+
+        private createRemoveButton(span: HTMLSpanElement, background: string) {
+            const button = document.createElement("span");
+            button.className = "cm-chip-remove codicon codicon-close";
+            button.setAttribute("role", "button");
+            button.setAttribute("aria-label", "Remove");
+            button.title = "Remove";
+            button.style.background = `linear-gradient(${background}, ${background}), var(--vscode-input-background)`;
+            button.addEventListener("mousedown", (event) => event.preventDefault());
+            button.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!this.view.state.facet(EditorView.editable)) {
+                    return;
+                }
+                const start = this.view.posAtDOM(span);
+                removeChipRange(this.view, start, start + this.end - this.start);
+                this.view.focus();
+            });
+            span.appendChild(button);
         }
 
         private createChip(span: HTMLSpanElement) {
@@ -154,10 +202,14 @@ export function createChip(text: string, type: TokenType, start: number, end: nu
             // Apply base styles to the chip container
             Object.assign(span.style, {
                 ...BASE_CHIP_STYLES,
+                // The field's line height is taller than a chip; without this the chip inherits it and grows.
+                lineHeight: "1.4",
                 background: isPlaceholder ? "transparent" : colors.background,
                 border: `1px solid ${colors.border}`,
                 marginRight: "2px",
                 marginLeft: "2px",
+                // A full-width chip plus its margins would wrap below an empty first line.
+                maxWidth: "calc(100% - 4px)",
             });
 
             if (!isPlaceholder) {
@@ -180,6 +232,9 @@ export function createChip(text: string, type: TokenType, start: number, end: nu
             Object.assign(textSpan.style, CHIP_TEXT_STYLES);
 
             span.appendChild(textSpan);
+            if (!isPlaceholder) {
+                this.createRemoveButton(span, colors.background);
+            }
         }
 
         ignoreEvent() {
@@ -202,12 +257,20 @@ export function createChip(text: string, type: TokenType, start: number, end: nu
 
 export const chipTheme = EditorView.theme({
     "&": {
-        backgroundColor: "var(--vscode-input-background)"
+        backgroundColor: "var(--field-changed-background, var(--vscode-input-background))",
+        // Follow the bordered wrapper's rounded corners instead of painting square ones over them.
+        borderRadius: "inherit"
+    },
+    "&.cm-focused": {
+        outline: "none"
     },
     ".cm-content": {
+        // Lets the wrapped content shrink below a long chip's text, so the chip's max-width ellipsizes it.
+        minWidth: "0",
         caretColor: ThemeColors.ON_SURFACE,
-        padding: "1px",
-        paddingRight: "40px"
+        padding: "5.5px 1px",
+        // The field's buttons float over the bottom-right corner; the editor measures them into this variable.
+        paddingRight: "calc(var(--floating-buttons-width, 34px) + 6px)"
     },
     ".cm-editor": {
         padding: "1px",
@@ -218,52 +281,128 @@ export const chipTheme = EditorView.theme({
     },
     "&.cm-editor .cm-cursor, &.cm-editor .cm-dropCursor": {
         borderLeftColor: ThemeColors.ON_SURFACE
+    },
+    "[data-chip-widget]": {
+        position: "relative"
+    },
+    // Overlays the chip's end while hovered, so chips keep their width and the text does not shift.
+    ".cm-chip-remove": {
+        position: "absolute",
+        top: "50%",
+        right: "3px",
+        width: "16px",
+        height: "16px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: "3px",
+        fontSize: "12px",
+        color: "var(--vscode-descriptionForeground)",
+        transform: "translateY(-50%)",
+        opacity: "0",
+        pointerEvents: "none",
+        transition: "opacity 100ms ease, color 100ms ease"
+    },
+    // A read-only editor keeps its chips.
+    ".cm-content[contenteditable=true] [data-chip-widget]:hover .cm-chip-remove": {
+        opacity: "1",
+        pointerEvents: "auto"
+    },
+    ".cm-chip-remove:hover": {
+        color: "var(--vscode-foreground)"
     }
 });
 
 export const completionTheme = EditorView.theme({
     ".cm-tooltip.cm-tooltip-autocomplete": {
-        backgroundColor: ThemeColors.SURFACE_BRIGHT,
-        border: `1px solid ${ThemeColors.OUTLINE}`,
-        borderRadius: "3px",
-        padding: "2px 0px",
-        maxHeight: "300px",
-        maxWidth: "300px",
-        overflow: "auto",
+        backgroundColor: "var(--vscode-editorWidget-background)",
+        border: `1px solid ${FIELD_BORDER}`,
+        borderRadius: "8px",
+        padding: "4px",
         zIndex: "3000",
         boxShadow: "0 4px 16px rgba(0, 0, 0, 0.25)",
-        animation: "fadeInUp 0.3s ease forwards",
     },
     ".cm-tooltip.cm-tooltip-autocomplete > ul": {
         fontFamily: "var(--vscode-font-family)",
         fontSize: "13px",
-        listStyle: "none",
-        margin: "0",
-        padding: "0",
+        maxHeight: "264px",
+        minWidth: "200px",
+        maxWidth: "360px",
     },
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
-        height: "25px",
         display: "flex",
         alignItems: "center",
-        padding: "0px 5px",
+        gap: "8px",
+        height: "26px",
+        padding: "0 8px",
+        borderRadius: "4px",
         color: ThemeColors.ON_SURFACE,
         cursor: "pointer",
     },
-    ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
-        backgroundColor: "rgba(0, 122, 204, 0.5)",
-    },
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li:hover": {
-        backgroundColor: ThemeColors.OUTLINE_VARIANT,
+        backgroundColor: ThemeColors.SURFACE_CONTAINER,
+    },
+    ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
+        backgroundColor: "color-mix(in srgb, var(--vscode-focusBorder) 25%, transparent)",
+        color: ThemeColors.ON_SURFACE,
+    },
+    ".cm-completion-kind": {
+        display: "flex",
+        flexShrink: "0",
+        fontSize: "16px",
+        color: DEFAULT_CHIP_COLOR.icon,
     },
     ".cm-completionLabel": {
-        flex: "1",
+        flex: "1 1 auto",
+        minWidth: "0",
+        ...CHIP_TEXT_STYLES,
+    },
+    ".cm-completionMatchedText": {
+        textDecoration: "none",
+        fontWeight: "600",
+        color: "var(--vscode-editorSuggestWidget-highlightForeground, var(--vscode-textLink-foreground))",
     },
     ".cm-completionDetail": {
-        fontStyle: "italic",
-        color: ThemeColors.ON_SURFACE_VARIANT,
-        fontSize: "12px",
+        flex: "0 1000 auto",
+        minWidth: "32px",
+        marginLeft: "auto",
+        fontStyle: "normal",
+        fontFamily: "var(--vscode-editor-font-family, monospace)",
+        fontSize: "11px",
+        ...CHIP_TEXT_STYLES,
+        color: "var(--vscode-descriptionForeground)",
     },
 });
+
+type TypedCompletion = Completion & { valueType?: string };
+
+const COMPLETION_KIND_ICONS: Record<string, string> = {
+    variable: "fw-bi-variable",
+    field: "fw-bi-variable",
+    function: "fw-bi-function",
+    method: "fw-bi-function",
+};
+
+export const completionRenderOptions = [
+    {
+        position: 20,
+        render: (completion: Completion) => {
+            const icon = document.createElement("i");
+            icon.className = `cm-completion-kind ${COMPLETION_KIND_ICONS[completion.type ?? ""] ?? "fw-bi-code"}`;
+            return icon;
+        }
+    },
+    {
+        position: 80,
+        render: ({ valueType = "" }: TypedCompletion) => {
+            const detail = document.createElement("span");
+            detail.className = "cm-completionDetail";
+            detail.textContent = valueType;
+            detail.title = valueType;
+            return detail;
+        }
+    }
+];
 
 export const tokensChangeEffect = StateEffect.define<TokensChangePayload>();
 export const removeChipEffect = StateEffect.define<number>(); // contains token ID
@@ -301,15 +440,15 @@ export const tokenField = StateField.define<TokenFieldState>({
             };
         });
 
-        // Compounds are never individually editable today - CompoundTokenSequence.tokenType is
-        // TokenType.VARIABLE | TokenType.DOCUMENT, and isEditableValueChip only allows PARAMETER
-        // and VALUE - so a compound's start can never equal activeStartBeforeChange, and it
-        // always gets the plain, non-absorbing assoc.
-        let compounds = oldState.compounds.map(compound => ({
-            ...compound,
-            start: tr.changes.mapPos(compound.start, 1),
-            end: tr.changes.mapPos(compound.end, -1)
-        }));
+        // A double-clicked compound is edited like a value chip, so it absorbs boundary typing the same way.
+        let compounds = oldState.compounds.map(compound => {
+            const isActive = activeStartBeforeChange !== undefined && compound.start === activeStartBeforeChange;
+            return {
+                ...compound,
+                start: tr.changes.mapPos(compound.start, isActive ? -1 : 1),
+                end: tr.changes.mapPos(compound.end, isActive ? 1 : -1)
+            };
+        });
 
         // A chip is actively being edited: its containing expression is typically mid-edit
         // (often syntactically incomplete), so an LS-backed token refresh landing right now
@@ -458,6 +597,17 @@ const getEditableChipRanges = (view: EditorView): { start: number; end: number }
     return ranges.sort((a, b) => a.start - b.start);
 };
 
+let draggedChip: { view: EditorView; from: number; to: number } | undefined;
+const removeChipRange = (view: EditorView, start: number, end: number) => {
+    const { tokens } = view.state.field(tokenField);
+    const removed = tokens.filter(token => token.start >= start && token.end <= end);
+    view.dispatch({
+        effects: removed.map(token => removeChipEffect.of(token.id)),
+        changes: { from: start, to: end, insert: "" },
+        userEvent: "delete"
+    });
+};
+
 export const chipPlugin = ViewPlugin.fromClass(
     class {
         decorations: RangeSet<Decoration>;
@@ -489,9 +639,10 @@ export const chipPlugin = ViewPlugin.fromClass(
                         return;
                     }
 
-                    // Compounds are never individually editable today (see the note on
-                    // getEditableChipRanges above), so they always render as a plain chip -
-                    // never the live/editable activeChipMark box the branch below gives tokens.
+                    if (compound.start === activeStart) {
+                        widgets.push(activeChipMark.range(compound.start, compound.end));
+                        return;
+                    }
                     widgets.push(
                         createChip(
                             compound.displayText,
@@ -508,11 +659,7 @@ export const chipPlugin = ViewPlugin.fromClass(
                         return;
                     }
 
-                    if (
-                        isEditableValueChip(token.type) &&
-                        token.start === activeStart &&
-                        token.start < token.end
-                    ) {
+                    if (token.start === activeStart && token.start < token.end) {
                         widgets.push(activeChipMark.range(token.start, token.end));
                         return;
                     }
@@ -592,8 +739,9 @@ export const activeChipSelectionGuard = EditorView.updateListener.of((update) =>
     const tokenState = update.state.field(tokenField, false);
     if (!tokenState) return;
 
-    const activeRange = tokenState.tokens.find(token => token.start === activeStart)
-        ?? tokenState.compounds.find(compound => compound.start === activeStart);
+    // A compound and its `${` token share a start; the compound is the chip being edited, as in buildDecorations.
+    const activeRange = tokenState.compounds.find(compound => compound.start === activeStart)
+        ?? tokenState.tokens.find(token => token.start === activeStart);
     if (!activeRange) {
         // The tracked chip no longer exists - clear instead of leaving isEditingChip stuck
         // true, which would otherwise keep suppressing LS-backed token refreshes until an
@@ -715,7 +863,8 @@ export const expressionEditorKeymap = [
             return false;
         }
     },
-    ...defaultKeymap,
+    // Mod-Enter saves the form.
+    ...defaultKeymap.filter((binding) => binding.key !== "Mod-Enter"),
     ...historyKeymap
 ];
 
@@ -752,64 +901,6 @@ const computeCursorPositionInfo = (
     return { top: relativeTop, left: relativeLeft, isFlipped };
 };
 
-// this always returns the cursor position with correction for helper pane width overflow
-// make sure all the dropdowns that use this handle has the same width
-export const buildOnFocusListner = (
-    onTrigger: (cursor: CursorInfo) => void,
-    containerRef?: React.RefObject<HTMLElement>
-) => {
-    const shouldOpenHelperPaneListner = EditorView.updateListener.of((update) => {
-        if (update.focusChanged) {
-            if (!update.view.hasFocus) {
-                return;
-            }
-
-            const cursorPosition = update.view.state.selection.main;
-            const coords = update.view.coordsAtPos(cursorPosition.to);
-
-            if (
-                coords &&
-                coords.top !== null &&
-                coords.top !== undefined &&
-                coords.left !== null &&
-                coords.left !== undefined &&
-                coords.bottom !== null &&
-                coords.bottom !== undefined
-            ) {
-                const editorRect = update.view.dom.getBoundingClientRect();
-                const { top: relativeTop, left: relativeLeft, isFlipped } = computeCursorPositionInfo(coords, editorRect, containerRef);
-
-                onTrigger({ top: relativeTop, left: relativeLeft, position: cursorPosition, isFlipped });
-            }
-        }
-    });
-    return shouldOpenHelperPaneListner;
-};
-
-// this always returns the cursor position with correction for helper pane width overflow
-// make sure all the dropdowns that use this handle has the same width
-export const buildOnSelectionChange = (
-    onTrigger: (cursor: CursorInfo) => void,
-    containerRef?: React.RefObject<HTMLElement>
-) => {
-    const selectionListener = EditorView.updateListener.of((update) => {
-        if (!update.selectionSet) return;
-        if (update.docChanged) return;
-        if (!update.view.hasFocus) return;
-
-        const cursorPosition = update.state.selection.main;
-        const coords = update.view.coordsAtPos(cursorPosition.to);
-
-        if (coords && coords.top != null && coords.left != null) {
-            const editorRect = update.view.dom.getBoundingClientRect();
-            const { top: relativeTop, left: relativeLeft, isFlipped } = computeCursorPositionInfo(coords, editorRect, containerRef);
-
-            onTrigger({ top: relativeTop, left: relativeLeft, position: cursorPosition, isFlipped });
-        }
-    });
-    return selectionListener;
-};
-
 export const buildOnFocusOutListner = (onTrigger: () => void) => {
     const shouldOpenHelperPaneListner = EditorView.updateListener.of((update) => {
         if (update.focusChanged) {
@@ -838,7 +929,8 @@ export const buildNeedTokenRefetchListner = (onTrigger: () => void) => {
             return;
         }
 
-        if (update.docChanged && (userEvent === "undo" || userEvent === "redo")) {
+        // "move.drop" moves a chip; a whole-text replacement, e.g. a Copilot value, clears the chips it outdates.
+        if (update.docChanged && (userEvent === "undo" || userEvent === "redo" || userEvent === "move.drop" || userEvent === "input.replace")) {
             onTrigger();
             return;
         }
@@ -928,6 +1020,8 @@ export const buildCompletionSource = (
 
         return {
             from: word.from,
+            // Typing more of the word filters this list locally instead of waiting for a new LS round trip.
+            validFor: (text: string) => text.startsWith(prefix) && /^\w*$/.test(text),
             options: filteredCompletions.map(item => {
                 // Manipulating the value to handle the LSP snippet completions
                 const applyText = item.value
@@ -937,7 +1031,7 @@ export const buildCompletionSource = (
                 return {
                     label: item.label,
                     type: item.kind || "variable",
-                    detail: item.description,
+                    valueType: item.description,
                     apply: (view: EditorView, completion: Completion, from: number, to: number) => {
                         view.dispatch({
                             ...insertCompletionText(view.state, applyText, from, to),
@@ -945,7 +1039,7 @@ export const buildCompletionSource = (
                         });
                         onAccept?.(view.state.doc.toString(), item);
                     }
-                };
+                } as TypedCompletion;
             })
         };
     };
@@ -1003,231 +1097,6 @@ export const extractTextContent = (content: any): string => {
     return '';
 };
 
-export const parseMarkdownToDOM = (text: string, container: HTMLElement, codeBackground: string) => {
-    const parseInline = (str: string, parent: HTMLElement) => {
-        let remaining = str;
-
-        while (remaining.length > 0) {
-            const boldMatch = remaining.match(/^\*\*(.+?)\*\*/);
-            const codeMatch = remaining.match(/^`([^`]+?)`/);
-
-            if (boldMatch) {
-                const bold = document.createElement('strong');
-                bold.style.fontWeight = '600';
-                parseInline(boldMatch[1], bold);
-                parent.appendChild(bold);
-                remaining = remaining.slice(boldMatch[0].length);
-            } else if (codeMatch) {
-                const code = document.createElement('code');
-                code.textContent = codeMatch[1];
-                code.style.cssText = `
-                    background: ${codeBackground};
-                    color: ${ThemeColors.PRIMARY};
-                    padding: 2px 6px;
-                    border-radius: 3px;
-                    font-family: var(--vscode-editor-font-family);
-                    font-size: 11px;
-                    border: 1px solid ${ThemeColors.OUTLINE};
-                `;
-                parent.appendChild(code);
-                remaining = remaining.slice(codeMatch[0].length);
-            } else {
-                parent.appendChild(document.createTextNode(remaining[0]));
-                remaining = remaining.slice(1);
-            }
-        }
-    };
-
-    const lines = text.split('\n');
-    lines.forEach((line, index) => {
-        if (index > 0) {
-            container.appendChild(document.createElement('br'));
-        }
-        parseInline(line, container);
-    });
-};
-
-export const createTooltipHeader = (label: string): HTMLDivElement => {
-    const header = document.createElement("div");
-    header.style.cssText = `
-        padding: 8px 12px;
-        background: ${ThemeColors.SURFACE_CONTAINER};
-        border-bottom: 1px solid ${ThemeColors.OUTLINE};
-        font-weight: 500;
-        color: ${ThemeColors.PRIMARY};
-        font-family: var(--vscode-editor-font-family);
-    `;
-    header.textContent = label;
-    return header;
-};
-
-export const createSectionLabel = (text: string): HTMLDivElement => {
-    const label = document.createElement("div");
-    label.style.cssText = `
-        color: ${ThemeColors.ON_SURFACE_VARIANT};
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 6px;
-    `;
-    label.textContent = text;
-    return label;
-};
-
-export const createParametersSection = (args: string[], currentArgIndex: number): HTMLDivElement => {
-    const section = document.createElement("div");
-    section.style.cssText = `
-        padding: 8px 12px;
-        background: ${ThemeColors.SURFACE};
-        border-bottom: 1px solid ${ThemeColors.OUTLINE};
-    `;
-
-    section.appendChild(createSectionLabel("Parameters"));
-
-    args.forEach((arg, index) => {
-        const isCurrent = index === currentArgIndex;
-        const argDiv = document.createElement("div");
-        argDiv.style.cssText = `
-            padding: 4px 8px;
-            margin: 2px 0;
-            border-radius: 3px;
-            font-family: var(--vscode-editor-font-family);
-            color: ${isCurrent ? ThemeColors.ON_SURFACE : ThemeColors.ON_SURFACE_VARIANT};
-            background: ${isCurrent ? ThemeColors.SURFACE_CONTAINER : 'transparent'};
-            font-weight: ${isCurrent ? '600' : '400'};
-            border-left: ${isCurrent ? `3px solid ${ThemeColors.PRIMARY}` : '3px solid transparent'};
-        `;
-        argDiv.textContent = arg;
-        section.appendChild(argDiv);
-    });
-
-    return section;
-};
-
-export const createDocumentationSection = (documentation: FnSignatureDocumentation): HTMLDivElement => {
-    const section = document.createElement("div");
-    section.style.cssText = `
-        padding: 8px 12px;
-        background: ${ThemeColors.SURFACE};
-    `;
-
-    section.appendChild(createSectionLabel("Documentation"));
-
-    const docContent = document.createElement("div");
-    docContent.style.cssText = `
-        color: ${ThemeColors.ON_SURFACE};
-        line-height: 1.5;
-        font-size: 12px;
-    `;
-
-    if (documentation.fn) {
-        const fnDoc = document.createElement("div");
-        fnDoc.style.cssText = `margin-bottom: 8px;`;
-        const text = extractTextContent(documentation.fn);
-        if (text) {
-            parseMarkdownToDOM(text, fnDoc, ThemeColors.SURFACE_CONTAINER);
-        } else {
-            fnDoc.textContent = 'Function documentation available';
-        }
-        docContent.appendChild(fnDoc);
-    }
-
-    if (documentation.args) {
-        const argsDoc = document.createElement("div");
-        argsDoc.style.cssText = `
-            padding: 8px;
-            background: ${ThemeColors.SURFACE_CONTAINER};
-            border-radius: 3px;
-            border-left: 3px solid ${ThemeColors.OUTLINE_VARIANT};
-        `;
-
-        argsDoc.appendChild(createSectionLabel("Arguments"));
-
-        const argsDocText = document.createElement("div");
-        argsDocText.style.cssText = `
-            color: ${ThemeColors.ON_SURFACE};
-            font-size: 12px;
-        `;
-
-        const text = extractTextContent(documentation.args);
-        if (text) {
-            parseMarkdownToDOM(text, argsDocText, ThemeColors.SURFACE);
-        } else {
-            argsDocText.textContent = 'Arguments documentation available';
-        }
-
-        argsDoc.appendChild(argsDocText);
-        docContent.appendChild(argsDoc);
-    }
-
-    section.appendChild(docContent);
-    return section;
-};
-
-export const createTooltipContainer = (): HTMLElement => {
-    const dom = document.createElement("div");
-    dom.style.cssText = `
-        background: ${ThemeColors.SURFACE_BRIGHT};
-        border: 1px solid ${ThemeColors.OUTLINE};
-        border-radius: 4px;
-        padding: 0;
-        max-width: 500px;
-        max-height: 200px;
-        font-family: var(--vscode-font-family);
-        font-size: 13px;
-        box-shadow: 0 2px 8px ${ThemeColors.SURFACE_CONTAINER};
-        overflow-y: auto;
-        overflow-x: hidden;
-    `;
-    return dom;
-};
-
-export const createTooltipPositioningHandlers = (view: EditorView) => {
-    let adjustmentObserver: MutationObserver | null = null;
-
-    const adjustPosition = () => {
-        const tooltipElements = view.dom.querySelectorAll('.cm-tooltip');
-        if (tooltipElements.length === 0) return;
-
-        const tooltip = tooltipElements[tooltipElements.length - 1] as HTMLElement;
-        const editorRect = view.dom.getBoundingClientRect();
-        const tooltipRect = tooltip.getBoundingClientRect();
-
-        const rightOverflow = (tooltipRect.left + tooltipRect.width) - (editorRect.left + editorRect.width);
-
-        if (rightOverflow > 0) {
-            const currentLeft = parseFloat(tooltip.style.left) || 0;
-            const newLeft = currentLeft - rightOverflow - 10;
-            tooltip.style.left = `${Math.max(0, newLeft)}px`;
-        }
-    };
-
-    const mount = () => {
-        requestAnimationFrame(() => {
-            adjustPosition();
-
-            const tooltipElements = view.dom.querySelectorAll('.cm-tooltip');
-            if (tooltipElements.length > 0) {
-                const tooltip = tooltipElements[tooltipElements.length - 1] as HTMLElement;
-                adjustmentObserver = new MutationObserver(adjustPosition);
-                adjustmentObserver.observe(tooltip, {
-                    attributes: true,
-                    attributeFilter: ['style']
-                });
-            }
-        });
-    };
-
-    const destroy = () => {
-        if (adjustmentObserver) {
-            adjustmentObserver.disconnect();
-        }
-    };
-
-    return { mount, destroy };
-};
-
 export const isSelectionOnToken = (from: number, to: number, view: EditorView): ParsedToken | undefined => {
     if (!view) return undefined;
     const { tokens, compounds } = view.state.field(tokenField);
@@ -1241,4 +1110,56 @@ export const isSelectionOnToken = (from: number, to: number, view: EditorView): 
         token => token.start === from && token.end === to
     );
     return matchingToken;
+};
+// Dropping inside a word lands at its end; on a call's name or an empty "()", inside the parentheses.
+export const callArgumentPos = (doc: string, at: number): number => {
+    const pos = /\w/.test(doc[at - 1] ?? "") ? at + /^[\w.:]*/.exec(doc.slice(at))[0].length : at;
+    const callHead = /^[\w:]*\(/.exec(doc.slice(pos));
+    // A "(" with no name right before it groups an expression; it is not a call.
+    if (callHead && /[\w:]/.test(doc[pos + callHead[0].length - 2] ?? "")) {
+        return pos + callHead[0].length;
+    }
+    return doc.slice(pos - 2, pos) === "()" ? pos - 1 : pos;
+};
+
+const ENDS_OPERAND = /[\w)\]"'`=<>&|+\-*/%]$/;
+const STARTS_OPERAND = /^[\w("'`]/;
+const CALL_OPEN = /[\w:]\($/;
+
+// `before` holds the two characters before the value, so a call's "(" can be told from a grouping one.
+export const operandPadding = (before: string, after: string): [string, string] => [
+    ENDS_OPERAND.test(before) ? " " : "",
+    CALL_OPEN.test(before) && after && after !== ")" ? ", " : STARTS_OPERAND.test(after) ? " " : "",
+];
+
+export const neighbourPadding = (state: EditorState, from: number, to: number): [string, string] =>
+    operandPadding(state.sliceDoc(from - 2, from), state.sliceDoc(to, to + 1));
+
+const insertAtDropPos = (view: EditorView, event: MouseEvent, text: string) => {
+    const { state } = view;
+    const pos = callArgumentPos(state.doc.toString(), view.posAtCoords({ x: event.clientX, y: event.clientY }, false));
+    const [before, after] = neighbourPadding(state, pos, pos);
+    return { pos, insert: before + text + after };
+};
+
+export const moveDraggedChip = (view: EditorView, event: DragEvent): boolean => {
+    // A chip from another field is copied by the editor's own drop; its offsets belong to that field.
+    if (!draggedChip || draggedChip.view !== view) {
+        return false;
+    }
+    const { from, to } = draggedChip;
+    draggedChip = undefined;
+    event.preventDefault();
+    const { pos, insert } = insertAtDropPos(view, event, view.state.sliceDoc(from, to));
+    if (pos >= from && pos <= to) {
+        return true;
+    }
+    const { tokens } = view.state.field(tokenField);
+    view.dispatch({
+        effects: tokens.filter(token => token.start >= from && token.end <= to).map(token => removeChipEffect.of(token.id)),
+        changes: [{ from, to }, { from: pos, insert }],
+        userEvent: "move.drop"
+    });
+    view.focus();
+    return true;
 };

@@ -85,6 +85,9 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         ...jest.requireActual("../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
         Context: React.createContext(null),
         FieldProvider: ({ children }: any) => <>{children}</>,
+        // The Copilot assist around the code view's editor, which these tests leave closed.
+        FieldAssistContext: React.createContext(null),
+        DialogFieldAssist: ({ children }: any) => <>{children}</>,
         // The code view's editor, as a text box the test types code into.
         ChipExpressionEditorComponent: ({ value, onChange }: any) => (
             <textarea data-testid="code-editor" value={value ?? ""} onChange={(event) => onChange(event.target.value, 0)} />
@@ -569,7 +572,8 @@ describe.each([
             await act(async () => { releaseFirst!(); });
             await flush();
             expect((byTestId("code-editor") as HTMLTextAreaElement).value).toContain("https://code");
-            expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("https://code"), true);
+            // A user edit, with no imports to bring in.
+            expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("https://code"), true, true, undefined);
         } finally {
             rpcClient.getBIDiagramRpcClient = original;
         }

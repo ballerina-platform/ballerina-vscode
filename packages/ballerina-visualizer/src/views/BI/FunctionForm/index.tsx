@@ -16,42 +16,76 @@
  * under the License.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { FunctionNode, LineRange, NodeKind, NodeMetadata, NodeProperties, NodePropertyKey, DIRECTORY_MAP, EVENT_TYPE, getPrimaryInputType, isTemplateType, RecordTypeField } from "@wso2/ballerina-core";
-import { Button, Codicon, Icon, ThemeColors, Typography, View, ViewContent } from "@wso2/ui-toolkit";
+import { BrowserViewContent } from "../DataBrowser";
+import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { useCloudName } from "../../../providers/platform-ext-ctx-provider";
 import { FormField, FormImports, FormValues, Parameter } from "@wso2/ballerina-side-panel";
 import ArtifactForm from "../Forms/ArtifactForm";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { FormHeader } from "../../../components/FormHeader";
 import { DownloadIcon } from "../../../components/DownloadIcon";
 import { convertConfig, getImportsForProperty, orderFormFields, DURABLE_AGENT_FORM_ORDER } from "../../../utils/bi";
 import { BodyText, LoadingContainer, TopBar } from "../../styles";
 import { LoadingRing } from "../../../components/Loader";
-
-// Default (auto-numbered) name offered by the Durable Agentic Workflow creation form.
-const DURABLE_AGENT_DEFAULT_NAME = "durableAgenticWorkflow";
+import { useCreateNode } from "../../../components/ConnectionSelector/useCreateNode";
 
 // How long the plain loader is shown before switching to the "package is being pulled" status.
 // A cached package responds well within this, so the message only appears on an actual pull.
 // Matches ServiceCreationView / useServiceInitModel.
 const PACKAGE_PULL_MESSAGE_DELAY = 3000;
 
-const FormContainer = styled.div`
+const FormContainer = styled.div<{ $fullWidth?: boolean }>`
     display: flex;
     flex-direction: column;
-    max-width: 600px;
+    max-width: ${(props: { $fullWidth?: boolean }) => props.$fullWidth ? "none" : "600px"};
     gap: 20px;
+    ${(props: { $fullWidth?: boolean }) => props.$fullWidth && "flex: 1; min-height: 0;"}
 `;
 
-const Container = styled.div`
+const Container = styled.div<{ $fill?: boolean }>`
     display: "flex";
     flex-direction: "column";
     gap: 10;
+    ${(props: { $fill?: boolean }) =>
+        props.$fill &&
+        `
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+    `}
 `;
+
+interface FunctionFormShellProps {
+    embedded?: boolean;
+    isPopup?: boolean;
+    projectPath: string;
+    title: string;
+    subtitle: string;
+    children: ReactNode;
+}
+
+function FunctionFormShell({ embedded, isPopup, projectPath, title, subtitle, children }: FunctionFormShellProps) {
+    if (embedded) {
+        return <>{children}</>;
+    }
+    return (
+        <AssistView>
+            {!isPopup &&
+                <>
+                    <TopNavigationBar projectPath={projectPath} />
+                    <TitleBar title={title} subtitle={subtitle} />
+                </>
+            }
+            <BrowserViewContent padding>{children}</BrowserViewContent>
+        </AssistView>
+    );
+}
 
 const StatusCard = styled.div`
     padding: 16px;
@@ -74,12 +108,13 @@ interface FunctionFormProps {
     isActivity?: boolean;
     isAutomation?: boolean;
     isPopup?: boolean;
+    embedded?: boolean;
 }
 
 export function FunctionForm(props: FunctionFormProps) {
     const { rpcClient } = useRpcContext();
     const cloud = useCloudName();
-    const { projectPath, functionName, filePath, isDataMapper, isNpFunction, isWorkflow, isDurableAgent, isActivity, isAutomation, isPopup } = props;
+    const { projectPath, functionName, filePath, isDataMapper, isNpFunction, isWorkflow, isDurableAgent, isActivity, isAutomation, isPopup, embedded } = props;
 
     const [functionFields, setFunctionFields] = useState<FormField[]>([]);
     const [functionNode, setFunctionNode] = useState<FunctionNode>(undefined);
@@ -95,6 +130,7 @@ export function FunctionForm(props: FunctionFormProps) {
 
     const fileName = filePath.split(/[\\/]/).pop();
     const formType = useRef("Function");
+    const handleCreateNode = useCreateNode(filePath, targetLineRange);
     const isMountedRef = useRef(true);
     // Identifies the latest template load. If the effect re-fires while a request is in flight,
     // only the newest attempt may write state — otherwise a slow failure can raise the error card
@@ -320,21 +356,6 @@ export function FunctionForm(props: FunctionFormProps) {
                 }
             }
 
-            // Durable Agentic Workflow creation: prefill the name with a workspace-unique
-            // default (durableAgenticWorkflow, durableAgenticWorkflow2, ...).
-            if (isDurableAgent && flowNode.properties?.functionName) {
-                try {
-                    const taken = new Set((await rpcClient.getBIDiagramRpcClient().getFunctionNames()).mentions);
-                    let defaultName = DURABLE_AGENT_DEFAULT_NAME;
-                    for (let suffix = 2; taken.has(defaultName); suffix++) {
-                        defaultName = `${DURABLE_AGENT_DEFAULT_NAME}${suffix}`;
-                    }
-                    flowNode.properties.functionName.value = defaultName;
-                } catch (error) {
-                    console.error("Failed to compute a default durable agentic workflow name:", error);
-                }
-            }
-
             if (!isCurrentLoad(seq)) {
                 return;
             }
@@ -482,7 +503,7 @@ export function FunctionForm(props: FunctionFormProps) {
         return undefined;
     };
 
-    const onSubmit = async (data: FormValues, formImports?: FormImports) => {
+    const onSubmit = async (data: FormValues, formImports?: FormImports): Promise<boolean> => {
         console.log("Function Form Data: ", data);
         const functionNodeCopy = { ...functionNode };
 
@@ -492,7 +513,7 @@ export function FunctionForm(props: FunctionFormProps) {
             const codedata = await getCurrentCodedata(functionNodeCopy.codedata, data);
             if (!codedata) {
                 showErrorNotification();
-                return;
+                return false;
             }
             functionNodeCopy.codedata = codedata;
         }
@@ -618,17 +639,18 @@ export function FunctionForm(props: FunctionFormProps) {
                 }
                 if (isPopup) {
                     handleClosePopup(functionNodeCopy.properties.functionName.value as string);
-                    return;
+                    return true;
                 }
                 rpcClient.getVisualizerRpcClient().openView({ type: EVENT_TYPE.OPEN_VIEW, location: { documentUri: newArtifact.path, position: newArtifact.position } });
-                return;
+                return true;
             }
             const updatedArtifact = sourceCode.artifacts.find(res => !res.isNew && (res.name === functionName || res.context === functionName || res.name === data?.functionName));
             if (updatedArtifact) {
                 rpcClient.getVisualizerRpcClient().openView({ type: EVENT_TYPE.OPEN_VIEW, location: { documentUri: updatedArtifact.path, position: updatedArtifact.position } });
-                return;
+                return true;
             }
         }
+        return false;
     };
 
     // Workspace-unique name guard for new durable agentic workflows: surface a field
@@ -678,17 +700,17 @@ export function FunctionForm(props: FunctionFormProps) {
             }
         }
 
+        let navigated = false;
         try {
-            await onSubmit(data, formImports);
+            navigated = await onSubmit(data, formImports);
         } catch (error) {
             console.error("Error submitting form: ", error);
             showErrorNotification();
         } finally {
-            // A create replaces the form with a full-screen loader, so leaving `saving` set
-            // strands the user on "Creating the ..." — both when onSubmit throws and when it
-            // returns without matching an artifact to navigate to. On success the view has
-            // already been swapped out, so resetting here is a no-op.
-            setSaving(false);
+            // openView is not awaited, so resetting after a create remounts the form and reopens its LS documents.
+            if (!navigated || functionName) {
+                setSaving(false);
+            }
         }
     };
 
@@ -726,7 +748,7 @@ export function FunctionForm(props: FunctionFormProps) {
                 location: {
                     view: null,
                     recentIdentifier: functionName,
-                    artifactType: isDurableAgent ? DIRECTORY_MAP.DURABLE_AGENT : isWorkflow ? DIRECTORY_MAP.WORKFLOW : isActivity ? DIRECTORY_MAP.ACTIVITY : DIRECTORY_MAP.FUNCTION
+                    artifactType: isDurableAgent ? DIRECTORY_MAP.AGENT : isWorkflow ? DIRECTORY_MAP.WORKFLOW : isActivity ? DIRECTORY_MAP.ACTIVITY : DIRECTORY_MAP.FUNCTION
                 },
                 isPopup: true
             });
@@ -754,101 +776,99 @@ export function FunctionForm(props: FunctionFormProps) {
     });
 
     return (
-        <View>
-            {!isPopup &&
-                <>
-                    <TopNavigationBar projectPath={projectPath} />
-                    <TitleBar
-                        title={formType.current}
-                        subtitle={titleSubtitle}
-                    />
-                </>
-            }
-            <ViewContent padding>
-                <Container>
-                    {isPopup && (
-                        <>
-                            <TopBar>
-                                <Typography variant="h2">Create New {formType.current}</Typography>
-                                <Button appearance="icon" onClick={() => handleClosePopup()}>
-                                    <Codicon name="close" />
-                                </Button>
-                            </TopBar>
-                            <BodyText>
-                                {isDurableAgent
-                                    ? "Create a new durable workflow driven by an agentic model."
-                                    : (isWorkflow
-                                    ? "Create a new workflow process with a configurable input type."
-                                    : "Create a new function to define reusable logic.")}
-                            </BodyText>
-                        </>
-                    )}
-                    <FormHeader
-                        title={`${functionName ? 'Edit' : 'Create New'} ${formType.current}`}
-                        // Built here, not kept in state: the cloud's name may arrive after the form has loaded.
-                        subtitle={isAutomation || functionName === "main" ? `Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}` : formSubtitle}
-                    />
-                    {(isLoading || (saving && !functionName)) && (
-                        <LoadingContainer>
-                            {isPullingPackage ? (
-                                <StatusCard>
-                                    <DownloadIcon color={ThemeColors.ON_SURFACE} />
-                                    <Typography variant="body2">
-                                        {saving
-                                            ? "Please wait while the workflow's dependencies are being pulled. This may take a few moments."
-                                            : "Please wait while the workflow package is being pulled..."}
-                                    </Typography>
-                                </StatusCard>
-                            ) : (
-                                <LoadingRing message={saving ? `Creating the ${formType.current.toLowerCase()}...` : undefined} />
-                            )}
-                        </LoadingContainer>
-                    )}
-                    {loadError && !isLoading && (
-                        <LoadingContainer>
+        <FunctionFormShell
+            embedded={embedded}
+            isPopup={isPopup}
+            projectPath={projectPath}
+            title={formType.current}
+            subtitle={titleSubtitle}
+        >
+            <Container $fill={embedded}>
+                {isPopup && (
+                    <>
+                        <TopBar>
+                            <Typography variant="h2">Create New {formType.current}</Typography>
+                            <Button appearance="icon" onClick={() => handleClosePopup()}>
+                                <Codicon name="close" />
+                            </Button>
+                        </TopBar>
+                        <BodyText>
+                            {isDurableAgent
+                                ? "Create a new durable workflow driven by an agentic model."
+                                : (isWorkflow
+                                ? "Create a new workflow process with a configurable input type."
+                                : "Create a new function to define reusable logic.")}
+                        </BodyText>
+                    </>
+                )}
+                <FormHeader
+                    title={embedded ? undefined : `${functionName ? 'Edit' : 'Create New'} ${formType.current}`}
+                    // Built here, not kept in state: the cloud's name may arrive after the form has loaded.
+                    subtitle={isAutomation || functionName === "main" ? `Periodic invocation should be scheduled in an external system such as cronjob, k8s, or ${cloud}` : formSubtitle}
+                />
+                {(isLoading || (saving && !functionName)) && (
+                    <LoadingContainer>
+                        {isPullingPackage ? (
                             <StatusCard>
-                                <Icon
-                                    name="bi-error"
-                                    sx={{ color: ThemeColors.ERROR, fontSize: "18px", width: "18px", height: "18px" }}
-                                />
-                                {/* Both loaders share this card, and only the create path resolves a node
-                                    template, so the message names neither the template nor the package. */}
+                                <DownloadIcon color={ThemeColors.ON_SURFACE} />
                                 <Typography variant="body2">
-                                    {`Failed to load the ${formType.current.toLowerCase()}. Please try again.`}
+                                    {saving
+                                        ? "Please wait while the workflow's dependencies are being pulled. This may take a few moments."
+                                        : "Please wait while the workflow package is being pulled..."}
                                 </Typography>
-                                <Button appearance="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
-                                    Retry
-                                </Button>
                             </StatusCard>
-                        </LoadingContainer>
-                    )}
-                    {/* While a new artifact is being created the form is replaced by the loader:
-                        the source is already written, so keeping the form mounted lets the name
-                        field re-validate against the freshly created function and flash a
-                        misleading "name already used" error. */}
-                    <FormContainer>
-                        {filePath && targetLineRange && functionFields.length > 0 && !(saving && !functionName) &&
-                            <ArtifactForm
-                                fileName={filePath}
-                                nestedForm={true}
-                                targetLineRange={targetLineRange}
-                                fields={functionFields}
-                                recordTypeFields={recordTypeFields}
-                                isSaving={saving}
-                                onSubmit={handleFormSubmit}
-                                submitText={saving
-                                    ? (functionName ? "Saving..." : "Creating...")
-                                    : (functionName
-                                        ? "Save"
-                                        : (isDurableAgent ? "Create Agent" : "Create"))}
-                                selectedNode={functionNode?.codedata?.node}
-                                preserveFieldOrder={true}
-                                checkTypeDiagnostics={true}
+                        ) : (
+                            <LoadingRing message={saving ? `Creating the ${formType.current.toLowerCase()}...` : undefined} />
+                        )}
+                    </LoadingContainer>
+                )}
+                {loadError && !isLoading && (
+                    <LoadingContainer>
+                        <StatusCard>
+                            <Icon
+                                name="bi-error"
+                                sx={{ color: ThemeColors.ERROR, fontSize: "18px", width: "18px", height: "18px" }}
                             />
-                        }
-                    </FormContainer>
-                </Container>
-            </ViewContent>
-        </View>
+                            {/* Both loaders share this card, and only the create path resolves a node
+                                template, so the message names neither the template nor the package. */}
+                            <Typography variant="body2">
+                                {`Failed to load the ${formType.current.toLowerCase()}. Please try again.`}
+                            </Typography>
+                            <Button appearance="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                                Retry
+                            </Button>
+                        </StatusCard>
+                    </LoadingContainer>
+                )}
+                {/* While a new artifact is being created the form is replaced by the loader:
+                    the source is already written, so keeping the form mounted lets the name
+                    field re-validate against the freshly created function and flash a
+                    misleading "name already used" error. */}
+                <FormContainer $fullWidth={embedded}>
+                    {filePath && targetLineRange && functionFields.length > 0 && !(saving && !functionName) &&
+                        <ArtifactForm
+                            fileName={filePath}
+                            nestedForm={!embedded}
+                            footerActionButton={embedded}
+                            targetLineRange={targetLineRange}
+                            fields={functionFields}
+                            recordTypeFields={recordTypeFields}
+                            isSaving={saving}
+                            onSubmit={handleFormSubmit}
+                            submitText={saving
+                                ? (functionName ? "Saving..." : "Creating...")
+                                : (functionName
+                                    ? "Save"
+                                    : (isDurableAgent ? "Create Agent" : "Create"))}
+                            selectedNode={functionNode?.codedata?.node}
+                            preserveFieldOrder={true}
+                            checkTypeDiagnostics={true}
+                            onCreateNode={handleCreateNode}
+                            assistSubject={functionName ? { name: `the ${functionName} function`, range: functionNode?.codedata?.lineRange } : undefined}
+                        />
+                    }
+                </FormContainer>
+            </Container>
+        </FunctionFormShell>
     );
 }

@@ -51,10 +51,7 @@ export function FunctionReturn(props: FunctionReturnProps) {
                         errorMsg={""}
                         label="Return Type"
                         size={70}
-                        onChange={(e) => {
-                            const trimmedInput = e.target.value.trim();
-                            handleNameChange(trimmedInput);
-                        }}
+                        onChange={(e) => handleNameChange(e.target.value)}
                         placeholder={getPrimaryInputType(returnType.types)?.ballerinaType}
                         value={returnType.value}
                     />

@@ -16,9 +16,9 @@
  * under the License.
  */
 
-import React, { forwardRef, useCallback, useMemo, useEffect, useState, useRef } from "react";
+import React, { forwardRef, useCallback, useMemo, useEffect, useImperativeHandle, useState, useRef } from "react";
 import isEqual from "lodash/isEqual";
-import { useForm } from "react-hook-form";
+import { FieldErrors, useForm } from "react-hook-form";
 import {
     Banner,
     Button,
@@ -35,10 +35,10 @@ import {
 import styled from "@emotion/styled";
 import { indentedFieldStyles } from "./styles";
 
-import { ExpressionFormField, FieldDerivation, FieldFooterRenderer, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues } from "./types";
+import { ExpressionFormField, FieldDerivation, FieldFooterRenderer, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues, InjectedComponent } from "./types";
 import { FieldFactory } from "../editors/FieldFactory";
 import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
-import { getValueForDropdown, isDropdownField } from "../editors/utils";
+import { assistProperty, getValueForDropdown, isDropdownField } from "../editors/utils";
 import {
     Diagnostic,
     CodeData,
@@ -63,7 +63,7 @@ import {
     AvailableNode,
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { FormContext, Provider, FormFieldLoadingProvider, useFormContext, useFormFieldLoadingContext } from "../../context";
+import { FormContext, Provider, FormFieldLoadingProvider, useFormContext, useFormFieldLoadingContext, useReportUnsavedChanges } from "../../context";
 import {
     formatJSONLikeString,
     updateFormFieldWithImports,
@@ -84,13 +84,51 @@ import { createDiagnosticsRevisions } from "./diagnosticsRevisions";
 import FormDescription from "./FormDescription";
 import MarkdownDescription from "./MarkdownDescription";
 import TypeHelperText from "./TypeHelperText";
+import { CHIP_EXPRESSION_EDITOR_HEIGHT, FIELD_INPUT_GAP, FORM_FIELD_GAP } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/constants";
+import { FieldsFormAssist } from "../editors/FieldAssist/FormAssist";
+import { SectionChanges, useCopilotChanged } from "../editors/FieldAssist/AssistMark";
+import { keysWithin } from "../editors/FieldAssist/formFields";
+import { AssistFieldTree, AssistHostProvider, FormErrorReport, FormErrors, useAssistHost } from "../editors/FieldAssist/AssistHost";
+
+// Sizes toolkit inputs like expression fields; every form container applies it.
+export const FORM_INPUT_STYLES = `
+    /* Toolkit inputs read this token; match the expression field height. */
+    --input-height: ${CHIP_EXPRESSION_EDITOR_HEIGHT};
+    /* Inline-block leaves a line gap under inputs, so side ribbons and buttons could not line up with them. */
+    & vscode-text-field,
+    & vscode-text-area,
+    & vscode-text-area::part(control) {
+        display: block;
+    }
+    /* An empty slotted label still takes room above the control. */
+    & vscode-text-area:has(label:empty)::part(label) {
+        display: none;
+    }
+    & vscode-text-area::part(control) {
+        min-height: calc(var(--input-height) * 1px);
+        padding-block: calc((var(--input-height) * 1px - 2px - 1lh) / 2);
+    }
+    /* Every input sits FIELD_INPUT_GAP under its label or description, as the expression fields do. */
+    & vscode-text-field > div:not([slot]):last-of-type {
+        margin-bottom: ${FIELD_INPUT_GAP};
+    }
+    /* The toolkit dropdown already keeps 4px under its label and 6px under its description. */
+    & .dropdown-container > div + vscode-dropdown {
+        margin-top: calc(${FIELD_INPUT_GAP} - 4px);
+    }
+    & .dropdown-container > div + div + vscode-dropdown {
+        margin-top: calc(${FIELD_INPUT_GAP} - 6px);
+    }
+`;
 
 namespace S {
     export const Container = styled(SidePanelBody) <{ nestedForm?: boolean; compact?: boolean; footerActionButton?: boolean }>`
+        outline: none;
+        ${FORM_INPUT_STYLES}
         display: flex;
         flex-direction: column;
-        gap: ${({ compact }) => (compact ? "8px" : "20px")};
-        padding: ${({ nestedForm }) => (nestedForm ? "16px 5px" : "16px")};
+        gap: ${({ compact }) => (compact ? "8px" : FORM_FIELD_GAP)};
+        padding: ${({ nestedForm }) => (nestedForm ? "16px 4px" : "16px")};
         height: ${({ nestedForm, footerActionButton }) => {
             if (nestedForm) return "unset";
             if (footerActionButton) return "100%";
@@ -100,7 +138,8 @@ namespace S {
         min-height: ${({ footerActionButton }) => footerActionButton ? "0" : "auto"};
         overflow: ${({ nestedForm, footerActionButton }) => {
             if (nestedForm) return "visible";
-            if (footerActionButton) return "hidden";
+            // Clips only vertically, so the scrolling content's bar can sit in the padding beside the form.
+            if (footerActionButton) return "visible clip";
             return "auto";
         }};
         position: ${({ footerActionButton }) => footerActionButton ? "relative" : "static"};
@@ -109,13 +148,22 @@ namespace S {
         }
     `;
 
+    // Webview scrollbars overlay the content; this moves the bar into the padding beside the form, clear of the fields.
     export const ScrollableContent = styled.div<{}>`
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
+        margin-right: -14px;
+        padding-right: 14px;
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: ${FORM_FIELD_GAP};
+    `;
+
+    export const SectionTitle = styled.span`
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
     `;
 
     export const Row = styled.div<{}>`
@@ -124,6 +172,10 @@ namespace S {
         justify-content: space-between;
         align-items: center;
         width: 100%;
+        /* A field's type shows only while the field has focus. */
+        &:not(:focus-within) .field-type-chip {
+            opacity: 0;
+        }
     `;
 
     // A field rendered indented under the field above it, so the two read as grouped (e.g. a
@@ -132,17 +184,18 @@ namespace S {
         ${indentedFieldStyles}
     `;
 
+    // The form's gap already puts 24px above a bordered section; its line then sits 16px above the first field.
     export const CategoryRow = styled.div<{ bottomBorder?: boolean; topBorder?: boolean }>`
         display: flex;
         flex-direction: column;
         justify-content: flex-start;
         align-items: flex-start;
-        gap: 20px;
+        gap: ${FORM_FIELD_GAP};
         width: 100%;
-        margin-top: 8px;
-        padding-bottom: ${({ bottomBorder }) => (bottomBorder ? "14px" : "0")};
+        margin-top: ${({ topBorder }) => (topBorder ? "0" : "8px")};
+        padding-bottom: ${({ bottomBorder }) => (bottomBorder ? "16px" : "0")};
         border-bottom: ${({ bottomBorder }) => (bottomBorder ? `1px solid ${ThemeColors.OUTLINE_VARIANT}` : "none")};
-        padding-top: ${({ topBorder }) => (topBorder ? "14px" : "0")};
+        padding-top: ${({ topBorder }) => (topBorder ? "16px" : "0")};
         border-top: ${({ topBorder }) => (topBorder ? `1px solid ${ThemeColors.OUTLINE_VARIANT}` : "none")};
     `;
 
@@ -219,7 +272,7 @@ namespace S {
     export const GroupBody = styled.div`
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: ${FORM_FIELD_GAP};
         padding: 16px 14px;
         border-top: 1px solid ${ThemeColors.OUTLINE_VARIANT};
         margin-top: -1px;
@@ -250,6 +303,7 @@ namespace S {
         display: flex;
         justify-content: center;
         align-items: center;
+        gap: 8px;
         z-index: 10;
         width: 100%;
         padding: 16px 0 0;
@@ -452,13 +506,10 @@ export interface FormProps {
     handleSelectedTypeChange?: (type: string | CompletionItem) => void;
     scopeFieldAddon?: React.ReactNode;
     onChange?: (fieldKey: string, value: any, allValues: FormValues, isFieldDirty?: boolean) => void;
-    injectedComponents?: {
-        component: React.ReactNode;
-        index: number;
-        advanced?: boolean;
-    }[];
+    injectedComponents?: InjectedComponent[];
     hideSaveButton?: boolean; // Option to hide the save button
     footerActionButton?: boolean; // Render save button as footer action button
+    footerCancelButton?: boolean; // Pair the footer action button with a secondary onCancelForm button
     onValidityChange?: (isValid: boolean) => void; // Callback for form validity status
     // Optional extra primary action rendered next to the save button (e.g. a "Next" that submits the
     // form but continues to a following step). Validated through the same path as save.
@@ -487,7 +538,26 @@ const toDiagnosticList = (fieldDiagnostics: FormField["diagnostics"]): FormDiagn
     return Array.isArray(raw) ? raw : (raw?.diagnostics ?? []);
 };
 
-export const Form = forwardRef((props: FormProps, _ref) => {
+// A refresh while editing must not make an edited value its own default, or the form stops counting as dirty.
+const keepOpenedDefaults = (defaults: FormValues, opened: FormValues | undefined, dirtyFields: Record<string, unknown>) => {
+    const base = opened ?? {};
+    Object.keys(dirtyFields)
+        .filter((key) => key in base)
+        .forEach((key) => { defaults[key] = base[key]; });
+};
+
+const shownDiagnostics = (diagnostics: Diagnostic[]) =>
+    diagnostics.filter((d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'");
+
+/** What a parent can do to a mounted form through its ref. */
+export interface FormHandle {
+    /** Sets a field the way an edit would, so watchers and derived fields follow it. */
+    setFieldValue: (key: string, value: unknown) => void;
+    /** Checks fields again against their current rules, so an error from rules that have since changed is cleared. */
+    revalidate: (keys: string[]) => void;
+}
+
+const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     const {
         infoLabel,
         hideInfoBanner = false,
@@ -531,6 +601,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         injectedComponents,
         hideSaveButton = false,
         footerActionButton = false,
+        footerCancelButton = false,
         onValidityChange,
         secondarySubmitButton,
         changeOptionalFieldTitle = undefined,
@@ -557,13 +628,22 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         clearErrors,
         trigger,
         getFieldState,
+        resetField,
         formState: { isValidating, isValid: formStateIsValid, errors, dirtyFields, isDirty },
     } = useForm<FormValues>();
+
+    useImperativeHandle(ref, () => ({
+        setFieldValue: (key: string, value: unknown) => setValue(key, value, { shouldDirty: true }),
+        revalidate: (keys: string[]) => { void trigger(keys); },
+    }), [setValue, trigger]);
 
     // Owned here (not just rendered via DiagnosticsStoreProvider below) so the Save button can read
     // hasBlockingErrors()/isAnyValidating() directly: Form renders the provider as its own
     // descendant, so Form itself is never inside it and could not otherwise reach the context value.
     const diagnosticsStore = useDiagnosticsStoreState();
+
+    // The defaults of the last refresh; cleared on save so the next refresh starts clean.
+    const openedValuesRef = useRef<FormValues>();
 
     // The in-place renames applied while this form is open, so a rename lands where its identifier
     // is now rather than where it was read. A nested form (a parameter's editor) shares its
@@ -577,12 +657,15 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     const renameLog = props.renameLog ?? parentRenameLog ?? ownRenameLog.current;
     renameLog.trackFields(formFields);
 
+    // Per field, not `isDirty`: that compares the whole form, so a value an editor normalized on load counts too.
+    const hasEdits = Object.keys(dirtyFields).length > 0;
     useEffect(() => {
         if (!fileName || !rpcClient) {
             return;
         }
-        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty });
-    }, [isDirty, fileName, rpcClient]);
+        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty: hasEdits });
+    }, [hasEdits, fileName, rpcClient]);
+    useReportUnsavedChanges(hasEdits);
 
     // Failures the language server's save-time gate produced. They arrive after submit, so they are
     // pushed onto their fields here rather than through the per-keystroke validate rules.
@@ -615,7 +698,11 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             previous.length === 0 && unmapped.length === 0 ? previous : unmapped);
     }, [serverValidationErrors, setError]);
 
-    const [showAdvancedOptions, setShowAdvancedOptions] = useState(props.defaultExpandAdvanced ?? false);
+    // A form rebuilt after a Copilot change or revert in an advanced field keeps that section open.
+    const advancedFields = formFields.filter((field) => field.advanced);
+    const advancedKeys = [...keysWithin(advancedFields), ...(injectedComponents ?? []).filter((part) => part.advanced).flatMap((part) => part.assistKeys ?? [])];
+    const copilotChanged = useCopilotChanged(advancedKeys);
+    const [showAdvancedOptions, setShowAdvancedOptions] = useState(props.defaultExpandAdvanced ?? copilotChanged);
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const toggleGroup = (groupId: string) =>
         setExpandedGroups((prev) => {
@@ -674,9 +761,6 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     }
     const sawInitialLoadingRef = useRef(false);
     useEffect(() => {
-        if (!opensPrefilled) {
-            return;
-        }
         if (loadingFields.size > 0) {
             sawInitialLoadingRef.current = true;
         }
@@ -689,11 +773,9 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         }
         const timer = setTimeout(() => setInitialLoadSettled(true), 0);
         return () => clearTimeout(timer);
-    }, [loadingFields.size, initialLoadSettled, opensPrefilled]);
+    }, [loadingFields.size, initialLoadSettled]);
 
-    const isFormLoading = opensPrefilled
-        ? !initialLoadSettled && (loadingFields.size > 0 || expectsInitialLoadRef.current)
-        : loadingFields.size > 0;
+    const isFormLoading = !initialLoadSettled && (loadingFields.size > 0 || expectsInitialLoadRef.current);
 
     // Bubble loading state up to the parent form when this is a nested form
     useEffect(() => {
@@ -813,7 +895,10 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                     supersededKeys.has(item.key) ? previous?.find((p) => p.key === item.key) ?? item : item
                 )
             );
-            reset(defaultValues, { keepDirtyValues: true });
+            const opened = openedValuesRef.current;
+            keepOpenedDefaults(defaultValues, opened, dirtyFields);
+            openedValuesRef.current = defaultValues;
+            reset(defaultValues, { keepDirtyValues: true, keepDirty: opened !== undefined });
 
             if (changeOptionalFieldTitle) {
                 setOptionalFieldsTitle("Advanced Configurations");
@@ -823,6 +908,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
 
     const handleOnSave = (data: FormValues) => {
         console.log(">>> saved form fields", { data });
+        openedValuesRef.current = undefined;
         onSubmit && onSubmit(data, dirtyFields);
     };
 
@@ -1088,6 +1174,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         ? formFields.filter((field) => bottomFields.includes(field.key) && !field.hidden && !isGroupedField(field))
         : [];
     const hasParameters = hasRequiredParameters(formFields, selectedNode) || hasOptionalParameters(formFields);
+    // A Return has one field; its description and parameter banner only repeat it.
+    const isReturnNode = selectedNode === "RETURN";
 
     const canOpenInDataMapper = (selectedNode === "VARIABLE" &&
         expressionField &&
@@ -1100,6 +1188,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     // take the parent's: without a file the language server returns no tokens and no chips render.
     // Only the context inherits it; the props stay unset so the nested form never reports dirtiness.
     const parentContext = useFormContext();
+    const assistHost = useAssistHost();
+    const partOfParentForm = isPartOfParentForm(parentContext, assistHost);
     const editorTargetLineRange = targetLineRange ?? (nestedForm ? parentContext?.targetLineRange : undefined);
     const editorFileName = fileName ?? (nestedForm ? parentContext?.fileName : undefined);
 
@@ -1114,12 +1204,14 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             setError,
             clearErrors,
             trigger,
+            resetField,
             formState: { isValidating, errors },
         },
         expressionEditor: {
             ...expressionEditor,
             getExpressionEditorDiagnostics: handleGetExpressionDiagnostics,
         },
+        updateImports,
         clearFieldDiagnostics: handleClearFieldDiagnostics,
         droppedFieldDiagnostics,
         targetLineRange: editorTargetLineRange,
@@ -1128,72 +1220,57 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         nodeInfo: {
             kind: selectedNode,
         },
+        fields: formFields,
         onRequestCreateConnection,
         onCreateNode,
         renameLog,
         renderFieldFooter,
+        assistHost,
+        partOfParentForm,
+        assistPrefix: partOfParentForm ? parentContext?.nestedAssistPrefix : undefined,
     };
 
-    // Find the first editable identifier field
-    const firstEditableFieldIndex = formFields.findIndex(
-        (field) => field.editable !== false && getPrimaryInputType(field.types)?.fieldType === "IDENTIFIER"
+    const isEmptyValue = (value: unknown) => value === undefined || value === "";
+    const focusableFields = formFields.filter(
+        (field) => field.editable !== false && !field.advanced && !field.hidden && field.type !== "VIEW" && !isGroupedField(field)
     );
+    const firstIdentifierField = focusableFields.find(
+        (field) => getPrimaryInputType(field.types)?.fieldType === "IDENTIFIER"
+    );
+    // Only a value the form still needs takes the cursor, so a saved node opens without one.
+    const autoFocusField = firstIdentifierField && (!opensPrefilled || isEmptyValue(firstIdentifierField.value))
+        ? firstIdentifierField
+        : !opensPrefilled
+            ? focusableFields.find((field) => isEmptyValue(field.value) && !field.optional)
+            : undefined;
+    const containerRef = useFocusOnOpen(!!onSubmit && !hideSaveButton);
+    const saveTooltip = `${submitText || "Save"} (${SAVE_SHORTCUT_LABEL})`;
 
-    const firstEditableFieldValue = formFields[firstEditableFieldIndex]?.value;
-    const autoFocusFirstField =
-        firstEditableFieldIndex >= 0 &&
-        (!opensPrefilled || firstEditableFieldValue === undefined || firstEditableFieldValue === "");
+    // Errors follow the diagnostics after render; setting them while rendering updates the fields' controllers mid-render.
+    useEffect(() => {
+        diagnosticsInfo?.forEach(({ key, diagnostics }) => {
+            if (!key) {
+                return;
+            }
+            if (!Array.isArray(diagnostics) || diagnostics.length === 0) {
+                // Only the expression diagnostics' own errors; other validators (e.g. PathEditor) keep theirs.
+                if (errors[key]?.type === "expression_diagnostic") {
+                    clearErrors(key);
+                    // clearErrors does not refresh formState.isValid, so Save re-enables only after a revalidation.
+                    trigger(key);
+                }
+                return;
+            }
+            setError(key, { type: "expression_diagnostic", message: shownDiagnostics(diagnostics).map((d) => d.message).join("\n") });
+        });
+    }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
 
     const isValid = useMemo(() => {
-        let hasDiagnostics: boolean = false;
-
-        // Check diagnostics from diagnosticsInfo state
-        if (diagnosticsInfo) {
-            for (const diagnosticsInfoItem of diagnosticsInfo) {
-                const key = diagnosticsInfoItem.key;
-                if (!key) {
-                    continue;
-                }
-
-                let diagnostics: Diagnostic[] = Array.isArray(diagnosticsInfoItem.diagnostics) ? diagnosticsInfoItem.diagnostics : [];
-                if (diagnostics.length === 0) {
-                    // Only clear errors that were set by the expression diagnostics system,
-                    // not errors set by other validators (e.g., PathEditor)
-                    if (errors[key]?.type === "expression_diagnostic") {
-                        clearErrors(key);
-                        // clearErrors removes the entry but does not refresh formState.isValid;
-                        // trigger a revalidation so Save re-enables once diagnostics go clean.
-                        trigger(key);
-                    }
-                    continue;
-                } else {
-                    // Filter the BCE2066 diagnostics
-                    diagnostics = diagnostics.filter(
-                        (d) => d.code !== "BCE2066" || d.message !== "incompatible types: expected 'any', found 'error'"
-                    );
-
-                    const diagnosticsMessage = diagnostics.map((d) => d.message).join("\n");
-                    setError(key, { type: "expression_diagnostic", message: diagnosticsMessage });
-
-                    // If the severity is not ERROR, don't invalidate
-                    const hasErrorDiagnostics = diagnostics.some((d) => d.severity === 1);
-                    if (hasErrorDiagnostics) {
-                        hasDiagnostics = true;
-                    } else {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        // Check diagnostics directly from formFields
-        for (const field of formFields) {
-            if (field.diagnostics && field.diagnostics.length > 0 && droppedFieldDiagnostics[field.key] !== field.diagnostics) {
-                hasDiagnostics = true;
-            }
-        }
-
-        return !hasDiagnostics;
+        const diagnosticsBlock = diagnosticsInfo?.some(({ key, diagnostics }) =>
+            key && Array.isArray(diagnostics) && shownDiagnostics(diagnostics).some((d) => d.severity === 1));
+        const fieldsBlock = formFields.some((field) =>
+            !!field.diagnostics?.length && droppedFieldDiagnostics[field.key] !== field.diagnostics);
+        return !diagnosticsBlock && !fieldsBlock;
     }, [diagnosticsInfo, formFields, droppedFieldDiagnostics]);
 
     const prevValuesRef = useRef<FormValues>({});
@@ -1207,11 +1284,13 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     const hasBlockingLiveErrors = diagnosticsStore.hasBlockingErrors();
     const isLiveValidating = diagnosticsStore.isAnyValidating();
 
-    const hasFieldLiveError = (fieldKey: string): boolean => {
+    const liveErrorMessages = (fieldKey: string): string[] => {
         const fieldDiagnostics = diagnosticsStore.getField(fieldKey);
         return [...fieldDiagnostics.client, ...fieldDiagnostics.ls, ...fieldDiagnostics.compiler]
-            .some((diagnostic) => diagnostic.severity === "ERROR");
+            .filter((diagnostic) => diagnostic.severity === "ERROR").map((diagnostic) => diagnostic.message);
     };
+
+    const hasFieldLiveError = (fieldKey: string): boolean => liveErrorMessages(fieldKey).length > 0;
 
     const errorCount = Object.keys(errors).length;
     const formIsValid = isValid && formStateIsValid && !isValidating && errorCount === 0 && !hasIncompleteRequiredFields &&
@@ -1324,6 +1403,15 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         })();
     };
 
+    const handleSaveShortcut = (event: React.KeyboardEvent) => {
+        const canSave = onSubmit && !hideSaveButton && !disableSaveButton && !isSaving;
+        if (isSaveShortcut(event) && canSave) {
+            event.preventDefault();
+            event.stopPropagation();
+            handleOnSaveClick();
+        }
+    };
+
     const handleOnSaveClick = () => {
         setSavingButton('save');
 
@@ -1378,7 +1466,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     const formContent = (
         <>
             {actionButton && <S.ActionButtonContainer>{actionButton}</S.ActionButtonContainer>}
-            {infoLabel && !compact && (
+            {infoLabel && !compact && !isReturnNode && (
                 <S.MarkdownWrapper>
                     <S.MarkdownContainer ref={markdownRef} isExpanded={isMarkdownExpanded}>
                         <MarkdownDescription description={infoLabel} />
@@ -1400,9 +1488,10 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                     )}
                 </S.MarkdownWrapper>
             )}
-            {!preserveOrder && !compact && !hideInfoBanner && (
+            {!preserveOrder && !compact && !hideInfoBanner && !isReturnNode && (
                 <FormDescription formFields={formFields} selectedNode={selectedNode} />
             )}
+            <FormErrorReport errors={collectFormErrors(formFields, errors, liveErrorMessages, formDiagnostics)} />
             {formDiagnostics && formDiagnostics.length > 0 && (
                 <S.FormDiagnosticsContainer>
                     <ErrorBanner
@@ -1433,6 +1522,13 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                  * 1. preserveOrder = true: Render all fields in original order from formFields array
                  * 2. preserveOrder = false: Render name and type fields at the bottom, and rest at top
                  */}
+            {expressionEditor?.assistForm && !partOfParentForm && (
+                <AssistFieldTree fields={formFields} form={{ getValues, setValue }} toProperty={assistProperty} updateImports={updateImports} />
+            )}
+            {expressionEditor?.assistForm && (
+                <FieldsFormAssist run={expressionEditor.assistForm} abort={expressionEditor.abortExpressionAssist} onContinueInChat={expressionEditor.continueFormInChat} runAssistActions={expressionEditor.runAssistActions}
+                    savedValue={(path) => savedFieldValue(formFields, path)} />
+            )}
             <S.CategoryRow bottomBorder={false}>
                 {(() => {
                     const fieldsToRender = [...formFields]
@@ -1487,7 +1583,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                                     subPanelView={subPanelView}
                                     handleFormValidation={handleFormValidation}
                                     handleOnFieldFocus={handleOnFieldFocus}
-                                    autoFocus={autoFocusFirstField && firstEditableFieldIndex === formFields.indexOf(updatedField) && !hideSaveButton}
+                                    autoFocus={autoFocusField?.key === field.key && !hideSaveButton}
                                     recordTypeFields={recordTypeFields}
                                     onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
                                     setSubComponentEnabled={setIsSubComponentEnabled}
@@ -1527,7 +1623,10 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                 {hasAdvanceFields && <S.GroupDivider />}
                 {hasAdvanceFields && (
                     <S.Row>
-                        {optionalFieldsTitle}
+                        <S.SectionTitle>
+                            {optionalFieldsTitle}
+                            <SectionChanges keys={advancedKeys} onReveal={handleOnShowAdvancedOptions} />
+                        </S.SectionTitle>
                         <S.ButtonContainer>
                             {!showAdvancedOptions && (
                                 <LinkButton
@@ -1671,6 +1770,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                                 onClick={() => toggleGroup(group.id)}
                             >
                                 <S.GroupTitle>{group.label}</S.GroupTitle>
+                                <SectionChanges fields={groupFields}
+                                    onReveal={() => setExpandedGroups((prev) => ({ ...prev, [group.id]: true }))} />
                                 {showIssueIcon && (
                                     <S.GroupIssueIcon
                                         title="This section has a required or invalid field"
@@ -1719,34 +1820,25 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             {!preserveOrder && (variableField || typeField || targetTypeField || bottomFieldList.length > 0) && (
                 <S.CategoryRow topBorder={!compact && hasParameters}>
                     {variableField && (
-                        <FieldFactory
-                            field={variableField}
-                            handleOnFieldFocus={handleOnFieldFocus}
-                            recordTypeFields={recordTypeFields}
-                            onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
-                            onBlur={handleOnBlur}
-                            handleFormValidation={handleFormValidation}
-                        />
+                        <S.Row>
+                            <FieldFactory
+                                field={variableField}
+                                handleOnFieldFocus={handleOnFieldFocus}
+                                recordTypeFields={recordTypeFields}
+                                onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
+                                onBlur={handleOnBlur}
+                                handleFormValidation={handleFormValidation}
+                            />
+                        </S.Row>
                     )}
                     {typeField && !isInferredReturnType && (
-                        <FieldFactory
-                            field={typeField}
-                            openRecordEditor={
-                                openRecordEditor &&
-                                ((open: boolean, newType?: string | NodeProperties) => handleOpenRecordEditor(open, typeField, newType))
-                            }
-                            handleOnFieldFocus={handleOnFieldFocus}
-                            recordTypeFields={recordTypeFields}
-                            onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
-                            handleNewTypeSelected={handleNewTypeSelected}
-                            onBlur={handleOnBlur}
-                            handleFormValidation={handleFormValidation}
-                        />
-                    )}
-                    {targetTypeField && !targetTypeField.advanced && (
-                        <>
+                        <S.Row>
                             <FieldFactory
-                                field={targetTypeField}
+                                field={typeField}
+                                openRecordEditor={
+                                    openRecordEditor &&
+                                    ((open: boolean, newType?: string | NodeProperties) => handleOpenRecordEditor(open, typeField, newType))
+                                }
                                 handleOnFieldFocus={handleOnFieldFocus}
                                 recordTypeFields={recordTypeFields}
                                 onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
@@ -1754,6 +1846,21 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                                 onBlur={handleOnBlur}
                                 handleFormValidation={handleFormValidation}
                             />
+                        </S.Row>
+                    )}
+                    {targetTypeField && !targetTypeField.advanced && (
+                        <>
+                            <S.Row>
+                                <FieldFactory
+                                    field={targetTypeField}
+                                    handleOnFieldFocus={handleOnFieldFocus}
+                                    recordTypeFields={recordTypeFields}
+                                    onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
+                                    handleNewTypeSelected={handleNewTypeSelected}
+                                    onBlur={handleOnBlur}
+                                    handleFormValidation={handleFormValidation}
+                                />
+                            </S.Row>
                             {typeField && (
                                 <TypeHelperText
                                     targetTypeField={targetTypeField}
@@ -1765,15 +1872,16 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                     {bottomFieldList.map((field) => {
                         const updatedField = updateFormFieldWithImports(field, formImports);
                         return (
-                            <FieldFactory
-                                key={updatedField.key}
-                                field={updatedField}
-                                handleOnFieldFocus={handleOnFieldFocus}
-                                recordTypeFields={recordTypeFields}
-                                onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
-                                onBlur={handleOnBlur}
-                                handleFormValidation={handleFormValidation}
-                            />
+                            <S.Row key={updatedField.key}>
+                                <FieldFactory
+                                    field={updatedField}
+                                    handleOnFieldFocus={handleOnFieldFocus}
+                                    recordTypeFields={recordTypeFields}
+                                    onIdentifierEditingStateChange={handleIdentifierEditingStateChange}
+                                    onBlur={handleOnBlur}
+                                    handleFormValidation={handleFormValidation}
+                                />
+                            </S.Row>
                         );
                     })}
                 </S.CategoryRow>
@@ -1795,13 +1903,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                 unregisterLoading={unregisterLoading}
             >
                 <Provider {...contextValue}>
-                    <S.Container nestedForm={nestedForm} compact={compact} footerActionButton={footerActionButton} className="side-panel-body">
-                        {isFormLoading && (
-                            <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: "12px", flex: 1, minHeight: "300px" }}>
-                                <ProgressRing color={ThemeColors.PRIMARY} />
-                                <span style={{ fontSize: "12px", color: ThemeColors.ON_SURFACE_VARIANT }}>Loading form data...</span>
-                            </div>
-                        )}
+                    <S.Container ref={containerRef} tabIndex={-1} nestedForm={nestedForm} compact={compact} footerActionButton={footerActionButton} className="side-panel-body" onKeyDown={handleSaveShortcut}>
+                        {isFormLoading && <FormLoadingIndicator />}
                         {/* NOTE: isFormLoading is only expected to be true during initial field value
     resolution on form open. If this ever becomes true during user interaction,
     it will drop focus — treat that as a bug in the loading registration logic. */}
@@ -1860,6 +1963,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                                         appearance="primary"
                                         onClick={handleOnSaveClick}
                                         disabled={disableSaveButton || isSaving}
+                                        tooltip={saveTooltip}
                                     >
                                         {isValidatingForm ? (
                                             <Typography variant="progress">Validating...</Typography>
@@ -1873,10 +1977,21 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                             )}
                             {onSubmit && !hideSaveButton && footerActionButton && (
                                 <S.FooterActionButtonContainer>
+                                    {footerCancelButton && onCancelForm && (
+                                        <Button
+                                            appearance="secondary"
+                                            onClick={onCancelForm}
+                                            disabled={isSaving}
+                                            buttonSx={{ height: "35px" }}
+                                        >
+                                            {cancelText || "Cancel"}
+                                        </Button>
+                                    )}
                                     <S.FooterActionButton
                                         appearance="primary"
                                         onClick={handleOnSaveClick}
                                         disabled={disableSaveButton || isSaving}
+                                        tooltip={saveTooltip}
                                         buttonSx={{ width: "100%", height: "35px" }}
                                     >
                                         {isValidatingForm ? (
@@ -1897,7 +2012,63 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     );
 });
 
+// An empty required value is the fill hint's job, not an error to fix.
+function collectFormErrors(fields: FormField[], errors: FieldErrors<FormValues>, live: (key: string) => string[],
+    formDiagnostics?: FormProps["formDiagnostics"]): FormErrors {
+    const reported = (key: string) => errors[key] && errors[key].type !== "required" ? String(errors[key].message ?? "").split("\n") : [];
+    return {
+        fields: fields
+            .map((field) => ({ label: field.label || field.key, messages: [...new Set([...reported(field.key), ...live(field.key)])].filter(Boolean) }))
+            .filter((field) => field.messages.length > 0),
+        outside: (formDiagnostics ?? []).filter((diagnostic) => diagnostic.severity === "ERROR").map((diagnostic) => diagnostic.message),
+    };
+}
+
+// The value a field opened with, which is the saved one until the form is saved.
+const savedFieldValue = (fields: FormField[], key: string): string | undefined => {
+    const value = fields.find((field) => field.key === key)?.value;
+    return value == null ? undefined : String(value);
+};
+
+// A form inside another form's field under the same Copilot, e.g. one row of a list, is part of that field.
+const isPartOfParentForm = (parent: FormContext | undefined, host: unknown) => !!parent?.form && parent.assistHost === host;
+
+// A form on a page has no panel to hold its Copilot thread, so it holds its own.
+export const Form = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
+    const body = <FormBody {...props} ref={ref} />;
+    return useAssistHost() ? body : <AssistHostProvider>{body}</AssistHostProvider>;
+});
+
 export default Form;
+
+const FormLoadingIndicator = () => (
+    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: "12px", flex: 1, minHeight: "300px" }}>
+        <ProgressRing color={ThemeColors.PRIMARY} />
+        <span style={{ fontSize: "12px", color: ThemeColors.ON_SURFACE_VARIANT }}>Loading form data...</span>
+    </div>
+);
+
+// The form's own loading view, for callers that are still fetching what the form needs.
+export const FormLoadingState = () => (
+    <S.Container className="side-panel-body">
+        <FormLoadingIndicator />
+    </S.Container>
+);
+
+export const isSaveShortcut = (event: React.KeyboardEvent) => event.key === "Enter" && (event.metaKey || event.ctrlKey);
+
+export const SAVE_SHORTCUT_LABEL = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent) ? "⌘Enter" : "Ctrl+Enter";
+
+// Focus lands in the form when it opens, so the save shortcut works before any field is clicked.
+export function useFocusOnOpen(enabled = true) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (enabled && !ref.current?.contains(document.activeElement)) {
+            ref.current?.focus({ preventScroll: true });
+        }
+    }, []);
+    return ref;
+}
 
 export const FormRow = S.Row;
 export const FormButtonContainer = S.ButtonContainer;

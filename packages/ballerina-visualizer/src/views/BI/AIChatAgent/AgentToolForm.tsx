@@ -29,13 +29,14 @@ import {
     RecordTypeField,
     getPrimaryInputType,
     isTemplateType,
+    ProjectStructureArtifactResponse
 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { FormField, FormImports, FormValues } from "@wso2/ballerina-side-panel";
+import { FormField, FormImports, FormLoadingState, FormValues } from "@wso2/ballerina-side-panel";
 import { cloneDeep } from "lodash";
 import { RelativeLoader } from "../../../components/RelativeLoader";
 import { convertConfig, convertNodePropertyToFormField, getImportsForProperty } from "../../../utils/bi";
-import ArtifactForm from "../Forms/ArtifactForm";
+import ArtifactForm, { AssistSubject } from "../Forms/ArtifactForm";
 import { AgentToolHostClass, fetchOAuthConfigProperties } from "./utils";
 import {
     buildApprovalToolData,
@@ -89,7 +90,10 @@ interface AgentToolFormProps {
     targetLineRange?: LineRange;
     editContext?: AgentToolEditContext;
     nestedForm?: boolean;
-    onSave: (toolName: string) => void | Promise<void>;
+    isPublic?: boolean;
+    onSave?: (toolName: string, artifacts?: ProjectStructureArtifactResponse[]) => void | Promise<void>;
+    // Takes over a new tool: `write` adds its function later, in the caller's queue, and the form returns at once.
+    onCreateInBackground?: (toolName: string, write: () => Promise<ProjectStructureArtifactResponse[]>) => void;
     onBack?: () => void;
 }
 
@@ -207,8 +211,12 @@ function findAgentToolAnnotation(model: FunctionModel): {
     return undefined;
 }
 
+// A saved tool's code goes to Copilot, so it sees what the form does not hold, such as the tool's logic.
+const savedToolSubject = (edit: AgentToolEditContext | undefined, range: LineRange | undefined): AssistSubject | undefined =>
+    edit && { name: `the ${edit.functionName} tool`, range };
+
 export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
-    const { filePath, projectPath, hostClass, targetLineRange, editContext, nestedForm, onSave, onBack } = props;
+    const { filePath, projectPath, hostClass, targetLineRange, editContext, nestedForm, isPublic, onSave, onCreateInBackground, onBack } = props;
     const { rpcClient } = useRpcContext();
     const [toolNode, setToolNode] = useState<FlowNode>();
     const [functionModel, setFunctionModel] = useState<FunctionModel>();
@@ -475,6 +483,7 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
                 if (node.properties?.isPublic) {
                     node.properties.isPublic.hidden = true;
                     node.properties.isPublic.editable = false;
+                    node.properties.isPublic.value = String(Boolean(isPublic));
                 }
 
                 const baseFields = convertConfig(node.properties);
@@ -511,6 +520,7 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
         if (!functionModel || saving) return;
         setSaving(true);
         try {
+            await rpcClient.getVisualizerRpcClient().beginUndoGroup();
             const updatedModel = cloneDeep(functionModel);
             updatedModel.name.value = String(data.name);
             updatedModel.returnType.value = String(data.returnType);
@@ -569,21 +579,27 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
             } as any);
             await rpcClient.getAIAgentRpcClient().fixMissingImports();
             await deleteDetachedApprovalFunction(data);
-            await onSave(String(updatedModel.name.value));
+            await onSave?.(String(updatedModel.name.value));
         } catch {
             await rpcClient.getCommonRpcClient().showErrorMessage({ message: "Failed to update the agent tool." });
         } finally {
+            await rpcClient.getVisualizerRpcClient().endUndoGroup().catch((): undefined => undefined);
             setSaving(false);
         }
     };
+
+    const background = Boolean(onCreateInBackground) && !isEdit && !hostClass;
 
     const handleSubmit = async (data: FormValues, formImports?: FormImports) => {
         if (isClassEdit) {
             return handleClassEditSubmit(data, formImports);
         }
         if (!toolNode || saving) return;
-        setSaving(true);
+        setSaving(!background);
         try {
+            if (!background) {
+                await rpcClient.getVisualizerRpcClient().beginUndoGroup();
+            }
             const updatedNode = cloneDeep(toolNode);
             const properties = updatedNode.properties as Record<string, Property>;
 
@@ -633,7 +649,6 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
                 ...buildApprovalToolData(data),
             };
 
-            let response;
             if (isEdit) {
                 if (properties.annotations && typeof properties.annotations.value === "string") {
                     let annotationStr = properties.annotations.value as string;
@@ -665,33 +680,59 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
                         properties.annotations.value = annotationStr.replace(/\s+$/, "\n");
                     }
                 }
-                response = await rpcClient.getBIDiagramRpcClient().getSourceCode({
-                    filePath, flowNode: updatedNode, isFunctionNodeUpdate: true,
-                });
-            } else {
-                response = await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath, flowNode: updatedNode });
             }
+            if (background) {
+                onCreateInBackground(String(properties.functionName.value), async () => {
+                    // The form read the end of the file when it opened; edits queued since may have moved it.
+                    if (!targetLineRange) {
+                        const end = await rpcClient.getBIDiagramRpcClient().getEndOfFile({ filePath });
+                        updatedNode.codedata.lineRange = { ...updatedNode.codedata.lineRange, startLine: end, endLine: end };
+                    }
+                    const created = await rpcClient.getBIDiagramRpcClient().getSourceCode({
+                        filePath,
+                        flowNode: updatedNode,
+                        artifactData: { artifactType: DIRECTORY_MAP.AGENT_TOOL },
+                    });
+                    if (!created?.artifacts?.length) {
+                        throw new Error(created?.error || "Agent tool source generation returned no artifacts");
+                    }
+                    return created.artifacts;
+                });
+                return;
+            }
+            // A class-hosted tool becomes a method of the agent class, which publishes as AGENT_DEFINITION.
+            const response = await rpcClient.getBIDiagramRpcClient().getSourceCode({
+                filePath,
+                flowNode: updatedNode,
+                isFunctionNodeUpdate: isEdit,
+                artifactData: {
+                    artifactType: hostClass ? DIRECTORY_MAP.AGENT_DEFINITION : DIRECTORY_MAP.AGENT_TOOL,
+                },
+            });
             if (!response?.artifacts?.length) {
                 throw new Error("Agent tool source generation returned no artifacts");
             }
             await rpcClient.getAIAgentRpcClient().fixMissingImports();
             await deleteDetachedApprovalFunction(data);
-            await onSave(String(properties.functionName.value));
+            await onSave?.(String(properties.functionName.value), response.artifacts);
         } catch {
             await rpcClient.getCommonRpcClient().showErrorMessage({
                 message: `Failed to ${isEdit ? "update" : "create"} the agent tool.`,
             });
         } finally {
-            setSaving(false);
+            if (!background) {
+                await rpcClient.getVisualizerRpcClient().endUndoGroup().catch((): undefined => undefined);
+                setSaving(false);
+            }
         }
     };
 
     if (loading || !formRange || (!toolNode && !functionModel)) {
-        return (
+        return nestedForm ? (
             <LoaderContainer>
                 <RelativeLoader />
             </LoaderContainer>
-        );
+        ) : <FormLoadingState />;
     }
 
     const oauthFieldCount = oauthPropertiesRef.current.length;
@@ -709,6 +750,7 @@ export function AgentToolForm(props: AgentToolFormProps): JSX.Element {
             onCancel={onBack}
             submitText={submitText}
             selectedNode={toolNode?.codedata?.node}
+            assistSubject={savedToolSubject(editContext, formRange)}
             nestedForm={nestedForm}
             preserveFieldOrder
             injectedComponents={oauthFieldCount > 0 ? [{

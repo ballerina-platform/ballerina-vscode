@@ -31,6 +31,7 @@ import {
     HistoryEntry,
     joinProjectPath,
     JoinProjectPathRequest,
+    mergeHistoryLocation,
     openView,
     OpenViewRequest,
     redo,
@@ -38,6 +39,8 @@ import {
     NavigateReviewModeRequest,
     ReopenApprovalViewRequest,
     resetUndoRedoStack,
+    beginUndoGroup,
+    endUndoGroup,
     saveEvalThread,
     SaveEvalThreadRequest,
     undo,
@@ -46,7 +49,8 @@ import {
     UpdatedArtifactsResponse,
     navigateReviewMode,
     GoBackRequest,
-    GoHomeRequest
+    GoHomeRequest,
+    VisualizerLocation
 } from "@wso2/ballerina-core";
 import { Messenger } from "vscode-messenger";
 import { VisualizerRpcManager } from "./rpc-manager";
@@ -56,6 +60,7 @@ export function registerVisualizerRpcHandlers(messenger: Messenger) {
     messenger.onNotification(openView, (args: OpenViewRequest) => rpcManger.openView(args));
     messenger.onRequest(getHistory, () => rpcManger.getHistory());
     messenger.onNotification(addToHistory, (args: HistoryEntry) => rpcManger.addToHistory(args));
+    messenger.onNotification(mergeHistoryLocation, (args: VisualizerLocation) => rpcManger.mergeHistoryLocation(args));
     messenger.onNotification(goBack, (args: GoBackRequest) => rpcManger.goBack(args));
     messenger.onNotification(goHome, (args: GoHomeRequest) => rpcManger.goHome(args));
     messenger.onNotification(goSelected, (args: number) => rpcManger.goSelected(args));
@@ -64,6 +69,8 @@ export function registerVisualizerRpcHandlers(messenger: Messenger) {
     messenger.onNotification(addToUndoStack, (args: AddToUndoStackRequest) => rpcManger.addToUndoStack(args));
     messenger.onRequest(undoRedoState, () => rpcManger.undoRedoState());
     messenger.onNotification(resetUndoRedoStack, () => rpcManger.resetUndoRedoStack());
+    messenger.onRequest(beginUndoGroup, () => rpcManger.beginUndoGroup());
+    messenger.onRequest(endUndoGroup, (description?: string) => rpcManger.endUndoGroup(description));
     messenger.onRequest(joinProjectPath, (args: JoinProjectPathRequest) => rpcManger.joinProjectPath(args));
     messenger.onRequest(getThemeKind, () => rpcManger.getThemeKind());
     messenger.onRequest(updateCurrentArtifactLocation, (args: UpdatedArtifactsResponse) => rpcManger.updateCurrentArtifactLocation(args));

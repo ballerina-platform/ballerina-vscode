@@ -1,7 +1,4 @@
 [package]
 org = "wso2"
-name = "graphql_service"
+name = "durable_agent_keyed_capabilities"
 version = "0.1.0"
-distribution = "2201.13.4"
-
-bi = true

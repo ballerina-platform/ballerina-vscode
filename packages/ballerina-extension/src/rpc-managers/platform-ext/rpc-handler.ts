@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { getDevantComponentList, getMarketplaceItems, getMarketplaceIdl, getConnections, deleteLocalConnectionsConfig, getDevantConsoleUrl, getMarketplaceItem, getConnection, onPlatformExtStoreStateChange, refreshConnectionList, requestCloudAccess, refreshCloudAccess, getPlatformStore, setConnectedToDevant, setSelectedIntegration, deployIntegrationInDevant, deleteDevantTempConfigs, generateCustomConnectorFromOAS, addDevantTempConfig, setSelectedEnv, createConnectionConfig, replaceDevantTempConfigValues, registerDevantMarketplaceService, createThirdPartyConnection, initializeDevantOASConnection, createInternalConnection, getIntegrationList, getMarketplaceDatabases, getDatabaseServer, getDatabaseAdminCredential, getDatabaseCredentials, getProjectEnvs, getCloudIntegrationStatus, createDatabaseConnection, getMarketplaceDatabaseItem, resolveConnectionSecrets } from "@wso2/ballerina-core";
+import { getDevantComponentList, getMarketplaceItems, getMarketplaceIdl, getConnections, deleteLocalConnectionsConfig, getDevantConsoleUrl, getMarketplaceItem, getConnection, onPlatformExtStoreStateChange, refreshConnectionList, requestCloudAccess, refreshCloudAccess, getPlatformStore, setConnectedToDevant, setSelectedIntegration, deployIntegrationInDevant, deleteDevantTempConfigs, generateCustomConnectorFromOAS, addDevantTempConfig, setSelectedEnv, createConnectionConfig, replaceDevantTempConfigValues, registerDevantMarketplaceService, createThirdPartyConnection, initializeDevantOASConnection, createInternalConnection, getIntegrationList, getMarketplaceDatabases, getDatabaseServer, getDatabaseAdminCredential, getDatabaseCredentials, getProjectEnvs, getCloudIntegrationStatus, createDatabaseConnection, getMarketplaceDatabaseItem, resolveConnectionSecrets, getCloudDeployStatus, getCloudDeployForm, inspectCloudDeploySource, startCloudDeploy, runCloudDeployAction, CloudDeployActionRequest, CloudDeployRequest } from "@wso2/ballerina-core";
 import { Messenger } from "vscode-messenger";
 import { allPlatformExtManagers, platformExtManager } from "./router";
 import { CreateDatabaseConnectionReq, CreateLocalConnectionsConfigReq, CreateThirdPartyConnectionReq, DeleteLocalConnectionsConfigReq, GetComponentsReq, GetConnectionItemReq, GetConnectionsReq, GetDatabaseItemReq, GetDatabaseServerReq, GetMarketplaceIdlReq, GetMarketplaceItemReq, GetMarketplaceListReq, GetProjectEnvsReq, ResolveConnectionSecretsReq, } from "@wso2/wso2-platform-core";
@@ -67,5 +67,10 @@ export function registerPlatformExtRpcHandlers(messenger: Messenger) {
     messenger.onRequest(getCloudIntegrationStatus, (params: CloudIntegrationStatusReq) => platformExtManager().getCloudIntegrationStatus(params));
     messenger.onRequest(resolveConnectionSecrets, (params: ResolveConnectionSecretsReq) => platformExtManager().resolveConnectionSecrets(params));
     messenger.onRequest(deployIntegrationInDevant, () => platformExtManager().deployIntegrationInDevant());
+    messenger.onRequest(getCloudDeployStatus, (params: { projectPath: string; preparation?: boolean }) => platformExtManager().getCloudDeployStatus(params));
+    messenger.onRequest(inspectCloudDeploySource, (params: { projectPath: string; gitRemote?: string; branch?: string }) => platformExtManager().inspectCloudDeploySource(params));
+    messenger.onRequest(getCloudDeployForm, (params: { projectPath: string }) => platformExtManager().getCloudDeployForm(params));
+    messenger.onRequest(startCloudDeploy, (params: CloudDeployRequest) => platformExtManager().startCloudDeploy(params));
+    messenger.onRequest(runCloudDeployAction, (params: CloudDeployActionRequest) => platformExtManager().runCloudDeployAction(params));
     messenger.onRequest(createConnectionConfig, (params: CreateLocalConnectionsConfigReq) => platformExtManager().createConnectionConfig(params));
 }

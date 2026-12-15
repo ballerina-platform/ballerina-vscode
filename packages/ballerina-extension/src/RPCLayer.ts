@@ -19,7 +19,7 @@
 import { WebviewView, WebviewPanel, window } from 'vscode';
 import { Messenger } from 'vscode-messenger';
 import { StateMachine } from './stateMachine';
-import { stateChanged, getVisualizerLocation, VisualizerLocation, projectContentUpdated, aiStateChanged, sendAIStateEvent, popupStateChanged, getPopupVisualizerState, PopupVisualizerLocation, breakpointChanged, AIMachineEventType, ArtifactData, onArtifactUpdatedNotification, onArtifactUpdatedRequest, currentThemeChanged, AIMachineSendableEvent, checkpointCaptured, CheckpointCapturedPayload, promptUpdated, approvalOverlayState, ApprovalOverlayState, onIdentifierUpdated, ProjectStructureArtifactResponse, runningServicesChanged, RunningServiceInfo, evaluationHistoryUpdated, mcpServersChanged, McpServerStatusDTO, mcpLoadErrorsChanged, McpLoadErrorsDTO, agentsMdFileInfoChanged, AgentsMdFileInfoDTO } from '@wso2/ballerina-core';
+import { stateChanged, getVisualizerLocation, VisualizerLocation, projectContentUpdated, aiStateChanged, sendAIStateEvent, popupStateChanged, getPopupVisualizerState, PopupVisualizerLocation, breakpointChanged, AIMachineEventType, ArtifactData, onArtifactUpdatedNotification, onArtifactUpdatedRequest, currentThemeChanged, AIMachineSendableEvent, checkpointCaptured, CheckpointCapturedPayload, promptUpdated, approvalOverlayState, ApprovalOverlayState, onIdentifierUpdated, ProjectStructureArtifactResponse, runningServicesChanged, RunningServiceInfo, evaluationHistoryUpdated, evaluationRunStateChanged, EvaluationRunState, evalsetsChanged, mcpServersChanged, McpServerStatusDTO, mcpLoadErrorsChanged, McpLoadErrorsDTO, agentsMdFileInfoChanged, AgentsMdFileInfoDTO } from '@wso2/ballerina-core';
 import { EvaluationHistoryWebview } from './views/evaluation-history/webview';
 import { VisualizerWebview } from './views/visualizer/webview';
 import { registerVisualizerRpcHandlers } from './rpc-managers/visualizer/rpc-handler';
@@ -43,11 +43,13 @@ import { registerDataMapperRpcHandlers } from './rpc-managers/data-mapper/rpc-ha
 import { registerTestManagerRpcHandlers } from './rpc-managers/test-manager/rpc-handler';
 import { registerIcpServiceRpcHandlers } from './rpc-managers/icp-service/rpc-handler';
 import { registerWorkflowManagementServiceRpcHandlers } from './rpc-managers/workflow-management-service/rpc-handler';
+import { registerAgentManagerRpcHandlers } from './rpc-managers/agent-manager/rpc-handler';
+import { getSessionSummary } from './features/agent-manager/auth';
 import { extension } from './BalExtensionContext';
 import { isICPSupported } from './utils/config';
 import { registerAgentChatRpcHandlers } from './rpc-managers/agent-chat/rpc-handler';
 import { ChatPanel } from './views/agent-chat/webview';
-import { activeAgentChanged, tracingStatusChanged, TraceStatus } from '@wso2/ballerina-core';
+import { activeAgentChanged, agentManagerSessionChanged, deploySourceChanged, tracingStatusChanged, TraceStatus } from '@wso2/ballerina-core';
 import { ArtifactsUpdated, ArtifactNotificationHandler } from './utils/project-artifacts-handler';
 import { registerMigrateIntegrationRpcHandlers } from './rpc-managers/migrate-integration/rpc-handler';
 import { registerPlatformExtRpcHandlers } from './rpc-managers/platform-ext/rpc-handler';
@@ -58,6 +60,7 @@ import { shouldSuppressDisruptiveTransition } from './utils/state-machine-utils'
 
 export class RPCLayer {
     static _messenger: Messenger = new Messenger({ ignoreHiddenViews: false });
+    private static _aiForwardingBound = false;
 
     constructor(webViewPanel: WebviewPanel | WebviewView) {
         if (isWebviewPanel(webViewPanel)) {
@@ -75,6 +78,13 @@ export class RPCLayer {
             window.onDidChangeActiveColorTheme((theme) => {
                 RPCLayer._messenger.sendNotification(currentThemeChanged, { type: 'webview', webviewType: VisualizerWebview.viewType }, theme.kind);
             });
+            // Register once: onTransition has no unsubscribe, and each delivery costs the visualizer an RPC.
+            if (!RPCLayer._aiForwardingBound) {
+                RPCLayer._aiForwardingBound = true;
+                AIStateMachine.service().onTransition((state) => {
+                    RPCLayer._messenger.sendNotification(aiStateChanged, { type: 'webview', webviewType: VisualizerWebview.viewType }, state.value);
+                });
+            }
         } else if (isMigrationPanel(webViewPanel)) {
             // Migration panel is a WebviewPanel but does not use the AI state machine.
             RPCLayer._messenger.registerWebviewPanel(webViewPanel as WebviewPanel);
@@ -130,6 +140,7 @@ export class RPCLayer {
         registerAiAgentRpcHandlers(RPCLayer._messenger);
         registerIcpServiceRpcHandlers(RPCLayer._messenger);
         registerWorkflowManagementServiceRpcHandlers(RPCLayer._messenger);
+        registerAgentManagerRpcHandlers(RPCLayer._messenger);
         registerAgentChatRpcHandlers(RPCLayer._messenger);
         registerPlatformExtRpcHandlers(RPCLayer._messenger);
 
@@ -212,14 +223,14 @@ async function getPopupContext(): Promise<PopupVisualizerLocation> {
             identifier: context.identifier,
             metadata: context.metadata,
             agentMetadata: context.agentMetadata,
-            dataMapperMetadata: context.dataMapperMetadata
+            dataMapperMetadata: context.dataMapperMetadata,
+            artifactInfo: context.artifactInfo
         });
     });
 }
 
 function isWebviewPanel(webview: WebviewPanel | WebviewView): boolean {
-    const title = webview.title;
-    return title === VisualizerWebview.webviewTitle;
+    return webview.viewType === VisualizerWebview.viewType;
 }
 
 function isMigrationPanel(webview: WebviewPanel | WebviewView): boolean {
@@ -268,6 +279,17 @@ export function notifyRunningServicesChanged(services: RunningServiceInfo[]) {
     RPCLayer._messenger.sendNotification(runningServicesChanged, { type: 'webview', webviewType: AiPanelWebview.viewType }, services);
 }
 
+export async function notifyAgentManagerSessionChanged() {
+    const session = await getSessionSummary();
+    for (const webviewType of [VisualizerWebview.viewType, AiPanelWebview.viewType]) {
+        RPCLayer._messenger.sendNotification(agentManagerSessionChanged, { type: 'webview', webviewType }, session);
+    }
+}
+
+export function notifyDeploySourceChanged() {
+    RPCLayer._messenger.sendNotification(deploySourceChanged, { type: 'webview', webviewType: VisualizerWebview.viewType });
+}
+
 export function notifyMcpServersChanged(servers: McpServerStatusDTO[]) {
     RPCLayer._messenger.sendNotification(mcpServersChanged, { type: 'webview', webviewType: AiPanelWebview.viewType }, servers);
 }
@@ -296,4 +318,12 @@ export function sendTracingStatusChangedNotification(status: TraceStatus) {
 
 export function notifyEvaluationHistoryUpdated() {
     RPCLayer._messenger.sendNotification(evaluationHistoryUpdated, { type: 'webview', webviewType: EvaluationHistoryWebview.viewType });
+}
+
+export function notifyEvaluationRunStateChanged(state: EvaluationRunState) {
+    RPCLayer._messenger.sendNotification(evaluationRunStateChanged, { type: 'webview', webviewType: VisualizerWebview.viewType }, state);
+}
+
+export function notifyEvalsetsChanged() {
+    RPCLayer._messenger.sendNotification(evalsetsChanged, { type: 'webview', webviewType: VisualizerWebview.viewType });
 }

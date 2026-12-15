@@ -18,7 +18,8 @@
 
 import { useEffect, useState } from "react";
 import styled from "@emotion/styled";
-import { ProgressRing, Typography, View, ViewContent } from "@wso2/ui-toolkit";
+import { BrowserViewContent } from "../DataBrowser";
+import { ProgressRing, Typography } from "@wso2/ui-toolkit";
 import { FormField, FormValues } from "@wso2/ballerina-side-panel";
 import {
     EVENT_TYPE, getPrimaryInputType, MACHINE_VIEW,
@@ -34,7 +35,7 @@ import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { ArtifactForm } from "../Forms/ArtifactForm";
 import { FormHeader } from "../../../components/FormHeader";
 import { TopNavigationBar } from "../../../components/TopNavigationBar";
-import { TitleBar } from "../../../components/TitleBar";
+import { AssistView, TitleBar } from "../../../components/TitleBar";
 
 const Container = styled.div`
     max-width: 600px;
@@ -209,10 +210,10 @@ export function ServiceClassConfig(props: ServiceClassConfigProps) {
     }
 
     return (
-        <View>
+        <AssistView>
             <TopNavigationBar projectPath={projectPath} />
             <TitleBar title="Service Class" subtitle="Edit Service Class" />
-            <ViewContent padding>
+            <BrowserViewContent padding>
                 {!serviceClassModel &&
                     <LoadingContainer>
                         <ProgressRing />
@@ -244,7 +245,7 @@ export function ServiceClassConfig(props: ServiceClassConfigProps) {
                         )}
                     </Container>
                 }
-            </ViewContent>
-        </View >
+            </BrowserViewContent>
+        </AssistView >
     );
 }

@@ -19,9 +19,11 @@
 import React, { useEffect, useState } from 'react';
 import { Codicon, Dropdown, LinkButton, TextField, Typography } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
-import { ParameterModel, ProjectStructureArtifactResponse, PropertyModel, toDisplayPath } from '@wso2/ballerina-core';
-import { SegmentParam } from '@wso2/ballerina-side-panel';
+import { FormAssistSlot, ParameterModel, ProjectStructureArtifactResponse, PropertyModel, toDisplayPath } from '@wso2/ballerina-core';
+import { SegmentParam, useAssistSource } from '@wso2/ballerina-side-panel';
 import { parseResourcePath } from '../Utils/ResourcePathParser';
+import { choiceSlot, slotProperty } from '../../../../Forms/form-assist/slots';
+import { AssistedField } from '../../../../Forms/form-assist/PartsFormAssist';
 import { getColorByMethod } from '../../../../../../utils/utils';
 import { ParamEditor } from '../Parameters/ParamEditor';
 
@@ -46,6 +48,7 @@ const MethodBox = styled.div`
     color: #FFF;
     align-items: center;
     font-weight: bold;
+    border-radius: var(--vscode-cornerRadius-small, 4px);
 `;
 
 export const verbs = [
@@ -98,6 +101,12 @@ export interface ResourcePathProps {
 	onChange: (method: PropertyModel, path: PropertyModel) => void;
 	onError: (hasErros: boolean) => void;
 	isNew?: boolean;
+	/**
+	 * Whether the method renders as a fixed label instead of a dropdown. Defaults to `isNew`, which
+	 * is how the resource designer has always drawn its add form. `isNew` separately controls the
+	 * collision check, so a caller that adds a resource but lets the user pick the verb sets this.
+	 */
+	fixedMethod?: boolean;
 	readonly?: boolean;
 	existingResources?: ProjectStructureArtifactResponse[];
 }
@@ -152,14 +161,46 @@ function isDuplicateResourcePath(pathID: string, existingPathID: string): boolea
 	return method === existingMethod && hasSameResourcePathPattern(path, existingPath);
 }
 
+const METHOD_SLOT = "resource.method";
+const PATH_SLOT = "resource.path";
+
+function resourceSlots(method: PropertyModel, path: PropertyModel, methodEditable: boolean): FormAssistSlot[] {
+	const methodSlot: FormAssistSlot = {
+		path: METHOD_SLOT, label: "HTTP Method", value: (method.value ?? "").toUpperCase(),
+		property: choiceSlot(verbs.map(({ value }) => ({ value, label: value }))),
+	};
+	return [
+		...(methodEditable ? [methodSlot] : []),
+		{
+			path: PATH_SLOT, label: "Resource Path", value: toDisplayPath(path.value ?? ""), property: slotProperty({ fieldType: "STRING" }),
+			description: "The path after the service's base path; a segment in brackets, e.g. [string id], is a path parameter.",
+		},
+	];
+}
+
 export function ResourcePath(props: ResourcePathProps) {
 	const { method, path, onChange, onError, isNew, readonly, existingResources } = props;
+	const methodIsFixed = props.fixedMethod ?? isNew;
 
 	const [inputValue, setInputValue] = useState('');
 	const [initialPathID] = useState(() => getResourcePathId(method, path));
 	const [resourcePathErrors, setResourcePathErrors] = useState<string>("");
 	const [editModel, setEditModel] = useState<ParameterModel | undefined>(undefined);
 	const [showParamEditor, setShowParamEditor] = useState<boolean>(false);
+
+	useAssistSource({
+		describe: () => ({ slots: readonly ? [] : resourceSlots(method, path, !methodIsFixed), groups: [] }),
+		apply: ({ values = {} }) => {
+			const nextMethod = values[METHOD_SLOT] ? { ...method, value: values[METHOD_SLOT].toLowerCase() } : method;
+			const nextPath = values[PATH_SLOT] !== undefined ? { ...path, value: values[PATH_SLOT] } : path;
+			setInputValue(nextPath.value ?? "");
+			onChange(nextMethod, nextPath);
+			// A new path is checked when it lands; the same path under another method is checked here.
+			if ((nextPath.value ?? "") === inputValue) {
+				handleBlur(nextMethod);
+			}
+		},
+	});
 
 	useEffect(() => {
 		const resourePathStr = path.value ? path.value : "";
@@ -197,7 +238,7 @@ export function ResourcePath(props: ResourcePathProps) {
 		// Get the paths and split by # to lowercase the method and concat again to get the path ID
 		const existingResourcePaths = existingResources?.map((resource) => normalizeResourcePathId(resource.id));
 		if (existingResourcePaths?.some((existingPathID) => {
-			if (existingPathID === initialPathID) {
+			if (!isNew && existingPathID === initialPathID) {
 				return false;
 			}
 			return isDuplicateResourcePath(pathID, existingPathID);
@@ -264,7 +305,9 @@ export function ResourcePath(props: ResourcePathProps) {
 		const pathParamStr = `[${paramType} ${paramName}]`;
 
 		// Append to existing path
-		const value = !path.value || path.value === '' ? pathParamStr : `${path.value}/${pathParamStr}`;
+		const current = (path.value ?? '').trim();
+		// "." is the service root, so a first parameter replaces it rather than nesting under it.
+		const value = !current || current === '.' ? pathParamStr : `${current}/${pathParamStr}`;
 		setInputValue(value);
 		onChange(method, { ...path, value });
 
@@ -281,14 +324,16 @@ export function ResourcePath(props: ResourcePathProps) {
 
 	return (
 		<>
+			<AssistedField path={METHOD_SLOT}>
+			<AssistedField path={PATH_SLOT}>
 			<PathContainer>
 				<div
 					style={{
 						width: 100,
-						marginRight: isNew ? 10 : 0
+						marginRight: methodIsFixed ? 10 : 0
 					}}
 				>
-					{!isNew && !readonly && (
+					{!methodIsFixed && !readonly && (
 						<Dropdown
 							sx={{ width: 100, background: getColorByMethod(method.value?.toUpperCase()), color: "#fff" }}
 							isRequired
@@ -300,7 +345,7 @@ export function ResourcePath(props: ResourcePathProps) {
 							value={method.value.toUpperCase() || method.placeholder.toUpperCase()}
 						/>
 					)}
-					{(isNew || readonly) && (
+					{(methodIsFixed || readonly) && (
 						<>
 							<MethodLabel>HTTP Method</MethodLabel>
 							<MethodBox color={getColorByMethod(method.value?.toUpperCase())}>
@@ -310,7 +355,7 @@ export function ResourcePath(props: ResourcePathProps) {
 					)}
 				</div>
 				<TextField
-					sx={{ marginLeft: isNew ? 0 : 15, flexGrow: 1 }}
+					sx={{ marginLeft: methodIsFixed ? 0 : 15, flexGrow: 1 }}
 					autoFocus
 					required
 					errorMsg={resourcePathErrors}
@@ -327,6 +372,8 @@ export function ResourcePath(props: ResourcePathProps) {
 					onFocus={(e) => e.target.select()}
 				/>
 			</PathContainer>
+			</AssistedField>
+			</AssistedField>
 			<>
 				{showParamEditor && editModel ? (
 					<ParamEditor

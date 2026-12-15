@@ -16,9 +16,10 @@
  * under the License.
  */
 
-import { Category, AvailableNode, BallerinaProjectComponents } from "@wso2/ballerina-core";
+import { Category, AvailableNode, BallerinaProjectComponents, FlowNode, NodeMetadata } from "@wso2/ballerina-core";
 import { matchesWithinGroups } from "@wso2/ballerina-side-panel";
 import type { Category as PanelCategory, Item as PanelItem } from "@wso2/ballerina-side-panel";
+import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { URI, Utils } from "vscode-uri";
 import type { SidePanelView } from "./PanelManager";
 
@@ -220,6 +221,122 @@ export const findFunctionByName = (components: BallerinaProjectComponents, funct
     return null;
 };
 
+export const findClassByName = (components: BallerinaProjectComponents, className: string) => {
+    for (const pkg of components.packages) {
+        for (const module of pkg.modules) {
+            const foundClass = module.classes.find((cls: any) => cls.name === className);
+            if (foundClass) {
+                const pkgUri = URI.parse(pkg.filePath);
+                const joinedUri = Utils.joinPath(pkgUri, foundClass.filePath);
+                foundClass.filePath = joinedUri.fsPath;
+                return foundClass;
+            }
+        }
+    }
+    return null;
+};
+
+export async function deleteMcpToolkit(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const { projectPath } = await rpcClient.getVisualizerLocation();
+    const agentManager = rpcClient.getAgentManagerRpcClient();
+    // The configurables an Agent Manager pick generated for it go too, once nothing else reads them; read before, so only those it frees go.
+    const referenced = await agentManager.getReferencedAgentManagerConfigurables({ projectPath }).catch((): string[] => []);
+    await deleteMcpToolkitSource(rpcClient, name);
+    await agentManager.removeUnusedAgentManagerConfigurables({ projectPath, referenced }).catch((): undefined => undefined);
+}
+
+/**
+ * Deletes a remote agent's toolkit variable. The configurables it reads are left alone: the A2A Agent form never
+ * creates any, so each one was written by the user and may be read elsewhere.
+ */
+export async function deleteA2aToolkit(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const moduleNodes = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
+    const variable = moduleNodes.flowModel?.variables?.find(
+        (candidate) => candidate.codedata?.node === "A2A_TOOL_KIT" && candidate.properties.variable?.value === name
+    );
+    if (!variable) {
+        return;
+    }
+    const filePath = (await rpcClient.getVisualizerRpcClient().joinProjectPath({
+        segments: [variable.codedata.lineRange.fileName],
+    })).filePath;
+    await rpcClient.getBIDiagramRpcClient().deleteFlowNode({ filePath, flowNode: variable });
+}
+
+async function deleteMcpToolkitSource(rpcClient: BallerinaRpcClient, name: string): Promise<void> {
+    const variableNodes = await rpcClient.getBIDiagramRpcClient().getModuleNodes();
+    const mcpVariable = variableNodes.flowModel?.variables?.find(
+        (variable) => variable.codedata?.node === "MCP_TOOL_KIT" && variable.properties.variable?.value === name
+    );
+    if (!mcpVariable) {
+        return;
+    }
+
+    const className = mcpVariable.properties?.toolKitName?.value as string | undefined;
+    const mcpVariableFilePath = (await rpcClient.getVisualizerRpcClient().joinProjectPath({
+        segments: [mcpVariable.codedata.lineRange.fileName],
+    })).filePath;
+    await rpcClient.getBIDiagramRpcClient().deleteFlowNode({
+        filePath: mcpVariableFilePath,
+        flowNode: mcpVariable,
+    });
+
+    if (mcpVariable.properties?.type?.value === "ai:McpToolKit" || !className) {
+        return;
+    }
+    const project = await rpcClient.getBIDiagramRpcClient().getProjectComponents();
+    const classInfo: any = project?.components ? findClassByName(project.components, className) : null;
+    if (!classInfo) {
+        return;
+    }
+    await rpcClient.getBIDiagramRpcClient().deleteByComponentInfo({
+        filePath: classInfo.filePath,
+        component: {
+            name: "CLASS",
+            filePath: classInfo.filePath,
+            startLine: classInfo.startLine,
+            startColumn: classInfo.startColumn,
+            endLine: classInfo.endLine,
+            endColumn: classInfo.endColumn,
+        },
+    });
+}
+
+/** Work a picker did before its form opened: kept once the form saves, undone if it closes without saving. */
+export interface PendingSetup {
+    commit: () => Promise<void>;
+    discard: () => void;
+}
+
+// Keyed by the template object, so every form host that opens it can settle it without passing it along.
+const pendingSetups = new WeakMap<FlowNode, PendingSetup>();
+
+export function attachPendingSetup(template: FlowNode, setup?: PendingSetup): void {
+    if (setup) {
+        pendingSetups.set(template, setup);
+    }
+}
+
+export async function settlePendingSetup(template: FlowNode | undefined, saved: boolean): Promise<void> {
+    const setup = template && pendingSetups.get(template);
+    if (!setup) {
+        return;
+    }
+    pendingSetups.delete(template);
+    if (saved) {
+        await setup.commit();
+    } else {
+        setup.discard();
+    }
+}
+
+const missingTemplateMessage = (node: AvailableNode): string => {
+    const label = node.metadata?.label;
+    return (node.metadata?.data as NodeMetadata)?.pullRequired
+        ? `Could not download the required package for ${label}. Check your internet connection and try again.`
+        : `Could not load ${label}. Please try again.`;
+};
+
 export const getNodeTemplateForConnection = async (
     nodeId: string,
     metadata: any,
@@ -237,11 +354,18 @@ export const getNodeTemplateForConnection = async (
             id: node.codedata,
         });
 
-    const flowNode = response.flowNode;
+    const flowNode = response?.flowNode;
+    if (!flowNode) {
+        rpcClient.getCommonRpcClient().showErrorMessage({ message: missingTemplateMessage(node) });
+        throw new Error(`No node template for ${node.metadata?.label}`);
+    }
     flowNode.metadata = {
         ...node.metadata,
         description: flowNode?.metadata?.description || node?.metadata?.description,
     };
+    // A picker can fill in fields before the form opens, e.g. an Agent Manager LLM service provider.
+    metadata.prepareTemplate?.(flowNode);
+    attachPendingSetup(flowNode, metadata.pendingSetup);
 
     let connectionKind: string;
     switch (nodeId) {

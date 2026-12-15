@@ -16,9 +16,10 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { keywords, SkillCommand } from '@wso2/ballerina-core';
+import { keywords, ProductMode, SkillCommand } from '@wso2/ballerina-core';
 import { Skill } from './types';
 import { parseSkillMd } from './utils';
+import { getProductMode } from '../../../../utils/config';
 
 // Webpack inlines '.md' as raw source (webpack.config.js); tsc-compiled test builds have no
 // such loader, so fall back to reading the SKILL.md next to the compiled module.
@@ -33,6 +34,10 @@ const dataMapMd = loadSkillMd(() => require('./data-map/SKILL.md'), 'data-map');
 const skillCreatorMd = loadSkillMd(() => require('./skill-creator/SKILL.md'), 'skill-creator');
 const agentBuilderMd = loadSkillMd(() => require('./agent-builder/SKILL.md'), 'agent-builder');
 const workflowBuilderMd = loadSkillMd(() => require('./workflow-builder/SKILL.md'), 'workflow-builder');
+const agentEvalsMd = loadSkillMd(() => require('./agent-evals/SKILL.md'), 'agent-evals');
+const agentLibraryMd = loadSkillMd(() => require('./agent-library/SKILL.md'), 'agent-library');
+
+const isAgentBuilderMode = getProductMode() === ProductMode.AGENT_BUILDER;
 
 // data-map skill
 const dataMap = parseSkillMd(dataMapMd);
@@ -95,7 +100,35 @@ export const agentBuilderSkill: Skill = {
     name: agentBuilder.name,
     trigger: agentBuilder.description,
     content: agentBuilder.body,
-    optional: true,
+    optional: !isAgentBuilderMode,
+    default: true,
+};
+
+// agent-library skill
+const agentLibrary = parseSkillMd(agentLibraryMd);
+if (!agentLibrary.name || !agentLibrary.description) {
+    throw new Error(`[agent-library] SKILL.md is missing required frontmatter fields (name="${agentLibrary.name}", description="${agentLibrary.description}")`);
+}
+
+export const agentLibrarySkill: Skill = {
+    name: agentLibrary.name,
+    trigger: agentLibrary.description,
+    content: agentLibrary.body,
+    optional: !isAgentBuilderMode,
+    default: true,
+};
+
+// agent-evals skill
+const agentEvals = parseSkillMd(agentEvalsMd);
+if (!agentEvals.name || !agentEvals.description) {
+    throw new Error(`[agent-evals] SKILL.md is missing required frontmatter fields (name="${agentEvals.name}", description="${agentEvals.description}")`);
+}
+
+export const agentEvalsSkill: Skill = {
+    name: agentEvals.name,
+    trigger: agentEvals.description,
+    content: agentEvals.body,
+    optional: !isAgentBuilderMode,
     default: true,
 };
 
@@ -105,10 +138,14 @@ if (!workflowBuilder.name || !workflowBuilder.description) {
     throw new Error(`[workflow-builder] SKILL.md is missing required frontmatter fields (name="${workflowBuilder.name}", description="${workflowBuilder.description}")`);
 }
 
+const AGENT_BUILDER_WORKFLOW_TRIGGER = "Writes and edits durable agents (`workflow:DurableAgent`) with `ballerina/workflow`: the agent and its activities, human tasks, data events and runtime configuration. Use when an agent must be durable (long-running, resumable, crash-resilient or waiting for a person), or when editing `workflows.bal` or `activities.bal` in a project that has an agent.";
+
+const AGENT_BUILDER_WORKFLOW_PREAMBLE = "In Choreo Agent Builder this skill is for durable agents (`workflow:DurableAgent`) only. Use the activity, data-event, human-task and configuration sections for what the durable agent needs, together with everything under Durable agents. Never write `@workflow:Workflow` functions on their own, whatever the request says.\n\n";
+
 export const workflowBuilderSkill: Skill = {
     name: workflowBuilder.name,
-    trigger: workflowBuilder.description,
-    content: workflowBuilder.body,
+    trigger: isAgentBuilderMode ? AGENT_BUILDER_WORKFLOW_TRIGGER : workflowBuilder.description,
+    content: isAgentBuilderMode ? AGENT_BUILDER_WORKFLOW_PREAMBLE + workflowBuilder.body : workflowBuilder.body,
     optional: false,
     default: true,
 };
@@ -117,5 +154,7 @@ export const REGISTERED_SKILLS: Skill[] = [
     dataMapSkill,
     skillCreatorSkill,
     agentBuilderSkill,
+    agentLibrarySkill,
+    agentEvalsSkill,
     workflowBuilderSkill,
 ];

@@ -53,7 +53,7 @@ export default function createTests() {
             await webview.getByTestId('durable-agent-run-node').waitFor({ state: 'visible', timeout: 60000 });
 
             logStep('Register HumanTask: user roles () and a named user');
-            await webview.getByTestId('durable-agent-affordance-humanTask').first().click({ force: true });
+            await webview.getByTestId('durable-agent-add-humanTask').first().click({ force: true });
             const panel = webview.getByTestId('side-panel');
             await fillTextField(panel, 'Task Name', 'agentTask');
             await expandAdvanced(panel);
@@ -71,10 +71,11 @@ export default function createTests() {
             logStep('Register lookupBill with a Human Approval whose reviewer roles are ()');
             // The diagram fetches the flow model again for a few seconds after the save, and a click on
             // the + that lands while it redraws is lost, so click until the activity list opens.
-            const addActivity = webview.getByTestId('durable-agent-affordance-activity').first();
+            // Not forced: the new human task re-lays out the canvas, and a forced click can land on the tile's old spot.
+            const addActivity = webview.getByTestId('durable-agent-add-activity').first();
             const item = panel.getByText('lookupBill', { exact: true }).first();
             await expect.poll(async () => {
-                await addActivity.click({ force: true, timeout: 5000 }).catch(() => undefined);
+                await addActivity.click({ timeout: 5000 }).catch(() => undefined);
                 return item.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
             }, { timeout: 60000, intervals: [0] }).toBe(true);
             await item.scrollIntoViewIfNeeded();

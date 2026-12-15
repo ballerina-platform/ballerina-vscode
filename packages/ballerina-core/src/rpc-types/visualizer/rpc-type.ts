@@ -19,7 +19,7 @@
  */
 import { HistoryEntry } from "../../history";
 import { ProjectStructureArtifactResponse, UpdatedArtifactsResponse } from "../../interfaces/bi";
-import { ColorThemeKind, EvalSet } from "../../state-machine-types";
+import { ColorThemeKind, EvalSet, VisualizerLocation } from "../../state-machine-types";
 import { AddToUndoStackRequest, HandleApprovalPopupCloseRequest, JoinProjectPathRequest, JoinProjectPathResponse, NavigateReviewModeRequest, OpenViewRequest, ReopenApprovalViewRequest, UndoRedoStateResponse, SaveEvalThreadRequest, SaveEvalThreadResponse, GoHomeRequest } from "./interfaces";
 import { NotificationType, RequestType } from "vscode-messenger-common";
 
@@ -27,6 +27,7 @@ const _preFix = "visualizer";
 export const openView: NotificationType<OpenViewRequest> = { method: `${_preFix}/openView` };
 export const getHistory: RequestType<void, HistoryEntry[]> = { method: `${_preFix}/getHistory` };
 export const addToHistory: NotificationType<HistoryEntry> = { method: `${_preFix}/addToHistory` };
+export const mergeHistoryLocation: NotificationType<VisualizerLocation> = { method: `${_preFix}/mergeHistoryLocation` };
 export const goBack: NotificationType<void> = { method: `${_preFix}/goBack` };
 export const goHome: NotificationType<GoHomeRequest> = { method: `${_preFix}/goHome` };
 export const goSelected: NotificationType<number> = { method: `${_preFix}/goSelected` };
@@ -35,6 +36,8 @@ export const redo: RequestType<number, string> = { method: `${_preFix}/redo` };
 export const addToUndoStack: NotificationType<AddToUndoStackRequest> = { method: `${_preFix}/addToUndoStack` };
 export const undoRedoState: RequestType<void, UndoRedoStateResponse> = { method: `${_preFix}/undoRedoState` };
 export const resetUndoRedoStack: NotificationType<void> = { method: `${_preFix}/resetUndoRedoStack` };
+export const beginUndoGroup: RequestType<void, void> = { method: `${_preFix}/beginUndoGroup` };
+export const endUndoGroup: RequestType<string | undefined, void> = { method: `${_preFix}/endUndoGroup` };
 export const joinProjectPath: RequestType<JoinProjectPathRequest, JoinProjectPathResponse> = { method: `${_preFix}/joinProjectPath` };
 export const getThemeKind: RequestType<void, ColorThemeKind> = { method: `${_preFix}/getThemeKind` };
 export const updateCurrentArtifactLocation: RequestType<UpdatedArtifactsResponse, ProjectStructureArtifactResponse> = { method: `${_preFix}/updateCurrentArtifactLocation` };

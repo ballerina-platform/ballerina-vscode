@@ -1,0 +1,522 @@
+{
+  "description": "Design model of a project with a real ballerina/ai agent used by a service, a service-scoped agent field, a plain function, and main()",
+  "projectPath": "project_15",
+  "output": {
+    "designModel": {
+      "automation": {
+        "name": "automation",
+        "location": {
+          "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/main.bal",
+          "startLine": {
+            "line": 1,
+            "offset": 0
+          },
+          "endLine": {
+            "line": 3,
+            "offset": 1
+          }
+        },
+        "connections": [
+          "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+          "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+        ],
+        "workflows": [],
+        "type": "automation",
+        "agentCalls": [
+          {
+            "connection": "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+            "line": 2,
+            "groups": []
+          }
+        ],
+        "uuid": "92531f37-4af8-720a-855e-81d12cac567d",
+        "enableFlowModel": true,
+        "sortText": "Z"
+      },
+      "connections": [
+        {
+          "symbol": "mathTutorModel",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/agents.bal",
+            "startLine": {
+              "line": 2,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 2,
+              "offset": 79
+            }
+          },
+          "scope": "GLOBAL",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png?wso2_icon",
+          "dependentFunctions": [],
+          "dependentConnection": [],
+          "kind": "Model Provider",
+          "typeName": "Wso2ModelProvider",
+          "uuid": "b8ff6212-a675-6400-70e3-9b4f5c0cb882",
+          "enableFlowModel": true,
+          "sortText": "agents.bal2"
+        },
+        {
+          "symbol": "supportAgent",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 24,
+              "offset": 8
+            },
+            "endLine": {
+              "line": 28,
+              "offset": 10
+            }
+          },
+          "scope": "LOCAL",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png",
+          "dependentFunctions": [],
+          "dependentConnection": [
+            "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+          ],
+          "kind": "Agent",
+          "role": "Support",
+          "modelProvider": {
+            "symbol": "mathTutorModel",
+            "type": "Wso2ModelProvider",
+            "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png?wso2_icon"
+          },
+          "uuid": "6153111c-1643-108e-9b0c-5c6a95a398bf",
+          "enableFlowModel": false,
+          "sortText": "services.bal24"
+        },
+        {
+          "symbol": "mathTutorAgent",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/agents.bal",
+            "startLine": {
+              "line": 4,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 8,
+              "offset": 2
+            }
+          },
+          "scope": "GLOBAL",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png",
+          "dependentFunctions": [
+            "sum"
+          ],
+          "dependentConnection": [
+            "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+          ],
+          "kind": "Agent",
+          "role": "Math Tutor",
+          "modelProvider": {
+            "symbol": "mathTutorModel",
+            "type": "Wso2ModelProvider",
+            "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png?wso2_icon"
+          },
+          "typeName": "Agent",
+          "uuid": "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+          "enableFlowModel": false,
+          "sortText": "agents.bal4"
+        },
+        {
+          "symbol": "healthClient",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 3,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 3,
+              "offset": 69
+            }
+          },
+          "scope": "GLOBAL",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "dependentFunctions": [],
+          "dependentConnection": [],
+          "kind": "Connection",
+          "uuid": "bfcede5d-37cc-e12e-bda4-a2023b632a87",
+          "enableFlowModel": true,
+          "sortText": "services.bal3"
+        }
+      ],
+      "listeners": [
+        {
+          "symbol": "ANON",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 6,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 10,
+              "offset": 1
+            }
+          },
+          "attachedServices": [
+            "8aae5e77-9b93-1021-d535-418004095c93"
+          ],
+          "kind": "ANON",
+          "type": "http:Listener",
+          "args": [
+            {
+              "key": "port",
+              "value": "8080"
+            }
+          ],
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "39984e1c-a371-facc-e0c7-2dd4bc0a5636",
+          "enableFlowModel": false,
+          "sortText": "services.bal6"
+        },
+        {
+          "symbol": "ANON",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 13,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 17,
+              "offset": 1
+            }
+          },
+          "attachedServices": [
+            "64e4e7e4-a15c-4b45-407f-3dccf4d3c9a3"
+          ],
+          "kind": "ANON",
+          "type": "http:Listener",
+          "args": [
+            {
+              "key": "port",
+              "value": "8081"
+            }
+          ],
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "53267c45-52c4-5def-dec5-ff33cb701052",
+          "enableFlowModel": false,
+          "sortText": "services.bal13"
+        },
+        {
+          "symbol": "ANON",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 20,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 34,
+              "offset": 1
+            }
+          },
+          "attachedServices": [
+            "8bd1cca3-61bd-1215-d77f-9207c864e6cf"
+          ],
+          "kind": "ANON",
+          "type": "http:Listener",
+          "args": [
+            {
+              "key": "port",
+              "value": "8082"
+            }
+          ],
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "38087efd-2cc2-7067-96b8-34e0fd71bab0",
+          "enableFlowModel": false,
+          "sortText": "services.bal20"
+        },
+        {
+          "symbol": "ANON",
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 37,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 41,
+              "offset": 1
+            }
+          },
+          "attachedServices": [
+            "5615f270-6dd6-6095-fbc5-06b52de86690"
+          ],
+          "kind": "ANON",
+          "type": "http:Listener",
+          "args": [
+            {
+              "key": "port",
+              "value": "8083"
+            }
+          ],
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "022344ee-56e7-cac0-a79f-6c8b003f4421",
+          "enableFlowModel": false,
+          "sortText": "services.bal37"
+        }
+      ],
+      "services": [
+        {
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 6,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 10,
+              "offset": 1
+            }
+          },
+          "attachedListeners": [
+            "39984e1c-a371-facc-e0c7-2dd4bc0a5636"
+          ],
+          "connections": [
+            "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+            "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+          ],
+          "workflows": [],
+          "functions": [],
+          "remoteFunctions": [],
+          "resourceFunctions": [
+            {
+              "accessor": "post",
+              "path": "chat",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+                "startLine": {
+                  "line": 7,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 9,
+                  "offset": 5
+                }
+              },
+              "connections": [
+                "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+                "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+              ],
+              "workflows": [],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": [
+                {
+                  "connection": "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+                  "line": 8,
+                  "groups": []
+                }
+              ]
+            }
+          ],
+          "absolutePath": "/mathService ",
+          "type": "http:Service",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "8aae5e77-9b93-1021-d535-418004095c93",
+          "enableFlowModel": true,
+          "sortText": "services.bal6"
+        },
+        {
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 37,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 41,
+              "offset": 1
+            }
+          },
+          "attachedListeners": [
+            "022344ee-56e7-cac0-a79f-6c8b003f4421"
+          ],
+          "connections": [
+            "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+            "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+          ],
+          "workflows": [],
+          "functions": [],
+          "remoteFunctions": [],
+          "resourceFunctions": [
+            {
+              "accessor": "get",
+              "path": "answer",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+                "startLine": {
+                  "line": 38,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 40,
+                  "offset": 5
+                }
+              },
+              "connections": [
+                "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+                "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+              ],
+              "workflows": [],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": [
+                {
+                  "connection": "f0bded0a-fb42-9d9c-7be6-cf9e7512f9bd",
+                  "line": 39,
+                  "groups": []
+                }
+              ]
+            }
+          ],
+          "absolutePath": "/indirectService ",
+          "type": "http:Service",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "5615f270-6dd6-6095-fbc5-06b52de86690",
+          "enableFlowModel": true,
+          "sortText": "services.bal37"
+        },
+        {
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 13,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 17,
+              "offset": 1
+            }
+          },
+          "attachedListeners": [
+            "53267c45-52c4-5def-dec5-ff33cb701052"
+          ],
+          "connections": [
+            "bfcede5d-37cc-e12e-bda4-a2023b632a87"
+          ],
+          "workflows": [],
+          "functions": [],
+          "remoteFunctions": [],
+          "resourceFunctions": [
+            {
+              "accessor": "get",
+              "path": "status",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+                "startLine": {
+                  "line": 14,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 16,
+                  "offset": 5
+                }
+              },
+              "connections": [
+                "bfcede5d-37cc-e12e-bda4-a2023b632a87"
+              ],
+              "workflows": [],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": []
+            }
+          ],
+          "absolutePath": "/healthService ",
+          "type": "http:Service",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "64e4e7e4-a15c-4b45-407f-3dccf4d3c9a3",
+          "enableFlowModel": true,
+          "sortText": "services.bal13"
+        },
+        {
+          "location": {
+            "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+            "startLine": {
+              "line": 20,
+              "offset": 0
+            },
+            "endLine": {
+              "line": 34,
+              "offset": 1
+            }
+          },
+          "attachedListeners": [
+            "38087efd-2cc2-7067-96b8-34e0fd71bab0"
+          ],
+          "connections": [
+            "6153111c-1643-108e-9b0c-5c6a95a398bf",
+            "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+          ],
+          "workflows": [],
+          "functions": [
+            {
+              "name": "init",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+                "startLine": {
+                  "line": 23,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 29,
+                  "offset": 5
+                }
+              },
+              "connections": [],
+              "workflows": [],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": []
+            }
+          ],
+          "remoteFunctions": [],
+          "resourceFunctions": [
+            {
+              "accessor": "post",
+              "path": "chat",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_15/services.bal",
+                "startLine": {
+                  "line": 31,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 33,
+                  "offset": 5
+                }
+              },
+              "connections": [
+                "6153111c-1643-108e-9b0c-5c6a95a398bf",
+                "b8ff6212-a675-6400-70e3-9b4f5c0cb882"
+              ],
+              "workflows": [],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": [
+                {
+                  "connection": "6153111c-1643-108e-9b0c-5c6a95a398bf",
+                  "line": 32,
+                  "groups": []
+                }
+              ]
+            }
+          ],
+          "absolutePath": "/supportService ",
+          "type": "http:Service",
+          "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
+          "uuid": "8bd1cca3-61bd-1215-d77f-9207c864e6cf",
+          "enableFlowModel": true,
+          "sortText": "services.bal20"
+        }
+      ],
+      "workflows": [],
+      "activities": []
+    }
+  }
+}

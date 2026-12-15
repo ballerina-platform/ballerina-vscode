@@ -1,15 +1,15 @@
 {
   "1": {
-    "name": "mcp",
+    "name": "mcp.v2",
     "orgName": "ballerina",
     "packageName": "mcp",
     "keywords": [
       "mcp"
     ],
     "triggerName": "MCP Service",
-    "version": "1.3.0",
+    "version": "1.5.0",
     "kind": "mcp",
-    "minSupportedVersion": "1.3.0",
+    "minSupportedVersion": "1.5.0",
     "description": "A service that exposes tools to AI agents through the Model Context Protocol (MCP)."
   },
   "2": {
@@ -396,22 +396,146 @@
     "description": "Triggered when files are added, updated, or removed on an Azure Files share."
   },
   "26": {
+    "name": "ai",
+    "orgName": "ballerina",
+    "packageName": "ai",
+    "keywords": [
+      "ai",
+      "agent",
+      "chat"
+    ],
+    "triggerName": "Agent Chat",
+    "version": "1.13.0",
+    "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.13.0.png",
+    "kind": "agent-chat"
+  },
+  "27": {
+    "name": "http",
+    "orgName": "ballerina",
+    "packageName": "http",
+    "keywords": [
+      "http",
+      "api",
+      "rest",
+      "endpoint",
+      "webhook"
+    ],
+    "triggerName": "HTTP",
+    "version": "2.14.1",
+    "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.14.1.png",
+    "kind": "agent-http"
+  },
+  "28": {
     "name": "ai.wso2.integration",
     "orgName": "ballerinax",
     "packageName": "ai.wso2.integration",
     "keywords": [
       "voice",
+      "chat",
       "ai",
       "agent",
       "websocket"
     ],
-    "triggerName": "Voice Agent Service",
+    "triggerName": "Voice Chat",
     "version": "1.1.1",
     "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_ai.wso2.integration_1.1.1.png",
     "kind": "ai",
     "minSupportedVersion": "1.1.1"
   },
-  "27": {
+  "29": {
+    "name": "a2a",
+    "orgName": "ballerina",
+    "packageName": "a2a",
+    "keywords": [
+      "a2a",
+      "agent",
+      "agent-to-agent",
+      "protocol"
+    ],
+    "triggerName": "A2A",
+    "version": "0.8.0",
+    "kind": "agent-a2a",
+    "description": "Publish an agent so other agents can call it over the A2A protocol."
+  },
+  "30": {
+    "name": "ai.azure",
+    "orgName": "ballerinax",
+    "packageName": "ai.azure",
+    "keywords": [
+      "azure",
+      "foundry",
+      "microsoft",
+      "ai",
+      "agent",
+      "hosted agent",
+      "invocations"
+    ],
+    "triggerName": "Microsoft Foundry",
+    "version": "1.6.0",
+    "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_ai.azure_1.6.0.png",
+    "kind": "ai",
+    "minSupportedVersion": "1.6.0",
+    "description": "Run an agent as a Microsoft Foundry hosted agent."
+  },
+  "31": {
+    "name": "amp",
+    "orgName": "ballerinax",
+    "packageName": "amp",
+    "keywords": [
+      "amp",
+      "agent manager",
+      "choreo",
+      "wso2",
+      "ai",
+      "agent",
+      "chat"
+    ],
+    "triggerName": "Choreo Agent Manager",
+    "version": "1.2.1",
+    "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_amp_1.2.1.png",
+    "kind": "ai",
+    "minSupportedVersion": "1.2.1",
+    "description": "Expose an agent to Choreo Agent Manager through its chat endpoint."
+  },
+  "32": {
+    "name": "ai.aws.bedrock.agentcore",
+    "orgName": "ballerinax",
+    "packageName": "ai.aws.bedrock",
+    "keywords": [
+      "aws",
+      "amazon",
+      "bedrock",
+      "agentcore",
+      "ai",
+      "agent",
+      "hosted agent",
+      "invocations"
+    ],
+    "triggerName": "Amazon Bedrock AgentCore",
+    "version": "1.1.0",
+    "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_ai.aws.bedrock_1.1.0.png",
+    "kind": "ai",
+    "minSupportedVersion": "1.1.0",
+    "description": "Run an agent on Amazon Bedrock AgentCore Runtime."
+  },
+  "33": {
+    "name": "task",
+    "orgName": "ballerina",
+    "packageName": "task",
+    "keywords": [
+      "schedule",
+      "task",
+      "timer",
+      "interval",
+      "recurring",
+      "cron"
+    ],
+    "triggerName": "Schedule",
+    "version": "2.11.4",
+    "kind": "agent-schedule",
+    "description": "Run an agent at a fixed interval, starting at a set time."
+  },
+  "34": {
     "name": "azure.storage.blob",
     "orgName": "ballerinax",
     "packageName": "azure.storage.blob",

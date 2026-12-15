@@ -18,6 +18,7 @@
 package org.ballerinalang.langserver.eventsync.subscribers;
 
 import org.ballerinalang.annotation.JavaSPIService;
+import org.ballerinalang.langserver.LSContextOperation;
 import org.ballerinalang.langserver.common.utils.CommonUtil;
 import org.ballerinalang.langserver.commons.DocumentServiceContext;
 import org.ballerinalang.langserver.commons.LanguageServerContext;
@@ -51,6 +52,10 @@ public class PublishDiagnosticSubscriber implements EventSubscriber {
     @Override
     public void onEvent(ExtendedLanguageClient client, DocumentServiceContext context,
                         LanguageServerContext languageServerContext) {
+        // The watched-files handler schedules these diagnostics itself.
+        if (context.operation() == LSContextOperation.WS_WF_CHANGED) {
+            return;
+        }
         // Skip clone schemes: they would cancel a pending file:// publish and clear its diagnostics.
         // ai:// is already dropped by ProjectUpdateEventPublisher; this check is only a guard.
         String uriScheme = context.workspace().uriScheme();

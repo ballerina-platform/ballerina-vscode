@@ -33,7 +33,9 @@ import {
     SHARED_COMMANDS,
     ValidationResult,
     hasBlockingValidationErrors,
+    isMcpModule,
     isSamePath,
+    SCHEDULE_MODULE,
     toDisplayPath,
     FieldType,
     removeStatement,
@@ -71,6 +73,7 @@ import {
 } from "./Forms/TriggerHandlerForm/payloadComposer";
 import { getTryItAIDefaultPromptService, getTryItDropdownOptions, TryItOptionValue, TryItQuickPickItem } from "../shared/tryIt";
 import { ServiceModelError } from "./ServiceModelError";
+import { A2aOperations } from "./A2aOperations";
 import {
     getMissingTcpConnectionHandlers,
     getTcpConnectionHandlers,
@@ -193,6 +196,17 @@ export const ADD_INIT_FUNCTION = "add-init-function";
 export const ADD_REUSABLE_FUNCTION = "add-reusable-function";
 export const EXPORT_OAS = "export-oas";
 export const ADD_HTTP_RESOURCE = "add-http-resource";
+
+// A task service's only method is `execute`, which its listener calls on every run.
+function scheduledRunOf(service: ServiceModel | undefined, resources: ProjectStructureArtifactResponse[]) {
+    return service?.moduleName === SCHEDULE_MODULE
+        ? resources.find((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name === "execute")
+        : undefined;
+}
+
+function isPlainFunction(resource: ProjectStructureArtifactResponse): boolean {
+    return resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init";
+}
 
 /**
  * Whether a resource or function matches the search: its name as shown (`issue-number`) or as written in the source
@@ -324,13 +338,14 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
             setAddMore(false);
         }
 
-        rpcClient.onProjectContentUpdated(() => {
+        const unsubscribeProjectContent = rpcClient.onProjectContentUpdated(() => {
             if (!isMountedRef.current) return;
             fetchService(positionRef.current);
         });
 
         return () => {
             isMountedRef.current = false;
+            unsubscribeProjectContent();
         };
     }, [position]);
 
@@ -424,7 +439,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
             setReadonlyProperties(readonlyProps);
             setIsFtpService(service.moduleName === "ftp");
             setIsHttpService(service.moduleName === "http");
-            setIsMcpService(service.moduleName === "mcp");
+            setIsMcpService(isMcpModule(service.moduleName));
             setIsCdcService(service.moduleName === "mssql" || service.moduleName === "postgresql");
             setIsAiService(service.moduleName === "ai");
         }
@@ -724,7 +739,16 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
     // A "file" kind trigger (ftp/file) surfaces File Handlers rather than Event Handlers; MCP
     // surfaces Tools. Otherwise a generic event handler.
     const isFileService = serviceModel?.moduleName === "ftp" || serviceModel?.moduleName === "file";
-    const handlerNoun = isFileService ? "file" : isMcpService ? "tool" : "event";
+    // A schema-driven trigger whose every handler is a resource (e.g. a Foundry hosted agent's fixed
+    // invocations/readiness routes) is listed the way an HTTP service lists its resources.
+    const triggerHandlers = [...enabledHandlers, ...unusedHandlers];
+    const scheduledRun = scheduledRunOf(serviceModel, resources);
+    const isServiceFunction = (resource: ProjectStructureArtifactResponse) =>
+        isPlainFunction(resource) && resource !== scheduledRun;
+    const isResourceTrigger = isSchemaTriggerService && triggerHandlers.length > 0
+        && triggerHandlers.every((fn) => fn.kind === "RESOURCE");
+    const handlerLabel = isResourceTrigger ? "resource"
+        : `${isFileService ? "file" : isMcpService ? "tool" : "event"} handler`;
 
     const handleNewTriggerHandler = (group: string) => {
         setSelectedTriggerGroup(group);
@@ -866,16 +890,25 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
     };
 
     const handleFunctionDelete = async (model: FunctionModel) => {
-        console.log("Deleting Resource Model:", model);
-        const component: ComponentInfo = {
-            name: model.name.value,
-            filePath: model.codedata.lineRange.fileName,
-            startLine: model.codedata.lineRange.startLine.line,
-            startColumn: model.codedata.lineRange.startLine.offset,
-            endLine: model.codedata.lineRange.endLine.line,
-            endColumn: model.codedata.lineRange.endLine.offset,
-        };
-        await rpcClient.getBIDiagramRpcClient().deleteByComponentInfo({ filePath, component });
+        await deleteFunctions([model]);
+    };
+
+    const deleteFunctions = async (models: FunctionModel[]) => {
+        const lastFirst = [...models].sort(
+            (a, b) => b.codedata.lineRange.startLine.line - a.codedata.lineRange.startLine.line
+        );
+        for (const model of lastFirst) {
+            const component: ComponentInfo = {
+                name: model.name.value,
+                filePath: model.codedata.lineRange.fileName,
+                startLine: model.codedata.lineRange.startLine.line,
+                startColumn: model.codedata.lineRange.startLine.offset,
+                endLine: model.codedata.lineRange.endLine.line,
+                endColumn: model.codedata.lineRange.endLine.offset,
+            };
+            await rpcClient.getBIDiagramRpcClient().deleteByComponentInfo({ filePath, component });
+        }
+
         await refetchServiceAfterEdit();
     };
 
@@ -1391,24 +1424,49 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                             {!isHttpService && !isAiService && !connectionServiceClass && (
                                 <>
                                     <SectionHeader
-                                        title={isFileService ? "File Handlers" : isMcpService ? "Tools" : "Event Handlers"}
-                                        subtitle={enabledHandlers.length === 0 ? "" : isMcpService
+                                        title={isFileService ? "File Handlers" : isMcpService ? "Tools"
+                                            : serviceModel.moduleName === "a2a" ? "Operations"
+                                                : isResourceTrigger ? "Resources" : "Event Handlers"}
+                                        subtitle={scheduledRun ? "Runs at each scheduled time"
+                                            : enabledHandlers.length === 0 ? "" : isMcpService
                                             ? "Define how the mcp service responds to tool calls"
-                                            : `Define how the service responds to events`}
+                                            : serviceModel.moduleName === "a2a"
+                                                ? "The A2A operations this agent serves"
+                                                : isResourceTrigger
+                                                    ? "Define how the service responds to HTTP requests"
+                                                    : `Define how the service responds to events`}
                                     >
                                         <ActionGroup>
                                             {enabledHandlers.length !== 0 && unusedHandlers.length > 0 && (
                                                 <Button
                                                     appearance="primary"
-                                                    tooltip={isMcpService ? "Add Tool" : "Add Handler"}
+                                                    tooltip={isMcpService ? "Add Tool" : isResourceTrigger ? "Add Resource" : "Add Handler"}
                                                     onClick={onSelectAddHandler}
                                                 >
                                                     <Codicon name="add" sx={{ marginRight: 8 }} />
-                                                    <ButtonText>{isMcpService ? "Tool" : "Handler"}</ButtonText>
+                                                    <ButtonText>{isMcpService ? "Tool" : isResourceTrigger ? "Resource" : "Handler"}</ButtonText>
                                                 </Button>
                                             )}
                                         </ActionGroup>
                                     </SectionHeader>
+                                    {scheduledRun ? (
+                                        <FunctionsContainer>
+                                            <ResourceAccordionV2
+                                                methodName="FUNC"
+                                                resource={scheduledRun}
+                                                readOnly
+                                                onEditResource={null}
+                                                onDeleteResource={handleFunctionDelete}
+                                                onResourceImplement={handleOpenDiagram}
+                                            />
+                                        </FunctionsContainer>
+                                    ) : serviceModel.moduleName === "a2a" ? (
+                                        <A2aOperations
+                                            handlers={enabledHandlers}
+                                            onDeleteGroup={deleteFunctions}
+                                            onImplement={handleOpenDiagram}
+                                        />
+                                    ) : (
                                     <FunctionsContainer>
                                         {enabledHandlers.map((functionModel, index) => {
                                             // A schema-driven handler with nothing configurable (e.g.
@@ -1423,25 +1481,26 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                                     onEditResource={handleFunctionEdit}
                                                     onDeleteResource={handleFunctionDelete}
                                                     onResourceImplement={handleOpenDiagram}
-                                                    deletionTypeLabel={isMcpService ? "tool" : `${handlerNoun} handler`}
+                                                    deletionTypeLabel={isMcpService ? "tool" : handlerLabel}
                                                     editDisabled={editDisabled}
                                                 />
                                             );
                                         })}
                                     </FunctionsContainer>
+                                    )}
 
-                                    {enabledHandlers.length === 0 && (
+                                    {enabledHandlers.length === 0 && !scheduledRun && (
                                         <EmptyReadmeContainer>
                                             <Description variant="body2">
                                                 {isMcpService
                                                     ? "No tools found. Add a new tool."
-                                                    : `No ${handlerNoun} handlers found. Add a new ${handlerNoun} handler.`}
+                                                    : `No ${handlerLabel}s found. Add a new ${handlerLabel}.`}
                                             </Description>
                                             <Button
                                                 appearance="primary"
                                                 onClick={onSelectAddHandler}>
                                                 <Codicon name="add" sx={{ marginRight: 5 }} />
-                                                {isMcpService ? "Add Tool" : "Add Handler"}
+                                                {isMcpService ? "Add Tool" : isResourceTrigger ? "Add Resource" : "Add Handler"}
                                             </Button>
                                         </EmptyReadmeContainer>
                                     )}
@@ -1539,7 +1598,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 </>
                             )}
 
-                            {resources.filter((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init").length > 0 && (
+                            {resources.filter(isServiceFunction).length > 0 && (
                                 <>
                                     <SectionHeader
                                         title="Functions"
@@ -1549,7 +1608,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                     <FunctionsContainer>
                                         {resources
                                             .filter((resource) => matchesResourceSearch(resource, searchValue))
-                                            .filter((resource) => resource.type === DIRECTORY_MAP.FUNCTION && resource.name !== "init")
+                                            .filter(isServiceFunction)
                                             .map((resource, index) => (
                                                 <ResourceAccordionV2
                                                     methodName="FUNC"
@@ -1580,6 +1639,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                         onSave={handleResourceSubmit}
                                         onClose={handleNewFunctionClose}
                                         isNew={isNew}
+                                        filePath={filePath}
                                         existingResources={resources}
                                         payloadContext={{
                                             protocol: Protocol.HTTP,
@@ -1624,6 +1684,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <AiResourceForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         isSaving={isSaving}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
@@ -1642,6 +1703,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <DatabindForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         isSaving={isSaving}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
@@ -1669,6 +1731,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                                 >
                                     <FunctionForm
                                         model={functionModel}
+                                        filePath={filePath}
                                         onSave={handleFunctionSubmit}
                                         onClose={handleNewFunctionClose}
                                     />
@@ -1694,7 +1757,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                             {/* Schema-driven trigger: group catalog + generic handler form */}
                             {serviceModel && isSchemaTriggerService && (
                                 <PanelContainer
-                                    title={"Select Handler to Add"}
+                                    title={isResourceTrigger ? "Select Resource to Add" : "Select Handler to Add"}
                                     show={showFunctionConfigForm}
                                     onClose={handleFunctionConfigClose}
                                 >
@@ -1740,6 +1803,7 @@ export function ServiceDesigner(props: ServiceDesignerProps) {
                             >
                                 <FunctionForm
                                     model={initFunction}
+                                    filePath={filePath}
                                     onSave={handleInitFunctionSave}
                                     onClose={handleCloseInitFunction}
                                 />

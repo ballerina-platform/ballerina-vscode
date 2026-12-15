@@ -16,7 +16,8 @@
  * under the License.
  */
 
-import { SemanticVersion, PackageTomlValues, SCOPE, WorkspaceTomlValues, ProjectInfo, ProductMode, assistantName, isSamePath } from '@wso2/ballerina-core';
+import { SemanticVersion, PackageTomlValues, SCOPE, WorkspaceTomlValues, ProjectInfo, isSamePath, ProductMode, assistantName, shortAssistantName } from '@wso2/ballerina-core';
+export { ProductMode } from '@wso2/ballerina-core';
 import { hasInjectedToken } from "@wso2/wso2-cloud-client";
 import { BallerinaExtension } from '../core';
 import { WorkspaceConfiguration, workspace, Uri, RelativePattern, extensions } from 'vscode';
@@ -244,8 +245,8 @@ export function isInWI(): boolean {
  */
 export function getProductMode(): ProductMode {
     const declared = process.env.WSO2_PRODUCT_MODE;
-    if (declared === ProductMode.INTEGRATOR || declared === ProductMode.BALLERINA) {
-        return declared;
+    if (Object.values(ProductMode).includes(declared as ProductMode)) {
+        return declared as ProductMode;
     }
     return isInWI() ? ProductMode.INTEGRATOR : ProductMode.BALLERINA;
 }
@@ -253,6 +254,10 @@ export function getProductMode(): ProductMode {
 /** The assistant's user-facing name, e.g. "Ballerina Copilot". */
 export function copilotName(): string {
     return assistantName(getProductMode());
+}
+
+export function copilotShortName(): string {
+    return shortAssistantName(getProductMode());
 }
 
 /**

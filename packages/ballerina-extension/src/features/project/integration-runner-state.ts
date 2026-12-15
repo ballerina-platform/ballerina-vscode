@@ -14,7 +14,7 @@ import * as path from "path";
 import { commands, debug, DebugSession, TaskExecution, tasks, Terminal, Uri, window } from "vscode";
 import { extension } from "../../BalExtensionContext";
 import { startDebugging } from "../editor-support/activator";
-import { TracerMachine } from "../tracing";
+import { getActiveTracingProvider, TracerMachine } from "../tracing";
 import { PALETTE_COMMANDS } from "./cmds/cmd-runner";
 
 const BALLERINA_DEBUG_TYPE = "ballerina";
@@ -94,7 +94,17 @@ function isRunAlive(run: ActiveRun): boolean {
 function gcRun(run: ActiveRun): void {
     if (!isRunAlive(run)) {
         activeRuns.delete(run.projectPath);
+        stopTraceServerIfUnused();
     }
+}
+
+function stopTraceServerIfUnused(): void {
+    for (const run of activeRuns.values()) {
+        if (isRunAlive(run) && getActiveTracingProvider(run.projectPath) === "idetraceprovider") {
+            return;
+        }
+    }
+    TracerMachine.stopServer();
 }
 
 /** All live runs located at, or inside, the given path. */
@@ -299,7 +309,7 @@ export async function restartIntegration(targetPath: string): Promise<void> {
         // Preserve original mode so debug restarts keep breakpoints.
         const wasNoDebug = session.configuration.noDebug ?? true;
         await stopRun(sessionRun);
-        TracerMachine.startServer();
+        TracerMachine.startServer(targetPath);
         // Direct re-launch skips the BI run flow's Try-It suggestion.
         await startDebugging(Uri.file(targetPath), false, false, wasNoDebug);
         return;
@@ -311,7 +321,7 @@ export async function restartIntegration(targetPath: string): Promise<void> {
         }
         gcRun(run);
     }
-    TracerMachine.startServer();
+    TracerMachine.startServer(targetPath);
     // Wrap as Uri so the RUN handler avoids Uri.parse, which mishandles Windows paths.
     await commands.executeCommand(PALETTE_COMMANDS.RUN, Uri.file(targetPath));
 }
@@ -330,7 +340,9 @@ export function activateIntegrationRunnerState(): void {
             if (isIntegrationRunDebugSession(session)) {
                 const script = (session.configuration as { script?: string })?.script;
                 if (script) {
-                    getOrCreateRun(script).session = session;
+                    const run = getOrCreateRun(script);
+                    run.session = session;
+                    TracerMachine.startServer(run.projectPath);
                 }
             }
         }),
