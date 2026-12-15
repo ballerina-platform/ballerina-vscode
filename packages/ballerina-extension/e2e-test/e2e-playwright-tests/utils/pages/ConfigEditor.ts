@@ -146,7 +146,7 @@ export class ConfigEditor {
     /** Writes the pending configurable values to Config.toml; edits are not saved until this is clicked. */
     public async saveChanges() {
         console.log('Save configurable value changes');
-        const saveButton = this.webView.locator('#save-changes-btn');
+        const saveButton = this.webView.getByTestId('save-changes-btn');
         await expect(saveButton, 'Save Changes should be enabled after an edit').toBeEnabled({ timeout: 30000 });
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on buttons in this webview.

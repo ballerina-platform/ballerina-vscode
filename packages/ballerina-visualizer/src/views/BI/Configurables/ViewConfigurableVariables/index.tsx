@@ -962,6 +962,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     {/* In the title bar, so no search or module selection can hide it; it saves the edits of every module. */}
                     <Button
                         id="save-changes-btn"
+                        data-testid="save-changes-btn"
                         appearance="primary"
                         onClick={() => { void savePendingEdits(); }}
                         disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
