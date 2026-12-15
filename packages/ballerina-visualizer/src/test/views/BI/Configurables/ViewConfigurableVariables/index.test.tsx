@@ -321,7 +321,7 @@ describe("ViewConfigurableVariables save changes", () => {
     };
 
     beforeEach(async () => {
-        updateConfigVariablesV2 = jest.fn().mockResolvedValue({});
+        updateConfigVariablesV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } });
         served = CONFIG_VARIABLES;
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -437,6 +437,25 @@ describe("ViewConfigurableVariables save changes", () => {
 
         expect(updateConfigVariablesV2).not.toHaveBeenCalled();
         expect(saveLabel()).toBe("Save Changes");
+    });
+
+    it("keeps a value the language server wrote nowhere, and says so", async () => {
+        updateConfigVariablesV2.mockResolvedValue({ textEdits: {} });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
+    it("counts clearing a value Config.toml never held as saved, though nothing is written", async () => {
+        updateConfigVariablesV2.mockResolvedValue({ textEdits: {} });
+        await edit("apiKey", '""');
+        await click(saveButton());
+
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(saveLabel()).toBe("Save Changes"); // no Saved: nothing was written
     });
 
     it("counts a value as saved when the language server wrote it despite reporting an error", async () => {

@@ -130,6 +130,9 @@ interface PendingEdit {
 
 const variableName = (variable: ConfigVariable) => String(variable?.properties?.variable?.value ?? '');
 
+// No value: the language server writes nothing for it when Config.toml has none either.
+const isEmptyConfigValue = (value: string) => value.trim() === '' || value.trim() === '""';
+
 const pendingEditKey = (category: string, module: string, name: string) => JSON.stringify([category, module, name]);
 
 const Overlay = styled.div`
@@ -468,6 +471,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
                     if (response?.errorMsg && !wrote) {
                         errors.push(response.errorMsg);
+                    } else if (!wrote && !isEmptyConfigValue(edit.value)) {
+                        // Nothing written and no reason given, e.g. Config.toml could not be created. Only clearing
+                        // a value Config.toml never held legitimately writes nothing.
+                        errors.push(`Could not write ${edit.name} to Config.toml`);
+                    } else if (!wrote) {
+                        savedKeys.push(key);
                     } else {
                         savedKeys.push(key);
                         writtenCount++;
