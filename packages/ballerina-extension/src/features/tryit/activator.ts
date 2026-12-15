@@ -37,6 +37,7 @@ import { VisualizerWebview } from "../../views/visualizer/webview";
 import { TracerMachine } from "../tracing";
 import { resolveServiceType, ServiceType } from "./service-type";
 import { toHttpBasePath } from "./service-path";
+import { toFileSystemPath } from "./file-path";
 import { readExistingConfigValues } from "../../utils/toml-utils";
 
 // File constants
@@ -1226,7 +1227,7 @@ function createServiceInfoFromMetadata(serviceMetadata: ServiceMetadata, workspa
     return {
         name: serviceName,
         basePath: serviceMetadata.basePath,
-        filePath: filepath ? filepath : workspaceRoot,
+        filePath: filepath ? toFileSystemPath(filepath) : workspaceRoot,
         type: serviceType,
         listener: {
             name: listenerName,
