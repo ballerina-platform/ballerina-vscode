@@ -732,6 +732,24 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(items.apiKey.pendingValue).toBe('"secret"');
     });
 
+    it("keeps Tab and Shift+Tab inside the prompt", async () => {
+        await edit("apiKey", '"secret"');
+        await askFromExtension("navigate");
+        const tab = (shiftKey = false) => act(async () => {
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true }));
+        });
+        const promptButtons = Array.from(prompt().querySelectorAll("button"));
+        const first = promptButtons[0];
+        const last = promptButtons[promptButtons.length - 1];
+
+        await tab(true); // from the dialog itself, backwards
+        expect(document.activeElement).toBe(last);
+        await tab(); // past the last one
+        expect(document.activeElement).toBe(first);
+        await tab(true); // back past the first one
+        expect(document.activeElement).toBe(last);
+    });
+
     it("gives focus back when the prompt closes", async () => {
         await edit("apiKey", '"secret"');
         saveButton().focus();

@@ -118,6 +118,24 @@ export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
         if (e.key === "Escape" && !isSaving) {
             e.stopPropagation();
             onCancel();
+        } else if (e.key === "Tab") {
+            // Keeps Tab and Shift+Tab going round the dialog's buttons, not out to the page behind it.
+            const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button, vscode-button") ?? [])
+                .filter(button => !button.hasAttribute("disabled"));
+            if (buttons.length === 0) {
+                e.preventDefault();
+                return;
+            }
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            const active = document.activeElement;
+            if (e.shiftKey && (active === first || active === dialogRef.current)) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && (active === last || active === dialogRef.current)) {
+                e.preventDefault();
+                first.focus();
+            }
         }
     };
 
