@@ -21,7 +21,9 @@
 // - nothing the user entered is lost on a type change, however many half-typed types it passes;
 // - a list or map value is never read by a mode that did not build it: once its mode is dropped,
 //   or its element type changes, it is kept as its expression text;
-// - a value opens only in a mode that can edit it, else in the expression mode.
+// - a value opens only in a mode that can edit it, else in the expression mode;
+// - a field with no input mode (a parameter list) keeps its value as it is when the field is
+//   handed to it again, as a form does when it rebuilds its fields from a reloaded model.
 // The editors are stubbed to report the mode they render: the rules live in FieldFactory's mode
 // reconciliation, not in any editor.
 
@@ -90,6 +92,18 @@ function renderRetypable(initial: InputType[], value: unknown) {
 }
 
 describe("FieldFactory on a type change", () => {
+    const PARAMETER = { id: 0, key: "p", value: "string p", formValues: { type: "string", variable: "p" } };
+    it.each([
+        ["an empty parameter list", "PARAM_MANAGER", []],
+        ["a parameter list", "PARAM_MANAGER", [PARAMETER]],
+        ["a property list", "REPEATABLE_PROPERTY", [PARAMETER]],
+    ] as [string, InputType["fieldType"], unknown][])("keeps %s as it is when its field is handed back", (_, fieldType, held) => {
+        const types = () => [{ fieldType, selected: false } as InputType];
+        const { retype, value } = renderRetypable(types(), held);
+        retype(types(), types());
+        expect(value()).toEqual(held);
+    });
+
     it("keeps a list while its type is retyped keystroke by keystroke (int[] → nt[] → [] → string[])", () => {
         const { retype, value, mode } = renderRetypable(INT_LIST, LIST_VALUE);
         retype([list("nt"), EXPRESSION], [list("t"), EXPRESSION], EXPRESSION_ONLY, STRING_LIST);
