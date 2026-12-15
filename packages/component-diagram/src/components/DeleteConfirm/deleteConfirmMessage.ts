@@ -26,20 +26,21 @@ export type DeleteCheck =
 /**
  * The confirmation shown before deleting an architecture diagram component. A component still in use gets a warning,
  * since deleting it leaves those references undefined and the integration fails to compile. The warning does not say
- * where it is used: the diagram speaks in components, not source files.
+ * where it is used: no file names.
  */
 export function getDeleteConfirmMessage(label: string, check: DeleteCheck): string {
-    const name = label ? `'${label}'` : "this component";
+    // A node with no name is referred to as "this", so the message never needs a noun for what is being deleted.
+    const name = label ? `'${label}'` : undefined;
     switch (check.status) {
         case "verifying":
-            return `Checking usages of ${name}...`;
+            return name ? `Checking usages of ${name}...` : "Checking usages...";
         case "failed":
-            return `Could not check whether ${name} is in use. Deleting it may break the integration. ` +
+            return `Could not check whether ${name ?? "this"} is in use. Deleting it may break the integration. ` +
                 `Are you sure you want to proceed?`;
         case "verified":
             return check.usages.length === 0
-                ? `Are you sure you want to delete ${name}?`
-                : `${name} is currently in use. Deleting it may break the integration. ` +
+                ? `Are you sure you want to delete ${name ?? "this"}?`
+                : `${name ?? "This"} is currently in use. Deleting it may break the integration. ` +
                     `Are you sure you want to proceed?`;
     }
 }

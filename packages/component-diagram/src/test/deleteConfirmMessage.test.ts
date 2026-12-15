@@ -16,7 +16,7 @@
  */
 
 import { LineRange } from "@wso2/ballerina-core";
-import { getDeleteConfirmMessage } from "../components/DeleteConfirm/deleteConfirmMessage";
+import { DeleteCheck, getDeleteConfirmMessage } from "../components/DeleteConfirm/deleteConfirmMessage";
 
 function usage(fileName: string | undefined, line: number): LineRange {
     return { fileName, startLine: { line, offset: 4 }, endLine: { line, offset: 17 } };
@@ -52,8 +52,22 @@ describe("getDeleteConfirmMessage", () => {
         expect(getDeleteConfirmMessage("weatherClient", { status: "failed" })).toMatch(/may break the integration/);
     });
 
-    test("falls back to a generic name for a component with no label", () => {
-        expect(getDeleteConfirmMessage("", { status: "verified", usages: [] }))
-            .toBe("Are you sure you want to delete this component?");
+    // A node with no name is called "this": no message names the kind of thing being deleted.
+    test.each<[DeleteCheck, string]>([
+        [{ status: "verifying" }, "Checking usages..."],
+        [{ status: "verified", usages: [] }, "Are you sure you want to delete this?"],
+        [
+            { status: "verified", usages: [usage("main.bal", 1)] },
+            "This is currently in use. Deleting it may break the integration. Are you sure you want to proceed?",
+        ],
+        [
+            { status: "failed" },
+            "Could not check whether this is in use. Deleting it may break the integration. " +
+            "Are you sure you want to proceed?",
+        ],
+    ])("uses no noun for a node with no name (%#)", (check, expected) => {
+        const message = getDeleteConfirmMessage("", check);
+        expect(message).toBe(expected);
+        expect(message).not.toMatch(/component/i);
     });
 });
