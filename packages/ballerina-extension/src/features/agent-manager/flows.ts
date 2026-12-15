@@ -711,6 +711,8 @@ export async function prepareProject(projectPath: string, autoInstrumentation = 
         writeOpenApiSpec(projectPath, (await detectInterface(projectPath)).spec);
         added.push(OPENAPI_FILE);
     }
+    // The opt-out is shared by Agent Manager and Choreo Cloud on purpose: the tracing import is a source file both build
+    // from, so a per-target choice would have one target add the file the other was told to leave out.
     if (prep.ampImport && !autoInstrumentation) {
         updateManifest(projectPath, (manifest) => ({ ...manifest, autoInstrumentation: false }));
     } else if (prep.ampImport && ensureAmpInstrumentation(projectPath)) {
