@@ -502,6 +502,19 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(items.apiKey.pendingValue).toBe('"secret"');
     });
 
+    it("takes focus, and cancels on Escape", async () => {
+        await edit("apiKey", '"secret"');
+        await toTests();
+        expect(document.activeElement).toBe(prompt());
+
+        await act(async () => {
+            prompt().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("sample");
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+    });
+
     it("drops the edit and moves on Discard", async () => {
         await edit("apiKey", '"secret"');
         const resetToken = items.apiKey.resetToken;

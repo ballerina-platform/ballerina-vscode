@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import styled from "@emotion/styled";
 import { Button, Typography } from "@wso2/ui-toolkit";
 
@@ -81,9 +81,26 @@ interface UnsavedChangesModalProps {
 
 export function UnsavedChangesModal(props: UnsavedChangesModalProps) {
     const { isSaving, canSave, errorMessage, onSave, onDiscard, onCancel } = props;
+    const dialogRef = useRef<HTMLDivElement>(null);
+
+    // Moves focus into the dialog, so the keyboard acts on it rather than the page behind.
+    useEffect(() => {
+        dialogRef.current?.focus();
+    }, []);
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === "Escape" && !isSaving) {
+            e.stopPropagation();
+            onCancel();
+        }
+    };
+
     return (
         <Overlay onClick={isSaving ? undefined : onCancel}>
             <ModalContainer
+                ref={dialogRef}
+                tabIndex={-1}
+                onKeyDown={handleKeyDown}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="unsaved-config-changes-title"
