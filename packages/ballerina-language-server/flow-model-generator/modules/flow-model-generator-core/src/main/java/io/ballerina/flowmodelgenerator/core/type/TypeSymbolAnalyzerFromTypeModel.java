@@ -108,14 +108,15 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return false;
     }
 
-    // Returns false when every member is a record and none matches; several matches are ambiguous, not invalid.
+    // Returns false when every member is a record and the value fits none of them, even ignoring missing fields.
     private static boolean updateUnionTypeConfig(UnionType unionType,
                                                  MappingConstructorExpressionNode mappingConstructor) {
         List<Type> selectedTypes = new ArrayList<>();
         boolean allRecords = true;
+        boolean anyFits = false;
         for (Type type : unionType.members) {
             if (type instanceof RecordType recordType) {
-                updateTypeConfig(recordType, mappingConstructor, false);
+                anyFits |= updateTypeConfig(recordType, mappingConstructor, false);
             } else {
                 allRecords = false;
             }
@@ -130,11 +131,13 @@ public class TypeSymbolAnalyzerFromTypeModel {
                reset(type);
            }
         }
-        return !selectedTypes.isEmpty() || !allRecords;
+        return anyFits || !allRecords;
     }
 
-    private static void updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor,
-                                         boolean allowMissingRequired) {
+    // Returns whether the value fits the record: no unknown fields or spreads, at any depth. Missing required
+    // fields only decide `selected`, so an incomplete nested value never rejects its parent.
+    private static boolean updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor,
+                                            boolean allowMissingRequired) {
         Map<String, Type> fieldMap = new HashMap<>();
         Map<String, String> requiredFields = new HashMap<>();
         recordType.fields.forEach(f -> {
@@ -163,8 +166,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 expr = specificFieldNode.valueExpr().get();
                 if (expr instanceof MappingConstructorExpressionNode mapping) {
                     if (matchingType instanceof RecordType rt) {
-                        updateTypeConfig(rt, mapping, allowMissingRequired);
-                        if (!rt.selected) {
+                        if (!updateTypeConfig(rt, mapping, allowMissingRequired)) {
                             matched = false;
                             break;
                         }
@@ -202,9 +204,10 @@ public class TypeSymbolAnalyzerFromTypeModel {
         } else {
             recordType.selected = true;
         }
+        return matched;
     }
 
-    // Returns false when a record or union element does not match its member type.
+    // Returns false when a record or union element does not fit its member type.
     private static boolean updateArrayTypeConfig(ArrayType arrayType,
                                                  ListConstructorExpressionNode listExpr,
                                                  boolean allowMissingRequired) {
@@ -216,8 +219,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
             Type element = arrayType.memberType.copy();
             if (memberExpr instanceof MappingConstructorExpressionNode mapping) {
                 if (element instanceof RecordType rt) {
-                    updateTypeConfig(rt, mapping, allowMissingRequired);
-                    matched &= rt.selected;
+                    matched &= updateTypeConfig(rt, mapping, allowMissingRequired);
                 } else if (element instanceof UnionType ut) {
                     matched &= updateUnionTypeConfig(ut, mapping);
                 }
