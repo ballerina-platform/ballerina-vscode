@@ -1900,17 +1900,20 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
      * shows on the saved source and Fix with AI can find the step there. It costs one flow-model fetch, whose model
      * also redraws the canvas, and reuses the form's template when it is the saved node's kind. Answers false, for
      * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error. Answers
-     * true, and leaves the panel alone, when the user closed it or moved on while the reopen waited: reopening then
-     * would bring back a panel they dismissed, and closing would close the one they moved to.
+     * true, and leaves the panel alone, when the user closed it or moved on while the reopen waited, whether the
+     * reopen then succeeds or fails: reopening would bring back a panel they dismissed, and closing would close the
+     * one they moved to.
      */
     const reopenSavedNodeWithErrors = async (submitted: FlowNode): Promise<boolean> => {
         const navEpoch = panelNavEpochRef.current;
         const superseded = () => panelNavEpochRef.current !== navEpoch;
+        // A failure leaves the caller to close the panel, but not one the user has since closed or moved on from.
+        const fail = () => superseded();
         try {
             const response = await rpcClient.getBIDiagramRpcClient().getFlowModel({});
             const flowModel = response?.flowModel;
             if (!flowModel?.nodes) {
-                return false;
+                return fail();
             }
             // The canvas shows the saved step now, without waiting for the refresh the save triggers. The saved
             // model takes the place of the draft the add drew, so the draft is done: left open, closing the panel
@@ -1923,7 +1926,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             }
             const saved = findSavedNode(flowModel.nodes, submitted);
             if (!saved?.diagnostics?.hasDiagnostics) {
-                return false;
+                return fail();
             }
             // The flow model may flag the node without its messages; the ones the form saved it with stand in.
             if (!hasNodeLevelErrors(saved)) {
@@ -1940,7 +1943,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 return true;
             }
             if (!template) {
-                return false;
+                return fail();
             }
             topNodeRef.current = undefined;
             changeTargetRange(saved.codedata.lineRange);
@@ -1953,7 +1956,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             return true;
         } catch (error) {
             console.error(">>> Could not reopen the node saved with errors", error);
-            return false;
+            return fail();
         }
     };
 
