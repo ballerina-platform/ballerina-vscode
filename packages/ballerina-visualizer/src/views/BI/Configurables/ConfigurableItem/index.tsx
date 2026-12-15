@@ -215,7 +215,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
 
     const sanitizeConfigValue = () => {
         const variableName = configVariable?.properties?.variable?.value;
-        const configValue = configVariable?.properties?.configValue?.value;
+        const configValue = configVariable?.properties?.[activeValueKey]?.value;
         if (configValue && typeof configValue === 'string') {
             // Check if configValue already looks like an object or JSON (starts with '{' and ends with '}')
             const trimmed = configValue.trim();

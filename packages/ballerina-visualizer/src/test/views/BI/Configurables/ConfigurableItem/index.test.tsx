@@ -24,7 +24,7 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 
-jest.mock("@wso2/ballerina-core", () => ({ __esModule: true, getPrimaryInputType: (): undefined => undefined }));
+jest.mock("@wso2/ballerina-core", () => ({ __esModule: true, getPrimaryInputType: (types?: any[]): any => types?.[0] }));
 
 jest.mock("@wso2/ballerina-rpc-client", () => {
     const h = require("../../../../rpcHarness");
@@ -51,7 +51,12 @@ jest.mock("../../../../../views/BI/Configurables/EditConfigurableVariables", () 
     __esModule: true,
     default: (props: any): null => { editFormVariable = props.variable; return null; },
 }));
-jest.mock("../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor", () => ({ __esModule: true, default: (): null => null }));
+// The record editor records the value it is given.
+let recordEditorValue: unknown;
+jest.mock("../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor", () => ({
+    __esModule: true,
+    default: (props: any): null => { recordEditorValue = props.configValue; return null; },
+}));
 
 import { TestRpcContext } from "../../../../rpcHarness";
 import { ConfigurableItem } from "../../../../../views/BI/Configurables/ConfigurableItem/index";
@@ -154,6 +159,23 @@ describe("ConfigurableItem value box", () => {
                 .dispatchEvent(new MouseEvent("click", { bubbles: true }));
         });
         expect(editFormVariable.properties.configValue.value).toBe('"hi"');
+    });
+
+    it("gives the record editor the value of the environment shown, with its pending edit", async () => {
+        const recordType = { types: [{ typeMembers: [{ type: "Profile", kind: "RECORD_TYPE" }] }], value: "Profile" };
+        const record = {
+            properties: {
+                ...variable.properties,
+                type: recordType,
+                configValue: { value: '{name = "app"}' },
+                testConfigValue: { value: '{name = "test"}' },
+            },
+        };
+        await render({ variable: record, isTestsContext: true });
+        expect(recordEditorValue).toBe('{name = "test"}');
+
+        await render({ variable: record, isTestsContext: true, pendingValue: '{name = "edited"}' });
+        expect(recordEditorValue).toBe('{name = "edited"}');
     });
 
     it("reports the validation error with the edit", async () => {
