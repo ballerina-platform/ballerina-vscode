@@ -17,6 +17,7 @@
  * 
  * THIS FILE INCLUDES AUTO GENERATED CODE
  */
+import { connectPlatformAPI, getPlatformGate } from "../../utils/cloud-auth";
 import {
     AIChatRequest,
     AddFieldRequest,
@@ -181,7 +182,6 @@ import * as path from 'path';
 import * as vscode from "vscode";
 import {
     WICommandIds,
-    IWso2PlatformExtensionAPI,
     ICreateNewIntegrationCmdParams,
     ICreateNewIntegrationCmdIntegrations,
 } from "@wso2/wso2-platform-core";
@@ -190,7 +190,6 @@ import {
     Task,
     TaskDefinition,
     Uri, ViewColumn, commands,
-    extensions,
     tasks,
     window, workspace
 } from "vscode";
@@ -198,7 +197,7 @@ import { DebugProtocol } from "vscode-debugprotocol";
 import { selectIntegrationType as pickIntegrationType } from "../../features/devant/integration-type";
 import { extension } from "../../BalExtensionContext";
 import { notifyCurrentWebview } from "../../RPCLayer";
-import { OLD_BACKEND_URL } from "../../features/ai/utils";
+import { getOldBackendUrl } from "../../features/ai/utils";
 import { fetchWithAuth } from "../../features/ai/utils/ai-client";
 import { getCurrentBIProject } from "../../features/config-generator/configGenerator";
 import { BreakpointManager } from "../../features/debugger/breakpoint-manager";
@@ -225,7 +224,7 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
-import { PlatformExtRpcManager } from "../platform-ext/rpc-manager";
+import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
 import { CommonRpcManager } from "../common/rpc-manager";
@@ -233,8 +232,7 @@ import * as toml from "@iarna/toml";
 import { readOrWriteReadmeContent } from "./utils";
 import { registerFormOpen, registerFormClose, setFormDirtyState } from "./form-state";
 import { isAiSourceParseable } from "../diagram-validity";
-import { getRepoRoot } from "../platform-ext/platform-utils";
-import { WI_EXTENSION_ID } from "../../utils";
+import { getRepoRoot, hasContextYaml as hasReadableContextYaml } from "../platform-ext/platform-utils";
 import { notifyOnIdentifierUpdated } from "../../RPCLayer";
 import { openView } from "../../stateMachine";
 
@@ -970,7 +968,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     };
                     console.log(">>> request ai suggestion", { request: requestBody });
                     // generate new nodes
-                    const response = await fetchWithAuth(OLD_BACKEND_URL + "/inline/generation", requestOptions);
+                    const response = await fetchWithAuth(getOldBackendUrl() + "/inline/generation", requestOptions);
                     if (!response.ok) {
                         console.log(">>> ai completion api call failed ", response.status);
                         console.log(">>> ai completion api call failed ", response);
@@ -1685,7 +1683,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
 
         if (params.nodeType === "connection-node") {
             // If its a Devant connection, need to delete it from Devant backend as well
-            await new PlatformExtRpcManager().deleteBiDevantConnection({
+            await (await platformExtManagerReady()).deleteBiDevantConnection({
                 filePath: params.filePath,
                 ...params.component
             });
@@ -2050,7 +2048,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         };
         console.log(">>> request ai suggestion", { request: requestBody });
         // generate new nodes
-        const response = await fetchWithAuth(OLD_BACKEND_URL + "/completion", requestOptions);
+        const response = await fetchWithAuth(getOldBackendUrl() + "/completion", requestOptions);
         if (!response.ok) {
             console.log(">>> ai completion api call failed ", response);
             return new Promise((resolve) => {
@@ -2347,28 +2345,19 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         let hasLocalChanges = false;
         try {
             const projectPath = StateMachine.context().projectPath;
-            const repoRoot = getRepoRoot(projectPath);
-            if (repoRoot) {
-                const contextYamlPath = path.join(repoRoot, ".wso2", "context.yaml");
-                // leaving .choreo/context.yaml check for backward compatibility, can remove after some time
-                const choreoContextYamlPath = path.join(repoRoot, ".choreo", "context.yaml");
-                if (fs.existsSync(contextYamlPath) || fs.existsSync(choreoContextYamlPath)) {
-                    hasContextYaml = true;
-                }
-            }
+            hasContextYaml = hasReadableContextYaml(projectPath);
 
-            const platformExt = extensions.getExtension(WI_EXTENSION_ID);
-            if (!platformExt) {
+            const gate = await getPlatformGate();
+            if (!gate) {
+                // WSO2 Integrator is not installed, or speaks another contract version; cloud features are off.
                 return { hasComponent: hasContextYaml, isLoggedIn: false };
             }
-            if (!platformExt.isActive) {
-                await platformExt.activate();
-            }
-            const platformExtAPI: IWso2PlatformExtensionAPI = platformExt.exports?.cloudAPIs;
-            hasLocalChanges = await platformExtAPI.localRepoHasChanges(projectPath);
-            isLoggedIn = platformExtAPI.isLoggedIn();
-            if (isLoggedIn) {
-                const components = platformExtAPI.getDirectoryComponents(projectPath);
+            isLoggedIn = gate.isLoggedIn();
+            // The rest needs the session; where this extension may not use it yet, the context file stands in.
+            const platformExtAPI = isLoggedIn ? await connectPlatformAPI() : undefined;
+            if (platformExtAPI) {
+                hasLocalChanges = await platformExtAPI.localRepoHasChanges(projectPath);
+                const components = platformExtAPI.getDirectoryIntegrations(projectPath);
                 hasComponent = components.length > 0;
                 return { isLoggedIn, hasComponent, hasLocalChanges };
             }
@@ -2403,26 +2392,21 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 return { isLoggedIn: false, hasAnyComponent: false, hasLocalChanges: false };
             }
 
-            const platformExt = extensions.getExtension(WI_EXTENSION_ID);
-            if (!platformExt) {
-                // Check for context.yaml as fallback
-                const contextYamlPath = path.join(repoRoot, ".wso2", "context.yaml");
-                // leaving .choreo/context.yaml check for backward compatibility, can remove after some time
-                const choreoContextYamlPath = path.join(repoRoot, ".choreo", "context.yaml");
-                const hasContextYaml = fs.existsSync(contextYamlPath) || fs.existsSync(choreoContextYamlPath);
+            // getPlatformGate activates WSO2 Integrator when it is installed.
+            const gate = await getPlatformGate();
+            if (!gate) {
+                // Not installed, or speaking another contract version: the context file is all there is to go on.
+                const hasContextYaml = hasReadableContextYaml(repoRoot);
                 return {
                     isLoggedIn: false,
                     hasAnyComponent: hasContextYaml,
                     hasLocalChanges: false
                 };
             }
-
-            if (!platformExt.isActive) {
-                await platformExt.activate();
-            }
-            const platformExtAPI: IWso2PlatformExtensionAPI = platformExt.exports?.cloudAPIs;
-            isLoggedIn = platformExtAPI.isLoggedIn();
-            hasLocalChanges = await platformExtAPI.localRepoHasChanges(repoRoot);
+            isLoggedIn = gate.isLoggedIn();
+            // The rest needs the session; where this extension may not use it yet, the context file stands in.
+            const platformExtAPI = isLoggedIn ? await connectPlatformAPI() : undefined;
+            hasLocalChanges = (await platformExtAPI?.localRepoHasChanges(repoRoot)) ?? false;
 
             // Check each project in the workspace
             for (const project of workspaceStructure.projects) {
@@ -2432,8 +2416,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 let projectHasComponent = false;
                 let projectHasLocalChanges = false;
 
-                if (isLoggedIn) {
-                    const components = platformExtAPI.getDirectoryComponents(projectPath);
+                if (platformExtAPI) {
+                    const components = platformExtAPI.getDirectoryIntegrations(projectPath);
                     projectHasComponent = components.length > 0;
                     if (projectHasComponent) {
                         hasAnyComponent = true;
@@ -2450,14 +2434,9 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 });
             }
 
-            // If not logged in, check for context.yaml as fallback
-            if (!isLoggedIn) {
-                const contextYamlPath = path.join(repoRoot, ".wso2", "context.yaml");
-                // leaving .choreo/context.yaml check for backward compatibility, can remove after some time
-                const choreoContextYamlPath = path.join(repoRoot, ".choreo", "context.yaml");
-                if (fs.existsSync(contextYamlPath) || fs.existsSync(choreoContextYamlPath)) {
-                    hasAnyComponent = true;
-                }
+            // Without the session, check for context.yaml as fallback
+            if (!platformExtAPI && hasReadableContextYaml(repoRoot)) {
+                hasAnyComponent = true;
             }
 
             return {

@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { applyBrowsePick, BrowsePickState, joinPath, resolveBrowsePick, sanitizePackageName } from "./utils";
+import { applyBrowsePick, BrowsePickState, joinPath, resolveBrowsePick, sanitizePackageName, suggestOrganizations } from "./utils";
 
 /**
  * How a Create form composes its target from a resolved pick: the segment the pick
@@ -265,5 +265,31 @@ describe("applyBrowsePick", () => {
 
             expect(twice.displacedName).toEqual({ name: "My Thing", touched: true });
         });
+    });
+});
+
+describe("suggestOrganizations", () => {
+    const ORGANIZATIONS = [
+        { handle: "acme", name: "Acme Corp" },
+        { handle: "beta", name: "Beta Labs" },
+        { handle: "acmeeu", name: "Acme Europe" },
+    ];
+
+    it("offers every organization when the list opens, whatever the field holds, and when nothing is typed", () => {
+        expect(suggestOrganizations(ORGANIZATIONS, "acme", true)).toEqual(ORGANIZATIONS);
+        expect(suggestOrganizations(ORGANIZATIONS, "zzz", true)).toEqual(ORGANIZATIONS);
+        expect(suggestOrganizations(ORGANIZATIONS, " ")).toEqual(ORGANIZATIONS);
+    });
+
+    it("narrows to what is typed, by handle or name, also once it is a whole handle", () => {
+        expect(suggestOrganizations(ORGANIZATIONS, "acm").map((org) => org.handle)).toEqual(["acme", "acmeeu"]);
+        expect(suggestOrganizations(ORGANIZATIONS, "acme").map((org) => org.handle)).toEqual(["acme", "acmeeu"]);
+        expect(suggestOrganizations(ORGANIZATIONS, " Beta ").map((org) => org.handle)).toEqual(["beta"]);
+        expect(suggestOrganizations(ORGANIZATIONS, "labs").map((org) => org.handle)).toEqual(["beta"]);
+        expect(suggestOrganizations(ORGANIZATIONS, "zzz")).toEqual([]);
+    });
+
+    it("offers nothing when nobody is signed in", () => {
+        expect(suggestOrganizations(undefined, "acme", true)).toEqual([]);
     });
 });

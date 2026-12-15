@@ -1,0 +1,10 @@
+{
+    "description": "where the editor cannot list the provider's accounts, WSO2 Integrator's state is followed",
+    "accountsListed": false,
+    "start": { "session": false, "integrator": false },
+    "changes": [
+        { "session": true, "integrator": true },
+        { "session": true, "integrator": false }
+    ],
+    "expected": [true, false]
+}

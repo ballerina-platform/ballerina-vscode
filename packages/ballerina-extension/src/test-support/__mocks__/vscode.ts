@@ -48,6 +48,11 @@ export const window = {
     },
 };
 
+export const debug = {
+    // Tests spy on this to end a session.
+    onDidTerminateDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+};
+
 export const workspace = {
     getConfiguration: () => ({
         // Real `get` falls back to the caller's default, and code that reads settings relies on it.
@@ -155,6 +160,23 @@ export class EventEmitter<T = unknown> {
 export const extensions = {
     installed: new Set<string>(),
     getExtension: (id: string) => (extensions.installed.has(id) ? { id, isActive: true } : undefined),
+};
+
+type SessionsChangeEvent = { provider: { id: string; label?: string } };
+const sessionListeners = new Set<(event: SessionsChangeEvent) => unknown>();
+
+/** Authentication; tests assign `getSession` and call `fireSessionsChange` to stand in for a provider. */
+export const authentication = {
+    getSession: (_providerId: string, _scopes: readonly string[], _options?: unknown): Promise<{ accessToken: string } | undefined> =>
+        Promise.resolve(undefined),
+    // Not listed by default, as in an editor where the provider is not registered; tests assign it.
+    getAccounts: (_providerId: string): Promise<readonly { id: string; label: string }[]> =>
+        Promise.reject(new Error("No authentication provider is registered.")),
+    onDidChangeSessions: (listener: (event: SessionsChangeEvent) => unknown) => {
+        sessionListeners.add(listener);
+        return { dispose: () => sessionListeners.delete(listener) };
+    },
+    fireSessionsChange: (providerId: string) => sessionListeners.forEach((listener) => listener({ provider: { id: providerId } })),
 };
 
 // Tests assign `appRoot` to stand in for the running editor's install location.
