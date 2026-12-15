@@ -44,7 +44,11 @@ jest.mock("@wso2/ui-toolkit", () => ({
     Typography: ({ children, sx }: any) => <p style={sx}>{children}</p>,
     Button: ({ children, onClick, disabled, id }: any) => <button id={id} disabled={disabled} onClick={onClick}>{children}</button>,
     Codicon: ({ name }: any) => <i data-codicon={name} />,
-    Dropdown: ({ onValueChange }: any) => <button data-testid="to-tests" onClick={() => onValueChange("Test")} />,
+    Dropdown: ({ onValueChange }: any) => {
+        // Counts mounts: a remount is how the view resets what the web component shows.
+        React.useEffect(() => { dropdownMounts++; }, []);
+        return <button data-testid="to-tests" onClick={() => onValueChange("Test")} />;
+    },
     ErrorBanner: (): null => null,
     Icon: (): null => null,
     TextField: ({ value, onTextChange }: any) => (
@@ -60,6 +64,8 @@ jest.mock("../../../../../components/TopNavigationBar", () => ({ __esModule: tru
 jest.mock("../../../../../components/TitleBar", () => ({ __esModule: true, TitleBar: ({ actions }: any) => <div>{actions}</div> }));
 jest.mock("../../../../../components/RelativeLoader", () => ({ __esModule: true, RelativeLoader: (): null => null }));
 jest.mock("../../../../../views/BI/Configurables/AddConfigurableVariables", () => ({ __esModule: true, AddForm: (): null => null }));
+let dropdownMounts = 0;
+
 // Each item's latest props, by variable name, so a test can edit a value the way the real item reports it.
 const items: Record<string, any> = {};
 jest.mock("../../../../../views/BI/Configurables/ConfigurableItem", () => ({
@@ -488,9 +494,11 @@ describe("ViewConfigurableVariables save changes", () => {
         await toTests();
         expect(prompt()).not.toBeNull();
 
+        const mountsBeforeCancel = dropdownMounts;
         await click(button("Cancel"));
         expect(prompt()).toBeNull();
         expect(heading()).toBe("sample");
+        expect(dropdownMounts).toBe(mountsBeforeCancel + 1); // shows Application again, not the refused Test
         expect(items.apiKey.pendingValue).toBe('"secret"');
     });
 

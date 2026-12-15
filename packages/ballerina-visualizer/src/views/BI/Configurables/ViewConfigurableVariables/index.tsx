@@ -164,6 +164,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const [pendingNavigation, setPendingNavigation] = useState<{ run: () => void } | null>(null);
     // Why the last save failed, for the unsaved-changes prompt, which covers the title bar's error icon.
     const [saveError, setSaveError] = useState<string>('');
+    // Bumped on Cancel to remount the environment dropdown: after a refused switch its value prop is unchanged,
+    // so React leaves the web component showing the environment the user picked.
+    const [environmentSelectorKey, setEnvironmentSelectorKey] = useState<number>(0);
     // True for a moment after a save that wrote every edit, so the button confirms it instead of only going grey.
     const [justSaved, setJustSaved] = useState<boolean>(false);
     const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -450,6 +453,11 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             setPendingNavigation(null);
             navigation?.run();
         }
+    };
+
+    const handleUnsavedCancel = () => {
+        setPendingNavigation(null);
+        setEnvironmentSelectorKey(key => key + 1);
     };
 
     const handleUnsavedDiscard = () => {
@@ -825,6 +833,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     </Button>
                     {props.testsConfigTomlPath && (
                         <Dropdown
+                            key={environmentSelectorKey}
                             id="environment-selector"
                             items={environmentOptions}
                             value={isTestsContext ? Environment.Test : Environment.Application}
@@ -866,7 +875,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     errorMessage={saveError}
                     onSave={handleUnsavedSave}
                     onDiscard={handleUnsavedDiscard}
-                    onCancel={() => setPendingNavigation(null)}
+                    onCancel={handleUnsavedCancel}
                 />
             )}
             <ViewContent padding>
