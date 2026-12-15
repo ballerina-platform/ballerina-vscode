@@ -69,6 +69,7 @@ import ftpIntegration from './file-integration/ftp.spec';
 import directoryIntegration from './file-integration/directory.spec';
 
 import functionArtifact from './other-artifacts/function.spec';
+import functionCheckError from './other-artifacts/function-check-error.spec';
 import naturalFunctionArtifact from './other-artifacts/np.spec';
 import connections from './connections/connections.spec';
 import inPlaceRename from './in-place-rename/in-place-rename.spec';
@@ -204,6 +205,7 @@ test.describe('Ballerina E2E Group 2', { tag: '@group2' }, async () => {
 
     // <----Other Artifacts Test---->
     test.describe(functionArtifact);
+    test.describe(functionCheckError);
     // Workflow forms built from an empty project; Group 2 has the time for them, Group 4 is at its limit.
     test.describe(workflowForms);
 
