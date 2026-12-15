@@ -28,23 +28,19 @@ describe("getDeleteConfirmMessage", () => {
             .toBe("Are you sure you want to delete 'weatherClient'?");
     });
 
-    // Every referenced component is warned about, naming each file once, however many usages there are.
+    // Every component in use gets the same warning, whatever and wherever its usages are: it never names files.
     test.each([
-        [[usage("functions.bal", 1)], "1 place", "functions.bal"],
-        [[usage("functions.bal", 1), usage("functions.bal", 9)], "2 places", "functions.bal"],
-        [[usage("functions.bal", 1), usage("main.bal", 3)], "2 places", "functions.bal, main.bal"],
-        [
-            [usage("a.bal", 1), usage("b.bal", 1), usage("c.bal", 1), usage("d.bal", 1), usage("e.bal", 1)],
-            "5 places",
-            "a.bal, b.bal, c.bal and 2 more",
-        ],
-        [[usage(undefined, 1)], "1 place", "in this integration"],
-    ])("warns where a referenced component is used (%#)", (usages, places, files) => {
+        [[usage("functions.bal", 1)]],
+        [[usage("functions.bal", 1), usage("functions.bal", 9)]],
+        [[usage("functions.bal", 1), usage("main.bal", 3)]],
+        [[usage(undefined, 1)]],
+    ])("warns, without saying where, when the component is in use (%#)", (usages) => {
         const message = getDeleteConfirmMessage("weatherClient", { status: "verified", usages });
         expect(message).toBe(
-            `'weatherClient' is used in ${places} (${files}). ` +
-            "Deleting it will break those references. Are you sure you want to proceed?"
+            "'weatherClient' is currently in use. Deleting it may break the integration. " +
+            "Are you sure you want to proceed?"
         );
+        expect(message).not.toMatch(/\.bal|place/);
     });
 
     test("says it is checking while usages are being looked up", () => {

@@ -83,7 +83,7 @@ describe("useDeleteConfirm", () => {
         const { onDeleteComponent } = renderNode(() => Promise.resolve([usage]));
 
         openConfirm();
-        await waitFor(() => expect(screen.getByText(/is used in 1 place \(functions\.bal\)/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/'weatherClient' is currently in use/)).toBeInTheDocument());
         fireEvent.click(confirmButton());
 
         expect(onDeleteComponent).toHaveBeenCalledWith(connection, "connection-node");
@@ -94,7 +94,7 @@ describe("useDeleteConfirm", () => {
         const { onDeleteComponent } = renderNode(() => Promise.resolve([usage]));
 
         openConfirm();
-        await waitFor(() => expect(screen.getByText(/is used in 1 place/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/is currently in use/)).toBeInTheDocument());
         fireEvent.click(cancelButton());
 
         expect(onDeleteComponent).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe("useDeleteConfirm", () => {
         const { onDeleteComponent } = renderNode(() => Promise.reject(new Error("LS down")));
 
         openConfirm();
-        await waitFor(() => expect(screen.getByText(/Could not check whether 'weatherClient' is used/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/Could not check whether 'weatherClient' is in use/)).toBeInTheDocument());
         fireEvent.click(confirmButton());
 
         expect(onDeleteComponent).toHaveBeenCalledWith(connection, "connection-node");
