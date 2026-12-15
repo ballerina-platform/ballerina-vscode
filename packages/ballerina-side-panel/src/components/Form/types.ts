@@ -24,6 +24,7 @@ import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEd
 import { InputType } from "@wso2/ballerina-core/lib/interfaces/bi";
 import { FieldAssistInput, RunAssistActions } from "../editors/FieldAssist/FieldAssist";
 import type { RunFormAssist } from "../editors/FieldAssist/FormAssist";
+import type { LoadRecordModel } from "../editors/RecordSummary/RecordSummary";
 
 
 export type FormValues = {
@@ -328,6 +329,8 @@ type FormExpressionEditorBaseProps = {
     onRemove?: () => void;
     onSaveConfigurables?: (values: any) => void;
     onOpenRecordConfigPage?: (fieldKey: string, currentValue: string, recordTypeField: any, onChange: (value: string, isUserEdit?: boolean, imports?: Imports) => void) => void;
+    // Reads a record value as its type tree, for the summary a record field shows.
+    loadRecordModel?: LoadRecordModel;
     // In-field AI helper; fields show it only when the host form provides this.
     assistExpression?: (input: FieldAssistInput & { key: string; property: ExpressionProperty; variableType?: string; form?: ExpressionAssistRequest["form"]; variables?: ExpressionAssistRequest["variables"]; formParts?: string[]; canChangeFlow?: boolean }) => Promise<ExpressionAssistResponse>;
     abortExpressionAssist?: (requestId: string) => void;

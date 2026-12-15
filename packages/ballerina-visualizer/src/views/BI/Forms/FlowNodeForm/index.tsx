@@ -141,7 +141,7 @@ import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../cons
 import MatchForm from "../MatchForm";
 import { FormSubmitOptions } from "../../FlowDiagram";
 import { AI_PROMPT_TYPE, getHelperPaneNew } from "../../HelperPaneNew";
-import { ConfigureRecordPage, RecordConfigurablesSupport } from "../../HelperPaneNew/Views/RecordConfigModal";
+import { ConfigureRecordPage, RecordConfigurablesSupport, RECORD_CONFIG_MODAL_SIZE, recordConfigTitle, recordModelLoader } from "../../HelperPaneNew/Views/RecordConfigModal";
 import {
     configurableValuesShown,
     FieldConfigurables,
@@ -2242,6 +2242,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,
             onOpenRecordConfigPage: openRecordConfigPage,
+            loadRecordModel: recordModelLoader(rpcClient, fileName),
             assistExpression: handleAssistExpression,
             abortExpressionAssist: (requestId) => rpcClient.getAiPanelRpcClient().abortExpressionAssist({ requestId }),
             runAssistActions: (actions, fieldValue) => runAssistActions(rpcClient, fileName, actions, fieldValue),
@@ -2842,10 +2843,9 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                     recordConfigPageState.recordTypeField &&
                     recordConfigPageState.onChangeCallback && (
                         <DynamicModal
-                            width={800}
-                            height={600}
+                            {...RECORD_CONFIG_MODAL_SIZE}
                             anchorRef={undefined}
-                            title="Record Configuration"
+                            title={recordConfigTitle(fields.find(f => f.key === recordConfigPageState.fieldKey))}
                             openState={recordConfigPageState.isOpen}
                             setOpenState={(isOpen: boolean) => {
                                 if (!isOpen) {
@@ -3042,10 +3042,9 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                 recordConfigPageState.recordTypeField &&
                 recordConfigPageState.onChangeCallback && (
                     <DynamicModal
-                        width={800}
-                        height={600}
+                        {...RECORD_CONFIG_MODAL_SIZE}
                         anchorRef={undefined}
-                        title="Record Configuration"
+                        title={recordConfigTitle(fields.find(f => f.key === recordConfigPageState.fieldKey))}
                         openState={recordConfigPageState.isOpen}
                         setOpenState={(isOpen: boolean) => {
                             if (!isOpen) {

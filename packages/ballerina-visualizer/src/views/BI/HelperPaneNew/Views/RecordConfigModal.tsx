@@ -16,20 +16,22 @@
  * under the License.
  */
 
-import { AvailableNode, CodeData, GetRecordConfigResponse, GetRecordConfigRequest, LineRange, RecordTypeField, TypeField, RecordSourceGenRequest, RecordSourceGenResponse, GetRecordModelFromSourceRequest, GetRecordModelFromSourceResponse, ExpressionProperty, NodeKind, getPrimaryInputType, getSecondaryInputType, InputType, Imports } from "@wso2/ballerina-core";
-import { Dropdown, HelperPane, Typography, HelperPaneHeight, FormExpressionEditorRef, ErrorBanner, ProgressRing, ThemeColors, Icon, Tooltip } from "@wso2/ui-toolkit";
+import { AvailableNode, CodeData, GetRecordConfigResponse, GetRecordConfigRequest, LineRange, RecordTypeField, TypeField, RecordSourceGenRequest, RecordSourceGenResponse, GetRecordModelFromSourceRequest, GetRecordModelFromSourceResponse, ExpressionProperty, NodeKind, getPrimaryInputType, getSecondaryInputType, InputType, Imports, PropertyTypeMemberInfo } from "@wso2/ballerina-core";
+import { Dropdown, HelperPane, SearchBox, Typography, HelperPaneHeight, FormExpressionEditorRef, ErrorBanner, ProgressRing, ThemeColors, Icon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, RefObject } from "react";
 import { createPortal } from "react-dom";
-import { useRpcContext } from "@wso2/ballerina-rpc-client";
+import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { RecordConfigView } from "./RecordConfigView";
-import { ChipExpressionEditorComponent, Context as FormContext, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RecordConfigExpressionEditorConfig, ExpandedEditor, InputMode, DialogFieldAssist, FieldAssistContext, ModeToggle } from "@wso2/ballerina-side-panel";
-import { CloseButton, ModalHeaderSlot } from "../../../../components/Modal";
-import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs } from "../Components/RecordFormView";
+import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, HeaderButton, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
+import { ModalHeaderSlot } from "../../../../components/Modal";
+import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs, ShownFields } from "../Components/RecordFormView";
 import { RecordFormSkeleton } from "../../../../components/Skeletons";
 import { ConfigurableLine } from "../Components/RecordFormView/ConfigurableLine";
 import { adoptsExistingValue, choiceAt, choicesToSend, configurableFields, FieldConfigurable, FieldConfigurables, fieldAtPath, isConfigurable, parameterKey, planRename, RenameConfigurable, renameConfigurableInChoices, replaceIdentifiers, shownName } from "../Components/RecordFormView/configurables";
 import { useConfigurableRename } from "../Components/RecordFormView/useConfigurableRename";
+import { declaredType } from "../Components/RecordFormView/model";
+import { RECORD_TYPE, recordChanges, restoreFields } from "../Components/RecordFormView/changes";
 import type { ConnectionConfigurableChoices, ConnectionConfigurablePreview, ConnectionConfigurablesResponse } from "@wso2/ballerina-core";
 
 /**
@@ -58,7 +60,6 @@ export interface RecordConfigurablesSupport {
 import { PromptFieldEditorContext } from "../Components/RecordConstructView/PromptFieldEditorContext";
 import { useForm } from "react-hook-form";
 import { debounce, isEqual } from "lodash";
-import ReactMarkdown from "react-markdown";
 import { updateFieldsSelection } from "../Components/RecordConstructView/utils";
 import { normalizeIntersections } from "../Components/RecordConstructView/utils/intersection";
 import { ChipExpressionEditorDefaultConfiguration } from "@wso2/ballerina-side-panel/lib/components/editors/MultiModeExpressionEditor/ChipExpressionEditor/ChipExpressionDefaultConfig";
@@ -109,32 +110,112 @@ type ConfigureRecordPageProps = {
     };
 };
 
-export const LabelContainer = styled.div({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    paddingBottom: '20px'
-});
+/** The dialog that holds this page; its content sets the width. */
+export const RECORD_CONFIG_MODAL_SIZE = { width: "fit-content", height: "80vh" };
 
+/** The dialog is named after the field it fills in. */
+export const recordConfigTitle = (field?: FormField) => field?.label || "Record Configuration";
+
+// A member from this project carries no package; the project's own coordinates stand in.
+async function codedataOf(rpcClient: BallerinaRpcClient, member: PropertyTypeMemberInfo) {
+    const parts = member.packageInfo?.split(":") ?? [];
+    if (parts.length === 3) {
+        const [org, module, version] = parts;
+        return { org, module, version, packageName: member.packageName };
+    }
+    const toml = await rpcClient.getCommonRpcClient().getCurrentProjectTomlValues();
+    const { org = "", name = "", version = "" } = toml?.package ?? {};
+    return { org, module: name, version, packageName: name };
+}
+
+async function recordFromSource(rpcClient: BallerinaRpcClient, filePath: string, recordTypeField: RecordTypeField, expr: string) {
+    const [first, ...rest] = recordTypeField.recordTypeMembers;
+    const { org, module, version } = await codedataOf(rpcClient, first);
+    const response = await rpcClient.getBIDiagramRpcClient().getRecordModelFromSource({
+        filePath,
+        typeMembers: [{ ...first, packageInfo: `${org}:${module}:${version}` }, ...rest],
+        expr,
+    });
+    if (response.errorMsg || !response.recordConfig) {
+        return undefined;
+    }
+    return { name: response.recordConfig.name, ...normalizeIntersections(response.recordConfig) };
+}
+
+// An empty field holds a new record of the first type, with the fields it requires, as the dialog opens on.
+async function newRecord(rpcClient: BallerinaRpcClient, filePath: string, recordTypeField: RecordTypeField) {
+    const member = recordTypeField.recordTypeMembers[0];
+    const response = await rpcClient.getBIDiagramRpcClient().getRecordConfig({
+        filePath,
+        codedata: await codedataOf(rpcClient, member),
+        typeConstraint: member.type,
+    });
+    if (response.errorMsg || !response.recordConfig) {
+        return undefined;
+    }
+    const record: TypeField = { name: member.type, ...normalizeIntersections(response.recordConfig), selected: true };
+    updateFieldsSelection(record.fields as any, true);
+    return record;
+}
+
+/** Reads a record field's value as its type tree, as this dialog does, for the summary the form shows. */
+export function recordModelLoader(rpcClient: BallerinaRpcClient, filePath: string): FormExpressionEditorProps["loadRecordModel"] {
+    return (recordTypeField, expr) => expr.trim()
+        ? recordFromSource(rpcClient, filePath, recordTypeField, expr)
+        : newRecord(rpcClient, filePath, recordTypeField);
+}
+
+const COLUMN_CARD = {
+    boxSizing: 'border-box',
+    minHeight: 0,
+    border: `1px solid ${FIELD_BORDER}`,
+    borderRadius: 'var(--vscode-cornerRadius-large, 8px)',
+} as const;
+
+// 1000px less the dialog's insets.
 export const TwoColumnLayout = styled.div({
     display: 'flex',
     gap: '16px',
     height: '100%',
-    overflow: 'hidden'
+    overflow: 'hidden',
+    width: 'min(952px, calc(90vw - 48px))',
 });
 
-export const LeftColumn = styled.div({
-    flex: '1',
-    minWidth: '300px',
-    overflow: 'auto',
+// The field tree: a narrow card beside the form, its filter above the list.
+const LeftColumn = styled.nav({
+    ...COLUMN_CARD,
+    flex: 'none',
+    width: 'clamp(240px, 36%, 340px)',
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
     position: 'relative'
 });
 
+// Matches the Data Browser's search header; a union record's type sits above the filter, since it decides the fields.
+const TreeHead = styled.div({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    flex: 'none',
+    padding: '8px 16px 8px 12px',
+    borderBottom: '1px solid var(--vscode-panel-border)',
+    '--input-height': 'calc(38 * 0.8)',
+});
+
+// The right inset holds the overlay scrollbar, so it never sits on the type labels.
+const TreeList = styled.div({
+    flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
+    padding: '6px 12px 6px 6px',
+});
+
 export const RightColumn = styled.div({
+    ...COLUMN_CARD,
     flex: '1',
-    minWidth: '300px',
-    borderLeft: '1px solid var(--vscode-panel-border)',
-    paddingLeft: '16px',
+    minWidth: 0,
+    padding: '16px 20px 20px',
     display: 'flex',
     flexDirection: 'column'
 });
@@ -162,63 +243,54 @@ export const ExpressionEditorContainer = styled.div({
     overflow: 'hidden'
 });
 
-export const ExpressionEditorLabel = styled.div({
-    fontSize: 'var(--vscode-font-size)',
-    color: 'var(--vscode-foreground)',
-    fontWeight: 500,
-    marginBottom: '8px'
-});
-
-export const ExpressionEditorDocumentation = styled.div({
-    fontSize: 'var(--vscode-font-size)',
-    color: 'var(--vscode-descriptionForeground)',
-    marginTop: '4px',
-    marginBottom: '8px',
-    '& p': {
-        margin: 0,
-        marginBottom: '4px'
-    }
-});
-
-// In a dialog whose header can hold it, the field Copilot button moves there, as in the expanded editor.
-function HeaderAssist({ children }: { children: React.ReactNode }) {
-    const slot = useContext(ModalHeaderSlot);
-    const assist = useContext(FieldAssistContext);
-    if (!slot || !assist) {
-        return <>{children}</>;
-    }
-    return (
-        <>
-            {createPortal(
-                <Tooltip content="Fill this field with Copilot" position="bottom">
-                    <CloseButton
-                        appearance="icon"
-                        aria-label="Fill this field with Copilot"
-                        aria-pressed={assist.isOpen}
-                        onClick={() => assist.open()}
-                    >
-                        <Icon name="bi-ai-chat" sx={{ fontSize: "16px", width: "16px" }} />
-                    </CloseButton>
-                </Tooltip>,
-                slot
-            )}
-            <FieldAssistContext.Provider value={undefined}>{children}</FieldAssistContext.Provider>
-        </>
-    );
+interface HeaderActionsProps {
+    view: RecordView;
+    onView: (view: RecordView) => void;
 }
 
-export const RightColumnHeader = styled.div({
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    marginBottom: '4px'
-});
+/** The code view toggle and the field Copilot, in the dialog's header as in the expanded editor's. */
+function HeaderActions({ view, onView }: HeaderActionsProps) {
+    const slot = useContext(ModalHeaderSlot);
+    const assist = useContext(FieldAssistContext);
+    const code = view === "code";
+    const actions = (
+        <>
+            <HeaderButton
+                type="button"
+                active={code}
+                aria-pressed={code}
+                title="Edit as Code"
+                aria-label="Edit as Code"
+                data-testid="record-view-switch"
+                onClick={() => onView(code ? "form" : "code")}
+            >
+                <Icon name="bi-code" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
+            </HeaderButton>
+            {assist && (
+                <HeaderButton
+                    type="button"
+                    active={assist.isOpen}
+                    aria-pressed={assist.isOpen}
+                    title="Fill this field with Copilot"
+                    aria-label="Fill this field with Copilot"
+                    onClick={() => assist.open()}
+                >
+                    <Icon name="bi-ai-chat" sx={{ width: "18px", height: "18px" }} iconSx={{ fontSize: "18px" }} />
+                </HeaderButton>
+            )}
+        </>
+    );
+    return slot ? createPortal(actions, slot) : <div style={{ display: "flex", justifyContent: "flex-end" }}>{actions}</div>;
+}
 
 export const FormContainer = styled.div({
     flex: '1',
     minHeight: 0,
     overflowY: 'auto',
-    paddingRight: '4px'
+    // Reaches the card's edge, so the scrollbar sits there rather than on the fields.
+    marginRight: '-20px',
+    // The type chip reaches 4px past its label's row; this keeps the first and last field's chip in view.
+    padding: '4px 20px 4px 0'
 });
 
 export const NotAFormMessage = styled.div({
@@ -295,6 +367,9 @@ type CodeSyncResult = "synced" | "stale" | "invalid" | "timeout" | "failed";
 /** How long the code view's sync waits for diagnostics that may never come before it gives up as stale. */
 const DIAGNOSTICS_WAIT_MS = 5000;
 
+/** A field's own check is running, or found errors. */
+type FieldCheck = "pending" | "error";
+
 type FieldExpressionEditorProps = {
     args: ExpressionEditorArgs;
     fileName: string;
@@ -302,15 +377,23 @@ type FieldExpressionEditorProps = {
     triggerCharacters: readonly string[];
     expressionEditor: FormExpressionEditorProps;
     getHelperPane: ConfigureRecordPageProps["getHelperPane"];
+    /** The key the field's check runs under, apart from the form's own fields. */
+    checkKey: string;
+    onCheck: (id: string, state?: FieldCheck) => void;
+    /** The project's own module, `org/name`, whose types a check names bare. */
+    ownModule?: string;
 };
 
 /** The expression editor of one field of the form, the same chip editor the code view and the side panel use. */
 function FieldExpressionEditor(props: FieldExpressionEditorProps) {
-    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane } = props;
+    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck, ownModule } = props;
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     // The editor is controlled; the form writes the model without redrawing on every keystroke.
     const [value, setValue] = useState<string>(args.value);
+    const [errors, setErrors] = useState<string[]>([]);
+    // The value last sent for checking: an answer for any other is stale.
+    const checkedRef = useRef<string | undefined>();
 
     const fieldDefinition: FormField = {
         key: args.id,
@@ -324,9 +407,45 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
         types: []
     };
 
+    // Each field is checked against its own type, so its errors show under it.
+    const check = (expression: string) => {
+        checkedRef.current = expression;
+        const getDiagnostics = expressionEditor.getExpressionFormDiagnostics;
+        if (!getDiagnostics || !expression.trim()) {
+            setErrors([]);
+            onCheck(args.id);
+            return;
+        }
+        onCheck(args.id, "pending");
+        const imports: Record<string, string> = {};
+        const ballerinaType = declaredType(args.field, imports, ownModule);
+        const property: ExpressionProperty = {
+            ...getPropertyFromFormField({ ...fieldDefinition, value: expression }),
+            types: [{ fieldType: "EXPRESSION", ballerinaType, selected: true }],
+            ...(ballerinaType && Object.keys(imports).length ? { imports } : {}),
+        };
+        void getDiagnostics(true, expression, checkKey, property, ({ diagnostics }) => {
+            if (checkedRef.current !== expression) {
+                return;
+            }
+            const messages = (diagnostics ?? []).filter((diagnostic) => diagnostic.severity === 1).map((diagnostic) => diagnostic.message);
+            setErrors(messages);
+            onCheck(args.id, messages.length ? "error" : undefined);
+        });
+    };
+
+    useEffect(() => {
+        check(args.value);
+        return () => {
+            checkedRef.current = undefined;
+            onCheck(args.id);
+        };
+    }, []);
+
     const handleChange = (updatedValue: string, cursorPosition: number) => {
         setValue(updatedValue);
         args.onChange(updatedValue);
+        check(updatedValue);
         expressionEditor.retrieveCompletions?.(
             updatedValue,
             getPropertyFromFormField({ ...fieldDefinition, value: updatedValue }),
@@ -341,7 +460,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
 
     return (
         <FieldProvider initialField={fieldDefinition} triggerCharacters={triggerCharacters}>
-            <div ref={anchorRef} style={{ minWidth: 0 }}>
+            <div ref={anchorRef} style={{ minWidth: 0 }} data-testid={`record-form-${args.id}`}>
                 <ChipExpressionEditorComponent
                     completions={expressionEditor.completions}
                     onChange={handleChange}
@@ -349,12 +468,16 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
                     fileName={fileName}
                     targetLineRange={targetLineRange}
                     getHelperPane={fieldHelperPane}
-                    configuration={new ChipExpressionEditorDefaultConfiguration()}
+                    configuration={args.prompt ? new RawTemplateEditorConfig()
+                        : args.text ? new StringTemplateEditorConfig() : new ChipExpressionEditorDefaultConfiguration()}
+                    // A literal shows as text; the model keeps it as is until the field is edited.
+                    onNormalizeValue={setValue}
+                    placeholder={args.placeholder}
                     isExpandedVersion={false}
-                    hideFxButton={true}
                     containerRef={anchorRef}
                 />
             </div>
+            {errors.length > 0 && <ErrorBanner errorMsg={errors.join("\n")} />}
         </FieldProvider>
     );
 }
@@ -369,6 +492,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     // getRecordConfig request and reused for the generateValue (getRecordSource) call so the
     // backend can resolve imports.
     const codedataRef = useRef<RecordSourceGenRequest["codedata"]>(undefined);
+    const [ownModule, setOwnModule] = useState<string>();
+    useEffect(() => {
+        rpcClient.getCommonRpcClient().getCurrentProjectTomlValues()
+            .then((toml) => setOwnModule(`${toml?.package?.org}/${toml?.package?.name}`));
+    }, [rpcClient]);
     // Guards against a stale getRecordSource response overwriting a newer one
     const modelChangeRequestIdRef = useRef<number>(0);
     const [selectedMemberName, setSelectedMemberName] = useState<string>("");
@@ -388,11 +516,30 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [localExpressionValue, setLocalExpressionValue] = useState<string>(currentValue);
     // Diagnostics state
     const [formDiagnostics, setFormDiagnostics] = useState<any[]>(field?.diagnostics || []);
+    // The form's fields whose own check is running or found errors, by path: while any is, they show the errors.
+    const fieldChecksRef = useRef(new Map<string, FieldCheck>());
+    const [, setFieldCheckRevision] = useState(0);
+    const handleFieldCheck = (id: string, state?: FieldCheck) => {
+        if (fieldChecksRef.current.get(id) === state) {
+            return;
+        }
+        if (state) {
+            fieldChecksRef.current.set(id, state);
+        } else {
+            fieldChecksRef.current.delete(id);
+        }
+        setFieldCheckRevision((revision) => revision + 1);
+    };
 
     const [promptEditTarget, setPromptEditTarget] = useState<{ param: TypeField; onChange: () => void } | null>(null);
 
     // The form is the default view; the code view is today's editor.
     const [recordView, setRecordView] = useState<RecordView>("form");
+    const recordViewRef = useRef(recordView);
+    recordViewRef.current = recordView;
+    // Where the review card of a change to the record's type shows: under the type picker.
+    const [typeChangeAnchor, setTypeChangeAnchor] = useState<HTMLDivElement | null>(null);
+    const [treeQuery, setTreeQuery] = useState("");
     // Redraws the form and the tree after the form changes the model's shape (fields, items, choices).
     const [modelRevision, redrawModel] = useReducer((count: number) => count + 1, 0);
 
@@ -411,14 +558,15 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [configurablePreviews, setConfigurablePreviews] = useState<Record<string, ConnectionConfigurablePreview>>({});
     // Why the last preview failed: shown on each line in place of names that would be stale.
     const [configurablesError, setConfigurablesError] = useState<string | undefined>(undefined);
-    // Whether a preview has answered: from then on, a value it gives no configurable shows no line.
-    const [previewAnswered, setPreviewAnswered] = useState(false);
+    // Each field's value when the last answered preview was asked for: a value it gives no configurable shows no line.
+    const [previewedValues, setPreviewedValues] = useState<Record<string, unknown> | undefined>(undefined);
     const [renaming, setRenaming] = useState<{ path: string; draft: string } | null>(null);
     const previewRequestIdRef = useRef(0);
     const configurablesRef = useRef(configurables);
     configurablesRef.current = configurables;
     const debouncedPreviewConfigurables = useRef(
-        debounce(async (recordValue: string, choices: ConnectionConfigurableChoices, parameter: string) => {
+        debounce(async (recordValue: string, choices: ConnectionConfigurableChoices, parameter: string,
+            fieldValues: Record<string, unknown>) => {
             const support = configurablesRef.current;
             if (!support) {
                 return;
@@ -443,7 +591,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                 return;
             }
             setConfigurablesError(undefined);
-            setPreviewAnswered(true);
+            setPreviewedValues(fieldValues);
             // The preview covers every argument of the connection; this modal edits one of them.
             const byPath: Record<string, ConnectionConfigurablePreview> = {};
             (response?.configurables ?? [])
@@ -461,6 +609,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     // Which of the form's fields are in their expression mode, by path: they stay as written, not configurables. A
     // new form, for a new model, starts its own.
     const formModes = useMemo(() => ({ current: new Map<string, boolean>() }), [formKey]);
+    // Outlives each new form, so a field a new model adds eases in and the others stay put.
+    const shownFields = useRef<ShownFields>({ ready: false, paths: new Set() });
     const [modeRevision, setModeRevision] = useState(0);
     const isExpressionPath = (path: string) => formModes.current.get(path) === true;
     // handleModelChange is declared below; the debounced call reaches the latest one through this ref.
@@ -507,9 +657,14 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         setPromptEditTarget(null);
     };
 
+    // The form's prompt fields open the Prompt Editor here, over the modal.
+    const promptEditorAccess = useMemo(() => ({
+        openPromptEditor: (param: TypeField, onChange: () => void) => setPromptEditTarget({ param, onChange })
+    }), []);
+
     const promptField: FormField | null = promptEditTarget && {
         key: "instructions",
-        label: promptEditTarget.param.name || "Prompt",
+        label: formatMethodName(promptEditTarget.param.name ?? "") || "Prompt",
         type: "EXPRESSION",
         optional: promptEditTarget.param.optional ?? true,
         editable: true,
@@ -610,28 +765,15 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
 
     /** Reads the model from the record's source; resolves false when the request itself failed. */
     const fetchRecordModelFromSource = async (currentValue: string): Promise<boolean> => {
-        setIsLoading(true);
+        // A form already shown stays until the new model is read, so a refresh draws no loading stage.
+        if (!recordModelRef.current.length) {
+            setIsLoading(true);
+        }
         setHasTooManyFieldsError(false);
         try {
-            let org = "";
-            let module = "";
-            let version = "";
-            let packageInfo = "";
-
-            if (recordTypeField.recordTypeMembers[0].packageInfo?.length > 0) {
-                const parts = recordTypeField.recordTypeMembers[0].packageInfo.split(':');
-                if (parts.length === 3) {
-                    [org, module, version] = parts;
-                    packageInfo = recordTypeField.recordTypeMembers[0].packageInfo;
-                }
-            } else {
-                const tomValues = await rpcClient.getCommonRpcClient().getCurrentProjectTomlValues();
-                org = tomValues?.package?.org || "";
-                module = tomValues?.package?.name || "";
-                version = tomValues?.package?.version || "";
-            }
-            packageInfo = `${org}:${module}:${version}`;
-            recordTypeField.recordTypeMembers[0].packageInfo = packageInfo;
+            const codedata = await codedataOf(rpcClient, recordTypeField.recordTypeMembers[0]);
+            codedataRef.current = codedata;
+            recordTypeField.recordTypeMembers[0].packageInfo = `${codedata.org}:${codedata.module}:${codedata.version}`;
             const getRecordModelFromSourceRequest: GetRecordModelFromSourceRequest = {
                 filePath: fileName,
                 typeMembers: recordTypeField.recordTypeMembers,
@@ -935,7 +1077,9 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         }
         const send = choicesToSend(record, configurableChoices, configurables.newConnection, isExpressionPath);
         configurables.onChoicesChange(send, configurableChoices);
-        debouncedPreviewConfigurables(localExpressionValue, send, field?.key ?? recordTypeField.key);
+        const fieldValues = Object.fromEntries(
+            configurableFields(record).map(({ path, field: child }) => [path, child.value]));
+        debouncedPreviewConfigurables(localExpressionValue, send, field?.key ?? recordTypeField.key, fieldValues);
     }, [configurableChoices, localExpressionValue, modelRevision, modeRevision, recordModel]);
 
     useEffect(() => () => debouncedPreviewConfigurables.cancel(), []);
@@ -1011,7 +1155,9 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         // them no configurable: a checked line would say they move to Config.toml. An empty field has none yet either,
         // but keeps its line, so a required one can be left out of Config.toml before anything is typed.
         const typed = typeof args.field.value === "string" && args.field.value.trim() !== "";
-        if (previewAnswered && !configurablesError && !preview && !editing && typed) {
+        // A value typed since the last preview keeps its line until a preview for it answers.
+        const previewed = previewedValues !== undefined && previewedValues[args.path] === args.field.value;
+        if (previewed && !configurablesError && !preview && !editing && typed) {
             return null;
         }
         return (
@@ -1437,71 +1583,97 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         fetchDiagnostics(expression);
     };
 
+    // Copilot's value is reviewed on each field it changed while the form shows them; in the code view, as a whole.
+    const assistFieldChanges = async (before: string, after: string): Promise<RecordFieldChange[] | undefined> => {
+        const load = recordModelLoader(rpcClient, fileName);
+        const [earlier, now] = await Promise.all([load(recordTypeField, before), load(recordTypeField, after)]);
+        if (recordViewRef.current !== "form" || !earlier || !now) {
+            return undefined;
+        }
+        return recordChanges(earlier, now).map((change) => ({
+            path: change.path,
+            label: change.label || recordConfigTitle(field),
+            before: change.before,
+            after: change.after,
+            note: change.after && change.removed.length ? `Removes ${new Intl.ListFormat("en").format(change.removed)}.` : undefined,
+            revert: change.path === RECORD_TYPE ? () => applyAssistValue(before) : () => restoreChange(earlier, change.restores),
+        }));
+    };
+
+    const restoreChange = (earlier: TypeField, paths: string[]) => {
+        const record = recordModelRef.current[0];
+        if (record) {
+            restoreFields(record, earlier, paths);
+            // A new model draws a new form, so each editor starts from the value put back rather than keep what it showed.
+            recordModelRef.current = [...recordModelRef.current];
+            setRecordModel(recordModelRef.current);
+            handleFormStructureChange();
+        }
+    };
+
     return (
         <>
-            <HelperPane.Body sx={{ zIndex: 2001 }} >
+            <HelperPane.Body sx={{ zIndex: 2001, padding: 0 }} >
               <FormContext.Provider value={formContextValue}>
                 <TwoColumnLayout>
-                    <LeftColumn>
+                    <LeftColumn aria-label="Fields">
                         {isLoading && (
                             <LoadingOverlay>
                                 <ProgressRing color={ThemeColors.PRIMARY} />
                             </LoadingOverlay>
                         )}
-                        {recordTypeField?.recordTypeMembers.length > 1 && (
-                            <LabelContainer>
-                                <Dropdown
-                                    id="type-selector"
-                                    label="Type"
-                                    value={selectedMemberName}
-                                    items={recordTypeField.recordTypeMembers.map((member) => ({
-                                        label: member.type,
-                                        value: member.type
-                                    }))}
-                                    sx={{ width: '100%' }}
-                                    containerSx={{ width: '100%' }}
-                                    onValueChange={(value) => handleMemberChange(value)}
-                                />
-                            </LabelContainer>
-                        )}
-                        {hasTooManyFieldsError ? (
-                            <Typography variant="body3">Record construction assistance is unavailable due to too many fields in the record type. Please switch to Expression mode.</Typography>
-                        ) : selectedMemberName && recordModel?.length > 0 ? (
-                            <PromptFieldEditorContext.Provider
-                                value={{ openPromptEditor: (param, onChange) => setPromptEditTarget({ param, onChange }) }}
-                            >
+                        <TreeHead>
+                            {recordTypeField?.recordTypeMembers.length > 1 && (
+                                <div>
+                                    <Dropdown
+                                        id="type-selector"
+                                        aria-label="Type"
+                                        value={selectedMemberName}
+                                        items={recordTypeField.recordTypeMembers.map((member) => ({
+                                            id: member.type,
+                                            content: formatMethodName(member.type),
+                                            value: member.type
+                                        }))}
+                                        sx={{ width: '100%' }}
+                                        containerSx={{ width: '100%' }}
+                                        onValueChange={(value) => handleMemberChange(value)}
+                                    />
+                                    <div ref={setTypeChangeAnchor} />
+                                </div>
+                            )}
+                            <SearchBox sx={{ width: '100%' }} placeholder="Filter Fields" value={treeQuery} onChange={setTreeQuery} />
+                        </TreeHead>
+                        <TreeList>
+                            {hasTooManyFieldsError ? (
+                                <Typography variant="body3">Record construction assistance is unavailable due to too many fields in the record type. Please switch to Expression mode.</Typography>
+                            ) : selectedMemberName && recordModel?.length > 0 ? (
                                 <RecordConfigView
                                     recordModel={recordModel}
                                     onModelChange={handleTreeModelChange}
+                                    query={treeQuery}
                                 />
-                            </PromptFieldEditorContext.Provider>
-                        ) : !isLoading ? (
-                            <Typography variant="body3">Record construction assistance is unavailable. Please switch to Expression mode.</Typography>
-                        ) : null}
+                            ) : !isLoading ? (
+                                <Typography variant="body3">Record construction assistance is unavailable. Please switch to Expression mode.</Typography>
+                            ) : null}
+                        </TreeList>
                     </LeftColumn>
                     <RightColumn>
                         <ExpressionEditorContainer ref={modalContainerRef}>
-                            <div>
-                                <RightColumnHeader>
-                                    <ExpressionEditorLabel style={{ flex: 1, minWidth: 0, marginBottom: 0 }}>
-                                        {field?.label || "Expression"}
-                                    </ExpressionEditorLabel>
-                                    <ModeToggle
-                                        primaryLabel="Form"
-                                        secondaryLabel="Code"
-                                        secondary={recordView === "code"}
-                                        onChange={(code) => switchRecordView(code ? "code" : "form")}
-                                        testId="record-view-switch"
-                                    />
-                                </RightColumnHeader>
-                                {/* Below the label and switch, so it takes the column's full width. */}
-                                {field?.documentation && (
-                                    <ExpressionEditorDocumentation>
-                                        <ReactMarkdown>{field.documentation}</ReactMarkdown>
-                                    </ExpressionEditorDocumentation>
-                                )}
-                            </div>
+                          <DialogFieldAssist
+                            field={field}
+                            value={localExpressionValue}
+                            expressionEditor={formContext.expressionEditor}
+                            errors={formDiagnostics.map((diagnostic: any) => diagnostic.message)}
+                            onApply={applyAssistValue}
+                            fieldChanges={assistFieldChanges}
+                          >
+                            <HeaderActions view={recordView} onView={switchRecordView} />
+                            {/* Rendered here for the Copilot host, shown in the tree under the type picker. */}
+                            {field && typeChangeAnchor && createPortal(<AssistMark fieldKey={recordMarkKey(field.key, RECORD_TYPE)} />, typeChangeAnchor)}
+                            {/* The header holds the field's Copilot, so the editors below do not offer their own. */}
+                            <FieldAssistContext.Provider value={undefined}>
                             {recordView === "form" ? (
+                                <PromptFieldEditorContext.Provider value={promptEditorAccess}>
                                 <FormContainer>
                                     {isLoading || adoptingConfigurables || syncingCode ? (
                                         <RecordFormSkeleton />
@@ -1510,21 +1682,26 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                             key={formKey}
                                             record={recordModel[0]}
                                             modes={formModes}
+                                            shown={shownFields.current}
                                             onModeChange={() => setModeRevision((revision) => revision + 1)}
                                             onValueChange={handleFormValueChange}
                                             onStructureChange={handleFormStructureChange}
                                             renderExpressionEditor={(args) => (
                                                 <FieldExpressionEditor
-                                                    key={args.id}
+                                                    key={args.prompt ? `${args.id}:prompt` : args.text ? `${args.id}:text` : args.id}
                                                     args={args}
                                                     fileName={fileName}
                                                     targetLineRange={targetLineRange}
                                                     triggerCharacters={triggerCharacters}
                                                     expressionEditor={formContext.expressionEditor}
                                                     getHelperPane={getHelperPane}
+                                                    checkKey={`${field?.key ?? recordTypeField.key}.${args.id}`}
+                                                    onCheck={handleFieldCheck}
+                                                    ownModule={ownModule}
                                                 />
                                             )}
                                             renderFieldFooter={configurables ? renderConfigurableLine : undefined}
+                                            renderChangeMark={field ? (path) => <AssistMark fieldKey={recordMarkKey(field.key, path)} /> : undefined}
                                         />
                                     ) : (
                                         <NotAFormMessage data-testid="record-form-unavailable">
@@ -1534,10 +1711,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                             </SwitchToCodeButton>
                                         </NotAFormMessage>
                                     )}
-                                    {formDiagnostics && formDiagnostics.length > 0 && (
+                                    {formDiagnostics.length > 0 && fieldChecksRef.current.size === 0 && (
                                         <ErrorBanner errorMsg={formDiagnostics.map((d: any) => d.message).join(', ')} />
                                     )}
                                 </FormContainer>
+                                </PromptFieldEditorContext.Provider>
                             ) : (
                             <FieldProvider
                                     initialField={field ? {
@@ -1566,35 +1744,25 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                         minHeight: 0,
                                         gap: '8px'
                                     }}>
-                                        <DialogFieldAssist
-                                            field={field}
-                                            value={localExpressionValue}
-                                            expressionEditor={formContext.expressionEditor}
-                                            errors={formDiagnostics.map((diagnostic: any) => diagnostic.message)}
-                                            onApply={applyAssistValue}
-                                        >
-                                            <HeaderAssist>
-                                                <ChipExpressionEditorComponent
-                                                    completions={formContext.expressionEditor.completions}
-                                                    onChange={handleExpressionChange}
-                                                    value={codeViewValue}
-                                                    fileName={fileName}
-                                                    targetLineRange={targetLineRange}
-                                                    extractArgsFromFunction={wrappedExtractArgsFromFunction}
-                                                    getHelperPane={wrappedGetHelperPane}
-                                                    sx={{
-                                                        height: "100%",
-                                                        // The Copilot thread opens below it; the value stays readable above.
-                                                        minHeight: "120px",
-                                                        flex: 1
-                                                    }}
-                                                    configuration={new RecordConfigExpressionEditorConfig()}
-                                                    isExpandedVersion={false}
-                                                    hideFxButton={true}
-                                                    containerRef={modalContainerRef}
-                                                />
-                                            </HeaderAssist>
-                                        </DialogFieldAssist>
+                                        <ChipExpressionEditorComponent
+                                            completions={formContext.expressionEditor.completions}
+                                            onChange={handleExpressionChange}
+                                            value={codeViewValue}
+                                            fileName={fileName}
+                                            targetLineRange={targetLineRange}
+                                            extractArgsFromFunction={wrappedExtractArgsFromFunction}
+                                            getHelperPane={wrappedGetHelperPane}
+                                            sx={{
+                                                height: "100%",
+                                                // The Copilot thread opens below it; the value stays readable above.
+                                                minHeight: "120px",
+                                                flex: 1
+                                            }}
+                                            configuration={new RecordConfigExpressionEditorConfig()}
+                                            isExpandedVersion={false}
+                                            hideFxButton={true}
+                                            containerRef={modalContainerRef}
+                                        />
                                         {activeConfigurables.length > 0 && (
                                             <ConfigurablesBox data-testid="record-code-configurables">
                                                 <ConfigurablesTitle>Configurables</ConfigurablesTitle>
@@ -1613,6 +1781,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                     </div>
                             </FieldProvider>
                             )}
+                            </FieldAssistContext.Provider>
+                          </DialogFieldAssist>
                         </ExpressionEditorContainer>
                     </RightColumn>
                 </TwoColumnLayout>

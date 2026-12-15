@@ -16,5 +16,5 @@
  * under the License.
  */
 
-export { ExpandedEditor } from "./ExpandedEditor";
+export { ExpandedEditor, HeaderButton } from "./ExpandedEditor";
 export type { EditorMode, EditorModeProps, EditorModeWithPreviewProps, EditorModeExpressionProps } from "./modes/types";

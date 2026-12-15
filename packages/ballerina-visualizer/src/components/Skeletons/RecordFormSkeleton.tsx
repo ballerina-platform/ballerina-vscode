@@ -19,18 +19,19 @@
 import React from "react";
 import styled from "@emotion/styled";
 import { SkeletonBase } from "./styles";
+import { FIELD_INPUT_GAP, FIELD_RADIUS, FORM_FIELD_GAP } from "@wso2/ballerina-side-panel";
 import { sectionGuideStyle } from "../../views/BI/HelperPaneNew/Components/RecordFormView/styles";
 
 const Fields = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: ${FORM_FIELD_GAP};
 `;
 
 const Field = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: ${FIELD_INPUT_GAP};
 `;
 
 const Row = styled.div`
@@ -42,13 +43,10 @@ const Row = styled.div`
 // A section's fields sit beside a guide line, as the record form draws them.
 const Section = styled.div(sectionGuideStyle);
 
-/** One field as the record form draws it: label and type, description and mode switch, input. */
+/** One field as the record form draws it: label, description and mode switch, input. */
 const FieldSkeleton = ({ labelWidth, withDescription = true }: { labelWidth: string; withDescription?: boolean }) => (
     <Field>
-        <Row>
-            <SkeletonBase width={labelWidth} height={14} />
-            <SkeletonBase width={52} height={14} borderRadius="999px" />
-        </Row>
+        <SkeletonBase width={labelWidth} height={14} />
         {withDescription && (
             <Row>
                 <SkeletonBase width="55%" height={12} />
@@ -56,7 +54,7 @@ const FieldSkeleton = ({ labelWidth, withDescription = true }: { labelWidth: str
                 <SkeletonBase width={112} height={22} borderRadius="2px" />
             </Row>
         )}
-        <SkeletonBase height={28} borderRadius="2px" />
+        <SkeletonBase height={38} borderRadius={FIELD_RADIUS} />
     </Field>
 );
 

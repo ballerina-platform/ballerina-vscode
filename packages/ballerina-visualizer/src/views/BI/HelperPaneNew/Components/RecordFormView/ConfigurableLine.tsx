@@ -177,7 +177,8 @@ export function ConfigurableLine(props: ConfigurableLineProps) {
                         name="configurable-icon"
                         sx={{ fontSize: "14px", width: "14px", height: "14px", display: "flex", alignItems: "center",
                             justifyContent: "center", cursor: "inherit" }}
-                        iconSx={{ fontSize: "10.5px" }}
+                        // Not the line's 18px line height, and 1px down: the font draws the glyph above its box's centre.
+                        iconSx={{ fontSize: "10.5px", lineHeight: 1, transform: "translateY(1px)" }}
                     />
                     <span>Make configurable</span>
                 </Toggle>

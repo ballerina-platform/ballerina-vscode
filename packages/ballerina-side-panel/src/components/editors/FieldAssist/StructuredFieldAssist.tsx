@@ -25,9 +25,9 @@ import { useModeSwitcherContext } from "../ModeSwitcherContext";
 import { tokensChangeEffect } from "../MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
 import { InputMode } from "../MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { assistProperty } from "../utils";
-import { AssistCard, AssistHostContent, AssistHostProvider, AssistHostValue, reviewFieldChange, reviseInCard, useAssistHost } from "./AssistHost";
+import { AssistCard, AssistHostContent, AssistHostProvider, AssistHostValue, RecordFieldChange, liveChangeCount, markTurnUndone, reviewFieldChange, reviewRecordChanges, reviseInCard, useAssistHost } from "./AssistHost";
 import { AssistMark } from "./AssistMark";
-import { AssistButton, FieldAssistContext, FieldAssistPanel, FieldAssistPanelProps, Proposal, hasAnswer, reviewNote, runValueActions, useFieldAssist } from "./FieldAssist";
+import { AssistButton, CreatedItem, FieldAssistContext, FieldAssistPanel, FieldAssistPanelProps, FieldThread, Proposal, createForValue, hasAnswer, removeItems, reviewNote, runValueActions, useFieldAssist, withCreated } from "./FieldAssist";
 import { isExpressionType, stringLiteral, templateBody } from "./fieldKinds";
 
 export const switchesToExpression = (modeSwitcher: ReturnType<typeof useModeSwitcherContext>) =>
@@ -80,14 +80,16 @@ export function useStructuredFieldAssist(field: FormField, beforeSwitch?: () => 
     // The suggestion lands at once; the card under the field keeps, undoes or revises it, as for a form change.
     const writeForReview = async (proposal: Proposal, request: string) => {
         const before = currentValue();
-        const removeCreated = await runValueActions(expressionEditor?.runAssistActions, proposal.actions, before);
+        const made = await createForValue(expressionEditor?.runAssistActions, proposal.actions, before);
         write(proposal, false);
+        const created = await withCreated(host?.applied?.marks[markKey]?.created, made, proposal.expression);
         reviewFieldChange(host, markKey, {
             before, after: proposal.expression, display: "code", request, label: field.label, note: reviewNote(proposal, before),
             values: { before, after: proposal.expression },
             // The field stays in expression mode, so the earlier value goes back into that editor.
             revert: () => replaceEditorText(expressionEditorOf(), before, false),
-        }, removeCreated);
+            created,
+        }, () => removeItems(made));
     };
     const assist = useFieldAssist(formFieldAssist(host, markKey, field, expressionEditor, assistExpression,
         () => modeSwitcher.types.map((type) => ({ ...type, selected: isExpressionType(type) })), currentValue, writeForReview));
@@ -240,6 +242,8 @@ interface DialogFieldAssistProps {
     expressionEditor: FormExpressionEditorProps;
     errors: string[];
     onApply: (expression: string, imports?: Imports) => void;
+    // What a new value changed, field by field, for a review on each field; none reviews the value whole.
+    fieldChanges?: (before: string, after: string) => Promise<RecordFieldChange[] | undefined>;
     children: React.ReactNode;
 }
 
@@ -255,25 +259,53 @@ export function DialogFieldAssist(props: DialogFieldAssistProps) {
     );
 }
 
-function DialogFieldAssistBody({ field, value, expressionEditor, errors, onApply, children }: DialogFieldAssistProps & { field: FormField }) {
+function DialogFieldAssistBody({ field, value, expressionEditor, errors, onApply, fieldChanges, children }: DialogFieldAssistProps & { field: FormField }) {
     const host = useAssistHost();
     const key = field.key;
     const latest = useRef(value);
     latest.current = value;
+    const applied = useRef(host.applied);
+    applied.current = host.applied;
+    // The value before the changes under review, what they created and the requests that made them, so Undo All goes back past every turn.
+    const reviewed = useRef<{ before: string; created: CreatedItem[]; requests: string[] }>();
+    // The dialog's Copilot thread, kept here so an Undo can mark the turns it took back.
+    const thread = useRef<FieldThread>();
+    thread.current ??= {
+        history: [], marks: new Map(), keep: (history, replies) => {
+            Object.assign(thread.current, { history, replies });
+        },
+    };
     const write = async (proposal: Proposal) => {
-        const removeCreated = await runValueActions(expressionEditor.runAssistActions, proposal.actions, latest.current);
+        const made = await createForValue(expressionEditor.runAssistActions, proposal.actions, latest.current);
         onApply(proposal.expression, proposal.imports);
-        return removeCreated;
+        return made;
     };
     const writeForReview = async (proposal: Proposal, request: string) => {
-        const before = latest.current;
-        const removeCreated = await write(proposal);
+        const earlier = liveChangeCount(applied.current) ? reviewed.current : undefined;
+        const before = earlier?.before ?? latest.current;
+        const made = await write(proposal);
+        const created = await withCreated(earlier?.created, made, proposal.expression);
+        const requests = [...(earlier?.requests ?? []), request];
+        reviewed.current = { before, created, requests };
+        const undoneAll = async () => {
+            requests.forEach((asked) => markTurnUndone(thread.current, asked));
+            await removeItems(created);
+        };
+        const note = reviewNote(proposal, before);
+        const changes = await fieldChanges?.(before, proposal.expression).catch((): undefined => undefined);
+        // This review replaces the one before it, whose changes it includes.
+        host.setApplied(undefined);
+        if (changes?.length) {
+            reviewRecordChanges(host, key, changes, { request, note, restore: () => onApply(before), undoneAll: () => void undoneAll() });
+            return;
+        }
         reviewFieldChange(host, key, {
-            before, after: proposal.expression, display: "code", request, label: field.label, note: reviewNote(proposal, before),
+            before, after: proposal.expression, display: "code", request, label: field.label, note,
             values: { before, after: proposal.expression }, revert: () => onApply(before),
-        }, removeCreated);
+        }, undoneAll);
     };
     const assist = useFieldAssist({
+        thread: thread.current,
         assist: (input) => expressionEditor.assistExpression({ ...input, key, property: assistProperty({ ...field, value: latest.current }) }),
         abort: expressionEditor.abortExpressionAssist,
         getValue: () => latest.current,
@@ -284,10 +316,10 @@ function DialogFieldAssistBody({ field, value, expressionEditor, errors, onApply
     useEffect(() => host.registerForm({
         parts: () => [],
         handOff: () => undefined,
-        revise: (_focus, instruction) => {
+        revise: (focus, instruction) => {
             host.setRevising(undefined);
             host.open(`field:${key}`, field.label);
-            return assist.submit(instruction);
+            return assist.submit(focus.key === key ? instruction : `For ${focus.label}: ${instruction}`);
         },
         stop: () => assist.close(),
         describe: () => ({ slots: [], groups: [] }),

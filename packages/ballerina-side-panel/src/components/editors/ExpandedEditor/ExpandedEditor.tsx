@@ -198,7 +198,7 @@ const ReviewedField = styled.div`
 `;
 
 // A step below the toolbar's 32px buttons: secondary actions, but a comparable glyph size.
-const HeaderButton = styled.button<{ active?: boolean }>`
+export const HeaderButton = styled.button<{ active?: boolean }>`
     display: flex;
     align-items: center;
     justify-content: center;

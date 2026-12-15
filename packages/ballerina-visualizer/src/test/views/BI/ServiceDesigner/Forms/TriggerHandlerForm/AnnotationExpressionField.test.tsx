@@ -48,7 +48,7 @@ jest.mock("@wso2/ballerina-side-panel", () => {
     };
 });
 jest.mock("../../../../../../views/BI/HelperPaneNew", () => ({ getHelperPaneNew: (): null => null }));
-jest.mock("../../../../../../views/BI/HelperPaneNew/Views/RecordConfigModal", () => ({ ConfigureRecordPage: (): null => null }));
+jest.mock("../../../../../../views/BI/HelperPaneNew/Views/RecordConfigModal", () => ({ ConfigureRecordPage: (): null => null, recordModelLoader: (): undefined => undefined }));
 jest.mock("../../../../../../components/Modal", () => (): null => null);
 jest.mock("../../../../../../utils/bi", () => ({
     calculateExpressionOffsets: () => ({}),
