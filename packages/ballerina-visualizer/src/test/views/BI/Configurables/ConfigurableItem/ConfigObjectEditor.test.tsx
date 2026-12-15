@@ -66,6 +66,9 @@ describe("ConfigObjectEditor", () => {
     let root: Root;
     let onChange: jest.Mock;
     let onErrorChange: jest.Mock;
+    let onGeneratingChange: jest.Mock;
+    // Every build started, in order.
+    let builds: { resolve: (value: unknown) => void; reject: (error: Error) => void }[];
     // Settles the value being built, as the language server would.
     let build: { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
@@ -75,14 +78,17 @@ describe("ConfigObjectEditor", () => {
                 getRecordConfig: () => Promise.resolve({
                     recordConfig: { typeName: "record", fields: [{ name: "port", typeName: "int", selected: true }] },
                 }),
-                getRecordSource: () => new Promise((resolve, reject) => { build = { resolve, reject }; }),
+                getRecordSource: () => new Promise((resolve, reject) => {
+                    build = { resolve, reject };
+                    builds.push(build);
+                }),
             }),
         };
         await act(async () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient } as any}>
                     <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={{ value: "Server" } as any}
-                        onChange={onChange} onErrorChange={onErrorChange} />
+                        onChange={onChange} onErrorChange={onErrorChange} onGeneratingChange={onGeneratingChange} />
                 </TestRpcContext.Provider>
             );
         });
@@ -101,6 +107,8 @@ describe("ConfigObjectEditor", () => {
     beforeEach(async () => {
         onChange = jest.fn();
         onErrorChange = jest.fn();
+        onGeneratingChange = jest.fn();
+        builds = [];
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -147,5 +155,22 @@ describe("ConfigObjectEditor", () => {
         expect(onChange).not.toHaveBeenCalled();
         expect(lastError()).toBe(""); // gone, so nothing of it blocks Save
         root = createRoot(container); // afterEach unmounts again
+    });
+
+    it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
+        await type("8080");
+        act(() => root.unmount()); // discarded mid-build
+        root = createRoot(container);
+        await mount();
+        await type("8081");
+        expect(onGeneratingChange.mock.calls.map(([busy]) => busy)).toEqual([true, true]);
+
+        await act(async () => builds[0].resolve({ recordValue: "{port: 8080}" })); // the old one ends first
+        expect(onGeneratingChange.mock.calls.map(([busy]) => busy)).toEqual([true, true, false]);
+        expect(onChange).not.toHaveBeenCalled();
+
+        await act(async () => builds[1].resolve({ recordValue: "{port: 8081}" }));
+        expect(onGeneratingChange.mock.calls.map(([busy]) => busy)).toEqual([true, true, false, false]);
+        expect(onChange).toHaveBeenCalledWith("{port:8081}");
     });
 });

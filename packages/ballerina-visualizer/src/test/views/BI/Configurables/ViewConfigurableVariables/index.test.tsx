@@ -525,6 +525,19 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
+    it("holds Save until every overlapping build of a record value has finished", async () => {
+        await edit("apiKey", '"secret"');
+        const busy = (on: boolean) => act(async () => items.apiKey.onBusyChange(items.apiKey.variable, on));
+        await busy(true); // e.g. the build of an editor that was discarded
+        await busy(true); // and the build of the editor that replaced it
+        await busy(false); // the old one finishes first
+        expect(saveButton().disabled).toBe(true);
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
+
+        await busy(false);
+        expect(saveButton().disabled).toBe(false);
+    });
+
     it("keeps Save off while a record editor's fields are not what Save would write", async () => {
         await edit("apiKey", '"secret"');
         await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));

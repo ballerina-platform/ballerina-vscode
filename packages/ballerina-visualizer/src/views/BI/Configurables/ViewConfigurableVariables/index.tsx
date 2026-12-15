@@ -217,8 +217,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Record editors whose fields are not what Save would write: an invalid field, or a value that failed to build.
     const [recordErrors, setRecordErrors] = useState<Record<string, string>>({});
     const hasInvalidEdits = Object.values(pendingEdits).some(edit => !!edit.error) || Object.keys(recordErrors).length > 0;
-    // Record values still being built from a field change; saving now would leave that change out.
-    const [busyKeys, setBusyKeys] = useState<Record<string, true>>({});
+    // Record values still being built from a field change, counted per variable: builds can overlap, e.g. one
+    // from a discarded editor and one from its replacement, and only the last to finish frees the variable.
+    const [busyKeys, setBusyKeys] = useState<Record<string, number>>({});
     const isBuildingValue = Object.keys(busyKeys).length > 0;
     // A value still being built is an edit on its way: leaving now would lose it, or stage it elsewhere.
     const hasUnsavedWork = hasPendingEdits || isBuildingValue;
@@ -393,12 +394,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const handleBusyChange = (category: string, module: string, variable: ConfigVariable, busy: boolean) => {
         const key = pendingEditKey(category, module, variableName(variable));
         setBusyKeys(prev => {
-            if (!!prev[key] === busy) {
-                return prev;
-            }
+            const count = (prev[key] ?? 0) + (busy ? 1 : -1);
             const next = { ...prev };
-            if (busy) {
-                next[key] = true;
+            if (count > 0) {
+                next[key] = count;
             } else {
                 delete next[key];
             }
