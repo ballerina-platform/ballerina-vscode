@@ -20,6 +20,7 @@ import { downloadExtensionFromMarketplace, ExtendedPage, Form, startVSCode, swit
 import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
+import AdmZip from 'adm-zip';
 import * as unzipper from 'unzipper';
 import { execFileSync, execSync } from 'child_process';
 import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
@@ -141,10 +142,9 @@ export function zipProjectSnapshot(testTitle: string): void {
         const timestamp = new Date().toISOString().replace(/:/g, '-');
         const zipFileName = `${safeName}_${timestamp}.zip`;
         const zipFilePath = path.join(snapshotsFolder, zipFileName);
-        execSync(`zip -r "${zipFilePath}" "${DEFAULT_PROJECT_FOLDER_NAME}"`, {
-            cwd: dataFolder,
-            timeout: 30000,
-        });
+        const zip = new AdmZip();
+        zip.addLocalFolder(newProjectPath, DEFAULT_PROJECT_FOLDER_NAME);
+        zip.writeZip(zipFilePath);
         console.log(`📦 Project snapshot saved: ${zipFilePath}`);
     } catch (error) {
         console.warn('⚠️  Failed to save project snapshot:', error);
