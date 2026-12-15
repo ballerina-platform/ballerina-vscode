@@ -178,7 +178,7 @@ describe("cloud-auth", () => {
         // A WSO2 Integrator from before the Copilot backend was an environment's host: the package's.
         config.name = "prod";
         delete config.copilotUrl;
-        expect(getCopilotUrl("prod", live)).toBe("https://apis.devant.dev/copilot");
+        expect(getCopilotUrl("prod", live)).toBe(ENVIRONMENTS.prod.copilotUrl);
         expect(knownCopilotUrls(live)).toEqual(expect.arrayContaining([ENVIRONMENTS.prod.copilotUrl, ENVIRONMENTS["prod-eu"].copilotUrl]));
     });
 

@@ -639,7 +639,7 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
         }
 
         clearTerminal();
-        const session = await startDebuggingSession(Uri.file(projectDir), false, false, true);
+        const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
         if (!session) {
             return false;
         }
@@ -692,7 +692,7 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
                 // Execute the run command
                 clearTerminal();
-                const session = await startDebuggingSession(Uri.file(projectDir), false, false, true);
+                const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
                 if (!session) {
                     return false;
                 }

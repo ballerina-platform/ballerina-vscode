@@ -357,6 +357,9 @@ importers:
       '@types/vscode-notebook-renderer':
         specifier: 1.72.2
         version: 1.72.2
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
       '@wso2/playwright-vscode-tester':
         specifier: workspace:*
         version: link:../../submodules/wso2-vscode-extensions/workspaces/common-libs/playwright-vscode-tester
@@ -438,6 +441,9 @@ importers:
       webpack-cli:
         specifier: 6.0.1
         version: 6.0.1(webpack@5.104.1)
+      ws:
+        specifier: 8.23.0
+        version: 8.23.0
       yarn:
         specifier: 1.22.19
         version: 1.22.19

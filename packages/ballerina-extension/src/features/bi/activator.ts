@@ -413,7 +413,7 @@ async function handleDebugCommandWithContext() {
         return;
     }
 
-    startDebugging(Uri.file(projectPath), false, true);
+    startDebugging(Uri.file(projectPath), { suggestTryit: true });
 }
 
 /**
@@ -430,7 +430,7 @@ async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo) 
     }
 
     await StateMachine.updateProjectRootAndInfo(selectedPackage, projectInfo);
-    startDebugging(Uri.file(selectedPackage), false, true);
+    startDebugging(Uri.file(selectedPackage), { suggestTryit: true });
 }
 
 /** Discovers project root from active file and starts debugging. */
@@ -440,7 +440,7 @@ async function handleDebugCommandWithProjectDiscovery() {
     if (packageRoot) {
         const projectInfo = await StateMachine.langClient().getProjectInfo({ projectPath: packageRoot });
         await StateMachine.updateProjectRootAndInfo(packageRoot, projectInfo);
-        startDebugging(Uri.file(packageRoot), false, true);
+        startDebugging(Uri.file(packageRoot), { suggestTryit: true });
     } else {
         window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
     }

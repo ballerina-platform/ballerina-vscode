@@ -18,6 +18,7 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { getPopupAnchor, PopupAnchor, ViewportPopup } from "../ViewportPopup";
 import styled from "@emotion/styled";
 import { Button, Item, Menu, MenuItem } from "@wso2/ui-toolkit";
 import { DiagramEngine } from "@projectstorm/react-diagrams-core";
@@ -121,29 +122,24 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
     const { onNodeSelect, onDeleteNode, goToSource, readOnly } = useDiagramContext();
 
     const [chipButtonElement, setChipButtonElement] = useState<HTMLButtonElement | null>(null);
-    const [notePos, setNotePos] = useState<{ top: number; left: number } | null>(null);
+    const [notePos, setNotePos] = useState<PopupAnchor | null>(null);
     const isNoteOpen = notePos !== null;
 
     const [menuButtonElement, setMenuButtonElement] = useState<HTMLElement | null>(null);
-    const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+    const [menuPos, setMenuPos] = useState<PopupAnchor | null>(null);
     const isMenuOpen = menuPos !== null;
-
-    const getPos = (el: HTMLElement): { top: number; left: number } => {
-        const rect = el.getBoundingClientRect();
-        return { top: rect.bottom, left: rect.left };
-    };
 
     // Re-anchor both popups whenever the canvas is panned or zoomed
     useEffect(() => {
         if (!isNoteOpen || !chipButtonElement || !engine) return;
         const handle = engine.getModel().registerListener({
             offsetUpdated: () => {
-                setNotePos(getPos(chipButtonElement));
-                if (menuButtonElement) setMenuPos(getPos(menuButtonElement));
+                setNotePos(getPopupAnchor(chipButtonElement));
+                if (menuButtonElement) setMenuPos(getPopupAnchor(menuButtonElement));
             },
             zoomUpdated: () => {
-                setNotePos(getPos(chipButtonElement));
-                if (menuButtonElement) setMenuPos(getPos(menuButtonElement));
+                setNotePos(getPopupAnchor(chipButtonElement));
+                if (menuButtonElement) setMenuPos(getPopupAnchor(menuButtonElement));
             },
         });
         return () => handle.deregister();
@@ -220,7 +216,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
         e.stopPropagation();
         const el = e.currentTarget;
         setChipButtonElement(el);
-        setNotePos(getPos(el));
+        setNotePos(getPopupAnchor(el));
         onOpen?.();
     };
 
@@ -234,7 +230,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
         e.stopPropagation();
         const el = e.currentTarget as HTMLElement;
         setMenuButtonElement(el);
-        setMenuPos(getPos(el));
+        setMenuPos(getPopupAnchor(el));
     };
 
     const handleMenuClose = () => {
@@ -282,11 +278,9 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
 
             {/* Note content popup */}
             {isNoteOpen && notePos && createPortal(
-                <div
+                <ViewportPopup
+                    anchor={notePos}
                     style={{
-                        position: "fixed",
-                        top: notePos.top,
-                        left: notePos.left,
                         zIndex: 1300,
                         borderRadius: "6px",
                         boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
@@ -315,17 +309,15 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
                             </MenuButton>
                         )}
                     </NotePopoverContent>
-                </div>,
+                </ViewportPopup>,
                 document.body
             )}
 
             {/* Note actions menu */}
             {isMenuOpen && menuPos && createPortal(
-                <div
+                <ViewportPopup
+                    anchor={menuPos}
                     style={{
-                        position: "fixed",
-                        top: menuPos.top,
-                        left: menuPos.left,
                         zIndex: 1301,
                         boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
                         borderRadius: 0,
@@ -337,7 +329,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
                             <MenuItem key={item.id} item={item} />
                         ))}
                     </Menu>
-                </div>,
+                </ViewportPopup>,
                 document.body
             )}
         </>
