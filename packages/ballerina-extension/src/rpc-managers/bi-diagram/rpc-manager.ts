@@ -1179,6 +1179,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             // The language server sends no edits with an error; there is nothing to apply then.
             if (response?.textEdits) {
                 await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
+                await saveTomlFiles(Object.keys(response.textEdits));
             }
             return response;
         } catch (error) {
@@ -2896,4 +2897,18 @@ export async function getBallerinaFiles(dir: string): Promise<string[]> {
         }
     }
     return files;
+}
+
+/**
+ * Writes edited .toml files to disk. Their edits are applied to the open buffer only, but the language server
+ * reads Config.toml from disk: the next update's line ranges, and a run, have to see this one.
+ */
+async function saveTomlFiles(paths: string[]): Promise<void> {
+    for (const path of paths.filter(p => p.endsWith(".toml"))) {
+        const uri = path.startsWith("file:") ? Uri.parse(path) : Uri.file(path);
+        const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString());
+        if (document?.isDirty) {
+            await document.save();
+        }
+    }
 }
