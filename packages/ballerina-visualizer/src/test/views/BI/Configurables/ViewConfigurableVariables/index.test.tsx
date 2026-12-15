@@ -436,6 +436,17 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
+    it("clears a failed save's error once a later save succeeds, in the Test environment too", async () => {
+        await toTests();
+        updateConfigVariablesV2.mockResolvedValueOnce({ errorMsg: "Config.toml is not valid" });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+
+        await click(saveButton());
+        expect(container.querySelector("[data-codicon='error']")).toBeNull();
+    });
+
     it("keeps Save off while an edit is invalid", async () => {
         await edit("apiKey", "1x", "Not a valid value");
         expect(saveButton().disabled).toBe(true);

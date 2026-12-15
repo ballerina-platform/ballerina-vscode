@@ -380,6 +380,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const warnings: string[] = [];
         // Edits of a variable that is gone are dropped without a write; only writes earn the Saved confirmation.
         let writtenCount = 0;
+        // A new save replaces the last one's error; the Test environment's reload would never clear it.
+        setErrorMessage('');
         setSaveError('');
         setIsSaving(true);
         try {
