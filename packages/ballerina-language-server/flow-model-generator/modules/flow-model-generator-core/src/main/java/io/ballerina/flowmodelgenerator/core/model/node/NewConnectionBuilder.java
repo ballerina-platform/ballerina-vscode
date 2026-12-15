@@ -188,6 +188,7 @@ public class NewConnectionBuilder extends CallBuilder {
      * @param sourceBuilder the source builder of the connection's flow node
      * @return each field a configurable can stand for, and each argument as saving would write it
      */
+    @Override
     public ConnectionConfigurables.PreviewResult previewConfigurables(SourceBuilder sourceBuilder) {
         return previewConfigurables(sourceBuilder, () -> connectorInitParameters(sourceBuilder));
     }

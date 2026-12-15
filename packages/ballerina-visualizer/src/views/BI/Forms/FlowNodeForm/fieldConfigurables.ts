@@ -100,8 +100,11 @@ export function withRecordModeOnly(fields: FormField[], recordKeys: ReadonlySet<
     });
 }
 
-/** The nodes whose form makes typed values configurable: a connection, and an MCP toolkit, which connects like one. */
-const CONFIGURABLE_NODE_KINDS = new Set(["NEW_CONNECTION", "MCP_TOOL_KIT"]);
+/** The nodes whose form makes typed values configurable: a connection, an MCP toolkit, and the AI components. */
+const CONFIGURABLE_NODE_KINDS = new Set([
+    "NEW_CONNECTION", "MCP_TOOL_KIT", "MODEL_PROVIDER", "EMBEDDING_PROVIDER", "VECTOR_STORE", "KNOWLEDGE_BASE",
+    "DATA_LOADER", "CHUNKER", "MEMORY", "SHORT_TERM_MEMORY_STORE"
+]);
 
 export function makesConfigurables(node: FlowNode | undefined): boolean {
     return CONFIGURABLE_NODE_KINDS.has(node?.codedata?.node);

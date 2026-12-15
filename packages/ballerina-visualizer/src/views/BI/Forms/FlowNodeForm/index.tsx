@@ -2723,6 +2723,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                 subPanelView={subPanelView}
                 disableSaveButton={disableSaveButton}
                 navigateToPanel={props.navigateToPanel}
+                onCreateNode={handleCreateNodeInModal}
                 footerActionButton={footerActionButton}
             />
         );
