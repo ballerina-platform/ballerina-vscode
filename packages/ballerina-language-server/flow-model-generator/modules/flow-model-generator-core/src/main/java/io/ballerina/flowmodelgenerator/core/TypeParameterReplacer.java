@@ -34,8 +34,7 @@ public class TypeParameterReplacer {
 
     private static final Map<String, String> TYPE_PARAMETER_REPLACEMENTS = new HashMap<>();
     // A map-constrained table cannot have a key constraint, so drop it once MapType is replaced.
-    private static final Pattern MAP_TABLE_KEY_CONSTRAINT =
-            Pattern.compile("(table<map<any\\|error>>) key<[^<>]*>");
+    private static final Pattern MAP_TABLE_KEY_CONSTRAINT;
 
     static {
         // lang.array type parameter replacements
@@ -70,6 +69,9 @@ public class TypeParameterReplacer {
         // lang.value type parameter replacements
         TYPE_PARAMETER_REPLACEMENTS.put("value:AnydataType", "anydata");
         TYPE_PARAMETER_REPLACEMENTS.put("value:Type", "(any|error)");
+
+        String mapTable = "table<" + TYPE_PARAMETER_REPLACEMENTS.get("table:MapType") + ">";
+        MAP_TABLE_KEY_CONSTRAINT = Pattern.compile("(" + Pattern.quote(mapTable) + ") key<[^<>]*>");
     }
 
     public static List<String> getSortedPlaceholderValues() {
