@@ -1746,13 +1746,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
     }
 
     async verifyComponentDelete(params: BIVerifyComponentDeleteRequest): Promise<BIVerifyComponentDeleteResponse> {
-        // The design model reports file paths relative to the project; the language server needs them absolute.
-        const projectPath = StateMachine.context().projectPath;
-        const filePath = path.isAbsolute(params.filePath) ? params.filePath : path.join(projectPath, params.filePath);
-        return StateMachine.langClient().verifyComponentDelete({
-            filePath,
-            component: { ...params.component, filePath },
-        });
+        // The design model already reports absolute file paths, which the language server takes as they are.
+        return StateMachine.langClient().verifyComponentDelete(params);
     }
 
     async getFormDiagnostics(params: FormDiagnosticsRequest): Promise<FormDiagnosticsResponse> {

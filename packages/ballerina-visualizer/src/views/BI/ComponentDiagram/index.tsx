@@ -275,10 +275,12 @@ export function ComponentDiagram(props: ComponentDiagramProps) {
             filePath: component.location.filePath,
             component: toComponentInfo(component),
         });
-        if (response?.errorMsg) {
-            throw new Error(response.errorMsg);
+        // The language server leaves usages unset when the lookup fails, and its errorMsg can be empty then too.
+        const usages = response?.usages;
+        if (response?.errorMsg || !Array.isArray(usages)) {
+            throw new Error(response?.errorMsg || "Usages could not be checked");
         }
-        return response?.usages ?? [];
+        return usages;
     };
 
     if (!projectStructure) {
