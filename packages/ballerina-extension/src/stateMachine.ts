@@ -58,6 +58,7 @@ import { checkDependencyCompatibility } from './features/project/dependency-comp
 import { createDependencyCheckTransitions, getVisualizerCheckRoot, needsDependencyCheck } from './features/project/dependency-check-transitions';
 import { closeOrphanWebviewTabs } from './views/closeOrphanWebviewTabs';
 import { getEnclosingProjectStatus } from './utils/bi';
+import { unsavedChangesGuard } from './utils/unsaved-changes-guard';
 
 export interface ProjectMetadata {
     readonly isBI: boolean;
@@ -1128,10 +1129,32 @@ export interface OpenViewOptions {
     exactView?: boolean;
 }
 
+/**
+ * Runs a navigation, first asking the open view when it holds unsaved edits that leaving it would lose.
+ * Re-opening the view already shown leaves nothing behind, so it runs at once.
+ */
+export function runNavigationWhenConfirmed(location: VisualizerLocation | undefined, run: () => void): void {
+    const currentView = stateService ? StateMachine.context().view : undefined;
+    if (location?.view && location.view === currentView) {
+        run();
+        return;
+    }
+    unsavedChangesGuard.runWhenConfirmed('navigate', run);
+}
+
 export function openView(
     type: EVENT_TYPE,
     viewLocation: VisualizerLocation,
     resetHistory = false,
+    options?: OpenViewOptions
+) {
+    runNavigationWhenConfirmed(viewLocation, () => openViewNow(type, viewLocation, resetHistory, options));
+}
+
+function openViewNow(
+    type: EVENT_TYPE,
+    viewLocation: VisualizerLocation,
+    resetHistory: boolean,
     options?: OpenViewOptions
 ) {
     if (resetHistory) {

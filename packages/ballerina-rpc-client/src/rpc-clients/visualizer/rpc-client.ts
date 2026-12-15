@@ -30,6 +30,7 @@ import {
     ProjectStructureArtifactResponse,
     SaveEvalThreadRequest,
     SaveEvalThreadResponse,
+    SetUnsavedChangesRequest,
     UndoRedoStateResponse,
     UpdatedArtifactsResponse,
     VisualizerAPI,
@@ -47,6 +48,7 @@ import {
     reopenApprovalView,
     resetUndoRedoStack,
     saveEvalThread,
+    setUnsavedChanges,
     undo,
     undoRedoState,
     updateCurrentArtifactLocation,
@@ -86,6 +88,10 @@ export class VisualizerRpcClient implements VisualizerAPI {
 
     goSelected(index: number): void {
         return this._messenger.sendNotification(goSelected, HOST_EXTENSION, index);
+    }
+
+    setUnsavedChanges(params: SetUnsavedChangesRequest): void {
+        return this._messenger.sendNotification(setUnsavedChanges, HOST_EXTENSION, params);
     }
 
     undo(count: number): Promise<string> {

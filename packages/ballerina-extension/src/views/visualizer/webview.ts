@@ -39,6 +39,7 @@ import { isAiTouchedFile } from "../../rpc-managers/diagram-validity";
 import { setCompanionVisualizer } from "../ai-panel/activeFileContext";
 import { getStartupIntegrationProgress } from "../../features/bi/startup-progress";
 import { showUpdateOutput, updateDependenciesFromPanel } from "../../features/project/dependency-compatibility";
+import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
 
 /** Escapes text interpolated into the startup screen's HTML (integration names are user input). */
 function escapeHtml(value: string): string {
@@ -756,6 +757,8 @@ export class VisualizerWebview {
         agentStatusManager.setVisualizerVisible(false);
         vscode.commands.executeCommand('setContext', 'ballerina.copilotAmbientPresent', false);
         clearFormState();
+        // Its unsaved edits are gone with it.
+        unsavedChangesGuard.viewClosed();
 
         VisualizerWebview.currentPanel = undefined;
         this._panel?.dispose();

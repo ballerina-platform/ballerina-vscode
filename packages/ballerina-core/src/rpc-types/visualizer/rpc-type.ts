@@ -20,7 +20,7 @@
 import { HistoryEntry } from "../../history";
 import { ProjectStructureArtifactResponse, UpdatedArtifactsResponse } from "../../interfaces/bi";
 import { ColorThemeKind, EvalSet } from "../../state-machine-types";
-import { AddToUndoStackRequest, HandleApprovalPopupCloseRequest, JoinProjectPathRequest, JoinProjectPathResponse, NavigateReviewModeRequest, OpenViewRequest, ReopenApprovalViewRequest, UndoRedoStateResponse, SaveEvalThreadRequest, SaveEvalThreadResponse, GoHomeRequest } from "./interfaces";
+import { AddToUndoStackRequest, HandleApprovalPopupCloseRequest, JoinProjectPathRequest, JoinProjectPathResponse, NavigateReviewModeRequest, OpenViewRequest, ReopenApprovalViewRequest, UndoRedoStateResponse, SaveEvalThreadRequest, SaveEvalThreadResponse, GoHomeRequest, SetUnsavedChangesRequest } from "./interfaces";
 import { NotificationType, RequestType } from "vscode-messenger-common";
 
 const _preFix = "visualizer";
@@ -30,6 +30,7 @@ export const addToHistory: NotificationType<HistoryEntry> = { method: `${_preFix
 export const goBack: NotificationType<void> = { method: `${_preFix}/goBack` };
 export const goHome: NotificationType<GoHomeRequest> = { method: `${_preFix}/goHome` };
 export const goSelected: NotificationType<number> = { method: `${_preFix}/goSelected` };
+export const setUnsavedChanges: NotificationType<SetUnsavedChangesRequest> = { method: `${_preFix}/setUnsavedChanges` };
 export const undo: RequestType<number, string> = { method: `${_preFix}/undo` };
 export const redo: RequestType<number, string> = { method: `${_preFix}/redo` };
 export const addToUndoStack: NotificationType<AddToUndoStackRequest> = { method: `${_preFix}/addToUndoStack` };

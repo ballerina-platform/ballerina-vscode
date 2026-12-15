@@ -86,6 +86,11 @@ export interface SaveEvalThreadResponse {
     success: boolean;
     error?: string;
 }
+/** Whether the open view holds edits that leaving it would lose. */
+export interface SetUnsavedChangesRequest {
+    hasUnsavedChanges: boolean;
+}
+
 export interface GoBackRequest {
     identifier?: string;
 }

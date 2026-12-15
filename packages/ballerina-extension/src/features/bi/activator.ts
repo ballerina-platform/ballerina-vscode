@@ -38,6 +38,7 @@ import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import { readFileSync, readdirSync, statSync } from "fs";
 import path from "path";
 import { isICPSupported, isInDevant } from "../../utils";
+import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
 import { isPositionEqual, isPositionWithinDeletedComponent } from "../../utils/history/util";
 import { startDebugging } from "../editor-support/activator";
 import {
@@ -73,6 +74,10 @@ export function activate(context: BallerinaExtension) {
     commands.executeCommand('setContext', 'ballerina.bi.workspaceSupported', isWorkspaceSupported);
 
     commands.registerCommand(BI_COMMANDS.BI_RUN_PROJECT, async () => {
+        // A run reads Config.toml, so it would not see configurable values that are not saved yet.
+        if (!(await unsavedChangesGuard.confirm('run'))) {
+            return;
+        }
         const stateMachineContext = StateMachine.context();
         const { workspacePath, view, projectPath, projectInfo } = stateMachineContext;
         const isWebviewOpen = VisualizerWebview.currentPanel !== undefined;
@@ -101,7 +106,10 @@ export function activate(context: BallerinaExtension) {
         prepareAndGenerateConfig(context, projectPath, false, true, true, needsPackageSelection);
     });
 
-    commands.registerCommand(BI_COMMANDS.BI_DEBUG_PROJECT, () => {
+    commands.registerCommand(BI_COMMANDS.BI_DEBUG_PROJECT, async () => {
+        if (!(await unsavedChangesGuard.confirm('debug'))) {
+            return;
+        }
         commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
         handleDebugCommandWithContext();
     });
