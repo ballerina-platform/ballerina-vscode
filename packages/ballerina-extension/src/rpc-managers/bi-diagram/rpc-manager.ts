@@ -1179,7 +1179,11 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             // The language server sends no edits with an error; there is nothing to apply then.
             if (response?.textEdits) {
                 await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
-                await saveTomlFiles(Object.keys(response.textEdits));
+                if (!(await saveTomlFiles(Object.keys(response.textEdits)))) {
+                    // Applied in the editor all the same, so it is reported with the edits, not instead of them.
+                    const saveError = "Config.toml could not be saved. Save it from the editor before running.";
+                    return { ...response, errorMsg: [response.errorMsg, saveError].filter(Boolean).join("\n") };
+                }
             }
             return response;
         } catch (error) {
@@ -2902,13 +2906,16 @@ export async function getBallerinaFiles(dir: string): Promise<string[]> {
 /**
  * Writes edited .toml files to disk. Their edits are applied to the open buffer only, but the language server
  * reads Config.toml from disk: the next update's line ranges, and a run, have to see this one.
+ * Resolves to false when one of them could not be saved.
  */
-async function saveTomlFiles(paths: string[]): Promise<void> {
+async function saveTomlFiles(paths: string[]): Promise<boolean> {
+    let saved = true;
     for (const path of paths.filter(p => p.endsWith(".toml"))) {
         const uri = path.startsWith("file:") ? Uri.parse(path) : Uri.file(path);
         const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString());
-        if (document?.isDirty) {
-            await document.save();
+        if (document?.isDirty && !(await document.save())) {
+            saved = false;
         }
     }
+    return saved;
 }
