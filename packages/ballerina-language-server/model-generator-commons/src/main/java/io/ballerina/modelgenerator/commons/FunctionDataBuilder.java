@@ -498,11 +498,13 @@ public class FunctionDataBuilder {
             if (moduleInfo.isComplete() &&
                     PackageUtil.isModuleUnresolved(moduleInfo.org(), moduleInfo.packageName(), moduleInfo.version())) {
                 notifyClient(MessageType.Info, PULLING_THE_MODULE_MESSAGE);
-                if (semanticModel == null) {
-                    deriveSemanticModel();
-                }
+                PackageUtil.getSemanticModel(moduleInfo).ifPresent(this::semanticModel);
                 if (semanticModel == null) {
                     notifyClient(MessageType.Error, MODULE_PULLING_FAILED_MESSAGE);
+                    deriveSemanticModelFromLocalVersion();
+                    if (semanticModel == null) {
+                        throw new IllegalStateException("Semantic model not found");
+                    }
                 } else {
                     notifyClient(MessageType.Info, MODULE_PULLING_SUCCESS_MESSAGE);
                 }
@@ -812,8 +814,31 @@ public class FunctionDataBuilder {
     }
 
     private void deriveSemanticModel() {
-        semanticModel(PackageUtil.getSemanticModel(moduleInfo)
-                .orElseThrow(() -> new IllegalStateException("Semantic model not found")));
+        PackageUtil.getSemanticModel(moduleInfo).ifPresent(this::semanticModel);
+        if (semanticModel == null) {
+            deriveSemanticModelFromLocalVersion();
+        }
+        if (semanticModel == null) {
+            throw new IllegalStateException("Semantic model not found");
+        }
+    }
+
+    /**
+     * Falls back to the version of the package the local cache holds once the requested version cannot be resolved
+     * (e.g. it cannot be pulled while offline), and syncs that version into {@code moduleInfo}.
+     */
+    private void deriveSemanticModelFromLocalVersion() {
+        // Without a requested version nothing was pulled, so there is nothing to fall back from
+        if (moduleInfo.version() == null) {
+            return;
+        }
+        PackageUtil.getLocalModulePackage(moduleInfo.org(), moduleInfo.packageName())
+                .filter(pkg -> PackageUtil.findModule(pkg, moduleInfo.moduleName()).isPresent())
+                .ifPresent(pkg -> {
+                    resolvedPackage(pkg);
+                    updateModuleInfo();
+                    deriveSemanticModelFromPackage();
+                });
     }
 
     public List<FunctionData> buildChildNodes() {

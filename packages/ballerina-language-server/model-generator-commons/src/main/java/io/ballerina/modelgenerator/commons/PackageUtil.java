@@ -215,9 +215,13 @@ public class PackageUtil {
     }
 
     private static Optional<Package> loadBalaPackage(Path balaPath) {
+        return loadBalaPackage(balaPath, balaBuildOptions());
+    }
+
+    private static Optional<Package> loadBalaPackage(Path balaPath, BuildOptions buildOptions) {
         ProjectEnvironmentBuilder defaultBuilder = ProjectEnvironmentBuilder.getDefaultBuilder();
         defaultBuilder.addCompilationCacheFactory(TempDirCompilationCache::from);
-        BalaProject balaProject = BalaProject.loadProject(defaultBuilder, balaPath, balaBuildOptions());
+        BalaProject balaProject = BalaProject.loadProject(defaultBuilder, balaPath, buildOptions);
         return Optional.ofNullable(balaProject.currentPackage());
     }
 
@@ -367,7 +371,8 @@ public class PackageUtil {
                         || !clearFailedBirCache(e, current.project(), clearedPackages)) {
                     throw e;
                 }
-                current = loadBalaPackage(current.project().sourceRoot()).orElseThrow(() -> e);
+                current = loadBalaPackage(current.project().sourceRoot(), current.project().buildOptions())
+                        .orElseThrow(() -> e);
             }
         }
     }
@@ -573,6 +578,22 @@ public class PackageUtil {
         // resolver; the bala load uses a fresh environment per call (see loadBalaPackage).
         return memoizedSampleBala(OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, version, null),
                 () -> resolveOfflineModuleBala(org, name, version)).flatMap(PackageUtil::loadBalaPackage);
+    }
+
+    /**
+     * Loads the newest version of a package the local repositories hold, and builds it offline, for when the
+     * requested version cannot be pulled. The build is offline too: its SOFT locking resolves the bala's transitive
+     * dependencies to the versions held locally, as the versions baked into the bala may be missing as well.
+     *
+     * @param org  the package's organization
+     * @param name the package name
+     * @return the package, or {@code Optional.empty()} when no version of it is available locally
+     */
+    public static Optional<Package> getLocalModulePackage(String org, String name) {
+        return memoizedSampleBala(OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, null, null),
+                () -> resolveOfflineModuleBala(org, name, null))
+                .flatMap(balaPath -> loadBalaPackage(balaPath,
+                        BallerinaCompilerApi.getInstance().getBalaBuildOptions(true)));
     }
 
     private static Optional<Path> resolveOfflineModuleBala(String org, String name, String version) {
