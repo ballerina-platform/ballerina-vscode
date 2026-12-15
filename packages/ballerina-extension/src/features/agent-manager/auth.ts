@@ -375,7 +375,7 @@ async function apiUrlFromConsole(consoleUrl: string): Promise<string> {
 }
 
 // requireSecure checks only the URLs a request starts from, so the requests that discover or carry sign-in details don't follow a redirect.
-const NO_REDIRECT: RequestInit = { redirect: "manual" };
+const NO_REDIRECT = { redirect: "manual" } as const;
 
 async function discover(baseUrl: string) {
     const resource = await fetchJson(`${baseUrl}/.well-known/oauth-protected-resource`, NO_REDIRECT);
