@@ -18,6 +18,7 @@
 
 package io.ballerina.modelgenerator.commons;
 
+import io.ballerina.projects.BuildOptions;
 import io.ballerina.projects.Package;
 import io.ballerina.projects.PackageCompilation;
 import io.ballerina.projects.Project;
@@ -114,6 +115,8 @@ public class StaleBirCacheTest {
         Path ai = createCachedBir("ai", "1.14.0");
         IllegalStateException error = new IllegalStateException("unrelated");
         Package pkg = mockPackage(ProjectKind.BALA_PROJECT, "other-failure");
+        // Already built offline, so there is no offline retry either.
+        Mockito.when(pkg.project().buildOptions()).thenReturn(BuildOptions.builder().setOffline(true).build());
         Mockito.when(pkg.getCompilation()).thenThrow(error);
 
         Assert.assertSame(Assert.expectThrows(IllegalStateException.class, () -> PackageUtil.compileBala(pkg)), error);
