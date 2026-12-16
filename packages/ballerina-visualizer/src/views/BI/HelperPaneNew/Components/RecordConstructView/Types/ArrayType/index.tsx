@@ -77,9 +77,11 @@ export default function ArrayType(props: TypeProps & { bodyOnly?: boolean }) {
 
     const syncToParam = useCallback((newElements: ElementEntry[]) => {
         param.elements = newElements.map(e => e.field);
-        param.selected = newElements.length > 0;
-        setParamSelected(newElements.length > 0);
-    }, [param]);
+        // A present required array stays present, as [], when its last element is removed.
+        const selected = newElements.length > 0 || lockedParam;
+        param.selected = selected;
+        setParamSelected(selected);
+    }, [param, lockedParam]);
 
     const handleAddElement = () => {
         if (!memberType) return;
