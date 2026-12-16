@@ -20,6 +20,7 @@
 import { isCapabilityApprovalGated } from "./capabilityApproval";
 import React, { ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { getPopupAnchor, PopupAnchor, ViewportPopup } from "../../ViewportPopup";
 import styled from "@emotion/styled";
 import { css } from "@emotion/react";
 import { DiagramEngine, PortWidget } from "@projectstorm/react-diagrams-core";
@@ -464,6 +465,10 @@ const ADD_AFFORDANCES: {
     { kind: "model", label: "Configure Model", icon: "bi-ai-model", anchor: "topRight" },
 ];
 
+// The agent box stands for the agent whichever call draws it (`run` or `runWithId`), so it always
+// takes the agent's icon rather than the colour the call's own kind has in the palette.
+const AGENT_BOX_ICON_KIND = "DURABLE_AGENT_RUN";
+
 export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps) {
     const { model, engine, onClick } = props;
     const { onNodeSelect, goToSource, onDeleteNode, removeBreakpoint, addBreakpoint, agentNode, readOnly, selectedNodeId } =
@@ -478,22 +483,17 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
 
     const [isBoxHovered, setIsBoxHovered] = useState(false);
     const [isOpenAgentHovered, setIsOpenAgentHovered] = useState(false);
-    const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+    const [menuPos, setMenuPos] = useState<PopupAnchor | null>(null);
     const [menuButtonElement, setMenuButtonElement] = useState<HTMLElement | null>(null);
     // While a capability form is open, addingCapability drives the pill indicator on the node.
     const [addingCapability, setAddingCapability] = useState<AddableCapability | null>(null);
     const isMenuOpen = menuPos !== null;
 
-    const getMenuPos = (el: HTMLElement): { top: number; left: number } => {
-        const rect = el.getBoundingClientRect();
-        return { top: rect.bottom, left: rect.left };
-    };
-
     useEffect(() => {
         if (!isMenuOpen || !menuButtonElement) return;
         const handle = engine.getModel().registerListener({
-            offsetUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
-            zoomUpdated: () => setMenuPos(getMenuPos(menuButtonElement)),
+            offsetUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
+            zoomUpdated: () => setMenuPos(getPopupAnchor(menuButtonElement)),
         });
         return () => handle.deregister();
     }, [isMenuOpen, menuButtonElement]);
@@ -631,13 +631,13 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
         }
         event.stopPropagation();
         const target = menuButtonElement || (event.currentTarget as HTMLElement);
-        setMenuPos(getMenuPos(target));
+        setMenuPos(getPopupAnchor(target));
     };
 
     const handleOnContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
         event.preventDefault();
         const target = menuButtonElement || event.currentTarget;
-        setMenuPos(getMenuPos(target as HTMLElement));
+        setMenuPos(getPopupAnchor(target as HTMLElement));
     };
 
     const disabled = model.node.suggested;
@@ -750,11 +750,9 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
     };
 
     const menuPortal = isMenuOpen && menuPos && createPortal(
-        <div
+        <ViewportPopup
+            anchor={menuPos}
             style={{
-                position: "fixed",
-                top: menuPos.top,
-                left: menuPos.left,
                 zIndex: 1300,
                 boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
                 borderRadius: 0,
@@ -773,7 +771,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     />
                 </>
             </Menu>
-        </div>,
+        </ViewportPopup>,
         document.body
     );
 
@@ -922,14 +920,19 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     <NodeStyles.Column style={{ height: "auto", paddingBottom: "12px" }}>
                         <NodeStyles.Row readOnly={readOnly}>
                             <NodeStyles.IconBox onClick={handleOnClick}>
-                                <NodeIcon type={model.node.codedata.node} size={24} />
+                                <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                                 <NodeStyles.RunBadge>
                                     <Icon name="bi-play" iconSx={{ fontSize: "20px" }} sx={{ color: "var(--vscode-charts-green)", display: "flex", justifyContent: "center", alignItems: "center" }} />
                                 </NodeStyles.RunBadge>
                             </NodeStyles.IconBox>
                             <NodeStyles.Row readOnly={readOnly}>
                                 <NodeStyles.Header onClick={handleOnClick}>
-                                    <NodeStyles.Title>durable agent : run</NodeStyles.Title>
+                                    {/* `run` or `runWithId`: both are drawn as this box. The title names the method
+                                        from the node kind, since a run box's symbol is the LS's internal
+                                        `buildAndRunAgent`. */}
+                                    <NodeStyles.Title>
+                                        durable agent : {model.node.codedata.node === "DURABLE_AGENT_RUN_WITH_ID" ? "runWithId" : "run"}
+                                    </NodeStyles.Title>
                                     <NodeStyles.Description>
                                         {getResultVariableName(model.node)}
                                     </NodeStyles.Description>
@@ -1102,7 +1105,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                 <NodeStyles.Column style={{ height: `${model.node.viewState?.ch}px` }}>
                     <NodeStyles.Row readOnly={readOnly}>
                         <NodeStyles.Icon onClick={handleOnClick}>
-                            <NodeIcon type={model.node.codedata.node} size={24} />
+                            <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                         </NodeStyles.Icon>
                         <NodeStyles.Row readOnly={readOnly}>
                             <NodeStyles.Header onClick={handleOnClick}>

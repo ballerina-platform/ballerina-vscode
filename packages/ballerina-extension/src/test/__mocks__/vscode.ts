@@ -49,7 +49,16 @@ export const window = {
     },
 };
 
+export const debug = {
+    // Tests spy on this to end a session.
+    onDidTerminateDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+    // Tests spy on these to start sessions.
+    onDidStartDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+    startDebugging: (_folder: unknown, _config: unknown) => Promise.resolve(false),
+};
+
 export const workspace = {
+    getWorkspaceFolder: (_uri: unknown) => undefined,
     getConfiguration: () => ({
         // Real `get` falls back to the caller's default, and code that reads settings relies on it.
         get: (_section: string, defaultValue?: unknown) => defaultValue,
@@ -165,6 +174,9 @@ const sessionListeners = new Set<(event: SessionsChangeEvent) => unknown>();
 export const authentication = {
     getSession: (_providerId: string, _scopes: readonly string[], _options?: unknown): Promise<{ accessToken: string } | undefined> =>
         Promise.resolve(undefined),
+    // Not listed by default, as in an editor where the provider is not registered; tests assign it.
+    getAccounts: (_providerId: string): Promise<readonly { id: string; label: string }[]> =>
+        Promise.reject(new Error("No authentication provider is registered.")),
     onDidChangeSessions: (listener: (event: SessionsChangeEvent) => unknown) => {
         sessionListeners.add(listener);
         return { dispose: () => sessionListeners.delete(listener) };

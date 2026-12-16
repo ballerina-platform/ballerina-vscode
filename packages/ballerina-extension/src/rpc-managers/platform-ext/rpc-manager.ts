@@ -41,7 +41,7 @@ import type {
     IWso2PlatformExtensionGate,
     LocalRuntimeEnv,
 } from "@wso2/wso2-cloud-client";
-import { NotSupportedError, SERVICE_CONNECTION_VARS, UnauthenticatedError, connectionVarName, isCloudError } from "@wso2/wso2-cloud-client";
+import { NotSupportedError, SERVICE_CONNECTION_VARS, UnauthenticatedError, connectionVarName, isCloudError, type PlatformSession } from "@wso2/wso2-cloud-client";
 import {
     ConnectionListItem,
     DeleteLocalConnectionsConfigReq,
@@ -70,6 +70,7 @@ import {
     ResolveConnectionSecretsResp,
     ResolveConnectionSecretsReq,
     WICommandIds,
+    ComponentKind,
     ICreateNewIntegrationCmdParams,
 } from "@wso2/wso2-platform-core";
 import { log } from "../../utils/logger";
@@ -90,16 +91,20 @@ import {
 import { StateMachine } from "../../stateMachine";
 import { CaptureBindingPattern, ModulePart, ModuleVarDecl, STKindChecker } from "@wso2/syntax-tree";
 import { DeleteBiDevantConnectionReq } from "./types";
-import { platformExtStore } from "./platform-store";
+import { beginConnectionRefresh, hydratePlatformExtStore, platformExtStore } from "./platform-store";
 import { Messenger } from "vscode-messenger";
+import { AiPanelWebview } from "../../views/ai-panel/webview";
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import {
     addConfigurable,
     addConnection,
+    addTempConfig,
+    deleteTempConfigs,
     getConfigFileUri,
     hasContextYaml,
     processOpenApiWithApiKeyAuth,
     ProxyConfigEnvVars,
+    specFileIn,
     Templates,
 } from "./platform-utils";
 import {
@@ -128,8 +133,13 @@ import {
     configurableEnvReads,
     endpointUrlString,
     localRunServices,
+    apiKeyHeaderFor,
+    serviceConnectionKeyed,
     type ModuleVarSource,
+    type ServiceConnectionAccess,
 } from "./v1-adapters";
+import { TestKeys, leftSignIn, testKeyId, testKeyRunMessage, type TestKey } from "./test-keys";
+import { extension } from "../../BalExtensionContext";
 import { debounce } from "lodash";
 import { BiDiagramRpcManager } from "../bi-diagram/rpc-manager";
 import { promptToAddConstruct } from "../../features/devant/add-construct-prompt";
@@ -139,19 +149,22 @@ import {
     type CloudSessionOptions,
     cloudAccessOf,
     connectPlatformAPI,
+    currentCloudName,
     describeCloudAccess,
+    getCloudPlatform,
     inspectPlatformAPI,
     onDidChangeCloudSessions,
     readCloudAccess,
     requestCloudAccess,
 } from "../../utils/cloud-auth";
-import type { CloudAccess } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import type { CloudAccess, CloudIntegrationStatus, CloudIntegrationStatusReq, PlatformExtState } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import { cloudIntegrationStatus } from "./cloud-status";
 import { getOrgPackageName } from "../../utils/config";
 
 /** Thrown for what WSO2 Cloud has no API for yet; a `NotSupportedError`, so `isCloudError` and the shared handlers know it. */
 export class CloudFeatureUnavailableError extends NotSupportedError {
     constructor(feature: string) {
-        super(`${feature} is not available on WSO2 Cloud yet.`, { reason: "cloud_feature_unavailable" });
+        super(`${feature} is not available on Choreo Cloud yet.`, { reason: "cloud_feature_unavailable" });
         this.name = "CloudFeatureUnavailableError";
     }
 }
@@ -170,7 +183,7 @@ let missingAccessNoticeShown = false;
  * Accounts menu, which is easy to miss, and the cloud views would otherwise
  * look signed out.
  */
-function noticeMissingCloudAccess(access: CloudAccess | undefined, allow: () => Promise<unknown>): void {
+export function noticeMissingCloudAccess(access: CloudAccess | undefined, allow: () => Promise<unknown>): void {
     if (access !== "no-access" || missingAccessNoticeShown) {
         return;
     }
@@ -178,7 +191,7 @@ function noticeMissingCloudAccess(access: CloudAccess | undefined, allow: () => 
     const allowAccess = "Allow Access";
     void Promise.resolve(
         vscode.window.showInformationMessage(
-            `${describeCloudAccess(access)} Allow it to use WSO2 Cloud connections and deployments here.`,
+            `${describeCloudAccess(access)} Allow it to use ${currentCloudName()} connections and deployments here.`,
             allowAccess
         )
     ).then((choice) => {
@@ -188,11 +201,16 @@ function noticeMissingCloudAccess(access: CloudAccess | undefined, allow: () => 
     }).catch((error) => log(`Failed to ask for access to the WSO2 Cloud session: ${error}`));
 }
 
-/** A test key minted for local runs; times are epoch milliseconds. */
-type TestKey = { apiKey: string; mintedAt: number; expiresAt: number };
+/** Test keys of local runs, kept in the person's secret storage by organization, service and environment until they sign out. */
+const testKeys = new TestKeys(() => extension.context?.secrets, (message) => log(message));
 
-/** Test keys minted for local runs this session, by organization, service and environment: an API keeps only three live. */
-const testKeys = new Map<string, Promise<TestKey>>();
+/** Drops the test keys local runs kept when the person signs out, or in as someone else or to another organization. */
+function dropTestKeysOnLeaving(session: PlatformSession | null, isLoggedIn: boolean): void {
+    const before = platformExtStore.getState().state;
+    if (leftSignIn(before?.isLoggedIn ? before.session : null, isLoggedIn ? session : null)) {
+        void testKeys.clear();
+    }
+}
 
 export class PlatformExtRpcManager implements PlatformExtAPI {
     static platformGate: IWso2PlatformExtensionGate | undefined;
@@ -225,7 +243,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         });
         if (!verdict.gate) {
             PlatformExtRpcManager.incompatibleVersion = verdict.version ?? null;
-            const message = `WSO2 Integrator exports platform API version ${verdict.version ?? "unknown"}; this extension needs ${SUPPORTED_PLATFORM_API_VERSION}. WSO2 Cloud features are off until both extensions are updated.`;
+            const message = `WSO2 Integrator exports platform API version ${verdict.version ?? "unknown"}; this extension needs ${SUPPORTED_PLATFORM_API_VERSION}. Cloud features are off until both extensions are updated.`;
             log(message);
             void vscode.window.showWarningMessage(message);
             return undefined;
@@ -314,7 +332,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     private requireProjectName(): string {
         const { projectName } = this.selection();
         if (!projectName) {
-            throw new Error("Link this directory with a WSO2 Cloud project first.");
+            throw new Error("Link this directory with a Choreo Cloud project first.");
         }
         return projectName;
     }
@@ -327,6 +345,17 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         return env.id;
     }
 
+    /**
+     * Writes what this manager read for WSO2 Cloud, while WSO2 Cloud is the platform in use: an answer that
+     * arrives after a switch to another platform is dropped, since that platform's manager fills the store now.
+     */
+    private update(params: Partial<PlatformExtState>): void {
+        if (getCloudPlatform()) {
+            return;
+        }
+        platformExtStore.getState().setState(params);
+    }
+
     public async initStateSubscription(messenger: Messenger) {
         // The webview always hears the store, so it can show that cloud features are off.
         await this.initSelfStoreSubscription(messenger);
@@ -334,7 +363,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         if (!(await this.getPlatformGate())) {
             return;
         }
-        await platformExtStore.persist.rehydrate();
+        await hydratePlatformExtStore();
         let projectPath = StateMachine.context()?.projectPath;
         await this.initSessionState(projectPath);
         if (projectPath) {
@@ -365,6 +394,13 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     private async initSessionState(projectPath: string) {
         this.sessionSubscriptions.forEach((unsubscribe) => unsubscribe());
         this.sessionSubscriptions = [];
+        // Another platform's manager follows its own session.
+        if (getCloudPlatform()) {
+            this.disposeProjectPathWatcher?.();
+            this.disposeProjectPathWatcher = undefined;
+            return;
+        }
+        platformExtStore.getState().setState({ platform: undefined, devant: undefined });
         await this.initAuthState();
         this.disposeProjectPathWatcher?.();
         this.disposeProjectPathWatcher = await this.initProjectPathWatcher(projectPath);
@@ -390,7 +426,8 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         const session = authState?.session ?? null;
         const isLoggedIn = !!session && authState?.status === "signed-in";
         const cloudAccess = gate ? cloudAccessOf(gate, isLoggedIn) : undefined;
-        platformExtStore.getState().setState({ session, isLoggedIn, cloudAccess, selectedContext });
+        dropTestKeysOnLeaving(session, isLoggedIn);
+        this.update({ session, isLoggedIn, cloudAccess, selectedContext });
         noticeMissingCloudAccess(cloudAccess, () => this.requestCloudAccess());
         await this.refreshEnvironments(selectedContext);
         if (!platformExt) {
@@ -400,7 +437,8 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         // Subscribed only through a connected API, so signed in here means this extension may use the session.
         this.sessionSubscriptions.push(platformExt.subscribeAuthState((authState) => {
             const isLoggedIn = !!authState.session && authState.status === "signed-in";
-            platformExtStore.getState().setState({
+            dropTestKeysOnLeaving(authState.session, isLoggedIn);
+            this.update({
                 session: authState.session,
                 isLoggedIn,
                 cloudAccess: isLoggedIn ? "connected" : "signed-out",
@@ -413,7 +451,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             const previousProject = platformExtStore.getState().state?.selectedContext?.projectName;
             // Another project's environments go now, so a failed listing for this one cannot leave them in place.
             const projectChanged = selectedContext?.projectName !== previousProject;
-            platformExtStore.getState().setState(projectChanged ? { selectedContext, envs: [], selectedEnv: undefined } : { selectedContext });
+            this.update(projectChanged ? { selectedContext, envs: [], selectedEnv: undefined } : { selectedContext });
             debouncedEnvListRefresh(selectedContext);
         }));
     }
@@ -422,10 +460,10 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     private async refreshEnvironments(context?: ContextItemEnriched) {
         const platformExt = await this.getPlatformExt();
         if (!platformExt || !context?.projectName || context.foreignOrg || context.local) {
-            platformExtStore.getState().setState({ envs: [], selectedEnv: undefined, envsError: undefined });
+            this.update({ envs: [], selectedEnv: undefined, envsError: undefined });
             return;
         }
-        platformExtStore.getState().setState({ envsError: undefined });
+        this.update({ envsError: undefined });
         // A list that comes back after the selection moved to another project is dropped.
         const stillSelected = () => platformExtStore.getState().state?.selectedContext?.projectName === context.projectName;
         try {
@@ -440,17 +478,18 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 envs[0];
             // Said, so what waits for an environment stops waiting.
             const envsError = selectedEnv ? undefined : `The project ${context.projectName} has no environments.`;
-            platformExtStore.getState().setState({ envs, selectedEnv, envsError });
+            this.update({ envs, selectedEnv, envsError });
         } catch (err) {
             if (stillSelected()) {
                 log(`Failed to list the environments of ${context.projectName}: ${err}`);
-                platformExtStore.getState().setState({
+                this.update({
                     envsError: `Couldn't read the environments of ${context.projectName}: ${err instanceof Error ? err.message : String(err)}`,
                 });
             }
         }
     }
 
+    /** Keeps `hasLocalChanges` on every platform: Devant's manager has no watcher of its own. */
     private async initFileWatcher() {
         const debouncedOnFilChange = debounce(async () => {
             const projectPath = StateMachine.context().projectPath;
@@ -473,6 +512,10 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     }
 
     private async initProjectPathWatcher(projectPath: string) {
+        // Another platform's manager watches the directory.
+        if (getCloudPlatform()) {
+            return undefined;
+        }
         const platformExt = await this.getPlatformExt();
         let integrations: DirectoryIntegration[] = [];
         let matchingIntegration: DirectoryIntegration | undefined;
@@ -487,7 +530,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             await this.debouncedRefreshConnectionList();
         }
 
-        platformExtStore.getState().setState({
+        this.update({
             integrations,
             selectedIntegration: matchingIntegration || integrations[0],
             hasLocalChanges,
@@ -500,7 +543,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         const unsubscribeDirCompWatcher = platformExt?.subscribeDirectoryIntegrations(projectPath, (integrations) => {
             const hasProjectYaml = hasContextYaml(projectPath);
             const matchingIntegration = integrations.find((item) => item.integration.id === selectedId());
-            platformExtStore.getState().setState({
+            this.update({
                 integrations,
                 selectedIntegration: matchingIntegration || integrations[0],
                 hasPossibleComponent: integrations.length > 0 || hasProjectYaml,
@@ -511,11 +554,10 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
 
     private async initSelfStoreSubscription(messenger: Messenger) {
         platformExtStore.subscribe((state, prevState) => {
-            messenger.sendNotification(
-                onPlatformExtStoreStateChange,
-                { type: "webview", webviewType: VisualizerWebview.viewType },
-                state.state,
-            );
+            // The AI panel is a webview of its own, and names the cloud from the same state.
+            for (const webviewType of [VisualizerWebview.viewType, AiPanelWebview.viewType]) {
+                messenger.sendNotification(onPlatformExtStoreStateChange, { type: "webview", webviewType }, state.state);
+            }
 
             let refetchConnections = false;
             if (!state.state?.isLoggedIn && prevState?.state?.isLoggedIn) {
@@ -802,9 +844,12 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 const projectName = this.requireProjectName();
                 const access = target ? accessTo(target.project, projectName) : "project";
                 // Across projects the API key is a link of its own, there only when the endpoint's API takes a key.
-                // It is paired as the list pairs it, skipping the connections the list shows as groups.
+                // It is paired as the list pairs it, skipping the connections the list shows as groups. Inside the
+                // project nothing links a key, so the connection has one when the endpoint's API takes one.
                 let apiKey = false;
-                if (access === "organization") {
+                if (access === "project" && linkedServiceId && target) {
+                    apiKey = !!(await this.apiKeyHeaderOf(linkedServiceId, access));
+                } else if (access === "organization") {
                     const [links, groups] = await Promise.all([
                         platformExt.connections.listEndpointLinks(link.integration, projectName),
                         platformExt.connections.list(link.integration, this.requireEnvId(), projectName),
@@ -834,6 +879,11 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             log(`Failed to invoke getIntegrationList: ${err}`);
             return [];
         }
+    }
+
+    /** Devant's components are read by Devant's manager. */
+    async getDevantComponentList(_params: GetComponentsReq): Promise<ComponentKind[]> {
+        return [];
     }
 
     async deleteLocalConnectionsConfig(params: DeleteLocalConnectionsConfigReq): Promise<void> {
@@ -886,6 +936,20 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         }
     }
 
+    /**
+     * The integration's latest build and what runs in each environment of its
+     * project. Read without asking for the session, since the overview polls it; a
+     * part that cannot be read is left out and named in `error`.
+     */
+    async getCloudIntegrationStatus(params: CloudIntegrationStatusReq): Promise<CloudIntegrationStatus | undefined> {
+        // Silent: the overview polls this, and a poll must not ask for the session or badge the Accounts menu.
+        const status = await cloudIntegrationStatus(() => this.getPlatformExt({ silent: true }), params.projectPath);
+        if (status?.error) {
+            log(`Could not read all of the WSO2 Cloud status of ${status.integrationName}: ${status.error}`);
+        }
+        return status;
+    }
+
     /** Secret values are write-only on the platform; a form or a local run gets none back and says so. */
     async resolveConnectionSecrets(params: ResolveConnectionSecretsReq): Promise<ResolveConnectionSecretsResp> {
         if (params.secrets.length > 0) {
@@ -896,7 +960,8 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
 
     /**
      * Connects the integration, once created in WSO2 Cloud, to a WSO2 Cloud service: links its URL configurable to the endpoint and,
-     * across projects, its API key configurable when the endpoint's API takes a key.
+     * across projects, its API key configurable when the endpoint's API takes a key. Inside the project the connection has the
+     * key configurable too, which the platform leaves empty and a local run fills with a test key; it isn't linked.
      */
     async createInternalConnection(params: CreateInternalConnectionReq): Promise<ConnectionDetailed> {
         try {
@@ -904,7 +969,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             const projectName = params.projectId || this.requireProjectName();
             const integration = params.componentId || this.selection().integration?.id;
             if (!integration) {
-                throw new Error("Create this integration in WSO2 Cloud first: a connection is made for an integration that exists there.");
+                throw new Error("Create this integration in Choreo Cloud first: a connection is made for an integration that exists there.");
             }
             const target = parseServiceId(params.serviceId);
             if (!target) {
@@ -914,9 +979,11 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             // Inside the project the endpoint is reached directly; another project's through the gateway.
             const access = accessTo(target.project, projectName);
             const url = this.rootConfigurableId(params.configurableName);
-            // Across projects the API key goes in the header the endpoint's API takes, when it takes one.
-            const apiKeyHeader = access === "organization" ? await this.apiKeyHeaderOf(params.serviceId) : undefined;
-            const apiKey = apiKeyHeader ? this.rootConfigurableId(params.apiKeyConfigurableName) : undefined;
+            // The API key goes in the header the endpoint's API takes, when it takes one. Only across projects does the
+            // platform fill it; a connection inside the project that has no key configurable is made without one.
+            const apiKeyHeader = await this.apiKeyHeaderOf(params.serviceId, access);
+            const keyed = serviceConnectionKeyed(access, apiKeyHeader, !!params.apiKeyConfigurableName);
+            const apiKey = keyed && access === "organization" ? this.rootConfigurableId(params.apiKeyConfigurableName) : undefined;
             await platformExt.connections.createServiceConnection({ integration, target, access, configurables: { url, apiKey }, projectName });
             return createdConnection({
                 name: params.name,
@@ -925,7 +992,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 kind: "SERVICE",
                 serviceId: params.serviceId,
                 access,
-                apiKey: !!apiKey,
+                apiKey: keyed,
                 configurable: url,
             });
         } catch (err) {
@@ -935,26 +1002,30 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     }
 
     /**
-     * The header the API of another project's endpoint takes its API key in, in the selected environment;
-     * undefined when the API takes none. An API taking only OAuth2 tokens can't be connected to with a key.
+     * The header the endpoint's API takes its API key in, in the selected environment, as {@link apiKeyHeaderFor} says.
+     * Inside the project, an API whose security can't be read gets a connection with its URL only, which still works
+     * in WSO2 Cloud; across projects the connection can't be made without it.
      */
-    private async apiKeyHeaderOf(id: string): Promise<string | undefined> {
+    private async apiKeyHeaderOf(id: string, access: ServiceConnectionAccess): Promise<string | undefined> {
         const target = parseServiceId(id);
         if (!target) {
             throw new Error(`Unknown service ${id}`);
         }
         const platformExt = await this.requirePlatformExt();
-        const security = await platformExt.endpoints.getSecurity(target.integration, this.requireEnvId(), target.endpoint, target.project);
-        if (security.mode === "jwt") {
-            throw new Error(`${target.integration} takes only OAuth2 tokens; a connection from another project needs an API that takes an API key or no auth.`);
-        }
-        return security.mode === "api-key" ? security.apiKey?.header || "X-API-Key" : undefined;
+        const security = await platformExt.endpoints.getSecurity(target.integration, this.requireEnvId(), target.endpoint, target.project).catch((err) => {
+            if (access === "organization") {
+                throw err;
+            }
+            log(`Could not read the security of ${target.integration} in WSO2 Cloud, so its connection has no API key: ${err}`);
+            return undefined;
+        });
+        return apiKeyHeaderFor(access, security, target.integration);
     }
 
     /** The platform's id of a configurable in the open package's root module, where the connection screens write configurables. */
     private rootConfigurableId(name: string | undefined): string {
         if (!name) {
-            throw new Error("A WSO2 Cloud connection needs the configurables the platform fills.");
+            throw new Error("A Choreo Cloud connection needs the configurables the platform fills.");
         }
         const { orgName, packageName } = getOrgPackageName(StateMachine.context().projectPath);
         if (!orgName || !packageName) {
@@ -1096,8 +1167,8 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
      * The variables a local run needs for the integration's connections to WSO2 Cloud services. WSO2 Cloud fills
      * those configurables only where the integration runs there, and has no network bridge yet, so a service is
      * reached through its public URL; one that isn't public can't be reached from this machine and is named in a
-     * warning. An API key is a test key of the service's API, minted only when the API already takes API keys
-     * (minting one otherwise would switch the API's security). Each variable already set is left alone, as are the
+     * warning. An API key is a test key of the service's API, used only when the API already takes API keys
+     * (minting one otherwise would switch the API's security), and found by {@link testKeyOf}. Each variable already set is left alone, as are the
      * connections the run is told to skip. Services are read in parallel, and one that can't be read is named in a
      * warning without holding back the others.
      */
@@ -1112,7 +1183,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             declarations: ModuleVarSource[];
             isSet: (name: string) => boolean;
         },
-    ): Promise<{ envVars: Record<string, string>; warnings: string[]; keysExpireAt?: number }> {
+    ): Promise<{ envVars: Record<string, string>; warnings: string[]; keysMessage?: string }> {
         const envVars: Record<string, string> = {};
         const { orgName, packageName } = getOrgPackageName(StateMachine.context().projectPath);
         if (!orgName || !packageName) {
@@ -1124,7 +1195,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             links = await platformExt.connections.listEndpointLinks(request.integration, request.projectName);
         } catch (err) {
             log(`Local run: could not read the integration's WSO2 Cloud links: ${err}`);
-            return { envVars, warnings: [`Couldn't read the WSO2 Cloud services this integration connects to, so their connections have no address in this run: ${(err as Error).message}`] };
+            return { envVars, warnings: [`Couldn't read the Choreo Cloud services this integration connects to, so their connections have no address in this run: ${(err as Error).message}`] };
         }
         const reads = configurableEnvReads(request.declarations);
         const skipped = new Set(request.skip.map((name) => connectionVarName(name, SERVICE_CONNECTION_VARS.ServiceURL)));
@@ -1139,7 +1210,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             }
             return listed.get(listKey)!;
         };
-        type Outcome = { label: string; notPublic?: boolean; keyless?: boolean; failed?: string; keyExpiresAt?: number };
+        type Outcome = { label: string; notPublic?: boolean; keyless?: boolean; failed?: string; key?: { created: boolean; expiresAt: number } };
         const outcomes = await Promise.all(
             services.map(async (service): Promise<Outcome> => {
                 const label = `${service.component} (${service.endpoint})`;
@@ -1183,7 +1254,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     }
                     const key = await this.testKeyOf(platformExt, request.orgHandle, service, request.environment);
                     envVars[service.apiKeyVar] = key.apiKey;
-                    return { label, keyExpiresAt: key.expiresAt };
+                    return { label, key: { created: key.created, expiresAt: key.expiresAt } };
                 } catch (err) {
                     log(`Local run: could not read ${label} in WSO2 Cloud: ${err}`);
                     return { label, failed: (err as Error).message };
@@ -1196,7 +1267,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         const notPublic = labels((outcome) => outcome.notPublic);
         if (notPublic.length > 0) {
             warnings.push(
-                `${notPublic.join(", ")} ${notPublic.length === 1 ? "isn't" : "aren't"} public in WSO2 Cloud, so this run can't reach ${notPublic.length === 1 ? "it" : "them"}: WSO2 Cloud can't connect a local run to services inside the organization yet.`,
+                `${notPublic.join(", ")} ${notPublic.length === 1 ? "isn't" : "aren't"} public in Choreo Cloud, so this run can't reach ${notPublic.length === 1 ? "it" : "them"}: Choreo Cloud can't connect a local run to services inside the organization yet.`,
             );
         }
         const keyless = labels((outcome) => outcome.keyless);
@@ -1207,47 +1278,29 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
         }
         const failed = outcomes.filter((outcome) => outcome.failed);
         if (failed.length > 0) {
-            warnings.push(`Couldn't read ${failed.map((outcome) => `${outcome.label} (${outcome.failed})`).join(", ")} in WSO2 Cloud, so this run may not reach ${failed.length === 1 ? "it" : "them"}.`);
+            warnings.push(`Couldn't read ${failed.map((outcome) => `${outcome.label} (${outcome.failed})`).join(", ")} in Choreo Cloud, so this run may not reach ${failed.length === 1 ? "it" : "them"}.`);
         }
-        const expiries = outcomes.map((outcome) => outcome.keyExpiresAt).filter((expiry): expiry is number => expiry !== undefined);
-        return { envVars, warnings, keysExpireAt: expiries.length > 0 ? Math.min(...expiries) : undefined };
+        const keysMessage = testKeyRunMessage(
+            labels((outcome) => outcome.key?.created),
+            labels((outcome) => outcome.key && !outcome.key.created),
+            outcomes.flatMap((outcome) => (outcome.key ? [outcome.key.expiresAt] : [])),
+        );
+        return { envVars, warnings, keysMessage };
     }
 
     /**
-     * A test key of the service's API in the environment. A key is reused while more than a quarter of its
-     * lifetime is left, and runs that ask at once share one request, as an API keeps only three test keys live.
+     * A test key of the service's API in the environment: the one this person kept from an earlier run, in any
+     * window, while a run can still use it; otherwise a new one, which is kept until it expires.
      */
     private async testKeyOf(
         platformExt: IWso2PlatformExtensionAPI,
         orgHandle: string,
         service: { project: string; component: string; endpoint: string },
         environment: string,
-    ): Promise<TestKey> {
-        const cacheKey = `${orgHandle}/${service.project}/${service.component}/${service.endpoint}/${environment}`;
-        const cached = testKeys.get(cacheKey);
-        const key = cached ? await cached.catch(() => undefined) : undefined;
-        if (key && key.expiresAt - Date.now() > (key.expiresAt - key.mintedAt) / 4) {
-            return key;
-        }
-        // Another run may have started a new key while this one waited for the cached one.
-        const current = testKeys.get(cacheKey);
-        if (current && current !== cached) {
-            return current;
-        }
-        const minting = platformExt.endpoints.createTestKey(service.component, environment, service.endpoint, service.project).then((minted): TestKey => {
-            const mintedAt = Date.now();
-            const expiresAt = Date.parse(minted.expiresAt ?? "");
-            // The key was just issued, so an expiry already past means this machine's clock is ahead of the
-            // platform's, not that the key is spent; it is given the test key lifetime from now instead.
-            return { apiKey: minted.apiKey, mintedAt, expiresAt: Number.isFinite(expiresAt) && expiresAt > mintedAt ? expiresAt : mintedAt + 60 * 60_000 };
-        });
-        testKeys.set(cacheKey, minting);
-        minting.catch(() => {
-            if (testKeys.get(cacheKey) === minting) {
-                testKeys.delete(cacheKey);
-            }
-        });
-        return minting;
+    ): Promise<TestKey & { created: boolean }> {
+        return testKeys.use(testKeyId(orgHandle, service, environment), () =>
+            platformExt.endpoints.createTestKey(service.component, environment, service.endpoint, service.project),
+        );
     }
 
     async startProxyServer(
@@ -1276,7 +1329,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 if (!platformExtStore.getState().state?.isLoggedIn) {
                     window
                         .showErrorMessage(
-                            "You must log in before connecting to WSO2 Cloud environment. Retry after logging in.",
+                            "You must log in before connecting to Choreo Cloud environment. Retry after logging in.",
                             "Login",
                         )
                         .then((res) => {
@@ -1290,7 +1343,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                 if (!platformExtStore.getState().state?.selectedContext?.projectName) {
                     window
                         .showErrorMessage(
-                            "Please associate your directory with a WSO2 Cloud project in order to connect to WSO2 Cloud while running or debugging",
+                            "Please associate your directory with a Choreo Cloud project in order to connect to Choreo Cloud while running or debugging",
                             "Manage Project",
                         )
                         .then((res) => {
@@ -1322,7 +1375,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     .withProgress(
                         {
                             location: vscode.ProgressLocation.Notification,
-                            title: "Reading the WSO2 Cloud environment before running/debugging the application...",
+                            title: "Reading the Choreo Cloud environment before running/debugging the application...",
                         },
                         () => platformExt.runtime.collectLocalEnv(run),
                     )
@@ -1345,7 +1398,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     // A variable counts as set when it is present at all: an empty value set on purpose is kept.
                     const isSet = (name: string) => name in localEnv.envVars || (!!debugConfig.env && name in debugConfig.env) || name in process.env;
                     const services = await window.withProgress(
-                        { location: vscode.ProgressLocation.Notification, title: "Reading the addresses of the WSO2 Cloud services the integration connects to..." },
+                        { location: vscode.ProgressLocation.Notification, title: "Reading the addresses of the Choreo Cloud services the integration connects to..." },
                         () =>
                             this.linkedServiceEnv(platformExt, {
                                 ...run,
@@ -1360,21 +1413,19 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                     if (services.warnings.length > 0) {
                         window.showWarningMessage(services.warnings.join(" "));
                     }
-                    if (services.keysExpireAt) {
+                    if (services.keysMessage) {
                         // The key is in the program's environment, which can't change once it runs.
-                        window.showInformationMessage(
-                            `This run uses WSO2 Cloud test keys, which expire at ${new Date(services.keysExpireAt).toLocaleTimeString()}. Run again after that for new ones.`,
-                        );
+                        window.showInformationMessage(services.keysMessage);
                     }
                 }
                 if (localEnv.missingSecrets.length > 0) {
                     window.showWarningMessage(
-                        `WSO2 Cloud keeps secrets write-only, so these were not injected into the run: ${localEnv.missingSecrets.join(", ")}. Set them locally.`,
+                        `Choreo Cloud keeps secrets write-only, so these were not injected into the run: ${localEnv.missingSecrets.join(", ")}. Set them locally.`,
                     );
                 }
                 if (requiresProxy) {
                     window.showWarningMessage(
-                        "This integration is configured for the WSO2 Cloud network proxy, which is not available yet; services visible only inside the organization or project cannot be reached from this machine.",
+                        "This integration is configured for the Choreo Cloud network proxy, which is not available yet; services visible only inside the organization or project cannot be reached from this machine.",
                     );
                 }
                 return { envVars: localEnv.envVars, proxyServerPort: 0, requiresProxy };
@@ -1436,7 +1487,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
                             }
                             if (configurables.length === 0) {
                                 window.showWarningMessage(
-                                    `Couldn't tell which WSO2 Cloud links belong to ${connectionName}, because other connections use the same service, so they were kept. Remove them in WSO2 Cloud.`,
+                                    `Couldn't tell which Choreo Cloud links belong to ${connectionName}, because other connections use the same service, so they were kept. Remove them in Choreo Cloud.`,
                                 );
                             }
                             deletingCloudConnection = false;
@@ -1463,7 +1514,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             StateMachine.setReadyMode();
         } catch (err) {
             StateMachine.setReadyMode();
-            window.showErrorMessage(`Failed to delete WSO2 Cloud connection: ${(err as Error).message}`);
+            window.showErrorMessage(`Failed to delete Choreo Cloud connection: ${(err as Error).message}`);
             log(`Failed to invoke deleteBiDevantConnection: ${err}`);
             if (deletingCloudConnection) {
                 throw err;
@@ -1549,7 +1600,7 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             return { connectionName: resp.connName };
         } catch (err) {
             StateMachine.setReadyMode();
-            window.showErrorMessage(`Failed to initialize WSO2 Cloud connection: ${(err as Error).message}`);
+            window.showErrorMessage(`Failed to initialize Choreo Cloud connection: ${(err as Error).message}`);
             log(`Failed to initialize WSO2 Cloud connection: ${err}`);
         }
     }
@@ -1571,11 +1622,15 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
             }
 
             const moduleName = params.connectionName.replace(/[_\-\s]/g, "")?.toLowerCase();
-            const filePath = path.join(choreoDir, `${moduleName}-spec.yaml`);
+            const filePath = specFileIn(choreoDir, moduleName);
 
             if (serviceIdl?.idlType === "OpenAPI" && serviceIdl.content) {
                 // The key goes in the header the endpoint's API takes it in.
-                const apiKeyHeader = params.securityType === "apikey" ? await this.apiKeyHeaderOf(params.marketplaceItem.serviceId) : undefined;
+                const service = parseServiceId(params.marketplaceItem.serviceId);
+                const apiKeyHeader =
+                    params.securityType === "apikey" && service
+                        ? await this.apiKeyHeaderOf(params.marketplaceItem.serviceId, accessTo(service.project, this.requireProjectName()))
+                        : undefined;
                 const updatedDef = processOpenApiWithApiKeyAuth(serviceIdl.content, params.securityType, apiKeyHeader);
                 fs.writeFileSync(filePath, updatedDef, "utf8");
             }
@@ -1612,73 +1667,11 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     }
 
     async deleteDevantTempConfigs(params: DeleteDevantTempConfigReq): Promise<void> {
-        try {
-            const configBalFileUri = getConfigFileUri();
-
-            const configBalEdits = new WorkspaceEdit();
-            for (const node of params.nodes) {
-                configBalEdits.delete(
-                    configBalFileUri,
-                    new vscode.Range(
-                        new vscode.Position(node.position.startLine, node.position.startColumn),
-                        new vscode.Position(node.position.endLine, node.position.endColumn),
-                    ),
-                );
-            }
-
-            await updateSourceCode({
-                textEdits: { [configBalFileUri.toString()]: configBalEdits.get(configBalFileUri) || [] },
-                skipPayloadCheck: true,
-            });
-        } catch (err) {
-            log(`Failed to invoke deleteDevantTempConfigs: ${err}`);
-        }
+        return deleteTempConfigs(params);
     }
 
     async addDevantTempConfig(params: AddDevantTempConfigReq): Promise<AddDevantTempConfigResp> {
-        try {
-            const configBalFileUri = getConfigFileUri();
-            const syntaxTree = (await StateMachine.context().langClient.getSyntaxTree({
-                documentIdentifier: { uri: configBalFileUri.toString() },
-            })) as SyntaxTree;
-
-            const newConfigEditLine = (syntaxTree?.syntaxTree?.position?.endLine ?? 0) + 1;
-            const configBalEdits = new WorkspaceEdit();
-
-            if (params.newLine) {
-                configBalEdits.insert(
-                    configBalFileUri,
-                    new vscode.Position(newConfigEditLine, 0),
-                    Templates.emptyLine(),
-                );
-            }
-
-            const newConfigTemplate = Templates.newDefaultEnvConfigurable({ CONFIG_NAME: params.name });
-            configBalEdits.insert(configBalFileUri, new vscode.Position(newConfigEditLine, 0), newConfigTemplate);
-
-            await updateSourceCode({
-                textEdits: { [configBalFileUri.toString()]: configBalEdits.get(configBalFileUri) || [] },
-                skipPayloadCheck: true,
-            });
-
-            const updatedSyntaxTree = (await StateMachine.context().langClient.getSyntaxTree({
-                documentIdentifier: { uri: configBalFileUri.toString() },
-            })) as SyntaxTree;
-
-            const matchingConfig = (updatedSyntaxTree?.syntaxTree as ModulePart)?.members?.find((member) => {
-                return (
-                    (member.typedBindingPattern?.bindingPattern as CaptureBindingPattern)?.variableName?.value ===
-                    params.name
-                );
-            });
-            if (STKindChecker.isModuleVarDecl(matchingConfig)) {
-                return { configNode: matchingConfig };
-            }
-
-            throw new Error("failed to add new temp config");
-        } catch (err) {
-            log(`Failed to invoke addDevantTempConfig: ${err}`);
-        }
+        return addTempConfig(params);
     }
 
     /** Registering a third-party service in a marketplace is a platform dependency. */
@@ -1775,12 +1768,23 @@ export class PlatformExtRpcManager implements PlatformExtAPI {
     debouncedRefreshConnectionList = debounce(() => this.refreshConnectionList(), 500);
 
     async refreshConnectionList(): Promise<void> {
+        // Another platform's manager fills the list.
+        if (getCloudPlatform()) {
+            return;
+        }
+        const latest = beginConnectionRefresh();
         try {
-            platformExtStore.getState().setConnectionState({ loading: true });
             const connections = await this.getAllConnections();
-            platformExtStore.getState().setConnectionState({ list: connections, loading: false });
+            // A newer refresh, this manager's or another platform's, has the list and the loading now.
+            if (!latest()) {
+                return;
+            }
+            // A switch to another platform meanwhile: the answer is dropped, but nothing is loading any more.
+            platformExtStore.getState().setConnectionState(getCloudPlatform() ? { loading: false } : { list: connections, loading: false });
         } catch (err) {
-            platformExtStore.getState().setConnectionState({ loading: false });
+            if (latest()) {
+                platformExtStore.getState().setConnectionState({ loading: false });
+            }
             log(`Failed to refresh connection list: ${err}`);
         }
     }

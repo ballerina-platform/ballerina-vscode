@@ -175,6 +175,23 @@
         },
         {
           "metadata": {
+            "label": "Run Durable Agent with ID",
+            "description": "Start a durable agent instance under an id you choose",
+            "keywords": [
+              "Run Agent with ID",
+              "Instance ID"
+            ],
+            "data": {
+              "method": "runWithId"
+            }
+          },
+          "codedata": {
+            "node": "DURABLE_AGENT_RUN_WITH_ID"
+          },
+          "enabled": true
+        },
+        {
+          "metadata": {
             "label": "Send Agent Data Event",
             "description": "Send a data event to a running durable agent and read its answer for that turn"
           },

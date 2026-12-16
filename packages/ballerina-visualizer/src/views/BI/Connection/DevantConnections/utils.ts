@@ -73,21 +73,21 @@ export enum DevantConnectionFlow {
 
 export const DevantConnectionFlowTitles: Partial<Record<DevantConnectionFlow, string>> = {
     // Create related flow titles
-    [DevantConnectionFlow.CREATE_INTERNAL_OAS]: "Connect to WSO2 Cloud service",
-    [DevantConnectionFlow.CREATE_INTERNAL_OTHER]: "Connect to WSO2 Cloud service",
-    [DevantConnectionFlow.CREATE_INTERNAL_OTHER_SELECT_BI_CONNECTOR]: "Connect to WSO2 Cloud service",
+    [DevantConnectionFlow.CREATE_INTERNAL_OAS]: "Connect to Choreo Cloud service",
+    [DevantConnectionFlow.CREATE_INTERNAL_OTHER]: "Connect to Choreo Cloud service",
+    [DevantConnectionFlow.CREATE_INTERNAL_OTHER_SELECT_BI_CONNECTOR]: "Connect to Choreo Cloud service",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_OAS]: "Connect via API Specification",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_OTHER]: "Connect to Third-Party service",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_OTHER_SELECT_BI_CONNECTOR]: "Connect to Third-Party service",
     [DevantConnectionFlow.REGISTER_CREATE_THIRD_PARTY_FROM_BI_CONNECTOR]: "Connect to Third-Party service",
     [DevantConnectionFlow.REGISTER_CREATE_THIRD_PARTY_FROM_OAS]: "Connect to Third-Party service",
-    [DevantConnectionFlow.CREATE_DATABASE_PERSIST]: "Connect with WSO2 Cloud database",
-    [DevantConnectionFlow.CREATE_DATABASE_PERSIST_DB_SELECTED]: "Connect with WSO2 Cloud database",
+    [DevantConnectionFlow.CREATE_DATABASE_PERSIST]: "Connect with Choreo Cloud database",
+    [DevantConnectionFlow.CREATE_DATABASE_PERSIST_DB_SELECTED]: "Connect with Choreo Cloud database",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_PERSIST]: "Connect to external database",
     // Import related flow titles
-    [DevantConnectionFlow.IMPORT_INTERNAL_OAS]: "Connect to WSO2 Cloud service",
-    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER]: "Connect to WSO2 Cloud service",
-    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER_SELECT_BI_CONNECTOR]: "Connect to WSO2 Cloud service",
+    [DevantConnectionFlow.IMPORT_INTERNAL_OAS]: "Connect to Choreo Cloud service",
+    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER]: "Connect to Choreo Cloud service",
+    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER_SELECT_BI_CONNECTOR]: "Connect to Choreo Cloud service",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OAS]: "Use registered third party connection via API Specification",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OTHER]: "Use registered third party connection",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OTHER_SELECT_BI_CONNECTOR]: "Use registered third party connection",
@@ -97,10 +97,10 @@ export const DevantConnectionFlowTitles: Partial<Record<DevantConnectionFlow, st
 
 export const DevantConnectionFlowSubTitles: Partial<Record<DevantConnectionFlow, string>> = {
     // Create related flow subtitles
-    [DevantConnectionFlow.CREATE_INTERNAL_OAS]: "Connect to REST API service running in WSO2 Cloud",
-    [DevantConnectionFlow.CREATE_INTERNAL_OTHER]: "Connect to service running in WSO2 Cloud by configuring your connector",
+    [DevantConnectionFlow.CREATE_INTERNAL_OAS]: "Connect to REST API service running in Choreo Cloud",
+    [DevantConnectionFlow.CREATE_INTERNAL_OTHER]: "Connect to service running in Choreo Cloud by configuring your connector",
     [DevantConnectionFlow.CREATE_INTERNAL_OTHER_SELECT_BI_CONNECTOR]:
-        "Connect to service running in WSO2 Cloud by configuring your connector",
+        "Connect to service running in Choreo Cloud by configuring your connector",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_OAS]:
         "Connect to Third-Party REST API service by creating and mapping configurations",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_OTHER]:
@@ -111,14 +111,14 @@ export const DevantConnectionFlowSubTitles: Partial<Record<DevantConnectionFlow,
         "Connect to Third-Party service by configuring your Ballerina connector",
     [DevantConnectionFlow.REGISTER_CREATE_THIRD_PARTY_FROM_OAS]:
         "Connect to Third-Party service from API Specification",
-    [DevantConnectionFlow.CREATE_DATABASE_PERSIST]: "Connect with a database provisioned in WSO2 Cloud",
-    [DevantConnectionFlow.CREATE_DATABASE_PERSIST_DB_SELECTED]: "Connect with a database provisioned in WSO2 Cloud",
+    [DevantConnectionFlow.CREATE_DATABASE_PERSIST]: "Connect with a database provisioned in Choreo Cloud",
+    [DevantConnectionFlow.CREATE_DATABASE_PERSIST_DB_SELECTED]: "Connect with a database provisioned in Choreo Cloud",
     [DevantConnectionFlow.CREATE_THIRD_PARTY_PERSIST]: "Connect with a external database by providing configurations",
     // Import related flow subtitles
-    [DevantConnectionFlow.IMPORT_INTERNAL_OAS]: "Connect to REST API service running in WSO2 Cloud",
-    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER]: "Connect to service running in WSO2 Cloud by configuring your connector",
+    [DevantConnectionFlow.IMPORT_INTERNAL_OAS]: "Connect to REST API service running in Choreo Cloud",
+    [DevantConnectionFlow.IMPORT_INTERNAL_OTHER]: "Connect to service running in Choreo Cloud by configuring your connector",
     [DevantConnectionFlow.IMPORT_INTERNAL_OTHER_SELECT_BI_CONNECTOR]:
-        "Connect to service running in WSO2 Cloud by configuring your connector",
+        "Connect to service running in Choreo Cloud by configuring your connector",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OAS]:
         "Connect to Third-Party REST API service by creating and mapping configurations",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OTHER]:
@@ -126,7 +126,7 @@ export const DevantConnectionFlowSubTitles: Partial<Record<DevantConnectionFlow,
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_OTHER_SELECT_BI_CONNECTOR]:
         "Connect to Third-Party service by configuring your connector",
     [DevantConnectionFlow.IMPORT_DATABASE_PERSIST]:
-        "Connect with a database provisioned in WSO2 Cloud using existing connection",
+        "Connect with a database provisioned in Choreo Cloud using existing connection",
     [DevantConnectionFlow.IMPORT_THIRD_PARTY_PERSIST]: "Connect with a external database using existing connection",
 };
 
@@ -298,7 +298,7 @@ export const isValidDevantConnName = (value: string, devantConnNames: string[], 
     // Check for duplicates in Devant connections, by the env-var prefix each writes (`Orders` and `orders` both write ORDERS_*)
     const varPrefix = connectionVarPrefix(value);
     if (!isImporting && devantConnNames?.some((conn) => connectionVarPrefix(conn) === varPrefix)) {
-        return "A WSO2 Cloud connection with this name already exists";
+        return "A Choreo Cloud connection with this name already exists";
     }
 
     // Check for duplicates in BI connections
@@ -418,8 +418,11 @@ export const getInitialVisibility = (item: MarketplaceItem, visibilities: string
     return ServiceInfoVisibilityEnum.Public;
 };
 
-/** The schema of a WSO2 Cloud service connection with Project access: the endpoint's address, which the platform fills, and no key. */
-export const PROJECT_URL_SCHEMA_ID = "project-url";
+/**
+ * The schema of a WSO2 Cloud service connection with Project access to an API that takes API keys: the endpoint's
+ * address, and an API key the platform leaves empty, as the call doesn't pass the gateway, and a local run fills.
+ */
+export const PROJECT_API_KEY_SCHEMA_ID = "project-url-api-key";
 
 /** The entry of a service connection that holds its URL. */
 export const SERVICE_URL_ENTRY: keyof typeof SERVICE_CONNECTION_VARS = "ServiceURL";
@@ -428,7 +431,7 @@ export const SERVICE_URL_ENTRY: keyof typeof SERVICE_CONNECTION_VARS = "ServiceU
 export const serviceUrlConfigName = (configs: { id: string; name: string }[] | undefined): string | undefined =>
     configs?.find((config) => config.id === SERVICE_URL_ENTRY)?.name;
 
-/** The entry of a service connection that holds its API key, for a service of another project. */
+/** The entry of a service connection that holds its API key. */
 export const API_KEY_ENTRY: keyof typeof SERVICE_CONNECTION_VARS = "APIKey";
 
 /** The configurable made for a connection's API key, by the entry it was made for. */
@@ -437,9 +440,9 @@ export const apiKeyConfigName = (configs: { id: string; name: string }[] | undef
 
 /**
  * The schemas offered for an access mode. A WSO2 Cloud service of the project is reached directly under Project
- * access, and one of another project through the gateway, with an API key; a database has one schema. A new
- * connection is offered the key's schema only: its key is filled when the endpoint's API takes one. The keyless
- * schema is there for importing a connection made without one.
+ * access, and one of another project through the gateway; a database has one schema. A new connection is offered
+ * the key's schema only: it keeps the key when the endpoint's API takes one. The keyless schemas are there for
+ * importing a connection made without one.
  */
 export const getPossibleSchemas = (item: MarketplaceItem | undefined, visibility: string): MarketplaceItemSchema[] => {
     const schemas = item?.connectionSchemas ?? [];
@@ -447,7 +450,7 @@ export const getPossibleSchemas = (item: MarketplaceItem | undefined, visibility
         return schemas;
     }
     const project = visibility === ServiceInfoVisibilityEnum.Project;
-    return schemas.filter((schema) => schema.id === (project ? PROJECT_URL_SCHEMA_ID : API_KEY_SCHEMA_ID));
+    return schemas.filter((schema) => schema.id === (project ? PROJECT_API_KEY_SCHEMA_ID : API_KEY_SCHEMA_ID));
 };
 
 /**
@@ -467,7 +470,7 @@ export const securityTypeOf = (connection: { schemaName?: string; schemaReferenc
     if (connection?.schemaName?.toLowerCase().includes("oauth")) {
         return "oauth";
     }
-    return connection?.schemaReference === API_KEY_SCHEMA_ID ? "apikey" : "";
+    return connection?.schemaReference === API_KEY_SCHEMA_ID || connection?.schemaReference === PROJECT_API_KEY_SCHEMA_ID ? "apikey" : "";
 };
 
 /**
@@ -505,4 +508,25 @@ export function cardSubtitle(item: MarketplaceItem, unavailable?: string): strin
         return item.version ? `PostgreSQL ${item.version}` : "PostgreSQL";
     }
     return item.projectId ? `Project: ${item.projectId}` : item.summary || "";
+}
+
+/**
+ * A knowledge base's name for display. WSO2 Cloud names a service `<component> / <endpoint>`; a knowledge base shows
+ * the component as it was named, followed by its endpoint read as words (`newKB / knowledge-base` →
+ * `newKB Knowledge Base`).
+ */
+export function knowledgeBaseName(item: Pick<MarketplaceItem, "name">): string {
+    const name = item.name ?? "";
+    const separator = name.lastIndexOf(" / ");
+    if (separator === -1) {
+        return name;
+    }
+    const component = name.slice(0, separator).trim();
+    const endpoint = name
+        .slice(separator + 3)
+        .split(/[-_\s]+/)
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+    return [component, endpoint].filter(Boolean).join(" ") || name;
 }

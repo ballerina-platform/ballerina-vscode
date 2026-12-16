@@ -76,7 +76,7 @@
         "express": "4.22.1",
         "file-loader": "6.2.0",
         "fork-ts-checker-webpack-plugin": "9.1.0",
-        "glob": "14.0.3",
+        "glob": "14.0.6",
         "react-test-renderer": "19.1.0",
         "rimraf": "6.0.1",
         "rollup": "4.41.0",

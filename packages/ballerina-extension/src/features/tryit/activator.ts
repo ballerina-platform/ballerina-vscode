@@ -23,11 +23,11 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BallerinaExtension } from "src/core";
 import Handlebars from "handlebars";
-import { clientManager, findRunningBallerinaProcesses, handleError, waitForBallerinaService } from "./utils";
+import { clientManager, findRunningBallerinaProcesses, handleError, waitForBallerinaService, getPortConflictMessage } from "./utils";
 import { buildHurlCellsFromOASSpec } from "./hurl-builder";
 import { BIDesignModelResponse, EVENT_TYPE, isSamePath, MACHINE_VIEW, OpenAPISpec, ProjectInfo } from "@wso2/ballerina-core";
 import { getProjectWorkingDirectory } from "../../utils/file-utils";
-import { startDebugging } from "../editor-support/activator";
+import { startDebuggingSession } from "../editor-support/activator";
 import { v4 as uuidv4 } from "uuid";
 import { createGraphqlView } from "../../views/graphql";
 import { openView, StateMachine } from "../../stateMachine";
@@ -36,6 +36,7 @@ import { requiresPackageSelection, selectIntegrationOrPrompt } from "../../utils
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import { TracerMachine } from "../tracing";
 import { resolveServiceType, ServiceType } from "./service-type";
+import { toHttpBasePath } from "./service-path";
 import { readExistingConfigValues } from "../../utils/toml-utils";
 
 // File constants
@@ -86,6 +87,10 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
     try {
         if (!clientManager.hasClient()) {
             throw new Error('Ballerina Language Server is not connected');
+        }
+
+        if (serviceMetadata) {
+            serviceMetadata = { ...serviceMetadata, basePath: toHttpBasePath(serviceMetadata.basePath) };
         }
 
         const projectAndServices = await getProjectPathAndServices(serviceMetadata, filePath, projectRoot);
@@ -217,6 +222,7 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
             const existingEntry = agentServicesWithPorts.find(e => e.service === selectedService);
             selectedService.port = existingEntry ? existingEntry.port : await getServicePort(projectPath, selectedService);
 
+            void getPortConflictMessage(projectPath, selectedService.port).then(message => message && vscode.window.showWarningMessage(message));
             await openChatView(projectPath, selectedService, agentServicesWithPorts, wasServiceAlreadyRunning);
         }
 
@@ -442,7 +448,7 @@ async function getAvailableServices(projectDir: string): Promise<ServiceInfo[] |
         const services = response.designModel.services
             .filter(({ type }) => resolveServiceType(type) !== undefined)
             .map(({ displayName, absolutePath, location, attachedListeners, type }) => {
-                const trimmedPath = absolutePath.trim();
+                const trimmedPath = toHttpBasePath(absolutePath);
                 const name = displayName || (trimmedPath.startsWith('/') ? trimmedPath.substring(1) : trimmedPath);
 
                 const serviceType = resolveServiceType(type)!;
@@ -633,9 +639,12 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
         }
 
         clearTerminal();
-        await startDebugging(Uri.file(projectDir), false, false, true);
+        const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
+        if (!session) {
+            return false;
+        }
 
-        const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+        const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
             return findRunningBallerinaProcesses(projectDir);
         });
 
@@ -683,10 +692,13 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
                 // Execute the run command
                 clearTerminal();
-                await startDebugging(Uri.file(projectDir), false, false, true);
+                const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
+                if (!session) {
+                    return false;
+                }
 
                 // Wait for the Ballerina service(s) to start
-                const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+                const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
                     return findRunningBallerinaProcesses(projectDir);
                 });
 

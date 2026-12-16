@@ -17,6 +17,12 @@
  */
 
 import type { ContextItemEnriched, DirectoryIntegration, Environment, PlatformSession } from "@wso2/wso2-cloud-client";
+import type {
+    ComponentKind as LegacyComponentKind,
+    ContextItemEnriched as LegacyContextItemEnriched,
+    Environment as LegacyEnvironment,
+    UserInfo as LegacyUserInfo,
+} from "@wso2/wso2-platform-core";
 // The browser-safe entry: this module reaches the webviews, and the package root pulls in Node modules.
 import { PLATFORM_EXTENSION_API_VERSION } from "@wso2/wso2-cloud-client/contract";
 import {
@@ -122,6 +128,14 @@ export interface PlatformExtConnectionState {
  */
 export type CloudAccess = "signed-out" | "no-access" | "declined" | "connected";
 
+/** `PlatformExtState.platform` while WSO2 Integrator works against Devant. */
+export const DEVANT_PLATFORM = "devant";
+
+/** The cloud's name as the people on `platform` know it: Devant's as WSO2 Cloud, as in 6.0.1; otherwise Choreo Cloud. */
+export function cloudName(platform?: string): string {
+    return platform === DEVANT_PLATFORM ? "WSO2 Cloud" : "Choreo Cloud";
+}
+
 /** What the visualizer sees of WSO2 Integrator's cloud state. */
 export interface PlatformExtState {
     isExtInstalled?: boolean;
@@ -145,6 +159,20 @@ export interface PlatformExtState {
     /** Why the project's environments could not be read, or that it has none; unset while they load and once they have. */
     envsError?: string;
     devantConns?: PlatformExtConnectionState;
+    /** The platform WSO2 Integrator works against when it is not WSO2 Cloud, such as `devant`. */
+    platform?: string;
+    /** On Devant, what the screens written for it read, in the shapes WSO2 Integrator 5.1 answered with. */
+    devant?: DevantPlatformExtState;
+}
+
+/** The Devant screens' state: the person, the open directory's components, the project and its environments. */
+export interface DevantPlatformExtState {
+    userInfo: LegacyUserInfo | null;
+    components: LegacyComponentKind[];
+    selectedComponent?: LegacyComponentKind;
+    selectedContext?: LegacyContextItemEnriched;
+    envs?: LegacyEnvironment[];
+    selectedEnv?: LegacyEnvironment;
 }
 
 export interface DevantTempConfig {
@@ -157,4 +185,47 @@ export interface DevantTempConfig {
     node?: ModuleVarDecl;
     description?: string;
     type?: "string" | "int";
+}
+
+export interface CloudIntegrationStatusReq {
+    /** The integration's directory. */
+    projectPath: string;
+}
+
+/** Where the latest build of an integration is: pending and running are still going. */
+export type CloudBuildState = "pending" | "running" | "succeeded" | "failed" | "unknown";
+
+/**
+ * What runs in an environment: nothing, a rollout under way, the running
+ * release, a failed rollout, or a stopped one; `unavailable` when it could
+ * not be read.
+ */
+export type CloudDeploymentState = "not-deployed" | "in-progress" | "active" | "error" | "suspended" | "unknown" | "unavailable";
+
+export interface CloudBuildStatus {
+    state: CloudBuildState;
+    /** The platform's own word, shown when the state is unknown. */
+    status?: string;
+    /** The commit built. */
+    commit?: string;
+    startedAt?: string;
+    completedAt?: string;
+}
+
+export interface CloudEnvironmentStatus {
+    environment: string;
+    state: CloudDeploymentState;
+    /** The commit of the release running there. */
+    commit?: string;
+}
+
+/** What WSO2 Cloud is doing with an integration: its latest build and what runs in each environment. */
+export interface CloudIntegrationStatus {
+    integrationName: string;
+    projectName: string;
+    build?: CloudBuildStatus;
+    /** In the project's deployment pipeline order. */
+    environments: CloudEnvironmentStatus[];
+    /** Set when part of the status could not be read; what could be read is still there. */
+    error?: string;
 }

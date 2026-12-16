@@ -18,6 +18,7 @@
 
 import { Icon } from "@wso2/ui-toolkit";
 import { ReactElement } from "react";
+import { glyphScaleSx } from "../../components/glyphScale";
 
 export enum HelperPaneIconType {
     VARIABLE = "variable",
@@ -32,7 +33,7 @@ const ICON_NAME_MAP: Record<HelperPaneIconType, string> = {
     [HelperPaneIconType.VARIABLE]: "bi-variable",
     [HelperPaneIconType.FUNCTION]: "bi-function",
     [HelperPaneIconType.INPUT]: "bi-input",
-    [HelperPaneIconType.CONFIGURABLE]: "bi-settings",
+    [HelperPaneIconType.CONFIGURABLE]: "configurable-icon",
     [HelperPaneIconType.VALUE]: "bi-code",
     [HelperPaneIconType.DOCUMENT]: "bi-attach-file",
 };
@@ -40,9 +41,14 @@ const ICON_NAME_MAP: Record<HelperPaneIconType, string> = {
 export const getHelperPaneIcon = (
     iconType: HelperPaneIconType,
     fontSize: string = "16px"
-): ReactElement => {
-    const iconName = ICON_NAME_MAP[iconType];
-    return <Icon name={iconName} sx={{ fontSize }} />;
+): ReactElement => helperPaneIconByName(ICON_NAME_MAP[iconType], fontSize);
+
+/** A helper pane icon by its font name, drawn the size of its neighbours (see GLYPH_SCALE). */
+export const helperPaneIconByName = (iconName: string, fontSize: string = "16px"): ReactElement => {
+    const iconSx = glyphScaleSx(iconName);
+    return iconSx
+        ? <Icon name={iconName} sx={{ fontSize }} iconSx={iconSx} />
+        : <Icon name={iconName} sx={{ fontSize }} />;
 };
 
 export const getIconByKind = (

@@ -77,7 +77,12 @@ export interface TraceServer {
 
 
 const app = express();
-let server: ReturnType<typeof app.listen> | undefined;
+let servers: ReturnType<typeof app.listen>[] = [];
+
+// Loopback only, so nothing but the local runtime reaches the server. Both addresses, because the runtime
+// sends spans to localhost, which resolves to 127.0.0.1 or ::1 depending on the machine.
+const IPV4_LOOPBACK = '127.0.0.1';
+const IPV6_LOOPBACK = '::1';
 
 // Parse both JSON and Protobuf
 app.use(express.json());
@@ -469,36 +474,43 @@ app.get('/health', (req, res) => {
 
 
 export const TraceServer: TraceServer = {
-    start: (port: number) => new Promise((resolve, reject) => {
-        if (server) {
+    start: async (port: number) => {
+        if (servers.length > 0) {
             // Server already running
-            resolve();
             return;
         }
 
-        server = app.listen(port, () => {
-            resolve();
+        const listen = (host: string) => new Promise<void>((resolve, reject) => {
+            const listener = app.listen(port, host, () => resolve());
+            listener.on('error', reject);
+            servers.push(listener);
         });
-        server.on('error', (error) => {
-            reject(error);
-        });
-    }),
-    stop: () => new Promise((resolve, reject) => {
-        if (!server) {
-            resolve();
-            return;
-        }
-        server.close((error) => {
-            if (error) {
-                reject(error);
-            } else {
-                server = undefined;
-                resolve();
+        // Without IPv6 on the machine, keep serving 127.0.0.1. Any other ::1 failure, such as another process
+        // holding the port there, fails the start: the runtime may send its spans to ::1.
+        const ipv6 = listen(IPV6_LOOPBACK).then(() => undefined, (error: NodeJS.ErrnoException) => {
+            if (error?.code === 'EADDRNOTAVAIL' || error?.code === 'EAFNOSUPPORT') {
+                console.warn(`Trace server is not listening on ${IPV6_LOOPBACK}:`, error.message);
+                return undefined;
             }
+            return error;
         });
-    }),
+        // Wait for both before cleaning up, so a listener that starts late is closed too.
+        const errors = await Promise.all([listen(IPV4_LOOPBACK).then(() => undefined, (error: Error) => error), ipv6]);
+        const error = errors.find(Boolean);
+        if (error) {
+            await TraceServer.stop();
+            throw error;
+        }
+    },
+    stop: async () => {
+        const listening = servers.filter((listener) => listener.listening);
+        servers = [];
+        await Promise.all(listening.map((listener) => new Promise<void>((resolve, reject) => {
+            listener.close((error) => (error ? reject(error) : resolve()));
+        })));
+    },
     isRunning: () => {
-        return server?.listening ?? false;
+        return servers.some((listener) => listener.listening);
     },
     getTraces: () => {
         return Array.from(traceStore.values());

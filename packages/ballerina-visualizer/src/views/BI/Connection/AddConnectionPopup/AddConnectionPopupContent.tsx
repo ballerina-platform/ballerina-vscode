@@ -16,8 +16,9 @@
  * under the License.
  */
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { AvailableNode, Category, Item, LinePosition } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Icon, ThemeColors, Typography, ProgressRing } from "@wso2/ui-toolkit";
 import { cloneDeep, debounce } from "lodash";
@@ -26,9 +27,11 @@ import { ConnectorIcon } from "@wso2/bi-diagram";
 import { BodyTinyInfo } from "../../../styles";
 import { ArrowIcon, ConnectorOptionButtons, ConnectorOptionCard, ConnectorOptionContent, ConnectorOptionDescription, ConnectorOptionIcon, ConnectorOptionTitle, ConnectorOptionTitleContainer, ConnectorsGrid, ConnectorTypeLabel, CreateConnectorOptions, FilterButton, FilterButtons, IntroText, SearchContainer, Section, SectionHeader, SectionTitle, StyledSearchBox } from "./styles";
 import { AddConnectionPopupProps } from "./index";
-import { usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../../providers/cloud-project";
 import { CloudAccessNotice, isCloudAccessMissing, useCloudAccessRefresh } from "../DevantConnections/CloudAccessNotice";
+import { DevantSignInIntro } from "../DevantLegacyConnections/DevantSignInIntro";
+import { hasDevantProject } from "../DevantLegacyConnections/utils";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 
 interface Props extends AddConnectionPopupProps {
@@ -40,10 +43,14 @@ interface Props extends AddConnectionPopupProps {
 }
 
 /** The Add Connection list: connectors, and the WSO2 Cloud resources, or why they aren't shown. */
+// Identifies a connector search, so a failed request can tell whether the shown list answers the same one.
+const connectorQueryKey = (text: string, filterByCurrentOrg: boolean) => JSON.stringify([text, filterByCurrentOrg]);
+
 export function AddConnectionPopupContent(props: Props) {
     const { fileName, target, handleDatabaseConnection, handleApiSpecConnection, handleSelectConnector, DevantServicesSection, selectionOnly = false, } = props;
     const { rpcClient } = useRpcContext();
     const { platformExtState, loginToDevant, handleLinkWorkspace, platformRpcClient } = usePlatformExtContext();
+    const cloud = useCloudName();
 
     // Access allowed from the Accounts menu is not announced by VS Code: read the sign-in again on open.
     useCloudAccessRefresh();
@@ -53,11 +60,30 @@ export function AddConnectionPopupContent(props: Props) {
     const [isSearching, setIsSearching] = useState(false);
     const [fetchingInfo, setFetchingInfo] = useState(false);
     const [filterType, setFilterType] = useState<"All" | "Standard" | "Organization">("All");
+    // Set when the last connector search failed. Shown only when no list has loaded, in place of "No connectors found".
+    const [searchFailed, setSearchFailed] = useState(false);
+    // The query the shown list answers. A failed repeat of that query keeps the list; a failed different
+    // query (typed text or another filter) clears it, so earlier results aren't shown as its matches.
+    const loadedQueryRef = useRef<string | undefined>(undefined);
+    // Counts connector searches across both paths. Only the newest one may set the list, the error or
+    // the loading flags, so an older answer arriving late can't overwrite a newer one.
+    const latestRequestRef = useRef(0);
+
+    const handleSearchFailure = useCallback((query: string) => {
+        setSearchFailed(true);
+        if (loadedQueryRef.current !== query) {
+            loadedQueryRef.current = undefined;
+            setConnectors([]);
+        }
+    }, []);
 
     const fetchConnectors = useCallback((filter?: boolean) => {
         setFetchingInfo(true);
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const filterByCurrentOrg = filter ?? filterType === "Organization";
+        const query = connectorQueryKey("", filterByCurrentOrg);
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -68,20 +94,37 @@ export function AddConnectionPopupContent(props: Props) {
                 filePath: fileName,
                 queryMap: {
                     limit: 60,
-                    filterByCurrentOrg: filter ?? filterType === "Organization",
+                    filterByCurrentOrg,
                 },
                 searchKind: "CONNECTOR",
             })
             .then(async (model) => {
                 console.log(">>> bi connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    handleSearchFailure(query);
+                    return;
+                }
+                loadedQueryRef.current = query;
+                setSearchFailed(false);
                 setConnectors(model.categories);
             })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
+            })
             .finally(() => {
-                setIsSearching(false);
-                setFetchingInfo(false);
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     useEffect(() => {
         setIsSearching(true);
@@ -91,6 +134,8 @@ export function AddConnectionPopupContent(props: Props) {
     const handleSearch = useCallback((text: string) => {
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const query = connectorQueryKey(text, filterType === "Organization");
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -108,13 +153,13 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .then(async (model) => {
                 console.log(">>> bi searched connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
 
                 // When searching, the API might return a flat array of connectors instead of categories
                 // Check if categories exist and have the proper structure (with items arrays)
                 let normalizedCategories: Category[] = [];
 
-                if (model.categories && Array.isArray(model.categories)) {
+                if (model?.categories && Array.isArray(model.categories)) {
                     // Check if the first item is a category (has items) or a connector (has codedata)
                     const firstItem = model.categories[0];
                     if (firstItem && "items" in firstItem && Array.isArray(firstItem.items)) {
@@ -133,12 +178,31 @@ export function AddConnectionPopupContent(props: Props) {
                 }
 
                 console.log(">>> normalized categories for search", normalizedCategories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    handleSearchFailure(query);
+                    return;
+                }
+                loadedQueryRef.current = query;
+                setSearchFailed(false);
                 setConnectors(normalizedCategories);
             })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
+            })
             .finally(() => {
-                setIsSearching(false);
+                // This search may have replaced a fetch that set fetchingInfo, so clear both.
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     const debouncedSearch = useMemo(
         () => debounce(handleSearch, 1100),
@@ -156,13 +220,21 @@ export function AddConnectionPopupContent(props: Props) {
         fetchConnectors();
     }, [filterType, fetchConnectors]);
 
+    // A project refresh repeats the shown search, so it can't replace a typed search with the unfiltered list.
+    const searchTextRef = useRef(searchText);
+    searchTextRef.current = searchText;
+
     useEffect(() => {
-        rpcClient?.onProjectContentUpdated((state: boolean) => {
+        return rpcClient?.onProjectContentUpdated((state: boolean) => {
             if (state) {
-                fetchConnectors();
+                if (searchTextRef.current) {
+                    handleSearch(searchTextRef.current);
+                } else {
+                    fetchConnectors();
+                }
             }
         });
-    }, [rpcClient, fetchConnectors]);
+    }, [rpcClient, fetchConnectors, handleSearch]);
 
     const handleOnSearch = (text: string) => {
         setSearchText(text);
@@ -270,11 +342,12 @@ export function AddConnectionPopupContent(props: Props) {
 
     return (
         <>
-            {!selectionOnly && (hasCloudProject(platformExtState) ? (
+            {!selectionOnly && platformExtState?.platform === DEVANT_PLATFORM && <DevantSignInIntro />}
+            {!selectionOnly && ((platformExtState?.platform === DEVANT_PLATFORM ? hasDevantProject(platformExtState) : hasCloudProject(platformExtState)) ? (
                 <IntroText>
                     To establish your connection, first define a connector. You may create a custom connector using an
                     API specification. Alternatively, you can select one of the pre-built
-                    connectors below or connect to services running in WSO2 Cloud or services configured in WSO2 Cloud. You will
+                    connectors below or connect to services running in {cloud} or services configured in {cloud}. You will
                     then be guided to provide the required details to complete the connection setup.
                 </IntroText>
             ) : (
@@ -361,20 +434,20 @@ export function AddConnectionPopupContent(props: Props) {
                 (DevantServicesSection ? (
                     <DevantServicesSection searchText={searchText} />
                 ) : (
-                    platformExtState?.isExtInstalled && (
+                    platformExtState?.isExtInstalled && platformExtState?.platform !== DEVANT_PLATFORM && (
                         // Where the cloud resources will be listed, what it takes to list them.
                         <Section>
-                            <SectionTitle variant="h4">WSO2 Cloud Resources</SectionTitle>
+                            <SectionTitle variant="h4">Choreo Cloud Resources</SectionTitle>
                             {isCloudAccessMissing(platformExtState?.cloudAccess) ? (
                                 <CloudAccessNotice purpose="to connect with cloud dependencies" />
                             ) : !platformExtState?.isLoggedIn && platformExtState?.hasPossibleComponent ? (
                                 <IntroText>
-                                    <VSCodeLink onClick={loginToDevant}>Sign in</VSCodeLink> to WSO2 Cloud to connect
+                                    <VSCodeLink onClick={loginToDevant}>Sign in</VSCodeLink> to Choreo Cloud to connect
                                     to services and databases running there.
                                 </IntroText>
                             ) : platformExtState?.selectedContext?.foreignOrg ? (
                                 <IntroText>
-                                    This workspace is linked to the WSO2 Cloud organization{" "}
+                                    This workspace is linked to the Choreo Cloud organization{" "}
                                     {platformExtState.selectedContext.orgHandle}. Sign in to that organization, or{" "}
                                     <VSCodeLink onClick={handleLinkWorkspace}>associate the workspace</VSCodeLink> with a
                                     project of yours, to connect to services and databases running there.
@@ -382,17 +455,17 @@ export function AddConnectionPopupContent(props: Props) {
                             ) : (
                                 <IntroText>
                                     <VSCodeLink onClick={() => platformRpcClient.deployIntegrationInDevant()}>
-                                        Create the integration in WSO2 Cloud
+                                        Create the integration in Choreo Cloud
                                     </VSCodeLink>{" "}
                                     or <VSCodeLink onClick={handleLinkWorkspace}>associate the workspace</VSCodeLink>{" "}
-                                    with a WSO2 Cloud project to connect to services and databases running there.
+                                    with a Choreo Cloud project to connect to services and databases running there.
                                 </IntroText>
                             )}
                         </Section>
                     )
                 ))}
 
-            <Section>
+            <Section style={{ flex: 1 }}>
                 <SectionHeader>
                     <SectionTitle variant="h4" $compactTypography={selectionOnly}>
                         {selectionOnly ? "Available Connectors" : "Pre-built Connectors"}
@@ -422,7 +495,7 @@ export function AddConnectionPopupContent(props: Props) {
                     </FilterButtons>
                 </SectionHeader>
                 {isLoading && (
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
+                    <div style={{ flex: 1, display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
                         <ProgressRing />
                     </div>
                 )}
@@ -470,8 +543,18 @@ export function AddConnectionPopupContent(props: Props) {
                     </ConnectorsGrid>
                 )}
                 {!isLoading && (!filteredCategories || filteredCategories.length === 0) && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", padding: "24px" }}>
-                        {filterType === "Organization" ? (
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, justifyContent: "center", alignItems: "center", textAlign: "center", padding: "24px" }}>
+                        {searchFailed ? (
+                            <Typography
+                                variant="body2"
+                                sx={{
+                                    color: ThemeColors.ON_SURFACE_VARIANT,
+                                    fontSize: selectionOnly ? "13px" : undefined,
+                                }}
+                            >
+                                Couldn't load connectors. Search again or reopen this panel to try again.
+                            </Typography>
+                        ) : filterType === "Organization" ? (
                             <>
                                 <BodyTinyInfo
                                     style={{

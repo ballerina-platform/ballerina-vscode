@@ -143,6 +143,8 @@ export type ParentMetadata = {
     sourceCode?: string;
     return?: string;
     isServiceFunction?: boolean;
+    // Set only on a class method, which also carries isServiceFunction. Absent from older Language Servers.
+    isClassFunction?: boolean;
 };
 
 export type ToolData = {
@@ -257,6 +259,7 @@ export interface BaseType {
     patternErrorMessage?: string; // custom error message when pattern validation fails
     validations?: ValidationRule[]; // connector-shipped rules scoped to this type member (generalises pattern/patternErrorMessage)
     extensions?: string[];
+    typedesc?: string; // the typedesc a TYPE input stands for, set only on a typedesc's type editor
 }
 
 export interface EnumOptions {
@@ -711,6 +714,7 @@ export type NodeKind =
     | "WHILE"
     | "WORKFLOW"
     | "WORKFLOW_RUN"
+    | "WORKFLOW_RUN_WITH_ID"
     | "CHILD_WORKFLOW_RUN"
     | "CHILD_WORKFLOW_CALL"
     | "CHILD_WORKFLOW_WAIT"
@@ -730,6 +734,7 @@ export type NodeKind =
     | "DURABLE_AGENT_RUN"
     | "DURABLE_AGENT_UPDATE"
     | "DURABLE_AGENT_START"
+    | "DURABLE_AGENT_RUN_WITH_ID"
     | "DURABLE_AGENT_RESULT"
     | "DURABLE_AGENT_DATA_RESULT"
     | "WORKER"
@@ -784,6 +789,8 @@ export type ConfigVariable = {
 export type FormDiagnostics = {
     key: string;
     diagnostics: VSCodeDiagnostic[];
+    /** The check did not run (e.g. the language server call failed), so `diagnostics` says nothing about the value. */
+    checkFailed?: boolean;
 };
 
 export type CompletionInsertText = {

@@ -53,13 +53,13 @@ import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.compiler.syntax.tree.TypeDescriptorNode;
 import io.ballerina.compiler.syntax.tree.TypedBindingPatternNode;
-import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.DiagnosticHandler;
 import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
 import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
+import io.ballerina.flowmodelgenerator.core.utils.ConfigVariableUtil;
 import io.ballerina.flowmodelgenerator.extension.request.ConfigVariableDeleteRequest;
 import io.ballerina.flowmodelgenerator.extension.request.ConfigVariableGetRequest;
 import io.ballerina.flowmodelgenerator.extension.request.ConfigVariableNodeTemplateRequest;
@@ -83,7 +83,6 @@ import io.ballerina.projects.PackageDescriptor;
 import io.ballerina.projects.PackageResolution;
 import io.ballerina.projects.PlatformLibraryScope;
 import io.ballerina.projects.Project;
-import io.ballerina.projects.ProjectKind;
 import io.ballerina.projects.ResolvedPackageDependency;
 import io.ballerina.toml.api.Toml;
 import io.ballerina.toml.semantic.ast.TomlArrayValueNode;
@@ -111,7 +110,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -145,9 +143,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     // Character and Separator Constants
     private static final String FORWARD_SLASH = "/";
     private static final String DOT = ".";
-    private static final String HASH_COMMENT_PREFIX = "# ";
     private static final String EMPTY_STRING = "";
-    private static final String QUESTION_MARK = "?";
     private static final String COMMA_SPACE = ", ";
     private static final String OPEN_BRACE = "{";
     private static final String CLOSE_BRACE = "}";
@@ -155,12 +151,12 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     private static final String CLOSE_BRACKET = "]";
     private static final String COLON_SPACE = ": ";
     private static final String DOUBLE_QUOTE = "\"";
+    private static final String TOML_MULTILINE_STRING_DELIMITER = "\"\"\"";
     private static final String EQUALS_SIGN_SPACED = " = ";
     private static final String LS = System.lineSeparator();
     private static final String IMPORT_STMT_TEMPLATE = "%nimport %s/%s;%n";
 
     // TOML and Config Statement Format Constants
-    private static final String CONFIG_STATEMENT_FORMAT = "configurable %s %s = %s;";
     private static final String TOML_KEY_VALUE_FORMAT = "%s = %s";
     private static final String TOML_MODULE_SECTION_FORMAT = "[%s.%s]";
     private static final String TOML_MODULE_WITH_SUBMODULE_SECTION_FORMAT = "[%s.%s.%s]";
@@ -351,7 +347,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                                                                FlowNode variable, boolean isDelete) {
         Map<Path, List<TextEdit>> textEditsMap = new HashMap<>();
         try {
-            Path variableFilePath = findVariableFilePath(variable, sourceFilePath, rootProject);
+            Path variableFilePath = ConfigVariableUtil.resolveFilePath(variable, sourceFilePath, rootProject);
             if (variableFilePath == null) {
                 return textEditsMap;
             }
@@ -364,7 +360,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             String configStatement = constructConfigStatement(variable);
 
             List<TextEdit> textEdits = new ArrayList<>();
-            if (isNew(variable) || lineRange == null) {
+            if (ConfigVariableUtil.isNew(variable) || lineRange == null) {
                 SyntaxTree syntaxTree = document.get().syntaxTree();
                 ModulePartNode modulePartNode = syntaxTree.rootNode();
                 LinePosition startPos = LinePosition.from(modulePartNode.lineRange().endLine().line() + 1, 0);
@@ -392,13 +388,15 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
      * @param textEdits The list of text edits to which import statements will be added.
      */
     private static void addImportEdits(FlowNode node, Document document, List<TextEdit> textEdits) {
-        Property typeProperty = node.properties().get(Property.TYPE_KEY);
-        if (typeProperty == null) {
-            return;
+        // The modules of the type and of the default value, as the configurable form's diagnostics check them
+        Set<String> moduleIds = new HashSet<>();
+        for (String key : List.of(Property.TYPE_KEY, DEFAULT_VALUE_KEY)) {
+            Property property = node.properties().get(key);
+            if (property != null && property.imports() != null) {
+                moduleIds.addAll(property.imports().values());
+            }
         }
-
-        Map<String, String> propImports = typeProperty.imports();
-        if (propImports == null || propImports.isEmpty()) {
+        if (moduleIds.isEmpty()) {
             return;
         }
 
@@ -412,8 +410,11 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             startLineRange = lastImportNode.lineRange();
         }
 
-        propImports.values().forEach(moduleId -> {
+        moduleIds.forEach(moduleId -> {
             String[] importParts = moduleId.split("/");
+            if (importParts.length < 2) {
+                return;
+            }
             String orgName = importParts[0];
             String moduleName = importParts[1].split(":")[0];
             if (!importExists(rootNode, orgName, moduleName)) {
@@ -431,28 +432,11 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
      * Constructs the Ballerina source code statement for a configuration variable.
      */
     private static String constructConfigStatement(FlowNode node) {
-        String defaultValue = node.properties().get(DEFAULT_VALUE_KEY).toSourceCode();
-        String variableDoc = node.properties().get(CONFIG_VAR_DOC_KEY).toSourceCode();
-        // UI sends \n on every OS
-        List<String> docLines = variableDoc.isBlank() ? List.of()
-                : Arrays.stream(variableDoc.strip().split("\\R")).toList();
-
-        StringBuilder configStatementBuilder = new StringBuilder();
-        docLines.forEach(docLine -> configStatementBuilder
-                .append(docLine.isBlank() ? HASH_COMMENT_PREFIX.strip() : HASH_COMMENT_PREFIX + docLine)
-                .append(LS));
-
-        String variableType = node.properties().get(Property.TYPE_KEY).toSourceCode();
-        String variableName = node.properties().get(Property.VARIABLE_KEY).toSourceCode();
-        String effectiveDefaultValue = defaultValue.isEmpty() ? QUESTION_MARK : defaultValue;
-
-        configStatementBuilder.append(String.format(CONFIG_STATEMENT_FORMAT,
-                variableType,
-                variableName,
-                effectiveDefaultValue)
-        );
-
-        return configStatementBuilder.toString();
+        return ConfigVariableUtil.constructConfigStatement(
+                node.properties().get(Property.TYPE_KEY).toSourceCode(),
+                node.properties().get(Property.VARIABLE_KEY).toSourceCode(),
+                node.properties().get(DEFAULT_VALUE_KEY).toSourceCode(),
+                node.properties().get(CONFIG_VAR_DOC_KEY).toSourceCode());
     }
 
     /**
@@ -587,7 +571,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 return tomlValueNode.toString();
             }
             case STRING -> {
-                return DOUBLE_QUOTE + CommonUtils.escapeContent(tomlValueNode.toString()) + DOUBLE_QUOTE;
+                return DOUBLE_QUOTE + escapeStringLiteralContent(tomlValueNode.toString()) + DOUBLE_QUOTE;
             }
             case ARRAY -> {
                 List<TomlValueNode> elements = ((TomlArrayValueNode) tomlValueNode).elements();
@@ -619,6 +603,16 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     }
 
     /**
+     * Escapes a decoded TOML string so that it reads back as a single-line string literal. Line breaks and tabs
+     * are escaped as well as backslashes and quotes, since a raw newline is valid in neither a Ballerina string
+     * literal nor a TOML basic string, and the value is written back to Config.toml as given.
+     */
+    private static String escapeStringLiteralContent(String content) {
+        return CommonUtils.escapeContent(content)
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
+    }
+
+    /**
      * Extracts configuration variables from the current package and its submodules.
      */
     private Map<String, Map<String, List<FlowNode>>> extractVariablesFromProject(
@@ -638,53 +632,6 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
         Map<String, Map<String, List<FlowNode>>> configVarMap = new LinkedHashMap<>();
         configVarMap.put(pkgName, moduleConfigVarMap);
         return configVarMap;
-    }
-
-    private Path findVariableFilePath(FlowNode configVariable, Path contextFilePath, Project rootProject) {
-        // If an explicit file path is supplied in codedata.data (e.g. test-function context), use it.
-        Codedata codedata = configVariable.codedata();
-        if (codedata != null && codedata.data() != null
-                && codedata.data().containsKey(Constants.FILE_PATH_KEY)) {
-            return Path.of(codedata.data().get(Constants.FILE_PATH_KEY).toString());
-        }
-
-        if (isNew(configVariable)) {
-            return contextFilePath;
-        }
-
-        if (configVariable.codedata() == null || configVariable.codedata().lineRange() == null) {
-            return null;
-        }
-        String variableFileName = configVariable.codedata().lineRange().fileName();
-
-        if (rootProject.kind() == ProjectKind.SINGLE_FILE_PROJECT) {
-            return rootProject.sourceRoot();
-        }
-
-        for (Module module : rootProject.currentPackage().modules()) {
-            for (DocumentId documentId : module.documentIds()) {
-                Document document = module.document(documentId);
-                if (document.name().equals(variableFileName)) {
-                    return rootProject.sourceRoot().resolve(document.syntaxTree().filePath());
-                }
-            }
-            for (DocumentId documentId : module.testDocumentIds()) {
-                Document document = module.document(documentId);
-                if (document.name().equals(variableFileName)) {
-                    return rootProject.sourceRoot().resolve(document.syntaxTree().filePath());
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Checks if a configuration variable is new (i.e., does not yet exist in source code).
-     */
-    private boolean isNew(FlowNode configVariable) {
-        return configVariable.codedata() != null
-                && configVariable.codedata().isNew() != null
-                && configVariable.codedata().isNew();
     }
 
     /**
@@ -911,8 +858,9 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 .semanticModel(semanticModel)
                 .defaultModuleName(null);
 
+        DiagnosticHandler diagnosticHandler = null;
         if (semanticModel != null) {
-            DiagnosticHandler diagnosticHandler = new DiagnosticHandler(semanticModel);
+            diagnosticHandler = new DiagnosticHandler(semanticModel);
             diagnosticHandler.handle(nodeBuilder, variableNode.lineRange(), false);
             nodeBuilder.diagnosticHandler(diagnosticHandler);
         }
@@ -981,10 +929,12 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
         if (hasTests) {
             propsBuilder.testConfigValue(testConfigValueExpr);
         }
-        return propsBuilder
-                .documentation(markdownDocs.orElse(null), isRootProject)
-                .stepOut()
-                .build();
+        propsBuilder.documentation(markdownDocs.orElse(null), isRootProject);
+        // Diagnostics no property claimed (e.g. a redeclared name) belong to the configurable itself
+        if (diagnosticHandler != null) {
+            diagnosticHandler.resolveUnconsumed(nodeBuilder);
+        }
+        return nodeBuilder.build();
     }
 
     /**
@@ -1256,11 +1206,57 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 }
                 return numericValue;
             }
+            case STRING_LITERAL -> {
+                return toTomlStringLiteral(configValueExpr.toSourceCode().trim());
+            }
             default -> {
                 // TODO: Add support for other types if needed
                 return configValueExpr.toSourceCode();
             }
         }
+    }
+
+    /**
+     * Converts a Ballerina string literal into a TOML string. A single-line literal is already a valid TOML basic
+     * string and is kept as is. A literal holding a line break becomes a TOML multi-line basic string with real
+     * line breaks, because the Ballerina TOML parser (and so the runtime reading Config.toml) fails on a
+     * {@code \n} or {@code \r} escape inside a single-line basic string. Escaped line breaks are kept where a real
+     * one would change the value: right after the opening delimiter, where TOML drops a newline, and right after
+     * an escaped backslash, which the parser misreads as a line-ending backslash. Leading whitespace, which the
+     * parser strips from multi-line content, is kept by escaping its first character.
+     */
+    private static String toTomlStringLiteral(String literal) {
+        if (literal.length() < 2 || !literal.startsWith(DOUBLE_QUOTE) || !literal.endsWith(DOUBLE_QUOTE)) {
+            return literal;
+        }
+        String content = literal.substring(1, literal.length() - 1);
+        StringBuilder multiline = new StringBuilder();
+        boolean hasLineBreak = false;
+        boolean endsWithEscapedBackslash = false;
+        for (int i = 0; i < content.length(); i++) {
+            char current = content.charAt(i);
+            if (current != '\\' || i + 1 >= content.length()) {
+                multiline.append(current);
+                endsWithEscapedBackslash = false;
+                continue;
+            }
+            char escaped = content.charAt(++i);
+            hasLineBreak |= escaped == 'n' || escaped == 'r';
+            if (escaped == 'n' && multiline.length() > 0 && !endsWithEscapedBackslash) {
+                multiline.append('\n');
+            } else {
+                multiline.append(current).append(escaped);
+            }
+            endsWithEscapedBackslash = escaped == '\\';
+        }
+        if (!hasLineBreak) {
+            return literal;
+        }
+        // The parser strips leading whitespace from multi-line string content; escape it so it is kept.
+        if (!multiline.isEmpty() && Character.isWhitespace(multiline.charAt(0))) {
+            multiline.replace(0, 1, String.format("\\u%04X", (int) multiline.charAt(0)));
+        }
+        return TOML_MULTILINE_STRING_DELIMITER + multiline + TOML_MULTILINE_STRING_DELIMITER;
     }
 
     /**

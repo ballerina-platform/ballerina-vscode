@@ -19,6 +19,7 @@
 import { capabilityValueText, seedCapabilityValue, SeedableProperty, showActivityIdentityReadOnly } from "./capabilityFieldValues";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { TraceAnimationEvent } from "@wso2/ballerina-core";
+import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import styled from "@emotion/styled";
 import { goToAgent, startAgentChat } from "../AIChatAgent/utils";
@@ -72,6 +73,7 @@ import {
 } from "../../../utils/bi";
 import { findCurrentIntegrationCategory } from "../../../utils/function-category";
 import { pollActivityList } from "./activityRefresh";
+import { InPlaceRenameTracker } from "./formRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
 import { NodePosition, STNode } from "@wso2/syntax-tree";
 import { View, ProgressIndicator, ThemeColors } from "@wso2/ui-toolkit";
@@ -87,6 +89,8 @@ import {
     opensListFromPalette,
     countSectionLeafNodes,
 } from "./utils";
+import { getSaveArtifactData } from "./artifactData";
+import { isDurableAgentNode } from "./flowRefresh";
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
 import { ExpressionFormField, Category as PanelCategory, S } from "@wso2/ballerina-side-panel";
@@ -98,13 +102,16 @@ import AddAgentPopup from "../AIChatAgent/AddAgentPopup";
 import { DiagramSkeleton } from "../../../components/Skeletons";
 import { AI_COMPONENT_PROGRESS_MESSAGE, AI_COMPONENT_PROGRESS_MESSAGE_TIMEOUT, FORM_LOADING_MESSAGE, LOADING_MESSAGE } from "../../../constants";
 import { ConnectionListItem, MarketplaceItem } from "@wso2/wso2-platform-core";
-import { usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
+import { useCloudName, usePlatformExtContext } from "../../../providers/platform-ext-ctx-provider";
 import { hasCloudProject } from "../../../providers/cloud-project";
 import { requestMiniChatOpen } from "../../../components/AgentStatusOrb/shared";
 import { AgentEditorView, useAgentEditorController } from "../AIChatAgent/useAgentEditorController";
 import { CloudKnowledgeBasePage } from "../Connection/DevantConnections/CloudKnowledgeBasePage";
 import { prepareDevantKnowledgeBase } from "../Connection/DevantConnections/devant-kb-utils";
 import { errorMessageOf } from "../Connection/DevantConnections/utils";
+import { CloudKnowledgeBasePage as DevantLegacyKnowledgeBasePage } from "../Connection/DevantLegacyConnections/CloudKnowledgeBasePage";
+import { prepareDevantKnowledgeBase as prepareDevantLegacyKnowledgeBase } from "../Connection/DevantLegacyConnections/devant-kb-utils";
+import { hasDevantProject } from "../Connection/DevantLegacyConnections/utils";
 
 const Container = styled.div`
     width: 100%;
@@ -148,8 +155,8 @@ type NodePromptLaunchOptions = {
 };
 
 const SIDE_PANEL_DEFAULT_ERROR_MESSAGE = "Error while performing the action.";
-const CLOUD_KB_NODE_MISSING_ERROR =
-    "The WSO2 Cloud knowledge base connector could not be found. Open Add Knowledge Base again and retry.";
+const cloudKbNodeMissingError = (cloud: string) =>
+    `The ${cloud} knowledge base connector could not be found. Open Add Knowledge Base again and retry.`;
 
 // The form node kind behind each capability of the durable agent box. A capability type with
 // no entry here has no form, and is refused rather than routed to whichever branch happened
@@ -232,6 +239,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
     const hasRenameOperation = useRef<boolean>(false);
+    // Keeps an open form on its node across the refreshes that follow its own in-place renames (#3093).
+    const renameTrackerRef = useRef<InPlaceRenameTracker<FlowNode>>();
+    if (!renameTrackerRef.current) {
+        renameTrackerRef.current = new InPlaceRenameTracker<FlowNode>();
+    }
+    const handleInPlaceRenameChange = useCallback((renaming: boolean) => {
+        renameTrackerRef.current.setFormRenaming(renaming, selectedNodeRef.current);
+    }, []);
     const topNodeRef = useRef<FlowNode | Branch>();
     const targetRef = useRef<LineRange>();
     const suggestedText = useRef<string>();
@@ -363,10 +378,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     const { platformExtState, platformRpcClient, onLinkDevantProject, importConnection: importDevantConn } = usePlatformExtContext()
+    const cloud = useCloudName();
+    // Devant has its own connection screens.
+    const isDevant = platformExtState?.platform === DEVANT_PLATFORM;
+    const KnowledgeBasePage = isDevant ? DevantLegacyKnowledgeBasePage : CloudKnowledgeBasePage;
 
     const enrichedCategories = useMemo(() => {
-        return enrichCategoryWithDevant(platformExtState?.devantConns?.list, categories, importingConn)
-    }, [platformExtState, categories, importingConn])
+        return enrichCategoryWithDevant(platformExtState?.devantConns?.list, categories, importingConn, cloud)
+    }, [platformExtState, categories, importingConn, cloud])
 
     const handleClickImportDevantConn = (data: ConnectionListItem) => {
         rpcClient.getVisualizerRpcClient().openView({
@@ -469,6 +488,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             if (!isMountedRef.current) return;
             if (renames?.length > 0) {
                 hasRenameOperation.current = true;
+                renameTrackerRef.current.identifierUpdated();
             }
         });
 
@@ -717,7 +737,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         setShowProgressIndicator(true);
         pushToNavigationStack(sidePanelView, categories, selectedNodeRef.current, selectedClientName.current);
         try {
-            const flowNode = await prepareDevantKnowledgeBase({
+            const prepare = isDevant ? prepareDevantLegacyKnowledgeBase : prepareDevantKnowledgeBase;
+            const flowNode = await prepare({
                 rpcClient,
                 platformRpcClient,
                 platformExtState,
@@ -754,7 +775,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const handleCreateNewCloudKnowledgeBase = async () => {
         const kbCodedata = cloudKbNodeRef.current?.codedata;
         if (!kbCodedata) {
-            showConnectorError(CLOUD_KB_NODE_MISSING_ERROR);
+            showConnectorError(cloudKbNodeMissingError(cloud));
             return;
         }
         // As for an existing knowledge base: Close or Back while the template loads wins.
@@ -990,6 +1011,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                 const updatedSelectedNode = searchNodesByStartLine(model.flowModel.nodes, currentSelectedNode?.codedata.lineRange.startLine);
                                 if (updatedSelectedNode
                                         && updatedSelectedNode.codedata?.node === currentSelectedNode.codedata?.node) {
+                                    renameTrackerRef.current.replaceSelected(currentSelectedNode, updatedSelectedNode);
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
                                 }
@@ -1103,8 +1125,13 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         const matchingNode = findNodeByStartLine(model, openNode.codedata.lineRange.startLine);
         if (matchingNode && matchingNode.id !== openNode.id
                 && matchingNode.codedata?.node === openNode.codedata?.node) {
+            // A form that follows its own renames keeps the range it tracks (see InPlaceRenameTracker).
+            const formKeepsRange = renameTrackerRef.current.keepsFormRange(openNode);
+            renameTrackerRef.current.replaceSelected(openNode, matchingNode);
             selectedNodeRef.current = matchingNode;
-            changeTargetRange(matchingNode.codedata.lineRange);
+            if (!formKeepsRange) {
+                changeTargetRange(matchingNode.codedata.lineRange);
+            }
         }
     }, [model]);
 
@@ -1245,6 +1272,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         setSubPanel({ view: SubPanelView.UNDEFINED });
         setSelectedNodeId(undefined);
         selectedNodeRef.current = undefined;
+        renameTrackerRef.current.release();
         nodeTemplateRef.current = undefined;
         topNodeRef.current = undefined;
         targetRef.current = undefined;
@@ -1281,15 +1309,20 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         );
     };
 
-    const closeSidePanelAndFetchUpdatedFlowModel = () => {
+    /**
+     * @param awaitCapabilityRecompile set for a durable-agent capability write or an accepted AI suggestion. Those are
+     * raw text edits with no artifact event, so the first fetch can race the recompile (seconds on projects importing
+     * ai/mcp) and the canvas is refreshed a few more times on a backoff ladder. Every other save refreshes once: each
+     * refresh reloads the diagram, so a ladder on an ordinary save flickers it for no gain.
+     */
+    const closeSidePanelAndFetchUpdatedFlowModel = (awaitCapabilityRecompile = false) => {
         resetNodeSelectionStates();
         clearRefreshTimers();
         // Fetch the updated flow model
         debouncedGetFlowModel();
-        // Capability writes on the agent declaration are raw text edits with no artifact
-        // event: the fetch above can race the recompile (which runs to seconds on projects
-        // importing ai/mcp), so refresh a few more times on a backoff ladder.
-        scheduleFlowModelRefreshes(1500, 4000, 8000);
+        if (awaitCapabilityRecompile) {
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+        }
         if (hasDraft) {
             // completeDraft();
             setSuggestedModel(undefined);
@@ -1315,7 +1348,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 pendingCapabilityCloseRef.current = false;
                 setShowProgressSpinner(false);
                 setProgressMessage(LOADING_MESSAGE);
-                closeSidePanelAndFetchUpdatedFlowModel();
+                closeSidePanelAndFetchUpdatedFlowModel(true);
             }
         }, 10000);
     };
@@ -1868,6 +1901,44 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         pushToNavigationStack(sidePanelView, categories, selectedNodeRef.current, selectedClientName.current);
 
         const showFormLoader = AI_COMPONENT_PICKER_VIEWS.includes(sidePanelView);
+        // Opens the node's template form; a failed fetch shows the error instead of an empty or stuck form.
+        const openNodeTemplateForm = () => {
+            selectedClientName.current = category;
+            setShowProgressIndicator(true);
+            if (showFormLoader) {
+                setShowProgressSpinner(true);
+                setProgressTitle(node.metadata?.label || LOADING_MESSAGE);
+                setProgressMessage(FORM_LOADING_MESSAGE);
+            }
+            rpcClient.getBIDiagramRpcClient().getNodeTemplate({
+                position: targetRef.current.startLine,
+                filePath: model?.fileName || fileName,
+                id: node.codedata,
+            })
+                .then((response: any) => {
+                    if (response.errorMsg) {
+                        console.error(">>> getNodeTemplate failed", response.errorMsg, node.codedata);
+                        showConnectorError(response.errorMsg);
+                        return;
+                    }
+                    selectedNodeRef.current = response.flowNode;
+                    nodeTemplateRef.current = response.flowNode;
+                    showEditForm.current = false;
+                    setSidePanelView(SidePanelView.FORM);
+                    setShowSidePanel(true);
+                })
+                .catch((error) => {
+                    console.error(">>> getNodeTemplate failed", error, node.codedata);
+                    showConnectorError();
+                })
+                .finally(() => {
+                    setShowProgressIndicator(false);
+                    if (showFormLoader) {
+                        setShowProgressSpinner(false);
+                        setProgressMessage(LOADING_MESSAGE);
+                    }
+                });
+        };
 
         // The "WSO2 Cloud Knowledge Base" box routes to an intermediate page (list existing cloud KBs
         // + create new) instead of the generic form.
@@ -1983,9 +2054,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
             case "CHILD_WORKFLOW_RUN":
             case "CHILD_WORKFLOW_CALL":
-                // First click from the palette opens the same searchable workflow list as
-                // Run Workflow; the nodeKind override makes selected items resolve to the
-                // child-workflow node so the right template/codegen kicks in.
+                // First click from the palette opens a searchable workflow list; the nodeKind
+                // override makes selected items resolve to the child-workflow node so the right
+                // template/codegen kicks in.
                 if (opensListFromPalette(sidePanelView)) {
                     childWorkflowKindRef.current = node.codedata.node as "CHILD_WORKFLOW_RUN" | "CHILD_WORKFLOW_CALL";
                     setShowProgressIndicator(true);
@@ -2018,80 +2089,18 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 }
 
                 // Selecting a workflow from the list opens the node template form.
-                selectedClientName.current = category;
-                setShowProgressIndicator(true);
-                rpcClient
-                    .getBIDiagramRpcClient()
-                    .getNodeTemplate({
-                        position: targetRef.current.startLine,
-                        filePath: model?.fileName || fileName,
-                        id: node.codedata,
-                    })
-                    .then((response) => {
-                        selectedNodeRef.current = response.flowNode;
-                        nodeTemplateRef.current = response.flowNode;
-                        showEditForm.current = false;
-                        setSidePanelView(SidePanelView.FORM);
-                        setShowSidePanel(true);
-                    })
-                    .finally(() => {
-                        setShowProgressIndicator(false);
-                    });
+                openNodeTemplateForm();
                 break;
 
             case "WORKFLOW_RUN":
-                // First click from node list should open searchable workflow list.
+                // From the palette the form opens at once: it carries the project's workflows in its own
+                // dropdown, so a list in front of it only asked the same question twice. The list still
+                // serves the durable agents, whose picks land here too.
                 if (opensListFromPalette(sidePanelView)) {
                     childWorkflowKindRef.current = null;
-        durableAgentObjectVarRef.current = null;
-                    setShowProgressIndicator(true);
-                    const workflowSearchRequest: BISearchRequest = {
-                        position: { startLine: targetRef.current.startLine, endLine: targetRef.current.endLine },
-                        filePath: model?.fileName || fileName,
-                        queryMap: undefined,
-                        searchKind: "WORKFLOW_RUN",
-                    };
-                    const searchPromise = rpcClient.getBIDiagramRpcClient().search(workflowSearchRequest);
-                    searchPromise
-                        .then((response) => {
-                            const panelCategories = convertFunctionCategoriesToSidePanelCategories(
-                                response.categories as Category[],
-                                FUNCTION_TYPE.REGULAR
-                            );
-                            const currentPackageCategory = findCurrentIntegrationCategory(panelCategories);
-                            if (currentPackageCategory && !currentPackageCategory.items.length) {
-                                currentPackageCategory.description = "No workflows defined. Click below to create a new workflow.";
-                            }
-                            setCategories(panelCategories);
-                            setSidePanelView(SidePanelView.WORKFLOW_LIST);
-                            setShowSidePanel(true);
-                        })
-                        .finally(() => {
-                            setShowProgressIndicator(false);
-                        });
-                    break;
+                    durableAgentObjectVarRef.current = null;
                 }
-
-                // Selecting an item from workflow list should open the node template form.
-                selectedClientName.current = category;
-                setShowProgressIndicator(true);
-                rpcClient
-                    .getBIDiagramRpcClient()
-                    .getNodeTemplate({
-                        position: targetRef.current.startLine,
-                        filePath: model?.fileName || fileName,
-                        id: node.codedata,
-                    })
-                    .then((response) => {
-                        selectedNodeRef.current = response.flowNode;
-                        nodeTemplateRef.current = response.flowNode;
-                        showEditForm.current = false;
-                        setSidePanelView(SidePanelView.FORM);
-                        setShowSidePanel(true);
-                    })
-                    .finally(() => {
-                        setShowProgressIndicator(false);
-                    });
+                openNodeTemplateForm();
                 break;
 
             case "ACTIVITY_CALL":
@@ -2393,42 +2402,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 break;
 
             default:
-                // default node
-                selectedClientName.current = category;
-                setShowProgressIndicator(true);
-                if (showFormLoader) {
-                    setShowProgressSpinner(true);
-                    setProgressTitle(node.metadata?.label || LOADING_MESSAGE);
-                    setProgressMessage(FORM_LOADING_MESSAGE);
-                }
-                rpcClient.getBIDiagramRpcClient().getNodeTemplate({
-                    position: targetRef.current.startLine,
-                    filePath: model?.fileName || fileName,
-                    id: node.codedata,
-                })
-                    .then((response: any) => {
-                        if (response.errorMsg) {
-                            console.error(">>> getNodeTemplate failed", response.errorMsg, node.codedata);
-                            showConnectorError(response.errorMsg);
-                            return;
-                        }
-                        selectedNodeRef.current = response.flowNode;
-                        nodeTemplateRef.current = response.flowNode;
-                        showEditForm.current = false;
-                        setSidePanelView(SidePanelView.FORM);
-                        setShowSidePanel(true);
-                    })
-                    .catch((error) => {
-                        console.error(">>> getNodeTemplate failed", error, node.codedata);
-                        showConnectorError();
-                    })
-                    .finally(() => {
-                        setShowProgressIndicator(false);
-                        if (showFormLoader) {
-                            setShowProgressSpinner(false);
-                            setProgressMessage(LOADING_MESSAGE);
-                        }
-                    });
+                openNodeTemplateForm();
                 break;
         }
     };
@@ -2475,13 +2449,19 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
         // The form holds a stale copy of the node, so its lineRange may be outdated
         // after source-modifying operations like renames. Patch it from selectedNodeRef
-        // which is kept up-to-date by handleRenameComplete and getFlowModel.
+        // which is kept up-to-date by handleRenameComplete and getFlowModel. Not for a form that
+        // renamed its node in place: it kept its node, and saves at the range its rename log moved.
         if (hasRenameOperation.current) {
             const selectedLineRange = selectedNodeRef.current?.codedata?.lineRange;
-            if (selectedLineRange && updatedNode.codedata) {
+            if (selectedLineRange && updatedNode.codedata
+                    && !renameTrackerRef.current.keepsFormRange(selectedNodeRef.current)) {
                 updatedNode.codedata.lineRange = selectedLineRange;
             }
             hasRenameOperation.current = false;
+        }
+        // A submit that leaves the form open (a variable created from the helper pane) keeps following its renames.
+        if (options?.closeSidePanel !== false) {
+            renameTrackerRef.current.release();
         }
 
         // A durable-agent capability edit writes back to the entry's own range inside the
@@ -2692,7 +2672,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     }
                     if (options?.closeSidePanel) {
                         selectedNodeRef.current = undefined;
-                        closeSidePanelAndFetchUpdatedFlowModel();
+                        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(updatedNode));
                     }
                     shouldUpdateLineRangeRef.current = options?.isChangeFromHelperPane;
                     if (options?.isChangeFromHelperPane) {
@@ -2767,44 +2747,12 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
 
     function getArtifactData(editorConfig?: EditorConfig) {
-        const currentArtifactType = visualizerLocationRef.current?.artifactType;
-        if (
-            currentArtifactType === DIRECTORY_MAP.AGENT_DEFINITION ||
-            currentArtifactType === DIRECTORY_MAP.TYPE
-        ) {
-            return { artifactType: currentArtifactType };
-        }
-
-        // When editorConfig is absent, derive the artifact type from the EVENT_START node's metadata.
-        //   kind="Function" + label="main" → AUTOMATION
-        //   kind="Function" + other label  → FUNCTION
-        //   isServiceFunction              → SERVICE
-        if (!editorConfig) {
-            const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
-            const parentData = eventStartNode?.metadata?.data as ParentMetadata;
-            if (parentData) {
-                const { kind, label, isServiceFunction } = parentData;
-                if (!isServiceFunction && kind === "Function") {
-                    if (label?.toLowerCase() === "main") {
-                        return { artifactType: DIRECTORY_MAP.AUTOMATION };
-                    }
-                    return { artifactType: DIRECTORY_MAP.FUNCTION };
-                }
-                if (isServiceFunction) {
-                    return { artifactType: DIRECTORY_MAP.SERVICE };
-                }
-            }
-        } else {
-            if (editorConfig.artifactType) {
-                return { artifactType: editorConfig.artifactType };
-            }
-            if (
-                editorConfig.displayMode !== EditorDisplayMode.NONE &&
-                editorConfig.view === MACHINE_VIEW.DataMapper
-            ) {
-                return { artifactType: DIRECTORY_MAP.DATA_MAPPER };
-            }
-        }
+        const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
+        return getSaveArtifactData(
+            visualizerLocationRef.current?.artifactType,
+            editorConfig,
+            eventStartNode?.metadata?.data as ParentMetadata | undefined
+        );
     }
 
     const handleOnDeleteNode = async (node: FlowNode) => {
@@ -2821,7 +2769,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         await updateArtifactLocation(deleteNodeResponse);
 
         selectedNodeRef.current = undefined;
-        closeSidePanelAndFetchUpdatedFlowModel();
+        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(node));
         setShowProgressIndicator(false);
         debouncedGetFlowModel();
     };
@@ -3604,7 +3552,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     // ai suggestions callbacks
-    const onAcceptSuggestions = () => {
+    const onAcceptSuggestions = async () => {
         if (!suggestedModel) {
             return;
         }
@@ -3615,10 +3563,25 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
-        applyModifications(rpcClient, modifications);
+        const acceptedText = suggestedText.current;
+        const isSuperseded = capturePanelNav();
+        await applyModifications(rpcClient, modifications);
 
-        // clear diagram
-        closeSidePanelAndFetchUpdatedFlowModel();
+        // The write goes straight to the file with no artifact event to wait on, so the canvas keeps refreshing until
+        // the recompile lands.
+        if (isSuperseded()) {
+            // The user has moved on to another panel while the write was pending; refresh without closing it.
+            clearRefreshTimers();
+            debouncedGetFlowModel();
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+            // The accepted suggestion is written now; showing it again would let it be accepted twice. A newer
+            // suggestion for the panel the user moved to is left alone.
+            if (suggestedText.current === acceptedText) {
+                onDiscardSuggestions();
+            }
+            return;
+        }
+        closeSidePanelAndFetchUpdatedFlowModel(true);
         onDiscardSuggestions();
     };
 
@@ -4008,7 +3971,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath: model?.fileName, flowNode: node });
             // The entry removal is a raw text edit on the declaration — no artifact event
             // follows, so refresh the canvas explicitly.
-            closeSidePanelAndFetchUpdatedFlowModel();
+            closeSidePanelAndFetchUpdatedFlowModel(true);
         } finally {
             setShowProgressIndicator(false);
             durableAgentObjectVarRef.current = null;
@@ -4326,7 +4289,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 sidePanelView={sidePanelView}
                 subPanel={subPanel}
                 categories={enrichedCategories}
-                selectedNode={selectedNodeRef.current}
+                selectedNode={renameTrackerRef.current.panelNode(selectedNodeRef.current)}
+                onInPlaceRenameChange={handleInPlaceRenameChange}
                 nodeFormTemplate={nodeTemplateRef.current}
                 selectedClientName={selectedClientName.current}
                 showEditForm={showEditForm.current}
@@ -4397,19 +4361,19 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 agentEditor={agentEditor}
                 // Devant specific callbacks
                 onImportDevantConn={handleClickImportDevantConn}
-                onLinkDevantProject={(platformExtState?.isExtInstalled && !platformExtState?.selectedContext?.projectName) ? onLinkDevantProject : undefined}
+                onLinkDevantProject={(platformExtState?.isExtInstalled && !(isDevant ? hasDevantProject(platformExtState) : platformExtState?.selectedContext?.projectName)) ? onLinkDevantProject : undefined}
                 onRefreshDevantConnections={
-                    hasCloudProject(platformExtState) && !platformExtState?.devantConns?.loading
+                    (isDevant ? hasDevantProject(platformExtState) : hasCloudProject(platformExtState)) && !platformExtState?.devantConns?.loading
                         ? () => platformRpcClient?.refreshConnectionList()
                         : undefined
                 }
                 wso2CloudKbListSection={
-                    <CloudKnowledgeBasePage
+                    <KnowledgeBasePage
                         onCreateNew={handleCreateNewCloudKnowledgeBase}
                         onSelectExisting={(item) =>
                             cloudKbNodeRef.current
                                 ? handleCreateDevantKnowledgeBase(cloudKbNodeRef.current, item)
-                                : showConnectorError(CLOUD_KB_NODE_MISSING_ERROR)
+                                : showConnectorError(cloudKbNodeMissingError(cloud))
                         }
                     />
                 }

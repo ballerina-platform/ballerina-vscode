@@ -152,7 +152,7 @@ export const typeToSource = (type: string | Type): string => {
     }
 
     if (type.codedata.node === 'UNION') {
-        const typeString = type.members.reverse().map(m => isNodeOf(m.type, 'INTERSECTION')
+        const typeString = [...type.members].reverse().map(m => isNodeOf(m.type, 'INTERSECTION')
             ? toParenthesizedSource(m.type)
             : typeToSource(m.type)).join(' | ');
         // Convert union with () to optional type notation, handling different orderings
@@ -253,4 +253,19 @@ export const isGraphQLScalarType = (type: string | Type): boolean => {
     }
 
     return isScalarOrArrayOfScalar(cleanType);
+};
+
+/**
+ * The default name for a new field or function: `name<n>`, numbered after both the number of existing names and the
+ * highest `name<n>` a sibling already has (a leading `'` is ignored). Counting alone repeats a name once a field is
+ * deleted; numbering past the highest one never repeats a name and never goes back down (`name3` is followed by
+ * `name4`, not `name2`).
+ */
+export const nextAvailableName = (existingNames: (string | undefined)[]): string => {
+    // In Ballerina, 'name2 and name2 are the same identifier.
+    const highestSuffix = existingNames.reduce((highest, name) => {
+        const match = /^'?name(\d+)$/.exec(name ?? "");
+        return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    return `name${Math.max(existingNames.length, highestSuffix) + 1}`;
 };

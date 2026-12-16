@@ -19,10 +19,8 @@ import { expect, test } from '@playwright/test';
 import * as path from 'path';
 import * as os from 'os';
 import fs from 'fs';
-import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, domClick, initTest, logStep, newProjectPath, page, toggleNotifications } from '../utils/helpers';
-import { switchToIFrame } from '@wso2/playwright-vscode-tester';
-
-type WebView = NonNullable<Awaited<ReturnType<typeof switchToIFrame>>>;
+import { domClick, initTest, logStep, newProjectPath, page, runPaletteCommand, toggleNotifications } from '../utils/helpers';
+import { getWebView, openServiceDesigner, tryItAutoRun } from './try-it-auto-run';
 
 const BASE_URL = 'http://localhost:9090';
 const GREETING_JSON = '"message":"Hello, Ballerina!"';
@@ -33,29 +31,6 @@ const GREETING_JSON = '"message":"Hello, Ballerina!"';
 // project/service through the UI — it opens the existing project directly
 // and exercises Try It against the already-defined service.
 const PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'http_try_it_existing_project');
-
-async function getWebView(): Promise<WebView> {
-    const webview = await switchToIFrame(BI_INTEGRATOR_LABEL, page.page);
-    if (!webview) {
-        throw new Error(BI_WEBVIEW_NOT_FOUND_ERROR);
-    }
-    return webview;
-}
-
-async function clickNotificationButton(name: string, timeoutMs: number) {
-    const deadline = Date.now() + timeoutMs;
-    const btn = page.page.locator('.notifications-toasts').getByRole('button', { name, exact: true }).first();
-    while (Date.now() < deadline) {
-        if (await btn.isVisible({ timeout: 400 }).catch(() => false)) {
-            await btn.scrollIntoViewIfNeeded().catch(() => {});
-            if (await btn.click({ timeout: 4000 }).then(() => true, () => false)) {
-                return;
-            }
-        }
-        await page.page.waitForTimeout(400);
-    }
-    throw new Error(`Notification action "${name}" not found within ${timeoutMs}ms`);
-}
 
 // hurl.toContain(`GET ${url}/greeting`) also matches `GET .../greeting/name`,
 // so a request line is checked for an exact match instead.
@@ -81,63 +56,17 @@ async function waitForEndpoint(url: string, timeoutMs: number, init?: RequestIni
 }
 
 /**
- * The Overview's architecture diagram discovers the pre-existing service from
- * source and renders a "http:Service" node; clicking it opens the Service
- * Designer, which already shows the Try It button (no artifact creation).
+ * Runs every cell of the open notebook. In a narrow notebook editor, such as the split one in the 1024x720
+ * Windows runner window, VS Code moves "Run All" from the toolbar into its "..." menu; then run the same
+ * command from the palette.
  */
-async function openServiceDesignerForExistingService(webview: WebView) {
-    logStep('Open Service Designer for the pre-existing HTTP service');
-    const serviceNode = webview.getByText('http:Service', { exact: false }).first();
-    await serviceNode.waitFor({ timeout: 30000 });
-    await serviceNode.click({ force: true });
-    await webview.getByText('Try It', { exact: true }).first().waitFor({ timeout: 30000 });
-}
-
-/**
- * Drive Try It entirely from the Service Designer toolbar button. Since the
- * service was never run in this session, the button flow auto-starts it:
- *   Try It -> Hurl-vs-AI pick (first use only) -> "Run Integration"
- *          -> "Test with Try It Client?" -> notebook opens.
- */
-async function tryItAutoStartAndWaitForHurl(webview: WebView): Promise<string> {
-    logStep('Click the Service Designer Try It button');
-    await webview.getByRole('button', { name: /Try It/ }).first().click({ force: true });
-    await page.page.waitForTimeout(1500);
-
-    const hurlOption = page.page.getByRole('option', { name: /Try It.*Hurl Client/ }).first();
-    if (await hurlOption.isVisible({ timeout: 8000 }).catch(() => false)) {
-        logStep('Select the Hurl client from the Try It quick pick');
-        await hurlOption.click({ force: true });
+async function runAllNotebookCells(): Promise<void> {
+    const runAll = page.page.getByRole('button', { name: /Run All/i }).first();
+    if (await runAll.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+        await runAll.click({ force: true });
+        return;
     }
-
-    logStep('Let Try It auto-start the integration via "Run Integration"');
-    await clickNotificationButton('Run Integration', 30000);
-
-    logStep('Confirm "Test with Try It Client?" / wait for the notebook');
-    const hurlPath = path.join(newProjectPath, 'target', 'TryIt.hurl');
-    const deadline = Date.now() + 180000;
-    let openedCenterAt = 0;
-    while (Date.now() < deadline && !fs.existsSync(hurlPath)) {
-        for (const container of ['.notifications-toasts', '.notifications-center']) {
-            const testBtn = page.page.locator(container).getByRole('button', { name: 'Test', exact: true }).first();
-            if (await testBtn.isVisible({ timeout: 300 }).catch(() => false)) {
-                await testBtn.click({ timeout: 3000 }).catch(() => {});
-                break;
-            }
-        }
-        if (await hurlOption.isVisible({ timeout: 300 }).catch(() => false)) {
-            await hurlOption.click({ force: true }).catch(() => {});
-        }
-        if (Date.now() - openedCenterAt > 8000) {
-            await page.executePaletteCommand('Notifications: Show Notifications').catch(() => {});
-            openedCenterAt = Date.now();
-        }
-        await page.page.waitForTimeout(1000);
-    }
-    if (!fs.existsSync(hurlPath)) {
-        throw new Error('TryIt.hurl was not generated after Run Integration / Test');
-    }
-    return fs.readFileSync(hurlPath, 'utf8');
+    await runPaletteCommand(page.page, 'Notebook: Run All');
 }
 
 export default function createTests() {
@@ -151,9 +80,11 @@ export default function createTests() {
             // toasts the Try It auto-start flow relies on. Surface them first.
             await toggleNotifications(false);
 
-            await openServiceDesignerForExistingService(webview);
+            // The Overview's architecture diagram shows the pre-existing service; its Service Designer
+            // already has the Try It button, so nothing is authored first.
+            await openServiceDesigner(webview);
 
-            const hurl = await tryItAutoStartAndWaitForHurl(webview);
+            const { hurl } = await tryItAutoRun(webview, path.join(newProjectPath, 'target', 'TryIt.hurl'), `${BASE_URL}/greeting`);
             logStep('Verify the generated TryIt.hurl request cell');
             expect(hasExactHurlLine(hurl, `GET ${BASE_URL}/greeting`)).toBe(true);
 
@@ -225,7 +156,7 @@ export default function createTests() {
             expect(hurl).toContain('Content-Type: application/json');
 
             logStep('Run all notebook cells');
-            await page.page.getByRole('button', { name: /Run All/i }).first().click({ force: true });
+            await runAllNotebookCells();
             // The notebook is virtualized (only 1-2 cells ever mount, per the
             // comment above), so per-cell success states can't be counted to
             // confirm all 4 cells finished. Wait for a visible success state
@@ -311,6 +242,11 @@ export default function createTests() {
                 const testBtn = page.page.locator('.notifications-toasts, .notifications-center').getByRole('button', { name: 'Test', exact: true }).first();
                 if (await testBtn.isVisible({ timeout: 300 }).catch(() => false)) {
                     await testBtn.click({ timeout: 3000 }).catch(() => {});
+                }
+                // isVisible does not wait, so the Hurl pick checked once above is missed when it opens
+                // late; without it the scoped notebook is never written. Check again on each round.
+                if (await hurlOption.isVisible().catch(() => false)) {
+                    await hurlOption.click({ force: true }).catch(() => {});
                 }
                 await page.page.waitForTimeout(500);
             }

@@ -250,21 +250,64 @@ function getLSOFCommand(platform: string, pid: string): string {
     }
 }
 
-export async function waitForBallerinaService(projectDir: string): Promise<void> {
-    const maxAttempts = 100; // Try for 10 seconds
-    const timeout = 100; // 100ms
-
-    let attempt = 0;
-    while (attempt < maxAttempts) {
-        const runningProcesses = await findRunningBallerinaProcesses(projectDir);
-        if (runningProcesses.length > 0) {
-            return;
-        }
-
-        await new Promise(resolve => setTimeout(resolve, timeout));
-        attempt++;
+// Only macOS lets the agent's IPv6 wildcard socket share a port with another process bound to 127.0.0.1; Linux fails the bind.
+export async function getPortConflictMessage(projectPath: string, port: number): Promise<string | undefined> {
+    if (platform !== 'darwin') {
+        return undefined;
     }
-    throw new Error('Timed out waiting for Ballerina service(s) to start');
+    try {
+        const ownPids = (await findRunningBallerinaProcesses(projectPath)).map(p => p.pid);
+        const otherPids = new Set(execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -t`, { encoding: 'utf-8' })
+            .split(/\r?\n/)
+            .map(pid => pid.trim())
+            .filter(pid => pid && !ownPids.includes(pid)));
+        if (otherPids.size > 0) {
+            return `Port ${port} is also in use by another process (PID ${[...otherPids].join(', ')}). Stop that process or change the agent's port.`;
+        }
+    } catch (error) {
+        debug(`Skipped the port conflict check for port ${port}: ${error}`);
+    }
+    return undefined;
+}
+
+const SERVICE_START_TIMEOUT_MS = 120_000;
+// Each poll spawns `ps`, and a blocking `lsof` per matched process: poll often for the first ten
+// seconds, when most services come up, and less often after that.
+const SERVICE_FAST_POLL_MS = 100;
+const SERVICE_FAST_POLL_PERIOD_MS = 10_000;
+const SERVICE_SLOW_POLL_MS = 500;
+
+/**
+ * Waits until a Ballerina process for `projectDir` listens on a port. Building and starting an
+ * integration often takes longer than ten seconds, so the wait lasts as long as `session`, the run
+ * that starts the service: it gives up when that session ends, or after two minutes.
+ */
+export async function waitForBallerinaService(projectDir: string, session?: vscode.DebugSession): Promise<void> {
+    let sessionEnded = false;
+    const sessionListener = session && vscode.debug.onDidTerminateDebugSession(ended => {
+        if (ended.id === session.id) {
+            sessionEnded = true;
+        }
+    });
+
+    try {
+        const startedAt = Date.now();
+        const deadline = startedAt + SERVICE_START_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+            const runningProcesses = await findRunningBallerinaProcesses(projectDir);
+            if (runningProcesses.length > 0) {
+                return;
+            }
+            if (sessionEnded) {
+                throw new Error('The run ended before the Ballerina service(s) started');
+            }
+            const interval = Date.now() - startedAt < SERVICE_FAST_POLL_PERIOD_MS ? SERVICE_FAST_POLL_MS : SERVICE_SLOW_POLL_MS;
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+        throw new Error('Timed out waiting for Ballerina service(s) to start');
+    } finally {
+        sessionListener?.dispose();
+    }
 }
 
 /**

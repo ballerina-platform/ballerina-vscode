@@ -77,7 +77,8 @@ export class TypeEditorUtils {
             throw error;
         }
         if (title) {
-            await iframe.getByText(title).click();
+            // Exact, so that a tooltip mentioning the title, e.g. "…its own fields.", is not matched too.
+            await iframe.getByText(title, { exact: true }).click();
         }
     }
 
@@ -211,6 +212,11 @@ export class TypeEditorUtils {
                 `original error: ${(error as Error).message}`
             );
         }
+        // The new type's node can appear before its save finishes, and the save closes the type
+        // panel when it does, including a panel this click had just opened. Wait for the saved form to close.
+        // By test id: while the save runs the button reads "Saving...", which a name match would miss.
+        await this.webView.getByTestId('type-create-save').first()
+            .waitFor({ state: 'hidden', timeout: 60000 });
         // `force` — the floating Copilot orb/invite box has been observed to
         // overlap and intercept pointer events on this button.
         await addTypeButton.click({ force: true });
@@ -518,6 +524,8 @@ export class TypeEditorUtils {
 
         const saveButton = await this.waitForButton('Save');
         await saveButton.click();
+        // Wait for the saved variable's card, as a user would, before opening another form.
+        await this.webView.getByTestId(`delete-variable-button-${name}`).waitFor({ state: 'visible', timeout: 30000 });
     }
 
     /**
@@ -684,6 +692,44 @@ export class TypeEditorUtils {
             await this.page.waitForTimeout(1000);
         }
         throw new Error('add-field-button never added a field row');
+    }
+
+    /**
+     * The field rows of the top-level record, top to bottom.
+     *
+     * An inline record field renders its own record editor, with the same test
+     * ids, right after its row, so a page-wide match would also pick up the
+     * inline record's rows (and its `delete-field-<n>` would come first). The
+     * outermost `.record-editor` is the first in document order, and its own
+     * rows are its direct children.
+     */
+    private topLevelFieldRows(): Locator {
+        return this.webView.locator('.record-editor').first()
+            .locator(':scope > [data-testid="record-field-row"]');
+    }
+
+    /**
+     * Delete the top-level record field row at `index` and wait for the row to go.
+     */
+    async deleteRecordField(index: number): Promise<void> {
+        const rows = this.topLevelFieldRows();
+        const before = await rows.count();
+        const deleteButton = rows.nth(index).locator(`[data-testid="delete-field-${index}"]`);
+        await this.waitForElement(deleteButton);
+        await deleteButton.scrollIntoViewIfNeeded().catch(() => { });
+        await deleteButton.click({ force: true });
+        await expect(rows).toHaveCount(before - 1, { timeout: 10000 });
+    }
+
+    /**
+     * The names shown in the top-level record field rows, top to bottom.
+     */
+    async recordFieldNames(): Promise<string[]> {
+        // `vscode-text-field` keeps the real <input> in its shadow root, which
+        // Playwright's CSS engine pierces.
+        return this.topLevelFieldRows().locator('[data-testid="identifier-field"] input').evaluateAll(
+            (inputs) => inputs.map((input) => (input as HTMLInputElement).value)
+        );
     }
 
     /**

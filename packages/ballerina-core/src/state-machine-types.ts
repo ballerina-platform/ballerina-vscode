@@ -190,6 +190,11 @@ export interface VisualizerLocation {
     serviceType?: string;
     type?: Type;
     addType?: boolean;
+    /**
+     * Identifies one request to open the type creator. A new value is sent with each request, so that a repeated
+     * request reopens the creator on a Types view that is already showing, where `addType` stays `true`.
+     */
+    addTypeRequestId?: number;
     isGraphql?: boolean;
     rootDiagramId?: string;
     metadata?: VisualizerMetadata;
@@ -1176,7 +1181,10 @@ export enum LoginMethod {
 export interface BIIntelSecrets {
     accessToken: string;
     expiresAt?: number;  // Unix timestamp in milliseconds
-    region?: string;
+    /** The WSO2 Cloud environment (prod, prod-eu, stage, dev) whose Copilot backend issued the token, when it came from the WSO2 Cloud token exchange. */
+    cloudEnv?: string;
+    /** The platform WSO2 Integrator worked against when the token was exchanged, when it was not WSO2 Cloud. */
+    cloudPlatform?: string;
 }
 
 export interface AnthropicKeySecrets {

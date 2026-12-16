@@ -25,7 +25,7 @@
  * carry no caller identity, so the key is read through `vscode.authentication`,
  * where VS Code checks this extension's access, and handed to `gate.connect`.
  * The key is not the WSO2 Cloud token, which never leaves WSO2 Integrator. It
- * is replaced on sign-in, sign-out, an organization switch and a window start,
+ * is replaced on sign-in, sign-out, an organization or production region switch and a window start,
  * and VS Code reports each as a change of the provider's sessions; an API
  * connected with an old key refuses every call (`api_key_invalid`).
  */
@@ -33,30 +33,92 @@
 import * as vscode from "vscode";
 import {
     type CloudEnvName,
+    ENVIRONMENTS,
     type IWso2PlatformExtensionAPI,
     type IWso2PlatformExtensionGate,
     PLATFORM_EXTENSION_API_VERSION,
+    isCloudEnvName,
     isCloudError,
 } from "@wso2/wso2-cloud-client";
-import type { CloudAccess } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
-import { WSO2_CLOUD_AUTH_PROVIDER_ID, readCloudEnvName, scopeForEnv } from "@wso2/wso2-cloud-client/vscode";
+import { type CloudAccess, cloudName } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
+import { WSO2_CLOUD_AUTH_PROVIDER_ID, readCloudEnvName, scopeForEnv, scopeForPlatform } from "@wso2/wso2-cloud-client/vscode";
 
 /** `publisher.name` of the WSO2 Integrator extension, which hosts the cloud features. */
 export const WI_EXTENSION_ID = "wso2.wso2-integrator";
 
 export { WSO2_CLOUD_AUTH_PROVIDER_ID };
 
-let cloudEnvName: CloudEnvName | undefined;
+let configuredEnvName: CloudEnvName | undefined;
+/** WSO2 Integrator's gate, once it has been reached. */
+let knownGate: IWso2PlatformExtensionGate | undefined;
 
-/** The WSO2 Cloud deployment in use, read once: WSO2 Integrator applies a change only after a reload, and so does this. */
-export function getCloudEnvName(): CloudEnvName {
-    cloudEnvName ??= readCloudEnvName();
-    return cloudEnvName;
+/**
+ * The WSO2 Cloud environment in use: the one WSO2 Integrator works in, which
+ * moves between production's regions (prod, prod-eu) while the editor runs,
+ * or the configured one until WSO2 Integrator is reached. Read on every use.
+ */
+export function getCloudEnvName(gate: IWso2PlatformExtensionGate | undefined = knownGate): CloudEnvName {
+    // Not only once WSO2 Integrator is active: it sets the environment, the region it remembers included, before it
+    // restores the session, and a Copilot token checked meanwhile is compared with that environment.
+    let inUse: string | undefined;
+    try {
+        inUse = gate?.getPlatformConfig().name;
+    } catch {
+        inUse = undefined;
+    }
+    if (isCloudEnvName(inUse)) {
+        return inUse;
+    }
+    configuredEnvName ??= readCloudEnvName();
+    return configuredEnvName;
 }
 
-/** The scope a session is requested with: sessions are per environment. */
-export function cloudSessionScopes(env: CloudEnvName = getCloudEnvName()): string[] {
-    return [scopeForEnv(env)];
+/**
+ * The WSO2 Integrator Copilot backend of a WSO2 Cloud environment, the one in use by default, or undefined where it has
+ * none. For the environment WSO2 Integrator works in, the one WSO2 Integrator uses, its overrides included (dev's
+ * comes from WSO2_CLOUD_COPILOT_URL, like dev's other hosts): WSO2 Integrator exchanges the WSO2 Cloud token only
+ * there, so this extension names the same. For another environment, such as the production region a Copilot token
+ * was exchanged for before a switch, the one built into the package.
+ */
+export function getCopilotUrl(cloudEnv: string = getCloudEnvName(), gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
+    const inUse = platformConfigOf(gate);
+    // A WSO2 Integrator from before the Copilot backend was an environment's host names none: the package's is used.
+    if (inUse?.name === cloudEnv && typeof inUse.copilotUrl === "string") {
+        return inUse.copilotUrl || undefined;
+    }
+    return (isCloudEnvName(cloudEnv) ? ENVIRONMENTS[cloudEnv].copilotUrl : "") || undefined;
+}
+
+/** Every Copilot backend a request may have been built on: the package's and the one WSO2 Integrator uses. */
+export function knownCopilotUrls(gate: IWso2PlatformExtensionGate | undefined = knownGate): string[] {
+    const urls = Object.values(ENVIRONMENTS).map((environment) => environment.copilotUrl);
+    const inUse = platformConfigOf(gate)?.copilotUrl;
+    return [...new Set([...urls, ...(typeof inUse === "string" ? [inUse] : [])])].filter((url) => !!url);
+}
+
+/** WSO2 Integrator's platform config, or undefined when it has not been reached or cannot say. */
+function platformConfigOf(gate: IWso2PlatformExtensionGate | undefined): { name?: string; copilotUrl?: unknown; platform?: unknown } | undefined {
+    try {
+        return gate?.getPlatformConfig();
+    } catch {
+        return undefined;
+    }
+}
+
+/** The platform WSO2 Integrator works against when it is not Choreo Cloud, such as `devant`; undefined for Choreo Cloud. */
+export function getCloudPlatform(gate: IWso2PlatformExtensionGate | undefined = knownGate): string | undefined {
+    const platform = platformConfigOf(gate)?.platform;
+    return typeof platform === "string" && platform ? platform : undefined;
+}
+
+/** The cloud's name as the person knows it on the platform in use. */
+export function currentCloudName(gate: IWso2PlatformExtensionGate | undefined = knownGate): string {
+    return cloudName(getCloudPlatform(gate));
+}
+
+/** The scopes a session is requested with: sessions are per environment, and per platform when it is not Choreo Cloud. */
+export function cloudSessionScopes(env: CloudEnvName = getCloudEnvName(), platform: string | undefined = getCloudPlatform()): string[] {
+    return platform ? [scopeForEnv(env), scopeForPlatform(platform)] : [scopeForEnv(env)];
 }
 
 /** What WSO2 Integrator exports, and whether this extension can speak to it. */
@@ -79,10 +141,12 @@ export async function inspectPlatformAPI(): Promise<PlatformAPIVerdict> {
     }
     const gate = platformExt.exports?.cloudAPIs as unknown;
     const version = (gate as { apiVersion?: unknown } | undefined)?.apiVersion;
+    const compatible = isCompatiblePlatformGate(gate) ? gate : undefined;
+    knownGate = compatible ?? knownGate;
     return {
         installed: true,
         version: typeof version === "number" ? version : undefined,
-        gate: isCompatiblePlatformGate(gate) ? gate : undefined,
+        gate: compatible,
     };
 }
 
@@ -132,11 +196,11 @@ let accessDeclined = false;
 
 async function readApiKey(gate: IWso2PlatformExtensionGate, options: CloudSessionOptions): Promise<string | undefined> {
     try {
-        const scopes = cloudSessionScopes();
+        const scopes = cloudSessionScopes(getCloudEnvName(gate), getCloudPlatform(gate));
         const granted = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, scopes, {
             silent: options.askAccess || options.silent ? true : undefined,
         });
-        if (granted || !options.askAccess || !gate.isLoggedIn()) {
+        if (granted || !options.askAccess || !(await isCloudSignedIn(gate))) {
             if (granted) {
                 accessDeclined = false;
             }
@@ -200,7 +264,7 @@ export async function requestCloudAccess(): Promise<boolean> {
         return false;
     }
     try {
-        const session = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, cloudSessionScopes(), { createIfNone: true });
+        const session = await vscode.authentication.getSession(WSO2_CLOUD_AUTH_PROVIDER_ID, cloudSessionScopes(getCloudEnvName(gate), getCloudPlatform(gate)), { createIfNone: true });
         accessDeclined = false;
         return !!session;
     } catch (error) {
@@ -215,16 +279,17 @@ export async function requestCloudAccess(): Promise<boolean> {
 
 /** What to tell the person when something needs WSO2 Cloud and this extension cannot use it. */
 export function describeCloudAccess(access: CloudAccess | undefined): string {
+    const cloud = currentCloudName();
     switch (access) {
         case "no-access":
-            return "You are signed in to WSO2 Cloud in WSO2 Integrator, but Ballerina is not allowed to use that sign-in yet.";
+            return `You are signed in to ${cloud} in WSO2 Integrator, but Ballerina is not allowed to use that sign-in yet.`;
         case "declined":
-            return "Ballerina was not allowed to use your WSO2 Cloud sign-in. Try again and choose Allow when VS Code asks.";
+            return `Ballerina was not allowed to use your ${cloud} sign-in. Try again and choose Allow when VS Code asks.`;
         case "signed-out":
-            return "Not signed in to WSO2 Cloud. Sign in to continue.";
+            return `Not signed in to ${cloud}. Sign in to continue.`;
         case "connected":
             // Access was there when this was read: the call failed for another reason.
-            return "Could not reach WSO2 Cloud through WSO2 Integrator. Try again.";
+            return `Could not reach ${cloud} through WSO2 Integrator. Try again.`;
         default:
             return "WSO2 Integrator's cloud features are not available. Install or update the WSO2 Integrator extension.";
     }
@@ -237,6 +302,51 @@ export function onDidChangeCloudSessions(listener: () => void): vscode.Disposabl
             listener();
         }
     });
+}
+
+/**
+ * Whether someone is signed in. The `wso2-cloud` provider's accounts say, whether or not this extension may use the
+ * session. WSO2 Integrator's own state can trail them: it restores a session a moment after it starts and follows a
+ * reported change a moment later. It is what answers where the editor cannot list the accounts.
+ */
+export async function isCloudSignedIn(gate: IWso2PlatformExtensionGate | undefined = knownGate): Promise<boolean> {
+    try {
+        return (await vscode.authentication.getAccounts(WSO2_CLOUD_AUTH_PROVIDER_ID)).length > 0;
+    } catch {
+        return !!gate?.isLoggedIn();
+    }
+}
+
+/**
+ * Calls `listener` when someone signs in or out, as the `wso2-cloud` sessions change. Where things stand is read
+ * once at the start, which is not a change to report, and at every change; only the latest read is answered. A
+ * change that comes before the first read has answered is reported as read: what it changed from is not known.
+ */
+export function onDidChangeCloudSignIn(gate: IWso2PlatformExtensionGate, listener: (signedIn: boolean) => void): vscode.Disposable {
+    let signedIn: boolean | undefined;
+    let latest = 0;
+    const read = (report: boolean) => {
+        const change = ++latest;
+        void isCloudSignedIn(gate).then((now) => {
+            if (change !== latest) {
+                return;
+            }
+            const changed = now !== signedIn;
+            signedIn = now;
+            if (report && changed) {
+                listener(now);
+            }
+        });
+    };
+    read(false);
+    const watch = onDidChangeCloudSessions(() => read(true));
+    return {
+        dispose: () => {
+            // A read still under way answers nothing.
+            latest++;
+            watch.dispose();
+        },
+    };
 }
 
 let connected: { key: string; api: IWso2PlatformExtensionAPI } | undefined;
