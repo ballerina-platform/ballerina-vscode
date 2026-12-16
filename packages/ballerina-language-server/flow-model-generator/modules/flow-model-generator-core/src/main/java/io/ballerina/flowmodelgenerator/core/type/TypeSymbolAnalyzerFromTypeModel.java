@@ -43,6 +43,7 @@ import org.ballerinalang.diagramutil.connector.models.connector.types.TableType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.UnionType;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -68,6 +69,12 @@ public class TypeSymbolAnalyzerFromTypeModel {
      * @param complete whether no required field is missing at any depth
      */
     public record Match(Type type, boolean complete) {
+    }
+
+    // Nodes this walk copied and may write into.
+    private final Set<Type> owned = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private TypeSymbolAnalyzerFromTypeModel() {
     }
 
     // How a value fits a type, worst first: not at all, with required fields missing somewhere, or fully.
@@ -102,24 +109,28 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
         // Collapse `readonly & T` before the walk below: it descends into records, unions and arrays only, so an
         // intersection-typed field would keep neither the values nor the selection parsed out of the expression.
-        // Then detach: the cache shares nodes, so a value written into one occurrence would leak into the others.
-        Type type = detach(IntersectionNormalizer.normalize(Type.fromSemanticSymbol(typeSymbol, semanticModel)));
-
+        Type normalized = IntersectionNormalizer.normalize(Type.fromSemanticSymbol(typeSymbol, semanticModel));
+        if (normalized == null) {
+            return new Match(null, false);
+        }
+        TypeSymbolAnalyzerFromTypeModel walk = new TypeSymbolAnalyzerFromTypeModel();
+        Type type = walk.own(normalized);
         Fit fit = Fit.NONE;
         if (type instanceof RecordType recordType) {
-            fit = updateTypeConfig(recordType, mapping, allowMissingRequired);
+            fit = walk.updateTypeConfig(recordType, mapping, allowMissingRequired);
         } else if (type instanceof UnionType unionType) {
-            fit = updateUnionTypeConfig(unionType, mapping, false);
+            fit = walk.updateUnionTypeConfig(unionType, mapping, false);
         } else if (type instanceof IntersectionType intersectionType) {
-            fit = updateIntersectionTypeConfig(intersectionType, mapping, allowMissingRequired);
+            fit = walk.updateIntersectionTypeConfig(intersectionType, mapping, allowMissingRequired);
         }
-        return new Match(type, type != null && type.selected && fit == Fit.COMPLETE);
+        return new Match(type, type.selected && fit == Fit.COMPLETE);
     }
 
-    private static Fit updateIntersectionTypeConfig(IntersectionType intersectionType,
-                                                    MappingConstructorExpressionNode mappingConstructor,
-                                                    boolean allowMissingRequired) {
-        for (Type type : intersectionType.members) {
+    private Fit updateIntersectionTypeConfig(IntersectionType intersectionType,
+                                             MappingConstructorExpressionNode mappingConstructor,
+                                             boolean allowMissingRequired) {
+        for (int i = 0; i < intersectionType.members.size(); i++) {
+            Type type = ownAt(intersectionType.members, i);
             Fit fit = updateIntersectionMemberConfig(type, mappingConstructor, allowMissingRequired);
             if (type.selected) {
                 intersectionType.selected = true;
@@ -129,8 +140,8 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return Fit.NONE;
     }
 
-    private static Fit updateIntersectionMemberConfig(Type type, MappingConstructorExpressionNode mappingConstructor,
-                                                      boolean allowMissingRequired) {
+    private Fit updateIntersectionMemberConfig(Type type, MappingConstructorExpressionNode mappingConstructor,
+                                               boolean allowMissingRequired) {
         if (type instanceof RecordType recordType) {
             return updateTypeConfig(recordType, mappingConstructor, allowMissingRequired);
         }
@@ -142,39 +153,56 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
     // Selects the one record member that strictly matches. With lenient, a value that fits only one member, missing
     // fields aside, selects it too. Returns NONE only when no member can take a mapping with these fields.
-    private static Fit updateUnionTypeConfig(UnionType unionType, MappingConstructorExpressionNode mappingConstructor,
-                                             boolean lenient) {
+    private Fit updateUnionTypeConfig(UnionType unionType, MappingConstructorExpressionNode mappingConstructor,
+                                      boolean lenient) {
         Map<Type, Fit> fits = new IdentityHashMap<>();
         List<RecordType> fitting = new ArrayList<>();
-        List<RecordType> selected = new ArrayList<>();
+        List<RecordType> strict = new ArrayList<>();
         boolean otherMappingMember = false;
-        for (Type type : unionType.members) {
-            if (type instanceof RecordType recordType) {
-                Fit fit = updateTypeConfig(recordType, mappingConstructor, false);
-                fits.put(recordType, fit);
+        for (int i = 0; i < unionType.members.size(); i++) {
+            Type type = unionType.members.get(i);
+            if (type instanceof RecordType) {
+                // One pass fills the member; whether it matches strictly is read off its keys, not a second walk.
+                RecordType recordType = (RecordType) ownAt(unionType.members, i);
+                Fit fit = updateTypeConfig(recordType, mappingConstructor, true);
                 if (fit != Fit.NONE) {
+                    fits.put(recordType, fit);
                     fitting.add(recordType);
-                }
-                if (recordType.selected) {
-                    selected.add(recordType);
+                    if (!missesRequiredField(recordType, mappingConstructor)) {
+                        strict.add(recordType);
+                    }
                 }
             } else if (acceptsMapping(type)) {
                 otherMappingMember = true;
             }
         }
-        if (selected.size() == 1) {
-            unionType.selected = true;
-            return fits.get(selected.get(0));
+        RecordType chosen = null;
+        if (strict.size() == 1) {
+            chosen = strict.get(0);
+        } else if (lenient && strict.isEmpty() && fitting.size() == 1 && !otherMappingMember) {
+            chosen = fitting.get(0);
         }
-        for (Type type : selected) {
-            reset(type);
+        for (RecordType recordType : fitting) {
+            if (recordType != chosen) {
+                reset(recordType);
+            }
         }
-        if (lenient && selected.isEmpty() && fitting.size() == 1 && !otherMappingMember) {
-            updateTypeConfig(fitting.get(0), mappingConstructor, true);
+        if (chosen != null) {
             unionType.selected = true;
-            return Fit.INCOMPLETE;
+            return fits.get(chosen);
         }
         return fitting.isEmpty() && !otherMappingMember ? Fit.NONE : Fit.INCOMPLETE;
+    }
+
+    private static boolean missesRequiredField(RecordType recordType, MappingConstructorExpressionNode mapping) {
+        Set<String> keys = new HashSet<>();
+        for (MappingFieldNode fieldNode : mapping.fields()) {
+            if (fieldNode instanceof SpecificFieldNode specificFieldNode) {
+                keys.add(plainName(specificFieldNode.fieldName().toSourceCode().trim()));
+            }
+        }
+        return recordType.fields.stream()
+                .anyMatch(f -> !f.optional && !f.defaultable && !keys.contains(plainName(f.name)));
     }
 
     // Nil, scalars, lists and the like cannot be a mapping. Anything else, such as a map, json or the placeholder
@@ -190,17 +218,18 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
     // Returns NONE when the value has a field the record does not, or a spread, at any depth. Missing required
     // fields make it INCOMPLETE, and also unselect the record unless allowMissingRequired.
-    private static Fit updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor,
-                                        boolean allowMissingRequired) {
-        Map<String, Type> fieldMap = new HashMap<>();
+    private Fit updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor,
+                                 boolean allowMissingRequired) {
+        Map<String, Integer> fieldIndex = new HashMap<>();
         Set<String> requiredFields = new HashSet<>();
-        recordType.fields.forEach(f -> {
+        for (int i = 0; i < recordType.fields.size(); i++) {
+            Type f = recordType.fields.get(i);
             String name = plainName(f.name);
-            fieldMap.put(name, f);
+            fieldIndex.put(name, i);
             if (!f.optional && !f.defaultable) {
                 requiredFields.add(name);
             }
-        });
+        }
 
         Fit fit = Fit.COMPLETE;
         for (MappingFieldNode fieldNode : mappingConstructor.fields()) {
@@ -210,11 +239,12 @@ public class TypeSymbolAnalyzerFromTypeModel {
             }
             String sourceName = specificFieldNode.fieldName().toSourceCode().trim();
             String fieldName = plainName(sourceName);
-            Type matchingType = fieldMap.get(fieldName);
-            if (Objects.isNull(matchingType)) {
+            Integer index = fieldIndex.get(fieldName);
+            if (Objects.isNull(index)) {
                 fit = Fit.NONE;
                 break;
             }
+            Type matchingType = ownAt(recordType.fields, index);
             if (specificFieldNode.valueExpr().isPresent()) {
                 fit = fit.and(updateValue(matchingType, specificFieldNode.valueExpr().get(), false));
                 if (fit == Fit.NONE) {
@@ -243,7 +273,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
     // Writes a field's or element's value into its type. Nested records keep a value missing required fields, and
     // a value that resolves to no single member is kept as written, so the user's input survives the round trip.
-    private static Fit updateValue(Type type, Node expr, boolean trim) {
+    private Fit updateValue(Type type, Node expr, boolean trim) {
         if (expr instanceof MappingConstructorExpressionNode mapping) {
             if (type instanceof RecordType recordType) {
                 return updateTypeConfig(recordType, mapping, true);
@@ -257,16 +287,20 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 return fit;
             }
             if (type.typeName == null) {
-                // A placeholder for a recursive type: the generator cannot write a value for it.
+                // The placeholder for a recursive type has no fields to fill: keep the value as written, under the
+                // type's name, so the generator writes it back rather than dropping it.
+                type.typeName = type.typeInfo != null && type.typeInfo.name != null ? type.typeInfo.name : "anydata";
+                type.value = mapping.toSourceCode().trim();
+                type.selected = true;
                 return Fit.INCOMPLETE;
             }
         } else if (expr instanceof ListConstructorExpressionNode listExpr && type instanceof ArrayType arrayType) {
             return updateArrayTypeConfig(arrayType, listExpr);
         } else if (type instanceof UnionType unionType) {
             String value = sanitizeValue(expr.toSourceCode());
-            for (Type memberType : unionType.members) {
-                if (value.equals(memberType.typeName)) {
-                    memberType.selected = true;
+            for (int i = 0; i < unionType.members.size(); i++) {
+                if (value.equals(unionType.members.get(i).typeName)) {
+                    ownAt(unionType.members, i).selected = true;
                     break;
                 }
             }
@@ -277,11 +311,11 @@ public class TypeSymbolAnalyzerFromTypeModel {
     }
 
     // Returns NONE when an element has a field its member type does not.
-    private static Fit updateArrayTypeConfig(ArrayType arrayType, ListConstructorExpressionNode listExpr) {
+    private Fit updateArrayTypeConfig(ArrayType arrayType, ListConstructorExpressionNode listExpr) {
         arrayType.elements = new ArrayList<>();
         Fit fit = Fit.COMPLETE;
         for (var memberExpr : listExpr.expressions()) {
-            Type element = detach(arrayType.memberType);
+            Type element = own(arrayType.memberType);
             fit = fit.and(updateValue(element, memberExpr, true));
             arrayType.elements.add(element);
         }
@@ -289,42 +323,41 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return fit;
     }
 
-    // Copies the tree so that no node appears twice; nodes the walk never descends into keep their children.
-    private static Type detach(Type type) {
-        if (type == null) {
-            return null;
+    // The type tree shares nodes, with other occurrences and with the cache, so a node is copied before the walk
+    // first writes into it. Subtrees the value never reaches stay shared and untouched.
+    private Type own(Type type) {
+        if (type == null || owned.contains(type)) {
+            return type;
         }
         Type copy = IntersectionNormalizer.shallowCopy(type);
         switch (copy) {
-            case RecordType recordType -> {
-                recordType.fields = detachAll(recordType.fields);
-                recordType.restType = detach(recordType.restType);
-            }
-            case UnionType unionType -> unionType.members = detachAll(unionType.members);
-            case IntersectionType intersectionType -> intersectionType.members = detachAll(intersectionType.members);
-            case EnumType enumType -> enumType.members = detachAll(enumType.members);
-            case ArrayType arrayType -> {
-                arrayType.memberType = detach(arrayType.memberType);
-                arrayType.elements = detachAll(arrayType.elements);
-            }
+            case RecordType recordType -> recordType.fields = ownList(recordType.fields);
+            case UnionType unionType -> unionType.members = ownList(unionType.members);
+            case IntersectionType intersectionType -> intersectionType.members = ownList(intersectionType.members);
+            case EnumType enumType -> enumType.members = ownList(enumType.members);
+            case ArrayType arrayType -> arrayType.elements = ownList(arrayType.elements);
             default -> {
             }
         }
+        owned.add(copy);
         return copy;
     }
 
-    private static List<Type> detachAll(List<Type> types) {
-        if (types == null) {
-            return null;
-        }
-        List<Type> copies = new ArrayList<>(types.size());
-        for (Type type : types) {
-            copies.add(detach(type));
-        }
-        return copies;
+    private Type ownAt(List<Type> types, int index) {
+        Type type = own(types.get(index));
+        types.set(index, type);
+        return type;
     }
 
-    private static void reset(Type type) {
+    private static List<Type> ownList(List<Type> types) {
+        return types == null ? null : new ArrayList<>(types);
+    }
+
+    // Touches only nodes this walk wrote into; shared ones were never changed.
+    private void reset(Type type) {
+        if (!owned.contains(type)) {
+            return;
+        }
         type.selected = false;
         type.value = "";
         if (type instanceof RecordType rt) {

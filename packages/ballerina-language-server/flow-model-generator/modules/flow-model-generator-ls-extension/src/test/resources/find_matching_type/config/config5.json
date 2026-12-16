@@ -61,7 +61,6 @@
                   "defaultable": false,
                   "documentation": "A file containing the certificate",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 },
                 {
@@ -71,7 +70,6 @@
                   "defaultable": false,
                   "documentation": "A file containing the private key in PKCS8 format",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 },
                 {
@@ -81,7 +79,6 @@
                   "defaultable": false,
                   "documentation": "Password of the private key if it is encrypted",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 }
               ],

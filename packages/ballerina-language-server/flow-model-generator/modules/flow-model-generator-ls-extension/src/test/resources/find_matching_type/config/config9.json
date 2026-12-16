@@ -122,7 +122,6 @@
               "defaultable": false,
               "documentation": "The name of the topic to subscribe to",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -132,7 +131,6 @@
               "defaultable": true,
               "documentation": "If true then any messages published to the topic using this session's connection, or any other connection \nwith the same client identifier, will not be added to the durable subscription.",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -178,7 +176,6 @@
               "defaultable": true,
               "documentation": "The message consumer type",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -188,7 +185,6 @@
               "defaultable": false,
               "documentation": "the name used to identify the subscription",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -234,7 +230,6 @@
               "defaultable": true,
               "documentation": "Configuration indicating how messages received by the session will be acknowledged",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -244,7 +239,6 @@
               "defaultable": false,
               "documentation": "Only messages with properties matching the message selector expression are delivered. \nIf this value is not set that indicates that there is no message selector for the message consumer\nFor example, to only receive messages with a property `priority` set to `'high'`, use:\n`\"priority = 'high'\"`. If this value is not set, all messages in the queue will be delivered.",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -254,7 +248,6 @@
               "defaultable": true,
               "documentation": "The polling interval in seconds",
               "isRestType": false,
-              "value": "",
               "selected": false
             },
             {
@@ -264,7 +257,6 @@
               "defaultable": true,
               "documentation": "The timeout to wait till a `receive` action finishes when there are no messages",
               "isRestType": false,
-              "value": "",
               "selected": false
             }
           ],

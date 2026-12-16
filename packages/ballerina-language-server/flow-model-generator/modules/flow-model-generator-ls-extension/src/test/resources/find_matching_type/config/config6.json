@@ -24,7 +24,6 @@
                   "defaultable": false,
                   "documentation": "The KeyStore file path",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 },
                 {
@@ -34,7 +33,6 @@
                   "defaultable": false,
                   "documentation": "The KeyStore password",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 }
               ],

@@ -34,7 +34,6 @@
                   "defaultable": false,
                   "documentation": "",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 },
                 {
@@ -54,7 +53,6 @@
                   "defaultable": false,
                   "documentation": "",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 }
               ],
@@ -70,7 +68,6 @@
               },
               "defaultable": false,
               "isRestType": false,
-              "value": "",
               "selected": true
             },
             {
