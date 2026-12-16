@@ -19,11 +19,11 @@
 import { AvailableNode, CodeData, GetRecordConfigResponse, GetRecordConfigRequest, LineRange, RecordTypeField, TypeField, RecordSourceGenRequest, RecordSourceGenResponse, GetRecordModelFromSourceRequest, GetRecordModelFromSourceResponse, ExpressionProperty, NodeKind, getPrimaryInputType, getSecondaryInputType, InputType, Imports, PropertyTypeMemberInfo } from "@wso2/ballerina-core";
 import { Dropdown, HelperPane, SearchBox, Typography, HelperPaneHeight, FormExpressionEditorRef, ErrorBanner, ProgressRing, ThemeColors, Icon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
-import { useContext, useEffect, useMemo, useReducer, useRef, useState, RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
 import { RecordConfigView } from "./RecordConfigView";
-import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, HeaderButton, InputMode, DialogFieldAssist, FieldAssistContext, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
+import { ChipExpressionEditorComponent, Context as FormContext, formatMethodName, HelperpaneOnChangeOptions, FieldProvider, FormField, FormExpressionEditorProps, getPropertyFromFormField, RawTemplateEditorConfig, RecordConfigExpressionEditorConfig, StringTemplateEditorConfig, ExpandedEditor, HeaderButton, InputMode, DialogFieldAssist, FieldAssistContext, FixButton, FIELD_BORDER, AssistMark, recordMarkKey, RecordFieldChange } from "@wso2/ballerina-side-panel";
 import { ModalHeaderSlot } from "../../../../components/Modal";
 import { RecordFormView, ExpressionEditorArgs, FieldFooterArgs, ShownFields } from "../Components/RecordFormView";
 import { RecordFormSkeleton } from "../../../../components/Skeletons";
@@ -386,11 +386,25 @@ type FieldExpressionEditorProps = {
     valueImports: { current: Imports };
 };
 
+// The dialog's Copilot, which a field's error banner asks to fix the field's errors.
+const DialogFixContext = createContext<((errors: string[]) => void) | undefined>(undefined);
+
+/** The editors below the dialog's Copilot offer no Copilot of their own; their errors' Fix asks the dialog's. */
+function WithoutFieldAssist({ children }: { children: ReactNode }) {
+    const assist = useContext(FieldAssistContext);
+    return (
+        <DialogFixContext.Provider value={assist?.isOpen ? undefined : assist?.fix}>
+            <FieldAssistContext.Provider value={undefined}>{children}</FieldAssistContext.Provider>
+        </DialogFixContext.Provider>
+    );
+}
+
 /** The expression editor of one field of the form, the same chip editor the code view and the side panel use. */
 function FieldExpressionEditor(props: FieldExpressionEditorProps) {
     const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck, ownModule, valueImports } = props;
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
+    const fix = useContext(DialogFixContext);
     // The editor is controlled; the form writes the model without redrawing on every keystroke.
     const [value, setValue] = useState<string>(args.value);
     const [errors, setErrors] = useState<string[]>([]);
@@ -480,7 +494,12 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
                     containerRef={anchorRef}
                 />
             </div>
-            {errors.length > 0 && <ErrorBanner errorMsg={errors.join("\n")} />}
+            {errors.length > 0 && (
+                <ErrorBanner
+                    errorMsg={errors.join("\n")}
+                    action={fix && value.trim() ? <FixButton onClick={() => fix(errors.map((error) => `${args.id}: ${error}`))} /> : undefined}
+                />
+            )}
         </FieldProvider>
     );
 }
@@ -1681,8 +1700,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                             <HeaderActions view={recordView} onView={switchRecordView} />
                             {/* Rendered here for the Copilot host, shown in the tree under the type picker. */}
                             {field && typeChangeAnchor && createPortal(<AssistMark fieldKey={recordMarkKey(field.key, RECORD_TYPE)} />, typeChangeAnchor)}
-                            {/* The header holds the field's Copilot, so the editors below do not offer their own. */}
-                            <FieldAssistContext.Provider value={undefined}>
+                            <WithoutFieldAssist>
                             {recordView === "form" ? (
                                 <PromptFieldEditorContext.Provider value={promptEditorAccess}>
                                 <FormContainer>
@@ -1793,7 +1811,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                     </div>
                             </FieldProvider>
                             )}
-                            </FieldAssistContext.Provider>
+                            </WithoutFieldAssist>
                           </DialogFieldAssist>
                         </ExpressionEditorContainer>
                     </RightColumn>

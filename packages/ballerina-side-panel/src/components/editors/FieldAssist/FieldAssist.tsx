@@ -67,7 +67,17 @@ export interface AssistState {
 }
 
 // Lets the field's own toolbar open the helper without threading props through every editor variant.
-export const FieldAssistContext = createContext<{ open: (from?: HTMLElement, draft?: string) => void; isOpen: boolean } | undefined>(undefined);
+export const FieldAssistContext = createContext<{ open: (from?: HTMLElement, draft?: string) => void; isOpen: boolean; fix?: (errors: string[]) => void } | undefined>(undefined);
+
+/** Asks Copilot to fix the errors of a field, from the banner that shows them. */
+export function FixButton({ onClick }: { onClick: () => void }) {
+    return (
+        <S.FixButton type="button" title="Fix with Copilot" onClick={onClick}>
+            <Icon name="wand-magic-sparkles-solid" sx={{ width: "12px", height: "12px" }} iconSx={{ fontSize: "12px" }} />
+            Fix
+        </S.FixButton>
+    );
+}
 
 export function AssistButton({ disabled }: { disabled?: boolean }) {
     const assist = useContext(FieldAssistContext);

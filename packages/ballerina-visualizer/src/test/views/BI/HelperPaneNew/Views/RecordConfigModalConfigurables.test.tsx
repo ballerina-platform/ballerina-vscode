@@ -54,7 +54,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
     Icon: ({ name }: any) => <i data-icon={name} />,
     Tooltip: ({ children }: any) => <>{children}</>,
     Typography: ({ children }: any) => <span>{children}</span>,
-    ErrorBanner: ({ errorMsg }: any) => <span>{errorMsg}</span>,
+    ErrorBanner: ({ errorMsg, action }: any) => <span>{errorMsg}{action}</span>,
     ProgressRing: () => <span data-testid="progress-ring" />,
     Dropdown: (): null => null,
     SearchBox: ({ value, onChange, placeholder }: any) => (
@@ -97,17 +97,19 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         }
     }
     const Context = React.createContext(null);
+    const FieldAssistContext = React.createContext(null);
     return {
         __esModule: true,
         ...jest.requireActual("../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
         Context,
         FieldProvider: ({ children }: any) => <>{children}</>,
         // The Copilot assist around the code view's editor: a test applies a value as Copilot would.
-        FieldAssistContext: React.createContext(null),
+        FieldAssistContext,
         DialogFieldAssist: ({ children, onApply }: any) => {
             mockApplyAssist = onApply;
-            return <>{children}</>;
+            return <FieldAssistContext.Provider value={{ open: () => undefined, isOpen: false, fix: mockAssistFix }}>{children}</FieldAssistContext.Provider>;
         },
+        FixButton: ({ onClick }: any) => <button type="button" onClick={onClick}>Fix</button>,
         // A text field's editor as an input of its text; the code view's editor as a text box the test types code into.
         ChipExpressionEditorComponent: ({ value, onChange, configuration }: any) => (mockFormContext = React.useContext(Context)) && configuration instanceof StringTemplateEditorConfig ? (
             <input value={configuration.serializeValue(value ?? "")}
@@ -163,6 +165,8 @@ let checkedProperties: Record<string, { imports?: Record<string, string> }> = {}
 let mockApplyAssist: ((expression: string, imports?: Record<string, string>) => void) | undefined;
 /** The property each completion request sent. */
 let completionProperties: { types?: { ballerinaType?: string }[] }[] = [];
+/** What the modal's Copilot was asked to fix. */
+const mockAssistFix = jest.fn();
 /** The form context the modal gives its fields' editors, which the data browser reports imports to. */
 let mockFormContext: { updateImports: (key: string, imports: Record<string, string>) => void } | undefined;
 const getExpressionFormDiagnostics: FormExpressionEditorProps["getExpressionFormDiagnostics"] =
@@ -810,6 +814,20 @@ describe.each([
         });
         expect(completionProperties[completionProperties.length - 1]?.types).toEqual(
             [expect.objectContaining({ fieldType: "EXPRESSION", ballerinaType: "string" })]);
+    });
+
+    it("offers Fix on a field's errors, which asks the modal's Copilot about that field", async () => {
+        mockAssistFix.mockClear();
+        DIAGNOSTICS = [{ severity: 1, message: "missing double quote" } as any];
+        const input = fieldInput("baseUrl");
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await flush();
+        expect(container.textContent).toContain("missing double quote");
+        act(() => button("Fix").click());
+        expect(mockAssistFix).toHaveBeenCalledWith(["baseUrl: missing double quote"]);
     });
 
     it("asks before renaming, and changes nothing when the user cancels", () => {
