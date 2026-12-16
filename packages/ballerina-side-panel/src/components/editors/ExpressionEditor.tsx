@@ -61,10 +61,9 @@ import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import ModeSwitcher from '../ModeSwitcher';
 import { ExpressionField, getEditorConfiguration } from './ExpressionField';
 import { InputMode } from './MultiModeExpressionEditor/ChipExpressionEditor/types';
-import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, createForValue, removeItems, reviewNote, runValueActions, useFieldAssist, withCreated } from './FieldAssist/FieldAssist';
+import { AssistButton, FieldAssistContext, FieldAssistPanel, FixButton, Proposal, createForValue, removeItems, reviewNote, runValueActions, useFieldAssist, withCreated } from './FieldAssist/FieldAssist';
 import { AssistCardFrame, reviewFieldChange, reviseInCard, useAssistHost, usePresence } from './FieldAssist/AssistHost';
 import { HostedFieldPanel, replaceEditorText, switchesToExpression, useFieldThread, whenEditorReplaced } from './FieldAssist/StructuredFieldAssist';
-import { S as AssistStyles } from './FieldAssist/styles';
 import { getInputModeFromTypes } from './MultiModeExpressionEditor/ChipExpressionEditor/utils';
 import { ExpandedEditor } from './ExpandedEditor';
 import { SkeletonBase } from '../Skeletons/styles';
@@ -598,10 +597,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const fixAction = (errorMessages: string[]) => {
         errorsRef.current = errorMessages;
         return assist.available && !(hosted ? hostOpen : assist.open) && (
-            <AssistStyles.FixButton type="button" title="Fix with Copilot" onClick={() => fix(errorMessages)}>
-                <Icon name="wand-magic-sparkles-solid" sx={{ width: "12px", height: "12px" }} iconSx={{ fontSize: "12px" }} />
-                Fix
-            </AssistStyles.FixButton>
+            <FixButton onClick={() => fix(errorMessages)} />
         );
     };
     return { assistContext, assistPanel, fixAction, expandedRevision };

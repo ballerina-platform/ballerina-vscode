@@ -326,8 +326,13 @@ function DialogFieldAssistBody({ field, value, expressionEditor, errors, onApply
         apply: () => undefined,
     }), [key]);
     const { context, panel } = useHostedFieldAssist(field, key, assist, { value, onApply: async (proposal) => { await write(proposal); }, currentErrors: () => errors });
+    // A part of the value shows its own errors; their Fix asks this Copilot, which edits the whole value.
+    const fix = (fieldErrors: string[]) => {
+        host.open(`field:${key}`, field.label);
+        assist.fix(fieldErrors);
+    };
     return (
-        <FieldAssistContext.Provider value={context}>
+        <FieldAssistContext.Provider value={context && { ...context, fix }}>
             {/* The review marks this element as the field; display: contents keeps the editor's layout. */}
             <div style={{ display: "contents" }}>
                 {children}
