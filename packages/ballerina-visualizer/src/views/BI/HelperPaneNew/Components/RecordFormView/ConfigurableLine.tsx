@@ -42,6 +42,8 @@ const Wrapper = styled.div({
     flexDirection: "column",
     gap: "2px",
     minWidth: 0,
+    // The field labels' font, not the one a surrounding form may set.
+    fontFamily: "var(--vscode-font-family)",
     fontSize: "12px",
     lineHeight: "18px",
     color: "var(--vscode-foreground)",
