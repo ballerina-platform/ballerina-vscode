@@ -16,60 +16,69 @@
  * under the License.
  */
 
+import { loadFixtures } from "@wso2/test-config/fixtures";
 import { Property } from "../features/config-generator/model";
 import { findPackageConfigSchema } from "../features/config-generator/packageSchema";
 
-const pkg = (configurable: string, required = false): Property => ({
-    type: "object",
-    properties: { [configurable]: { type: "string" } },
-    ...(required ? { required: [configurable] } : {}),
-});
+// A config schema as the language server sends it for a package, and the package it was sent for.
+// The schema holds the configurables of the package's dependencies too, keyed by org then package.
+interface ConfigSchemaFixture {
+    description: string;
+    orgName: string;
+    packageName: string;
+    configSchema: { properties: Record<string, Property> };
+}
 
-const org = (packages: Record<string, Property>): Property => ({ type: "object", properties: packages });
+const fixtures = loadFixtures<ConfigSchemaFixture>(__dirname, "fixtures", "config-schema");
 
-// The shape the language server sends for package zzz/hello depending on aaa/hello (issue #589):
-// configurables of dependencies sit beside the package's own, and the dependency's org comes first.
-const SAME_NAME_DEPENDENCY: Record<string, Property> = {
-    aaa: org({ hello: pkg("depHost") }),
-    zzz: org({ hello: pkg("appPort", true) }),
+const packagesOf = (org: Property): Record<string, Property> => (org.properties ?? {}) as Record<string, Property>;
+
+const schemaOf = (name: string): ConfigSchemaFixture => {
+    const fixture = fixtures.find((f) => f.name === name);
+    if (!fixture) {
+        throw new Error(`Missing config-schema fixture ${name}`);
+    }
+    return fixture.data;
 };
-
-// A dependency with another name, under an org listed before the package's own.
-const OTHER_NAME_DEPENDENCY: Record<string, Property> = {
-    ballerinax: org({ mysql: pkg("dbHost") }),
-    myorg: org({ app: pkg("appPort", true) }),
-};
-
-const SCHEMAS = { SAME_NAME_DEPENDENCY, OTHER_NAME_DEPENDENCY };
 
 describe("findPackageConfigSchema", () => {
-    describe.each(Object.entries(SCHEMAS))("%s", (_, schema) => {
-        const packages = Object.entries(schema).flatMap(([orgName, orgSchema]) =>
-            Object.keys(orgSchema.properties ?? {}).map((packageName) => [orgName, packageName] as const)
+    it("has fixtures to run", () => {
+        expect(fixtures.length).toBeGreaterThan(0);
+    });
+
+    describe.each(fixtures.map((f) => [f.name, f.data] as const))("%s", (_, fixture) => {
+        const schema = fixture.configSchema.properties;
+        const packages = Object.entries(schema).flatMap(([orgName, org]) =>
+            Object.keys(packagesOf(org)).map((packageName) => [orgName, packageName] as const)
         );
 
         it.each(packages)("finds %s/%s by its org and name", (orgName, packageName) => {
-            const expected = (schema[orgName].properties as Record<string, Property>)[packageName];
-            expect(findPackageConfigSchema(schema, orgName, packageName)).toBe(expected);
+            expect(findPackageConfigSchema(schema, orgName, packageName)).toBe(packagesOf(schema[orgName])[packageName]);
+        });
+
+        it("finds the package the schema was sent for", () => {
+            expect(findPackageConfigSchema(schema, fixture.orgName, fixture.packageName)).toBe(
+                packagesOf(schema[fixture.orgName])[fixture.packageName]
+            );
         });
     });
 
     it("finds nothing for an org the schema does not hold", () => {
-        expect(findPackageConfigSchema(SAME_NAME_DEPENDENCY, "other", "hello")).toBeUndefined();
+        expect(findPackageConfigSchema(schemaOf("issue-589").configSchema.properties, "other", "hello")).toBeUndefined();
     });
 
     it("without an org, uses the one org holding a package of that name", () => {
-        expect(findPackageConfigSchema(OTHER_NAME_DEPENDENCY, undefined, "app")).toBe(
-            (OTHER_NAME_DEPENDENCY.myorg.properties as Record<string, Property>).app
-        );
+        const schema = schemaOf("dependency-org-first").configSchema.properties;
+        expect(findPackageConfigSchema(schema, undefined, "app")).toBe(packagesOf(schema.myorg).app);
     });
 
     it("without an org, finds nothing when several orgs hold a package of that name", () => {
-        expect(findPackageConfigSchema(SAME_NAME_DEPENDENCY, undefined, "hello")).toBeUndefined();
+        expect(findPackageConfigSchema(schemaOf("issue-589").configSchema.properties, undefined, "hello")).toBeUndefined();
     });
 
     it("finds nothing without a schema or a package name", () => {
+        const schema = schemaOf("issue-589").configSchema.properties;
         expect(findPackageConfigSchema(undefined, "zzz", "hello")).toBeUndefined();
-        expect(findPackageConfigSchema(SAME_NAME_DEPENDENCY, "zzz", undefined)).toBeUndefined();
+        expect(findPackageConfigSchema(schema, "zzz", undefined)).toBeUndefined();
     });
 });

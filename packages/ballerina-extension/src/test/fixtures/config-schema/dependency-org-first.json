@@ -1,0 +1,39 @@
+{
+    "description": "myorg/app depends on ballerinax/mysql; the dependency's org comes first and has no package named app",
+    "orgName": "myorg",
+    "packageName": "app",
+    "configSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "ballerinax": {
+                "type": "object",
+                "properties": {
+                    "mysql": {
+                        "type": "object",
+                        "properties": {
+                            "dbHost": { "type": "string", "description": "" }
+                        },
+                        "additionalProperties": false
+                    }
+                },
+                "additionalProperties": false
+            },
+            "myorg": {
+                "type": "object",
+                "properties": {
+                    "app": {
+                        "type": "object",
+                        "properties": {
+                            "appPort": { "type": "string", "description": "" }
+                        },
+                        "additionalProperties": false,
+                        "required": ["appPort"]
+                    }
+                },
+                "additionalProperties": false
+            }
+        },
+        "additionalProperties": false
+    }
+}

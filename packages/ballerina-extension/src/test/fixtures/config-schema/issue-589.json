@@ -1,0 +1,40 @@
+{
+    "description": "#589: zzz/hello depends on aaa/hello; the dependency's org comes first in the schema",
+    "orgName": "zzz",
+    "packageName": "hello",
+    "configSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "aaa": {
+                "type": "object",
+                "properties": {
+                    "hello": {
+                        "type": "object",
+                        "properties": {
+                            "depHost": { "type": "string", "description": "" }
+                        },
+                        "additionalProperties": false,
+                        "required": ["depHost"]
+                    }
+                },
+                "additionalProperties": false
+            },
+            "zzz": {
+                "type": "object",
+                "properties": {
+                    "hello": {
+                        "type": "object",
+                        "properties": {
+                            "appPort": { "type": "string", "description": "" }
+                        },
+                        "additionalProperties": false,
+                        "required": ["appPort"]
+                    }
+                },
+                "additionalProperties": false
+            }
+        },
+        "additionalProperties": false
+    }
+}
