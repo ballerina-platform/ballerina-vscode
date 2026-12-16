@@ -43,6 +43,9 @@ export interface DeploySource {
     branch: string;
     commit?: string;
     prepItems: PrepItem[];
+    /** Agents only: the HTTP services requests can go to, when there are several, and the one in use. */
+    entryPoints?: string[];
+    entryPoint?: string;
     changedFiles: number;
     /** Changed files elsewhere in the repository, which this deploy doesn't include. */
     otherChanges?: string[];
@@ -197,7 +200,7 @@ export interface DeployBackend {
     signIn(target: DeployTarget): Promise<void>;
     signOut(target: DeployTarget): Promise<void>;
     getSource(target: DeployTarget, projectPath: string): Promise<DeploySource>;
-    prepare(target: DeployTarget, projectPath: string, skip: string[]): Promise<void>;
+    prepare(target: DeployTarget, projectPath: string, skip: string[], entryPoint?: string): Promise<void>;
     /** With `ask`, WSO2 Cloud asks for the message in VS Code first, opening with `message`. */
     commitAndPush(projectPath: string, message: string, ask?: boolean): Promise<void>;
     getForm(target: DeployTarget, projectPath: string): Promise<DeployForm>;

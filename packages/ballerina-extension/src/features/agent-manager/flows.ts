@@ -198,7 +198,7 @@ function looksCrashed(deployment?: { status: string; lastDeployed?: string }): b
     return stuck || /fail|error|crash/i.test(status);
 }
 
-const ACTIONS: Record<AgentManagerAction, (projectPath: string, autoInstrumentation?: boolean, message?: string) => Promise<string | void>> = {
+const ACTIONS: Record<AgentManagerAction, (projectPath: string, autoInstrumentation?: boolean, message?: string, entryPoint?: string) => Promise<string | void>> = {
     signIn: async () => {
         const session = required(await signIn());
         return `Signed in to Agent Manager (${session.org}).`;
@@ -215,7 +215,7 @@ const ACTIONS: Record<AgentManagerAction, (projectPath: string, autoInstrumentat
         const session = required(choice && await signIn(choice.cloud));
         return `Signed in to Agent Manager${isCloudSession(session) ? " on Choreo Cloud" : ""} (${session.orgDisplayName || session.org}).`;
     },
-    prepare: (projectPath, autoInstrumentation) => prepareProject(projectPath, autoInstrumentation),
+    prepare: (projectPath, autoInstrumentation, _message, entryPoint) => prepareProject(projectPath, autoInstrumentation, entryPoint),
     commitAndPush,
     signOut: async () => {
         await forgetCopilotMcpTokens();
@@ -250,8 +250,10 @@ const ACTIONS: Record<AgentManagerAction, (projectPath: string, autoInstrumentat
     unlink: async (projectPath) => removeLink(projectPath),
 };
 
-export function runAction(projectPath: string, action: AgentManagerAction, autoInstrumentation?: boolean, message?: string, quiet?: boolean): Promise<AgentManagerActionResponse> {
-    return respond(() => ACTIONS[action](projectPath, autoInstrumentation, message), quiet);
+export function runAction(
+    projectPath: string, action: AgentManagerAction, autoInstrumentation?: boolean, message?: string, quiet?: boolean, entryPoint?: string,
+): Promise<AgentManagerActionResponse> {
+    return respond(() => ACTIONS[action](projectPath, autoInstrumentation, message, entryPoint), quiet);
 }
 
 export async function respond(step: () => Promise<string | void>, quiet?: boolean): Promise<AgentManagerActionResponse> {
@@ -470,6 +472,7 @@ export async function readPreparation(projectPath: string, facts?: SourceFacts):
         gitignore: ignored.some((isFileIgnored) => !isFileIgnored),
         buildFiles: [AMP_IMPORT_FILE, OPENAPI_FILE].filter((file) => fs.existsSync(path.join(projectPath, file))),
         specStep: chat ? undefined : await specStep(projectPath),
+        ...entryPointChoice(projectPath),
     };
 }
 
@@ -483,7 +486,8 @@ async function specStep(projectPath: string): Promise<AgentManagerSourceStep | u
     if (!fs.existsSync(specPath)) {
         return undefined;
     }
-    const key = [OPENAPI_FILE, ...balFiles(projectPath)].map((file) => `${file}:${fs.statSync(path.join(projectPath, file)).mtimeMs}`).join("|");
+    const key = [OPENAPI_FILE, ...balFiles(projectPath)].map((file) => `${file}:${fs.statSync(path.join(projectPath, file)).mtimeMs}`)
+        .concat(readManifest(projectPath).entryPoint ?? "").join("|");
     const cached = cachedSpecStep(projectPath, key);
     if (cached) {
         return cached.step;
@@ -703,7 +707,10 @@ const gitError = (action: string, { stderr, stdout }: { stderr: string; stdout: 
 
 const STANDARD_GITIGNORE = ["target/", "generated/", ...LOCAL_ONLY_FILES];
 
-async function prepareProject(projectPath: string, autoInstrumentation = true): Promise<string | void> {
+async function prepareProject(projectPath: string, autoInstrumentation = true, entryPoint?: string): Promise<string | void> {
+    if (entryPoint) {
+        updateManifest(projectPath, (manifest) => ({ ...manifest, entryPoint }));
+    }
     const prep = await readPreparation(projectPath);
     const added: string[] = [];
     if (prep.openApiSpec) {
@@ -787,31 +794,48 @@ const CHAT_AGENT_BASE_PATH = "/";
 
 export function isChatAgent(projectPath: string): boolean {
     try {
-        const service = requireHttpEntryPoint(projectPath);
-        if (service.moduleName !== "amp") {
-            return false;
-        }
-        const { port, basePath } = ampChatServiceAddress(projectPath, fs.readFileSync(service.path, "utf-8"));
-        return port === CHAT_AGENT_PORT && basePath === CHAT_AGENT_BASE_PATH;
+        return isAmpChatService(projectPath, requireHttpEntryPoint(projectPath));
     } catch {
         return false;
     }
+}
+
+function isAmpChatService(projectPath: string, service: ProjectStructureArtifactResponse): boolean {
+    if (service.moduleName !== "amp") {
+        return false;
+    }
+    const { port, basePath } = ampChatServiceAddress(projectPath, fs.readFileSync(service.path, "utf-8"));
+    return port === CHAT_AGENT_PORT && basePath === CHAT_AGENT_BASE_PATH;
 }
 
 // ai:Listener and amp:Listener serve their chat services over HTTP too.
 const HTTP_LISTENER_MODULES = ["http", "ai", "amp"];
 
 export function requireHttpEntryPoint(projectPath: string): ProjectStructureArtifactResponse {
-    const project = StateMachine.context().projectStructure?.projects.find((candidate) => isSamePath(candidate.projectPath, projectPath));
-    if (!project) {
+    const services = httpServices(projectPath);
+    if (!services) {
         throw new Error("This integration hasn't finished loading. Try again in a moment.");
     }
-    const service = project.directoryMap[DIRECTORY_MAP.SERVICE]?.find((candidate) => HTTP_LISTENER_MODULES.includes(candidate.moduleName ?? ""));
+    // Agent Manager serves one entry point: the one picked in Prepare, else the chat service, so the agent is a chat agent.
+    const picked = readManifest(projectPath).entryPoint;
+    const service = services.find((candidate) => candidate.name === picked)
+        ?? services.find((candidate) => isAmpChatService(projectPath, candidate)) ?? services[0];
     if (!service) {
         throw new Error("Agent Manager can only host agents that receive HTTP requests. "
             + "Run this agent on your own infrastructure and register it as an externally-hosted agent under Management.");
     }
     return service;
+}
+
+function httpServices(projectPath: string): ProjectStructureArtifactResponse[] | undefined {
+    const project = StateMachine.context().projectStructure?.projects.find((candidate) => isSamePath(candidate.projectPath, projectPath));
+    return project && (project.directoryMap[DIRECTORY_MAP.SERVICE] ?? []).filter((candidate) => HTTP_LISTENER_MODULES.includes(candidate.moduleName ?? ""));
+}
+
+/** The services Agent Manager could send requests to, when there is a choice, and the one it uses. */
+function entryPointChoice(projectPath: string): Pick<Preparation, "entryPoints" | "entryPoint"> {
+    const names = (httpServices(projectPath) ?? []).map((service) => service.name);
+    return names.length > 1 ? { entryPoints: names, entryPoint: requireHttpEntryPoint(projectPath).name } : {};
 }
 
 async function detectInterface(projectPath: string): Promise<DetectedInterface> {

@@ -66,3 +66,12 @@ describe("cloudBackend run steps", () => {
         expect(await stepsOf({ name: "b", status: "Running", cloned: true })).toEqual(["register:done", "clone:done", "build:running", "deploy:pending"]);
     });
 });
+
+describe("cloudBackend prepare", () => {
+    it("saves the picked entry point with the preparation", async () => {
+        const runAgentManagerAction = jest.fn(async () => ({ success: true }));
+        const rpcClient = { getPlatformRpcClient: () => ({}), getAgentManagerRpcClient: () => ({ runAgentManagerAction }) };
+        await cloudBackend(rpcClient as unknown as BallerinaRpcClient).prepare("cloudIntegration", "/project", ["tracing"], "Orders");
+        expect(runAgentManagerAction).toHaveBeenCalledWith({ projectPath: "/project", action: "prepare", autoInstrumentation: false, entryPoint: "Orders" });
+    });
+});

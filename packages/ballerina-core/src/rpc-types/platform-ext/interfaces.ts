@@ -34,6 +34,7 @@ import {
     MarketplaceServiceTypes,
 } from "@wso2/wso2-platform-core";
 import { AvailableNode } from "../../interfaces/bi";
+import type { AgentPreparation } from "../agent-manager";
 import { ModuleVarDecl } from "@wso2/syntax-tree/lib/syntax-tree-interfaces";
 
 /** The platform extension contract this extension was written against; an older or newer WSO2 Integrator disables cloud features. */
@@ -214,7 +215,7 @@ export interface CloudDeployStatus {
     account?: string;
     source?: CloudDeploySource;
     /** What preparing an agent would still add, and whether what it added is missing from GitHub; false means it is in place. */
-    preparation?: { openApiSpec: boolean; gitignore: boolean; ampImport: boolean; unpushed: boolean };
+    preparation?: AgentPreparation;
     /** The integration this folder is linked to on WSO2 Cloud; `agent` marks an AI agent, which WSO2 Cloud runs in Agent Manager. */
     integration?: { name: string; displayName: string; project: string; branch?: string; agent?: boolean };
     /** The integration was created here and WSO2 Integrator has not matched it to the folder yet, so its first build may still be queued. */
@@ -259,6 +260,8 @@ export interface CloudDeployForm {
     /** For an AI agent: the LLM providers and MCP servers Agent Manager attaches on create. */
     llmProviders?: string[];
     mcpServers?: string[];
+    /** For an AI agent: the service Agent Manager sends requests to. */
+    entryPoint?: string;
     error?: string;
 }
 

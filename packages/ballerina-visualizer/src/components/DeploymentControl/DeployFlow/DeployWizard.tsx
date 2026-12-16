@@ -276,18 +276,21 @@ const OptionDetail = styled(Detail)`
 
 export function PrepareStep({ target, projectPath, noun, source, goTo, reload, apply }: StepProps & { apply?: (skip: string[]) => Promise<unknown> }) {
     const [skip, setSkip] = useState<string[]>([]);
+    const [entryPoint, setEntryPoint] = useState(source.entryPoint);
     const deployBackend = useDeployBackend(target);
     const { busy, error, run } = useAsync();
     const changes = source.prepItems.filter((item) => !item.done && !item.optional);
     const options = source.prepItems.filter((item) => !item.done && item.optional);
-    const applying = changes.length > 0 || options.some((item) => !skip.includes(item.id));
+    const entryPoints = apply ? undefined : source.entryPoints;
+    const entryPointChanged = !!entryPoints && entryPoint !== source.entryPoint;
+    const applying = changes.length > 0 || options.some((item) => !skip.includes(item.id)) || entryPointChanged;
     const toggle = (id: string, on: boolean) => setSkip(on ? skip.filter((item) => item !== id) : [...skip, id]);
     const submit = () => run(async () => {
-        await (apply ? apply(skip) : deployBackend.prepare(target, projectPath, skip));
+        await (apply ? apply(skip) : deployBackend.prepare(target, projectPath, skip, entryPointChanged ? entryPoint : undefined));
         await reload();
         goTo("push");
     });
-    const nothingToDo = changes.length === 0 && options.length === 0;
+    const nothingToDo = changes.length === 0 && options.length === 0 && !entryPoints;
     return (
         <>
             <Stack style={{ gap: 4 }}>
@@ -299,6 +302,13 @@ export function PrepareStep({ target, projectPath, noun, source, goTo, reload, a
                         : `Nothing needs to be added to the project.`}</Muted>
             </Stack>
             <Groups>
+                {entryPoints && (
+                    <div>
+                        <Dropdown id="deploy-entry-point" label="Entry Point" value={entryPoint} onValueChange={setEntryPoint}
+                            items={entryPoints.map((name) => ({ id: name, value: name, content: name }))} />
+                        <Detail>The service that receives the agent's requests.</Detail>
+                    </div>
+                )}
                 {changes.length > 0 && (
                     <ItemList aria-label="Changes">
                         {changes.map((item) => (
