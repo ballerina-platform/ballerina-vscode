@@ -89,6 +89,8 @@ describe("an edited field across a refresh, through react-hook-form", () => {
         return form;
     };
 
+    // Pins react-hook-form's own behaviour, the race this file is about. If it fails, react-hook-form changed how it
+    // tells a field is dirty; it is not a regression in Form.
     it("loses the edit when the refresh moves the default to the edited value (the defect)", async () => {
         const result = await editThenRefreshThenRepeat((values) => ({ ...values }));
         expect(result.getValues("documentation")).toBe(TYPED);
