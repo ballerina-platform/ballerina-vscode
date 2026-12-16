@@ -1299,6 +1299,8 @@ export type UpdateConfigVariableResponseV2 = {
         [key: string]: TextEdit[];
     };
     errorMsg?: any;
+    // Set when the edits were applied in the editor but Config.toml could not be saved to disk
+    saveErrorMsg?: string;
 };
 
 export interface DeleteConfigVariableRequestV2 {

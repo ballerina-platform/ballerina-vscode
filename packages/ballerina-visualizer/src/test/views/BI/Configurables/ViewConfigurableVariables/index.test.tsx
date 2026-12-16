@@ -531,6 +531,24 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
+    it("fails a save whose value reached the editor but not Config.toml on disk, and holds the values after it", async () => {
+        updateConfigVariablesV2.mockResolvedValueOnce({
+            saveErrorMsg: "Config.toml could not be saved.",
+            textEdits: { "/ws/sample/Config.toml": [{ newText: 'apiKey = "secret"' }] },
+        });
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        await edit("level", '"DEBUG"');
+        await askFromExtension("navigate");
+        await click(button("Save"));
+
+        expect(prompt()).not.toBeNull(); // the navigation waits
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]); // sent once, and alone
+        expect(items.level.pendingValue).toBe('"DEBUG"');
+        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
     it("clears a failed save's error once a later save succeeds, in the Test environment too", async () => {
         await toTests();
         updateConfigVariablesV2.mockResolvedValueOnce({ errorMsg: "Config.toml is not valid" });

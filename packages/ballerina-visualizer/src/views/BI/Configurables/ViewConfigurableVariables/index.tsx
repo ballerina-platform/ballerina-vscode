@@ -521,6 +521,17 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     });
                     // The language server can report an error and still send the edits, which the extension applies.
                     const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+                    if (wrote && response?.saveErrorMsg) {
+                        // In the editor but not on disk. Sending it again would apply it twice, so it leaves the
+                        // pending edits, but the save failed. The language server reads Config.toml from disk, so
+                        // the next edits would be placed against a stale file: they wait.
+                        savedKeys.push(key);
+                        errors.push(response.saveErrorMsg);
+                        if (response.errorMsg) {
+                            warnings.push(response.errorMsg);
+                        }
+                        break;
+                    }
                     if (response?.errorMsg && !wrote) {
                         errors.push(response.errorMsg);
                     } else if (!wrote && !isEmptyConfigValue(edit.value)) {

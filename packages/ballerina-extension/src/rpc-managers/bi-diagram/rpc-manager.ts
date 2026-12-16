@@ -1184,8 +1184,9 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
                 const saveErrors = await saveTomlFiles(editedPaths, dirtyBefore);
                 if (saveErrors.length > 0) {
-                    // Applied in the editor all the same, so it is reported with the edits, not instead of them.
-                    return { ...response, errorMsg: [response.errorMsg, ...saveErrors].filter(Boolean).join("\n") };
+                    // Applied in the editor all the same, so it is reported with the edits, not instead of them,
+                    // and apart from the language server's own errorMsg: the value is not on disk.
+                    return { ...response, saveErrorMsg: saveErrors.join("\n") };
                 }
             }
             return response;
