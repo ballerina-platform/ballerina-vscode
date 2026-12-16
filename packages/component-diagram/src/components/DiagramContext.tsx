@@ -17,11 +17,14 @@
  */
 
 import React from "react";
-import { CDListener, CDModel, CDService } from "@wso2/ballerina-core";
+import { CDListener, CDModel, CDService, LineRange } from "@wso2/ballerina-core";
 import { CDAutomation } from "@wso2/ballerina-core";
 import { CDConnection } from "@wso2/ballerina-core";
 import { CDFunction, CDResourceFunction } from "@wso2/ballerina-core";
 import { CDWorkflow } from "@wso2/ballerina-core";
+/** A component the architecture diagram can delete. */
+export type CDComponent = CDListener | CDService | CDAutomation | CDConnection | CDWorkflow;
+
 export interface DiagramContextState {
     project: CDModel;
     expandedNodes: Set<string>; // Track which nodes are expanded by their UUID
@@ -33,7 +36,9 @@ export interface DiagramContextState {
     onAutomationSelect: (automation: CDAutomation) => void;
     onWorkflowSelect?: (workflow: CDWorkflow) => void;
     onConnectionSelect: (connection: CDConnection) => void;
-    onDeleteComponent: (component: CDListener | CDService | CDAutomation | CDConnection | CDWorkflow, nodeType?: string) => void;
+    onDeleteComponent: (component: CDComponent, nodeType?: string) => void;
+    /** Resolves to where the component is still referenced, so that Delete can warn first; empty when unused. */
+    verifyComponentDelete?: (component: CDComponent) => Promise<LineRange[]>;
     onToggleNodeExpansion: (nodeId: string) => void; // Toggle expansion state of a node
     onToggleGraphQLGroup?: (serviceUuid: string, group: "Query" | "Subscription" | "Mutation") => void;
 }

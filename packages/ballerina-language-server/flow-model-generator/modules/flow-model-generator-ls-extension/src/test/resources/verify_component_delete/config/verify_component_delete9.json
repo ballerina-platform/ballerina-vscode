@@ -1,0 +1,12 @@
+{
+  "description": "An unused connection declared inside a function resolves to itself, not the function, so it has no usages",
+  "filePath": "verify_component_delete_project/local.bal",
+  "startLine": 10,
+  "startColumn": 4,
+  "endLine": 10,
+  "endColumn": 65,
+  "output": {
+    "canDelete": true,
+    "usages": []
+  }
+}

@@ -81,6 +81,7 @@ import {
 import { DiagnosticsStoreContext, useDiagnosticsStoreState } from "./DiagnosticsStore";
 import { IdentifierRenameLog } from "../editors/identifierRenames";
 import { createDiagnosticsRevisions } from "./diagnosticsRevisions";
+import { carryOverDefaults } from "./carryOverDefaults";
 import FormDescription from "./FormDescription";
 import MarkdownDescription from "./MarkdownDescription";
 import TypeHelperText from "./TypeHelperText";
@@ -559,6 +560,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         getFieldState,
         formState: { isValidating, isValid: formStateIsValid, errors, dirtyFields, isDirty },
     } = useForm<FormValues>();
+    // The defaults the last reset applied: the values an edited field is compared against to tell it is dirty
+    const appliedDefaultValuesRef = useRef<FormValues>({});
 
     // Owned here (not just rendered via DiagnosticsStoreProvider below) so the Save button can read
     // hasBlockingErrors()/isAnyValidating() directly: Form renders the provider as its own
@@ -720,12 +723,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             const formValues = getValues();
             console.log("Existing form values: ", formValues);
 
-            // First, preserve ALL existing form values
-            Object.keys(formValues).forEach(key => {
-                if (formValues[key] !== undefined && formValues[key] !== "") {
-                    defaultValues[key] = formValues[key];
-                }
-            });
+            // First, preserve ALL existing form values; an edited field keeps the default it was edited from
+            Object.assign(defaultValues, carryOverDefaults(formValues, dirtyFields, appliedDefaultValuesRef.current));
 
             formFields.forEach((field) => {
                 // Only set field defaults if no existing value is present
@@ -814,6 +813,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                 )
             );
             reset(defaultValues, { keepDirtyValues: true });
+            appliedDefaultValuesRef.current = defaultValues;
 
             if (changeOptionalFieldTitle) {
                 setOptionalFieldsTitle("Advanced Configurations");
