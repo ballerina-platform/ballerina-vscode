@@ -101,9 +101,12 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         ...jest.requireActual("../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
         Context: React.createContext(null),
         FieldProvider: ({ children }: any) => <>{children}</>,
-        // The Copilot assist around the code view's editor, which these tests leave closed.
+        // The Copilot assist around the code view's editor: a test applies a value as Copilot would.
         FieldAssistContext: React.createContext(null),
-        DialogFieldAssist: ({ children }: any) => <>{children}</>,
+        DialogFieldAssist: ({ children, onApply }: any) => {
+            mockApplyAssist = onApply;
+            return <>{children}</>;
+        },
         // A text field's editor as an input of its text; the code view's editor as a text box the test types code into.
         ChipExpressionEditorComponent: ({ value, onChange, configuration }: any) => configuration instanceof StringTemplateEditorConfig ? (
             <input value={configuration.serializeValue(value ?? "")}
@@ -153,8 +156,13 @@ jest.mock("../../../../../components/Skeletons", () => ({
 let DIAGNOSTICS: FormDiagnostics["diagnostics"] = [];
 let answerEveryDiagnosticsRequest = true;
 let lastDiagnosticsRequest: (() => void) | undefined;
+/** The property each check last sent, by key. */
+let checkedProperties: Record<string, { imports?: Record<string, string> }> = {};
+/** Applies a value as the modal's Copilot does. */
+let mockApplyAssist: ((expression: string, imports?: Record<string, string>) => void) | undefined;
 const getExpressionFormDiagnostics: FormExpressionEditorProps["getExpressionFormDiagnostics"] =
-    async (_show, _expression, key, _property, setDiagnosticsInfo) => {
+    async (_show, _expression, key, property, setDiagnosticsInfo) => {
+        checkedProperties[key] = property;
         lastDiagnosticsRequest = () => setDiagnosticsInfo({ key, diagnostics: DIAGNOSTICS });
         if (answerEveryDiagnosticsRequest) {
             lastDiagnosticsRequest();
@@ -309,6 +317,7 @@ describe.each([
         DIAGNOSTICS = [];
         answerEveryDiagnosticsRequest = true;
         lastDiagnosticsRequest = undefined;
+        checkedProperties = {};
         languageServerRename = jest.fn(async ({ from, to }: ConfigurableRenameRequest) => {
             // The source now declares and uses the configurable by its new name; Config.toml is left as it was.
             DECLARATIONS[to] = DECLARATIONS[from];
@@ -760,6 +769,14 @@ describe.each([
         act(() => root.unmount());
         expect(sent.baseUrl).toEqual({ name: "salesforceUrl" });
         expect(sent["auth.token"]).toEqual({ name: "salesforceClientAuthToken1", existing: true });
+    });
+
+    it("checks a field with the modules a Copilot value imports", async () => {
+        const value = "{baseUrl: \"https://example.com/\" + time:utcToString(time:utcNow()), auth: {token: salesforceClientAuthToken1}}";
+        act(() => mockApplyAssist!(value, { time: "ballerina/time" }));
+        await act(async () => { jest.advanceTimersByTime(500); });
+        await flush();
+        expect(checkedProperties[`${fieldKey}.baseUrl`]?.imports).toEqual({ time: "ballerina/time" });
     });
 
     it("asks before renaming, and changes nothing when the user cancels", () => {
