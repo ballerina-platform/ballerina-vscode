@@ -25,6 +25,7 @@
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
+import type { Property } from "@wso2/ballerina-core";
 
 jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
@@ -63,6 +64,13 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const SERVER_TYPE: Property = {
+    metadata: { label: "Type", description: "" },
+    value: "Server",
+    optional: false,
+    editable: true,
+};
+
 describe("ConfigObjectEditor", () => {
     let container: HTMLDivElement;
     let root: Root;
@@ -89,7 +97,7 @@ describe("ConfigObjectEditor", () => {
         await act(async () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient } as any}>
-                    <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={{ value: "Server" } as any}
+                    <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={SERVER_TYPE}
                         onChange={onChange} onErrorChange={onErrorChange} onGeneratingChange={onGeneratingChange}
                         keptError={keptError} />
                 </TestRpcContext.Provider>
