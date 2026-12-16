@@ -214,7 +214,24 @@ runs:
             echo "${existingRelease}" >&2
             exit 1
           fi
-          echo "::notice::Reusing existing release ${id} for ${TAG}."
+
+          # An existing release is reused only by a rerun of the same release: its tag must
+          # point at the commit this run releases. Any other branch that carries the same
+          # version would otherwise replace the published VSIX and jar with its own build.
+          tagCommit=$("${CURL_API[@]}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            -H "Authorization:token ${GH_TOKEN}" \
+            "${API}/commits/tags/${TAG}" | jq -r '.sha // empty')
+          if [ -z "${tagCommit}" ]; then
+            echo "::error::Could not resolve the commit of the existing tag ${TAG}; refusing to replace its assets." >&2
+            exit 1
+          fi
+          if [ "${tagCommit}" != "${TARGET_COMMIT}" ]; then
+            echo "::error::${TAG} is already released from ${tagCommit}, but this run releases ${TARGET_COMMIT}." >&2
+            echo "::error::Refusing to replace its assets. Give this branch its own version in packages/ballerina-extension/package.json." >&2
+            exit 1
+          fi
+          echo "::notice::Reusing existing release ${id} for ${TAG}: its tag points at ${TARGET_COMMIT}."
         fi
 
         existingAssets=$("${CURL_API[@]}" \

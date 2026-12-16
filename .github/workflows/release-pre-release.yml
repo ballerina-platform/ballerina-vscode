@@ -28,8 +28,76 @@ on:
         default: false
 
 jobs:
+  # Fails in seconds, before the build, when the version this run would release is
+  # already released from another commit. The release action refuses the same case
+  # before touching any asset; this only saves the build it would otherwise wait for.
+  CheckReleaseVersion:
+    name: Check the release version is free
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse a version another commit has released
+        if: ${{ inputs.githubRelease }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          IS_PRE_RELEASE: ${{ inputs.isPreRelease }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${REPO}"
+          CURL_API=(curl -sS --connect-timeout 15 --max-time 60 -H "Authorization:token ${GH_TOKEN}")
+
+          # The same derivation as actions/updateVersion: a snapshot is timestamped for a
+          # pre-release and loses '-SNAPSHOT' for a release; any other version ships as authored.
+          authored=$("${CURL_API[@]}" -H "Accept: application/vnd.github.raw" \
+            "${API}/contents/packages/ballerina-extension/package.json?ref=${SHA}" | jq -r '.version // empty')
+          if [ -z "${authored}" ]; then
+            echo "::error::Could not read the extension version at ${SHA}." >&2
+            exit 1
+          fi
+          case "${authored}" in
+            *-SNAPSHOT)
+              if [ "${IS_PRE_RELEASE}" = "true" ]; then
+                echo "${authored} is a snapshot, so this pre-release gets a timestamped version of its own."
+                exit 0
+              fi
+              version="${authored%-SNAPSHOT}"
+              ;;
+            *) version="${authored}" ;;
+          esac
+          tag="v${version}"
+
+          status=$("${CURL_API[@]}" -o tag-commit.json -w '%{http_code}' \
+            -H "Accept: application/vnd.github.v3+json" "${API}/commits/tags/${tag}")
+          case "${status}" in
+            200) ;;
+            404|422)
+              echo "${tag} is not released yet."
+              exit 0
+              ;;
+            *)
+              echo "::error::Could not check whether ${tag} exists (HTTP ${status})." >&2
+              cat tag-commit.json >&2
+              exit 1
+              ;;
+          esac
+
+          # A rerun of the same release is fine: the tag points at this commit, or, for a
+          # release whose version commit the release action added, at that commit's child.
+          tagCommit=$(jq -r '.sha' tag-commit.json)
+          tagParent=$(jq -r '.parents[0].sha // empty' tag-commit.json)
+          if [ "${tagCommit}" = "${SHA}" ] || [ "${tagParent}" = "${SHA}" ]; then
+            echo "${tag} is released from this commit already; a rerun may reuse it."
+            exit 0
+          fi
+          echo "::error::${tag} is already released from ${tagCommit}, and this run would replace its VSIX and jar with a build of ${SHA}." >&2
+          echo "::error::Give this branch its own version in packages/ballerina-extension/package.json, or run without 'githubRelease'." >&2
+          exit 1
+
   Build:
     name: Build branch - ${{ github.ref_name }}
+    needs: CheckReleaseVersion
     uses: ./.github/workflows/reusable-build.yml
     secrets:
       COPILOT_ROOT_URL: ${{ secrets.COPILOT_ROOT_URL }}
