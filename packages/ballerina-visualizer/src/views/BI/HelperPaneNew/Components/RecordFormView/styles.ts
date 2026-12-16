@@ -143,7 +143,7 @@ export const SectionRule = styled.span({
     background: FIELD_BORDER,
 });
 
-/** A section's fields, indented beside a guide line as the tree draws them; its skeleton draws the same (RecordFormSkeleton). */
+/** A list's items, indented beside a guide line under its chevron; its skeleton draws the same (RecordFormSkeleton). */
 export const sectionGuideStyle = {
     display: "flex",
     flexDirection: "column",
