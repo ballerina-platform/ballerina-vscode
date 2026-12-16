@@ -247,27 +247,33 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         return (hasError: boolean) => setParamFieldErrors(prev =>
             prev.session !== session || prev[field] === hasError ? prev : { ...prev, [field]: hasError });
     };
-    const hasParamFieldError = showParameterForm !== null && (paramFieldErrors.name || paramFieldErrors.type);
 
-    useEffect(() => {
-        // Check if any function has either type or identifier errors, repeats a sibling's name, or the open
-        // parameter form has an invalid field
-        const hasAnyError = validationErrors.some(error => error && (error.identifier || error.type));
-        onValidationError?.(hasAnyError || hasDuplicateFunctions || hasParamFieldError);
-    }, [validationErrors, hasDuplicateFunctions, hasParamFieldError, onValidationError]);
+    // The parameter form is on screen only while its method is there and expanded. A collapsed method keeps its
+    // draft, which shows again on expand, but its errors do not count while they cannot be seen.
+    const isParamFormShown = showParameterForm !== null
+        && expandedFunctions.includes(showParameterForm)
+        && type.functions?.[showParameterForm] !== undefined;
 
     // A parameter name the open form's method already has, other than the parameter being edited.
     const paramNameError = (() => {
         const name = identifierKey(parameterForm.name);
-        if (showParameterForm === null || !name) {
+        if (!isParamFormShown || !name) {
             return '';
         }
-        const taken = (type.functions?.[showParameterForm]?.parameters ?? [])
+        const taken = (type.functions[showParameterForm].parameters ?? [])
             .some((param, paramIndex) => paramIndex !== editingParamIndex && identifierKey(String(param.name)) === name);
         return taken
             ? duplicateNameMessage(isGraphql ? "Argument" : "Parameter", parameterForm.name, isGraphql ? "field" : "method")
             : '';
     })();
+    const hasParamFormError = isParamFormShown && (paramFieldErrors.name || paramFieldErrors.type || paramNameError !== '');
+
+    useEffect(() => {
+        // Check if any function has either type or identifier errors, repeats a sibling's name, or the parameter
+        // form on screen has an invalid field or a name its method already has
+        const hasAnyError = validationErrors.some(error => error && (error.identifier || error.type));
+        onValidationError?.(hasAnyError || hasDuplicateFunctions || hasParamFormError);
+    }, [validationErrors, hasDuplicateFunctions, hasParamFormError, onValidationError]);
 
     const toggleFunctionExpand = (index: number) => {
         setExpandedFunctions(prev =>
@@ -339,6 +345,15 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         const updatedFunctions = (type.functions || []).filter((_, i) => i !== index);
         setReturnsErrorWhileEmpty(prev => prev.filter((_, i) => i !== index));
         setValidationErrors(prev => withoutIndex(prev, index));
+        // The methods after it move up: keep their expanded state and the parameter form with them, and close the
+        // form if its own method is the one deleted.
+        setExpandedFunctions(prev => prev.filter(i => i !== index).map(i => i > index ? i - 1 : i));
+        if (showParameterForm === index) {
+            setShowParameterForm(null);
+            setEditingParamIndex(null);
+        } else if (showParameterForm !== null && showParameterForm > index) {
+            setShowParameterForm(showParameterForm - 1);
+        }
         onChange({
             ...type,
             functions: updatedFunctions
@@ -619,7 +634,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         <Button
                                             appearance="primary"
                                             onClick={() => handleParameterSave(index)}
-                                            disabled={!parameterForm.name || !parameterForm.type || paramNameError !== '' || hasParamFieldError}
+                                            disabled={!parameterForm.name || !parameterForm.type || hasParamFormError}
                                         >
                                             Save
                                         </Button>

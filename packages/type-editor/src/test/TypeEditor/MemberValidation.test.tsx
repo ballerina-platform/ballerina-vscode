@@ -38,13 +38,22 @@ const mockNameReporters: Record<string, (e: boolean) => void> = {};
 jest.mock("../../TypeEditor/IdentifierField", () => {
     const mockReact = jest.requireActual("react");
     return {
-        IdentifierField: (props: { value: string; errorMsg?: string; onValidationError?: (e: boolean) => void }) => {
+        IdentifierField: (props: {
+            value: string;
+            errorMsg?: string;
+            onChange?: (value: string) => void;
+            onValidationError?: (e: boolean) => void;
+        }) => {
             const report = mockReact.useRef(props.onValidationError).current;
             mockNameReporters[props.value] = report;
             return mockReact.createElement(
                 "div",
                 null,
-                mockReact.createElement("input", { "data-testid": "identifier-field", value: props.value, readOnly: true }),
+                mockReact.createElement("input", {
+                    "data-testid": "identifier-field",
+                    value: props.value,
+                    onChange: (event: { target: { value: string } }) => props.onChange?.(event.target.value),
+                }),
                 props.errorMsg ? mockReact.createElement("span", { "data-testid": "name-error" }, props.errorMsg) : null,
                 mockReact.createElement("button", {
                     "data-testid": `report-error-${props.value}`,
@@ -366,6 +375,61 @@ describe("ClassEditor", () => {
 
             expect(formError()).toBe("false");
             expect(paramSave()).not.toBeDisabled();
+        });
+
+        it("does not count a collapsed method's form, and counts it again once the method is expanded", () => {
+            render(<Form initial={classOf([withParam()])} />);
+            openParam("id");
+            fireEvent.click(screen.getByTestId("report-error-id"));
+
+            fireEvent.click(screen.getByTestId("codicon-chevron-down"));
+            expect(screen.queryByText("Cancel")).toBeNull();
+            expect(formError()).toBe("false");
+
+            fireEvent.click(screen.getByTestId("codicon-chevron-right"));
+            expect(screen.getByText("Cancel")).toBeTruthy();
+            expect(formError()).toBe("true");
+        });
+
+        it("closes the form and drops its error when its method is deleted", () => {
+            render(<Form initial={classOf([withParam(), method("REMOTE", "", "receive")])} />);
+            fireEvent.click(screen.getAllByTestId("codicon-chevron-right")[0]);
+            fireEvent.click(screen.getByText("id"));
+            fireEvent.click(screen.getByTestId("report-error-id"));
+
+            // The first trash icon is the method's own; the ones after it are its parameters'.
+            fireEvent.click(screen.getAllByTestId("codicon-trash")[0]);
+
+            expect(screen.queryByText("Cancel")).toBeNull();
+            expect(formError()).toBe("false");
+        });
+
+        it("keeps the form, and its error, on its method when an earlier method is deleted", () => {
+            render(<Form initial={classOf([method("REMOTE", "", "receive"), withParam()])} />);
+            fireEvent.click(screen.getAllByTestId("codicon-chevron-right")[1]);
+            fireEvent.click(screen.getByText("id"));
+            fireEvent.click(screen.getByTestId("report-error-id"));
+
+            fireEvent.click(screen.getAllByTestId("codicon-trash")[0]);
+
+            expect(screen.getAllByTestId("identifier-field").map((input) => (input as HTMLInputElement).value))
+                .toEqual(["send", "id"]);
+            expect(formError()).toBe("true");
+        });
+
+        it("counts a parameter name its method already has against the form's Save", () => {
+            render(<Form initial={classOf([withParam()])} />);
+            fireEvent.click(screen.getByTestId("codicon-chevron-right"));
+            fireEvent.click(screen.getByText("Add Parameter"));
+            const nameInput = () => screen.getAllByTestId("identifier-field").at(-1);
+
+            fireEvent.change(nameInput(), { target: { value: "id" } });
+            expect(nameErrors()).toEqual(["Parameter 'id' is already used in this method."]);
+            expect(formError()).toBe("true");
+
+            fireEvent.change(nameInput(), { target: { value: "key" } });
+            expect(nameErrors()).toEqual([]);
+            expect(formError()).toBe("false");
         });
 
         it("counts the errors of a parameter opened while another one's form is open", () => {
