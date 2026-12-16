@@ -181,13 +181,15 @@ export function readHttpConfigAuth(httpConfig: string | undefined): HttpConfigAu
 
 /**
  * Returns the `httpConfig` value with its `auth` entry replaced by `auth`, or removed when `auth` is empty.
- * Returns undefined when the value is not a mapping constructor, so its auth cannot be changed. A value written
+ * Returns undefined when the value is not a mapping constructor, so its auth cannot be changed, or when `auth` is
+ * not yet a whole expression. A value written
  * over several lines keeps one entry per line, so the comments in it still end where they did.
  */
 export function writeHttpConfigAuth(httpConfig: string | undefined, auth: string): string | undefined {
     const isEmpty = !httpConfig || httpConfig.trim() === "";
     const entries = isEmpty ? [] : splitEntries(httpConfig);
-    if (!entries) {
+    // An auth still being typed, with a string or bracket left open, would leave httpConfig unreadable
+    if (!entries || (auth.trim() !== "" && !splitEntries(`{${AUTH_KEY}: ${auth}\n}`))) {
         return undefined;
     }
     // Comments after the last entry stay last, after an added auth
