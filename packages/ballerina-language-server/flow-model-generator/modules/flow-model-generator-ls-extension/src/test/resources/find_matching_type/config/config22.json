@@ -1,0 +1,92 @@
+{
+  "filePath": "proj",
+  "description": "Keeps values of a recursive type, in an array element and in a field",
+  "typeMembers": [
+    {
+      "type": "TreeNode",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{children: [{id: 2}], parent: {id: 1}}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "id",
+          "typeName": "int",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": false
+        },
+        {
+          "memberType": {
+            "name": "TreeNode",
+            "optional": false,
+            "typeInfo": {
+              "name": "TreeNode",
+              "orgName": "org",
+              "moduleName": "source",
+              "version": "0.3.0"
+            },
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          "elements": [
+            {
+              "name": "TreeNode",
+              "typeName": "TreeNode",
+              "optional": false,
+              "typeInfo": {
+                "name": "TreeNode",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "value": "{id: 2}",
+              "selected": true
+            }
+          ],
+          "name": "children",
+          "typeName": "array",
+          "optional": true,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "name": "parent",
+          "typeName": "TreeNode",
+          "optional": true,
+          "typeInfo": {
+            "name": "TreeNode",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "{id: 1}",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "TreeNode",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "TreeNode"
+  }
+}

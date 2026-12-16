@@ -75,3 +75,14 @@ type Venue record {|
     string name;
     City location;
 |};
+
+type TreeNode record {|
+    int id;
+    TreeNode[] children?;
+    TreeNode parent?;
+|};
+
+type Checkout record {|
+    string ref;
+    Payment payment;
+|};
