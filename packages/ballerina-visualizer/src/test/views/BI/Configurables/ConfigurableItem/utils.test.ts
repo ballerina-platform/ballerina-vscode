@@ -20,6 +20,9 @@
 // text back as a value. The two must be exact inverses, or every keystroke rewrites the box under the
 // cursor (the reported quote pile-up after typing a newline).
 
+// The core package is ESM-only; these helpers need nothing of it.
+jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
+
 import {
     fromTomlStringLiteral,
     isSingleLineTomlType,

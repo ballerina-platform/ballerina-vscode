@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import { getPrimaryInputType, Property } from "@wso2/ballerina-core";
+
 const TOML_STRING_PATTERN = /^"([^"\\\n\r]|\\(["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*"$/;
 const TOML_INVALID_ESCAPE_PATTERN = /^(?:[^\\]|\\(?:["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*\\([\s\S]?)/;
 const TOML_INTEGER_PATTERN = /^[+-]?(0|[1-9][0-9_]*|0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+)$/;
@@ -333,4 +335,14 @@ export const getConfigurableErrorMessages = (variable?: ConfigurableDiagnosticSo
         .filter((diagnostic) => diagnostic?.severity === "ERROR" && diagnostic?.message?.trim())
         .map((diagnostic) => diagnostic.message.trim());
     return Array.from(new Set(messages));
+};
+
+// Whether a configurable of this type is edited with the record editor, which checks its own fields.
+export const isRecordConfigType = (type: Property | undefined): boolean => {
+    const typeMembers = getPrimaryInputType(type?.types)?.typeMembers;
+    if (!typeMembers?.length) {
+        return false;
+    }
+    const recordType = typeMembers.find(m => type?.value.toString().includes(m.type));
+    return recordType?.kind === 'RECORD_TYPE';
 };

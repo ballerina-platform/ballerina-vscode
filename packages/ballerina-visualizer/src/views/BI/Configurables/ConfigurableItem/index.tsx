@@ -18,7 +18,7 @@
 
 import React, { ReactNode, useMemo, useState } from "react";
 import styled from "@emotion/styled";
-import { ConfigVariable, getPrimaryInputType } from "@wso2/ballerina-core";
+import { ConfigVariable } from "@wso2/ballerina-core";
 import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
@@ -27,6 +27,7 @@ import ConfigObjectEditor from "./ConfigObjectEditor";
 import {
     getConfigurableErrorMessages,
     getTomlPlaceholder,
+    isRecordConfigType,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -233,13 +234,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         return configValue;
     }
 
-    const isRecordType = () => {
-        if (getPrimaryInputType(configVariable?.properties?.type.types)?.typeMembers?.length > 0) {
-            const recordType = getPrimaryInputType(configVariable?.properties?.type.types)?.typeMembers?.find(m => configVariable?.properties?.type?.value.toString().includes(m.type));
-            return recordType?.kind === 'RECORD_TYPE';
-        }
-        return false;
-    }
+    const isRecordType = () => isRecordConfigType(configVariable?.properties?.type);
 
 
     return (

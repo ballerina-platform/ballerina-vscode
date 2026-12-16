@@ -25,7 +25,7 @@ import { AddForm } from "../AddConfigurableVariables";
 import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
-import { validateTomlValue } from "../ConfigurableItem/utils";
+import { isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
@@ -428,17 +428,20 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     };
 
     // An edit's error was checked against its variable's type when it was typed. When the source changes that
-    // type, every pending edit is checked again, also those of rows hidden by a search or another module.
+    // type, every pending edit is checked again, also those of rows hidden by a search or another module. A record
+    // editor's value is left to the editor, unless the type no longer has one.
     useEffect(() => {
         const activeVariables = isTestsContext ? testConfigVariables : configVariables;
         setPendingEdits(prev => {
             let next = prev;
             Object.entries(prev).forEach(([key, edit]) => {
                 const variable = activeVariables?.[edit.category]?.[edit.module]?.find(v => variableName(v) === edit.name);
-                if (!edit.isText || !variable) {
+                if (!variable) {
                     return;
                 }
-                const error = validateTomlValue(edit.value, String(variable.properties?.type?.value || ''));
+                const error = !edit.isText && isRecordConfigType(variable.properties?.type)
+                    ? ''
+                    : validateTomlValue(edit.value, String(variable.properties?.type?.value || ''));
                 if (error !== edit.error) {
                     next = next === prev ? { ...prev } : next;
                     next[key] = { ...edit, error };

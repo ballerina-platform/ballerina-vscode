@@ -28,6 +28,7 @@ import fixture from "./fixtures/issue-2738.json";
 jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
     isSamePath: (a: string, b: string) => a === b,
+    getPrimaryInputType: (types?: unknown[]) => types?.[0],
 }));
 
 jest.mock("@wso2/ballerina-rpc-client", () => {
@@ -633,12 +634,23 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
-    it("leaves a record value's check to its editor when the type changes", async () => {
+    it("leaves a record value's check to its editor, unless the type changes to one without a record editor", async () => {
+        const typed = (type: object): Fixture => ({ ...CONFIG_VARIABLES, [INTEGRATION]: { "": CONFIG_VARIABLES[INTEGRATION][""].map(v => ({
+            ...v, properties: { ...v.properties, type },
+        })) } } as Fixture);
+        const reload = () => act(async () => items.apiKey.onFormSubmit());
+        const record = { value: "Server", types: [{ typeMembers: [{ type: "Server", kind: "RECORD_TYPE" }] }] };
+        served = typed(record);
+        await reload();
         await act(async () => items.apiKey.onValueChange(items.apiKey.variable, "{port:1}", "", false));
-        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": CONFIG_VARIABLES[INTEGRATION][""].map(v => ({
-            ...v, properties: { ...v.properties, type: { value: "int" } },
-        })) } } as Fixture;
-        await act(async () => items.apiKey.onFormSubmit());
+        expect(saveButton().disabled).toBe(false);
+
+        served = typed({ value: "int" });
+        await reload();
+        expect(saveButton().disabled).toBe(true); // no editor is left to check it, and {port:1} is no int
+
+        served = typed(record);
+        await reload();
         expect(saveButton().disabled).toBe(false);
     });
 
