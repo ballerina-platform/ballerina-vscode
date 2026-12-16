@@ -745,11 +745,11 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
             {fields.length === 0 ? (
                 record.typeName !== "()" && <FieldDescription>Select its fields on the left.</FieldDescription>
             ) : (
-                <FieldList>
+                <SectionBody>
                     {fields.map((child) => (
                         <FieldView key={child.name} field={child} path={childPath(path, child.name)} trail={names} />
                     ))}
-                </FieldList>
+                </SectionBody>
             )}
         </RecordBlock>
     );
