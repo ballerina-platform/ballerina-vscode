@@ -731,7 +731,7 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
             </SectionHeader>
             {renderChangeMark?.(path)}
             {open && (
-                <SectionBody>
+                <FieldList>
                     {field.typeName === "union" && (field.members ?? []).length > 1 && (
                         <UnionMemberSelect field={field} label={names[names.length - 1]} />
                     )}
@@ -741,7 +741,7 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
                     {fields.length === 0 && record.typeName !== "()" && (
                         <FieldDescription>Select its fields on the left.</FieldDescription>
                     )}
-                </SectionBody>
+                </FieldList>
             )}
         </RecordBlock>
     );
