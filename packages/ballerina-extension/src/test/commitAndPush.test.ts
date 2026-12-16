@@ -129,14 +129,11 @@ describe("Commit and Push", () => {
     });
 
     it("counts a push that lost a race as done when GitHub already has the commit", async () => {
-        const realGit = github.git;
         const rejected = { status: 1, missing: false, stdout: "", stderr: "! [remote rejected] main -> main (cannot lock ref 'refs/heads/main': reference already exists)" };
-        const spy = jest.spyOn(github, "git").mockImplementation((cwd, args, timeout) => {
-            if (args[0] === "push") {
-                return Promise.resolve(rejected);
-            }
-            return args[0] === "ls-remote" ? realGit(remote, ["ls-remote", remote, ...args.slice(2)]) : realGit(cwd, args, timeout);
-        });
+        const realGit = github.git;
+        const pushSpy = jest.spyOn(github, "pushToRemote").mockResolvedValue(rejected);
+        const spy = jest.spyOn(github, "git").mockImplementation((cwd, args, timeout) =>
+            (args[0] === "ls-remote" ? realGit(remote, ["ls-remote", remote, ...args.slice(2)]) : realGit(cwd, args, timeout)));
         try {
             expect(await runAction(project, "commitAndPush", undefined, "Update agent")).toEqual({ success: true });
             fs.writeFileSync(path.join(project, "agent.bal"), "public function run() {}\n");
@@ -145,6 +142,7 @@ describe("Commit and Push", () => {
             expect(result.message).toContain("cannot lock ref");
         } finally {
             spy.mockRestore();
+            pushSpy.mockRestore();
         }
     });
 

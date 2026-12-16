@@ -41,7 +41,8 @@ import { forgetCopilotMcpTokens } from "./copilot";
 import { buildConfigFields, configEnvKey } from "./configurables";
 import { injectedEnvNames, reconcileAgentConfigs } from "./bindings";
 import {
-    buildBranch, changesOutside, ensureGitIgnored, git, inspectSource, isExposed, isIgnored, linkCandidates, LOCAL_ONLY_FILES, Preparation, pushBlocker, readFacts, SourceFacts, SourceStepId,
+    buildBranch, changesOutside, ensureGitIgnored, git, inspectSource, isExposed, isIgnored, linkCandidates, LOCAL_ONLY_FILES, Preparation, pushBlocker, pushToRemote,
+    readFacts, SourceFacts, SourceStepId,
     untrack,
 } from "./github";
 import {
@@ -638,11 +639,10 @@ export async function commitAndPush(projectPath: string, _autoInstrumentation?: 
         await commitFolder(projectPath, exposedFiles, message);
     }
     // A branch that tracks a differently named one pushes there instead of creating a same-named branch.
-    const pushArgs = facts.upstreamBranch ? [facts.remoteName, `HEAD:${facts.upstreamBranch}`] : ["-u", facts.remoteName, facts.branch];
-    const pushed = await git(projectPath, ["push", ...pushArgs], HOOK_TIMEOUT_MS);
+    const pushed = await pushToRemote(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch, !facts.upstreamBranch, HOOK_TIMEOUT_MS);
     // Publish to GitHub returns before its own push ends, so a push can lose that race to the same commit.
     if (pushed.status !== 0 && !(await remoteHasHead(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch))) {
-        throw gitError("push", pushed);
+        throw new Error(`${gitError("push", pushed).message.replace(/\.?$/, ".")} Push from Source Control instead.`);
     }
 }
 

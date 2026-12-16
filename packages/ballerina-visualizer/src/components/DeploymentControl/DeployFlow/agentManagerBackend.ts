@@ -153,10 +153,13 @@ export function agentManagerBackend(rpcClient: BallerinaRpcClient): DeployBacken
             const ordered = [...form.remotes].sort((a, b) => Number(b.name === form.defaultRemote) - Number(a.name === form.defaultRemote));
             const remotes = await Promise.all(ordered.map(async (remote) => {
                 const details = await am.getAgentManagerRepoDetails({ projectPath, remote: remote.name });
+                const tracked = remote.name === form.defaultRemote ? form.defaultBranch : undefined;
+                const branches = details.branches.length > 0 || !tracked ? details.branches : [tracked];
                 return {
-                    name: remote.name, repository: remote.repository, branches: details.branches,
-                    defaultBranch: (remote.name === form.defaultRemote && form.defaultBranch) || details.defaultBranch || details.branches[0] || "",
+                    name: remote.name, repository: remote.repository, branches,
+                    defaultBranch: tracked || details.defaultBranch || branches[0] || "",
                     isPrivate: !!details.isPrivate,
+                    error: details.error,
                 };
             }));
             return {

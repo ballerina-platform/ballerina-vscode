@@ -19,6 +19,7 @@
 import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
+import * as vscode from "vscode";
 import { AgentManagerLinkCandidate, AgentManagerRemote, AgentManagerRepoDetails, AgentManagerSourceCheck, AgentManagerSourceStep, AgentManagerSource } from "@wso2/ballerina-core";
 import { api, MANIFEST_FILE } from "./client";
 import { detectEol } from "../ai/utils/eol-utils";
@@ -78,6 +79,51 @@ export function git(cwd: string, args: string[], timeout = 30_000): Promise<GitR
             resolve({ status: error ? (typeof code === "number" ? code : -1) : 0, stdout: String(stdout), stderr: String(stderr), missing: code === "ENOENT" });
         });
     });
+}
+
+// VS Code's Git extension signs in with the VS Code GitHub account, and may ask for it; the git on PATH may hold no credential.
+async function gitExtensionRepository(cwd: string): Promise<any> {
+    try {
+        const repository = (await vscode.extensions.getExtension("vscode.git")?.activate())?.getAPI(1).getRepository(vscode.Uri.file(cwd));
+        // getRepository falls back to an enclosing repository when the project's own isn't open in Source Control.
+        const root = repository && await out(cwd, ["rev-parse", "--show-toplevel"]);
+        return root && path.relative(fs.realpathSync(repository.rootUri.fsPath), fs.realpathSync(root)) === "" ? repository : undefined;
+    } catch {
+        // getAPI throws while git.enabled is false.
+        return undefined;
+    }
+}
+
+/** Pushes HEAD to `branch` on `remote`, setting it as the upstream when asked; only on a user's request, since it may ask to sign in. */
+export async function pushToRemote(cwd: string, remote: string, branch: string, setUpstream: boolean, timeout: number): Promise<GitResult> {
+    const repository = await gitExtensionRepository(cwd);
+    if (!repository) {
+        return git(cwd, ["push", ...(setUpstream ? ["-u"] : []), remote, `HEAD:${branch}`], timeout);
+    }
+    const failed = (stderr: string): GitResult => ({ status: 1, stdout: "", stderr, missing: false });
+    let timer: NodeJS.Timeout | undefined;
+    const pushed = repository.push(remote, `HEAD:${branch}`, setUpstream).then(
+        // A declined "Create Fork" prompt resolves without pushing.
+        async () => (await pushLanded(cwd, remote, branch) ? { status: 0, stdout: "", stderr: "", missing: false } : failed(`${remote}/${branch} doesn't have the commit.`)),
+        (error: { stderr?: string; message?: string }) => failed(error.stderr ?? error.message ?? ""),
+    );
+    const timedOut = new Promise<GitResult>((resolve) => {
+        timer = setTimeout(() => resolve(failed("it didn't finish in time and may still go through")), timeout);
+    });
+    return Promise.race([pushed, timedOut]).finally(() => clearTimeout(timer));
+}
+
+// git moves the remote-tracking ref only when a push lands, so this needs no credentials. It moves only a ref
+// the remote's fetch refspecs map, which a --single-branch clone's don't for other branches: those count as landed.
+async function pushLanded(cwd: string, remote: string, branch: string): Promise<boolean> {
+    const ref = `refs/heads/${branch}`;
+    const sources = ((await out(cwd, ["config", "--get-all", `remote.${remote}.fetch`])) ?? "").split("\n").map((spec) => spec.replace(/^\+/, "").split(":")[0]);
+    const tracked = sources.some((source) => source === ref || (source.endsWith("*") && ref.startsWith(source.slice(0, -1))));
+    if (!tracked) {
+        return true;
+    }
+    const [head, tip] = await Promise.all([out(cwd, ["rev-parse", "HEAD"]), out(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${remote}/${branch}`])]);
+    return !!head && head === tip;
 }
 
 async function out(cwd: string, args: string[]): Promise<string | undefined> {
@@ -339,14 +385,16 @@ export async function repoDetails(projectPath: string, remote: string): Promise<
         return { branches: [], error: `'${remote}' isn't a GitHub remote of this repository.` };
     }
     // "--" keeps a remote name that starts with "-" from being read as a git option.
-    const heads = await git(projectPath, ["ls-remote", "--symref", "--", remote, "HEAD", "refs/heads/*"]);
+    const [heads, isPrivate] = await Promise.all([
+        git(projectPath, ["ls-remote", "--symref", "--", remote, "HEAD", "refs/heads/*"]), isPrivateRepo(repository),
+    ]);
     if (heads.status !== 0) {
-        return { branches: [], error: `Couldn't list the branches of ${repository}: ${heads.stderr.trim().split("\n").pop()}` };
+        return { branches: [], isPrivate, error: `Couldn't read the branches of ${repository}.` };
     }
     const lines = heads.stdout.split("\n");
     const defaultBranch = lines.find((line) => line.startsWith("ref: "))?.match(/refs\/heads\/(\S+)\s+HEAD/)?.[1];
     const branches = lines.flatMap((line) => line.match(/\trefs\/heads\/(.+)$/)?.[1] ?? []);
-    return { branches, defaultBranch, isPrivate: await isPrivateRepo(repository) };
+    return { branches, defaultBranch, isPrivate };
 }
 
 export async function checkPushed(projectPath: string, remote: string, branch: string, appPath: string, buildFiles: string[]): Promise<AgentManagerSourceCheck> {
@@ -356,8 +404,11 @@ export async function checkPushed(projectPath: string, remote: string, branch: s
     }
     const dir = appPath.replace(/^\/+|\/+$/g, "");
     const missing = await missingOnBranch(projectPath, { name: remote, branch }, dir, ["Ballerina.toml", ...buildFiles]);
-    if (!missing) {
-        return { ok: false, message: `Couldn't fetch ${branch} from ${repository}.` };
+    if (typeof missing === "string") {
+        // Agent Manager clones with its own Git secret, so only a private repository this machine can't sign in to skips the check.
+        return await cantSignIn(repository, missing)
+            ? { ok: true, message: `Couldn't read ${branch} from ${repository}, so it isn't checked.` }
+            : { ok: false, message: `Couldn't fetch ${branch} from ${repository}.` };
     }
     const where = `${repository} · ${branch}`;
     if (missing.includes("Ballerina.toml")) {
@@ -370,16 +421,21 @@ export async function checkPushed(projectPath: string, remote: string, branch: s
     return { ok: true, message: `Found on ${where}.` };
 }
 
+export const isSignInFailure = (fetchError: string) => /could not read Username|Authentication failed|Repository not found|terminal prompts disabled|Cannot prompt/i.test(fetchError);
+
+const cantSignIn = async (repository: string, fetchError: string) => isSignInFailure(fetchError) && await isPrivateRepo(repository) === true;
+
 interface RemoteBranch {
     name: string;
     branch: string;
 }
 
 // The files of `dir` that the remote's branch lacks, or undefined when the branch can't be fetched.
-async function missingOnBranch(projectPath: string, { name: remote, branch }: RemoteBranch, dir: string, files: string[], timeout?: number): Promise<string[] | undefined> {
+/** The files the branch lacks, or the fetch's error output when the branch can't be fetched. */
+async function missingOnBranch(projectPath: string, { name: remote, branch }: RemoteBranch, dir: string, files: string[], timeout?: number): Promise<string[] | string> {
     const fetched = await git(projectPath, ["fetch", "--quiet", "--", remote, `refs/heads/${branch}:refs/remotes/${remote}/${branch}`], timeout);
     if (fetched.status !== 0) {
-        return undefined;
+        return fetched.stderr;
     }
     const present = await Promise.all(files.map(async (file) =>
         (await git(projectPath, ["cat-file", "-e", `refs/remotes/${remote}/${branch}:${dir ? `${dir}/` : ""}${file}`])).status === 0));
@@ -399,8 +455,10 @@ async function locatePackage(projectPath: string, checked: RemoteBranch & { repo
         .filter(({ repository }) => !sameRepo(repository))
         .map(({ name, repository }) => [repository.toLowerCase(), { name, repository, branch: checked.branch }]));
     const candidates = [...tracked, ...others.values()];
-    const found = await Promise.all(candidates.map(async (candidate) =>
-        (await missingOnBranch(projectPath, candidate, dir, ["Ballerina.toml"], ELSEWHERE_TIMEOUT_MS))?.length === 0));
+    const found = await Promise.all(candidates.map(async (candidate) => {
+        const missing = await missingOnBranch(projectPath, candidate, dir, ["Ballerina.toml"], ELSEWHERE_TIMEOUT_MS);
+        return Array.isArray(missing) && missing.length === 0;
+    }));
     return candidates.find((_, index) => found[index]);
 }
 
