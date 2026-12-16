@@ -382,13 +382,13 @@ type FieldExpressionEditorProps = {
     onCheck: (id: string, state?: FieldCheck) => void;
     /** The project's own module, `org/name`, whose types a check names bare. */
     ownModule?: string;
-    /** Modules the record's value uses beyond its fields' types, such as a Copilot value's. */
-    imports?: Imports;
+    /** Modules the record's value uses beyond its fields' types, read when checking: the data browser adds one just before its value. */
+    valueImports: { current: Imports };
 };
 
 /** The expression editor of one field of the form, the same chip editor the code view and the side panel use. */
 function FieldExpressionEditor(props: FieldExpressionEditorProps) {
-    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck, ownModule, imports: valueImports } = props;
+    const { args, fileName, targetLineRange, triggerCharacters, expressionEditor, getHelperPane, checkKey, onCheck, ownModule, valueImports } = props;
     const exprRef = useRef<FormExpressionEditorRef>(null);
     const anchorRef = useRef<HTMLDivElement>(null);
     // The editor is controlled; the form writes the model without redrawing on every keystroke.
@@ -409,6 +409,18 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
         types: []
     };
 
+    // The field as the language server checks and completes it: against its own type, with the modules its value uses.
+    const fieldProperty = (expression: string): ExpressionProperty => {
+        const typeImports: Record<string, string> = {};
+        const ballerinaType = declaredType(args.field, typeImports, ownModule);
+        const imports = { ...valueImports.current, ...(ballerinaType ? typeImports : {}) };
+        return {
+            ...getPropertyFromFormField({ ...fieldDefinition, value: expression }),
+            types: [{ fieldType: "EXPRESSION", ballerinaType, selected: true }],
+            ...(Object.keys(imports).length ? { imports } : {}),
+        };
+    };
+
     // Each field is checked against its own type, so its errors show under it.
     const check = (expression: string) => {
         checkedRef.current = expression;
@@ -419,15 +431,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
             return;
         }
         onCheck(args.id, "pending");
-        const typeImports: Record<string, string> = {};
-        const ballerinaType = declaredType(args.field, typeImports, ownModule);
-        const imports = { ...valueImports, ...(ballerinaType ? typeImports : {}) };
-        const property: ExpressionProperty = {
-            ...getPropertyFromFormField({ ...fieldDefinition, value: expression }),
-            types: [{ fieldType: "EXPRESSION", ballerinaType, selected: true }],
-            ...(Object.keys(imports).length ? { imports } : {}),
-        };
-        void getDiagnostics(true, expression, checkKey, property, ({ diagnostics }) => {
+        void getDiagnostics(true, expression, checkKey, fieldProperty(expression), ({ diagnostics }) => {
             if (checkedRef.current !== expression) {
                 return;
             }
@@ -449,11 +453,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
         setValue(updatedValue);
         args.onChange(updatedValue);
         check(updatedValue);
-        expressionEditor.retrieveCompletions?.(
-            updatedValue,
-            getPropertyFromFormField({ ...fieldDefinition, value: updatedValue }),
-            cursorPosition
-        );
+        expressionEditor.retrieveCompletions?.(updatedValue, fieldProperty(updatedValue), cursorPosition);
     };
 
     const fieldHelperPane = getHelperPane
@@ -511,7 +511,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     // Imports a Copilot value needs, handed to the form with that value.
     const assistImports = useRef<Imports>();
     // Kept for the fields' own checks: the form files those imports under the record's key, not the fields' keys.
-    const [fieldCheckImports, setFieldCheckImports] = useState<Imports>();
+    const fieldCheckImports = useRef<Imports>({});
     const sourceCode = useRef<string>(currentValue);
     // Loading from the start: the record is fetched as the modal opens, and the form shows a skeleton until then.
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -729,7 +729,12 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         popupManager: formContext.popupManager,
         nodeInfo: formContext.nodeInfo,
         onRequestCreateConnection: formContext.onRequestCreateConnection,
-        onCreateNode: formContext.onCreateNode
+        onCreateNode: formContext.onCreateNode,
+        // A library function the data browser adds: its import reaches the form with the value, as a Copilot value's does.
+        updateImports: (_key: string, imports: Imports) => {
+            assistImports.current = { ...assistImports.current, ...imports };
+            fieldCheckImports.current = { ...fieldCheckImports.current, ...imports };
+        },
     };
 
     useEffect(() => {
@@ -1579,9 +1584,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     // A Copilot value lands in the expression editor, which then selects the type and fields it sets.
     const applyAssistValue = (expression: string, imports?: Imports) => {
         assistImports.current = imports;
-        if (imports) {
-            setFieldCheckImports((current) => ({ ...current, ...imports }));
-        }
+        fieldCheckImports.current = { ...fieldCheckImports.current, ...imports };
         // As code typed here does, it replaces what the code view shows and every edit made in the form.
         setCodeDraft(null);
         modelChangeRequestIdRef.current++;
@@ -1706,7 +1709,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                                     checkKey={`${field?.key ?? recordTypeField.key}.${args.id}`}
                                                     onCheck={handleFieldCheck}
                                                     ownModule={ownModule}
-                                                    imports={fieldCheckImports}
+                                                    valueImports={fieldCheckImports}
                                                 />
                                             )}
                                             renderFieldFooter={configurables ? renderConfigurableLine : undefined}

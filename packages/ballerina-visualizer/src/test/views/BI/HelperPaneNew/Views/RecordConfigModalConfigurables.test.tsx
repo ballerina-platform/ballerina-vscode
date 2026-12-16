@@ -96,10 +96,11 @@ jest.mock("@wso2/ballerina-side-panel", () => {
             return text ? `string \`${text}\`` : text;
         }
     }
+    const Context = React.createContext(null);
     return {
         __esModule: true,
         ...jest.requireActual("../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
-        Context: React.createContext(null),
+        Context,
         FieldProvider: ({ children }: any) => <>{children}</>,
         // The Copilot assist around the code view's editor: a test applies a value as Copilot would.
         FieldAssistContext: React.createContext(null),
@@ -108,7 +109,7 @@ jest.mock("@wso2/ballerina-side-panel", () => {
             return <>{children}</>;
         },
         // A text field's editor as an input of its text; the code view's editor as a text box the test types code into.
-        ChipExpressionEditorComponent: ({ value, onChange, configuration }: any) => configuration instanceof StringTemplateEditorConfig ? (
+        ChipExpressionEditorComponent: ({ value, onChange, configuration }: any) => (mockFormContext = React.useContext(Context)) && configuration instanceof StringTemplateEditorConfig ? (
             <input value={configuration.serializeValue(value ?? "")}
                 onChange={(event) => onChange(configuration.deserializeValue(event.target.value), 0)} />
         ) : (
@@ -160,6 +161,10 @@ let lastDiagnosticsRequest: (() => void) | undefined;
 let checkedProperties: Record<string, { imports?: Record<string, string> }> = {};
 /** Applies a value as the modal's Copilot does. */
 let mockApplyAssist: ((expression: string, imports?: Record<string, string>) => void) | undefined;
+/** The property each completion request sent. */
+let completionProperties: { types?: { ballerinaType?: string }[] }[] = [];
+/** The form context the modal gives its fields' editors, which the data browser reports imports to. */
+let mockFormContext: { updateImports: (key: string, imports: Record<string, string>) => void } | undefined;
 const getExpressionFormDiagnostics: FormExpressionEditorProps["getExpressionFormDiagnostics"] =
     async (_show, _expression, key, property, setDiagnosticsInfo) => {
         checkedProperties[key] = property;
@@ -318,6 +323,7 @@ describe.each([
         answerEveryDiagnosticsRequest = true;
         lastDiagnosticsRequest = undefined;
         checkedProperties = {};
+        completionProperties = [];
         languageServerRename = jest.fn(async ({ from, to }: ConfigurableRenameRequest) => {
             // The source now declares and uses the configurable by its new name; Config.toml is left as it was.
             DECLARATIONS[to] = DECLARATIONS[from];
@@ -354,6 +360,9 @@ describe.each([
                 expressionEditor: {
                     rpcManager: { getExpressionTokens: async (): Promise<number[]> => [] },
                     getExpressionFormDiagnostics: diagnostics ? getExpressionFormDiagnostics : undefined,
+                    retrieveCompletions: async (_value: string, property: { types?: { ballerinaType?: string }[] }) => {
+                        completionProperties.push(property);
+                    },
                 },
                 popupManager: { addPopup: () => undefined, removeLastPopup: () => undefined, closePopup: () => undefined },
                 nodeInfo: { kind: "NEW_CONNECTION" },
@@ -777,6 +786,30 @@ describe.each([
         await act(async () => { jest.advanceTimersByTime(500); });
         await flush();
         expect(checkedProperties[`${fieldKey}.baseUrl`]?.imports).toEqual({ time: "ballerina/time" });
+    });
+
+    it("checks and saves a field with the module of a function the data browser adds", async () => {
+        act(() => mockFormContext!.updateImports("baseUrl", { uuid: "ballerina/uuid" }));
+        const input = fieldInput("baseUrl");
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "${uuid:createType4AsString()}");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { jest.advanceTimersByTime(500); });
+        await flush();
+        expect(checkedProperties[`${fieldKey}.baseUrl`]?.imports).toEqual({ uuid: "ballerina/uuid" });
+        expect(onChange.mock.calls[onChange.mock.calls.length - 1]).toEqual(
+            [expect.stringContaining("uuid:createType4AsString()"), true, true, { uuid: "ballerina/uuid" }]);
+    });
+
+    it("asks for completions with the field's type, which the language server needs", () => {
+        const input = fieldInput("baseUrl");
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(completionProperties[completionProperties.length - 1]?.types).toEqual(
+            [expect.objectContaining({ fieldType: "EXPRESSION", ballerinaType: "string" })]);
     });
 
     it("asks before renaming, and changes nothing when the user cancels", () => {
