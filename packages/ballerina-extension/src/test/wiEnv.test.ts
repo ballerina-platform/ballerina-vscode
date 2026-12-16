@@ -20,8 +20,9 @@
 // defining the names.
 jest.mock('@wso2/ballerina-core', () => jest.requireActual('@wso2/ballerina-core/lib/state-machine-types'));
 
-import { extensions, Uri } from 'vscode';
-import { checkIsBI, WI_ENV_VAR } from '../utils/config';
+import { ProductMode } from '@wso2/ballerina-core/lib/state-machine-types';
+import { extensions, Uri, workspace } from 'vscode';
+import { checkIsBI, getProductMode, isICPSupported, isInWI, WI_ENV_VAR } from '../utils/config';
 
 // The mock's `getExtension` answers from this set; its settings report `ballerina.isBI` as unset.
 const installed = (extensions as unknown as { installed: Set<string> }).installed;
@@ -29,21 +30,35 @@ const projectUri = Uri.file('/tmp/project');
 
 // product-integrator#361: the Cloud editor opens plain Ballerina packages as BI through the environment.
 describe('checkIsBI with the IS_WI environment variable', () => {
-    let declared: string | undefined;
+    const saved: Record<string, string | undefined> = {};
 
     beforeEach(() => {
-        declared = process.env[WI_ENV_VAR];
-        delete process.env[WI_ENV_VAR];
+        for (const name of [WI_ENV_VAR, 'WSO2_PRODUCT_MODE']) {
+            saved[name] = process.env[name];
+            delete process.env[name];
+        }
         installed.clear();
     });
 
     afterEach(() => {
-        if (declared === undefined) {
-            delete process.env[WI_ENV_VAR];
-        } else {
-            process.env[WI_ENV_VAR] = declared;
+        for (const [name, value] of Object.entries(saved)) {
+            if (value === undefined) {
+                delete process.env[name];
+            } else {
+                process.env[name] = value;
+            }
         }
+        jest.restoreAllMocks();
     });
+
+    // Reports `ballerina.isBI: true` at workspace level, as `.vscode/settings.json` would.
+    function setIsBIInWorkspaceSettings(): void {
+        const real = workspace.getConfiguration();
+        jest.spyOn(workspace, 'getConfiguration').mockReturnValue({
+            ...real,
+            inspect: () => ({ key: 'ballerina.isBI', workspaceValue: true }),
+        } as unknown as ReturnType<typeof workspace.getConfiguration>);
+    }
 
     it('is not BI when neither the setting nor the variable is set', () => {
         expect(checkIsBI(projectUri)).toBe(false);
@@ -59,5 +74,21 @@ describe('checkIsBI with the IS_WI environment variable', () => {
         process.env[WI_ENV_VAR] = value;
 
         expect(checkIsBI(projectUri)).toBe(false);
+    });
+
+    it.each(['false', '0'])('still honours ballerina.isBI: true when the variable is %p', (value) => {
+        process.env[WI_ENV_VAR] = value;
+        setIsBIInWorkspaceSettings();
+
+        expect(checkIsBI(projectUri)).toBe(true);
+    });
+
+    // The variable only picks the BI view; Integrator branding and ICP stay tied to the extension.
+    it('does not switch on the Integrator product mode or ICP', () => {
+        process.env[WI_ENV_VAR] = 'true';
+
+        expect(isInWI()).toBe(false);
+        expect(getProductMode()).toBe(ProductMode.BALLERINA);
+        expect(isICPSupported()).toBe(false);
     });
 });
