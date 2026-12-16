@@ -148,7 +148,7 @@ export const sectionGuideStyle = {
     display: "flex",
     flexDirection: "column",
     gap: FORM_FIELD_GAP,
-    marginLeft: "3px",
+    marginLeft: "7px",
     padding: "4px 0 4px 8px",
     borderLeft: `1px solid ${ThemeColors.OUTLINE_VARIANT}`,
 } as const;
