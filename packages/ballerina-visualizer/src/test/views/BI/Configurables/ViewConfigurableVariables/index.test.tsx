@@ -486,6 +486,16 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
+    it("keeps the variables and their unsaved values when a reload fails, and still saves them", async () => {
+        await edit("apiKey", '"secret"');
+        failReload = true;
+        await act(async () => items.apiKey.onFormSubmit()); // a reload that fails
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+
+        await click(saveButton());
+        expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+    });
+
     it("says when the Test values could not be refreshed after a save", async () => {
         await toTests();
         await edit("apiKey", '"secret"');

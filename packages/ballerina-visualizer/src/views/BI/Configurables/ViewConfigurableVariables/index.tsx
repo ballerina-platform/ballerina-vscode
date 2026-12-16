@@ -815,7 +815,11 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             // leave isLoading stuck true forever — that hides the whole view,
             // including the title, with no visible error.
             console.error(">>> Error fetching config variables", error);
-            errorMsg = RELOAD_ERROR;
+            // The last variables stay, as in getTestConfigVariables: an empty set would read as every variable
+            // deleted, and Save would drop their pending edits without writing them.
+            setErrorMessage(RELOAD_ERROR);
+            setIsLoading(false);
+            return;
         }
 
         setConfigVariables(data);
