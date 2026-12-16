@@ -567,10 +567,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
             RecordConfigResponse response = new RecordConfigResponse();
             try {
                 String expression = request.expr();
-                // With a single candidate there is no member to tell apart, so accept a value still missing
-                // required fields and let the user complete it in the record config view.
-                boolean allowMissingRequired = request.typeMembers().size() == 1;
-                // The first candidate the value completes wins; failing that, the first one it matches partially.
+                // The first candidate the value completes wins; failing that, the first one it matches partially,
+                // so a value still missing required fields opens for the user to complete.
                 Type best = null;
                 String bestName = null;
                 for (PropertyTypeMemberInfo memberInfo : request.typeMembers()) {
@@ -584,7 +582,7 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                             continue;
                         }
                         TypeSymbolAnalyzerFromTypeModel.Match match = TypeSymbolAnalyzerFromTypeModel.match(
-                                typeSymbol.get(), expression, semanticModel, allowMissingRequired);
+                                typeSymbol.get(), expression, semanticModel, true);
                         Type type = match.type();
                         if (type == null || !type.selected) {
                             continue;
