@@ -22,6 +22,7 @@ import { CompletionItem, CompletionItemKind, Position, TextDocument, Uri } from 
 import { BallerinaExtension } from "../../core";
 import { findPropertyValues, getConfigValue, getCurrentBallerinaProjectFromContext, typeOfComment } from "./configSchema";
 import { ConfigProperty, Constants, Property } from "./model";
+import { findPackageConfigSchema } from "./packageSchema";
 import { BallerinaProject, PackageConfigSchema } from "@wso2/ballerina-core";
 
 
@@ -38,18 +39,6 @@ export function parseTomlToConfig(tomlContent: string): object {
         debug("Error while parsing the Config.toml file content: " + error);
     }
     return {};
-}
-
-/**
- * Use the TOML content to create a JSON accepted by the configurable editor for existing values.
- * @param tomlContent The TOML content as a JSON value.
- */
-export function generateExistingValues(tomlContent: object, orgName: string, packageName: string): object {
-    return {
-        [orgName]: {
-            [packageName]: tomlContent
-        }
-    };
 }
 
 export async function getConfigCompletions(ballerinaExtInstance: BallerinaExtension, filePath: string, document: TextDocument, position: Position): Promise<CompletionItem[]> {
@@ -73,15 +62,13 @@ export async function getConfigCompletions(ballerinaExtInstance: BallerinaExtens
 
         const data = response as PackageConfigSchema;
         const configSchema = data.configSchema;
-        const props: object = configSchema.properties;
-        const firstKey = Object.keys(props)[0];
-        const orgName = props[firstKey].properties;
-        const packageName = currentProject.packageName;
-        const configs: Property = orgName[packageName];
+        const configs = findPackageConfigSchema(configSchema?.properties, currentProject?.orgName, currentProject?.packageName);
+        if (!configs) {
+            return suggestions;
+        }
 
         const tomlContent = document.getText();
-        const existingConfigs: object = generateExistingValues(parseTomlToConfig(tomlContent), orgName, packageName);
-        const obj = existingConfigs['[object Object]'][packageName];
+        const obj = parseTomlToConfig(tomlContent);
         const objKeysLength = Object.keys(obj).length;
         const tomlContentLength = tomlContent.length;
 
