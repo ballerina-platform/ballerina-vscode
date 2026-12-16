@@ -90,11 +90,6 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return match(typeSymbol, expr, semanticModel, false).type();
     }
 
-    public static Type analyze(Symbol typeSymbol, String expr, SemanticModel semanticModel,
-                               boolean allowMissingRequired) {
-        return match(typeSymbol, expr, semanticModel, allowMissingRequired).type();
-    }
-
     // allowMissingRequired lets the root record be selected without all its required fields. Nested values are
     // kept as given; union members are matched strictly first, since that is what picks the member.
     public static Match match(Symbol typeSymbol, String expr, SemanticModel semanticModel,
@@ -191,7 +186,14 @@ public class TypeSymbolAnalyzerFromTypeModel {
             unionType.selected = true;
             return fits.get(chosen);
         }
-        return fitting.isEmpty() && !otherMappingMember ? Fit.NONE : Fit.INCOMPLETE;
+        if (fitting.isEmpty() && !otherMappingMember) {
+            return Fit.NONE;
+        }
+        // Kept as written: complete if a non-record member takes it or a strict member fits all the way down.
+        if (otherMappingMember || strict.stream().anyMatch(r -> fits.get(r) == Fit.COMPLETE)) {
+            return Fit.COMPLETE;
+        }
+        return Fit.INCOMPLETE;
     }
 
     private static boolean missesRequiredField(RecordType recordType, MappingConstructorExpressionNode mapping) {
@@ -287,12 +289,12 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 return fit;
             }
             if (type.typeName == null) {
-                // The placeholder for a recursive type has no fields to fill: keep the value as written, under the
-                // type's name, so the generator writes it back rather than dropping it.
+                // The recursive placeholder has no fields to check, so keep the value as written under the type's
+                // name and, like a map field, do not count it as missing anything.
                 type.typeName = type.typeInfo != null && type.typeInfo.name != null ? type.typeInfo.name : "anydata";
                 type.value = mapping.toSourceCode().trim();
                 type.selected = true;
-                return Fit.INCOMPLETE;
+                return Fit.COMPLETE;
             }
         } else if (expr instanceof ListConstructorExpressionNode listExpr && type instanceof ArrayType arrayType) {
             return updateArrayTypeConfig(arrayType, listExpr);

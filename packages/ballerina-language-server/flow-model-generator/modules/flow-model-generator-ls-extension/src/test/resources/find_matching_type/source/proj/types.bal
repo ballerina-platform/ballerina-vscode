@@ -86,3 +86,32 @@ type Checkout record {|
     string ref;
     Payment payment;
 |};
+
+type Ledger record {|
+    Address|map<string> extra;
+|};
+
+type Notes record {|
+    map<string> extra;
+|};
+
+type Coord record {|
+    int x;
+|};
+
+type Spot record {|
+    int x;
+|};
+
+type Pin record {|
+    Coord|Spot at;
+|};
+
+type Tack record {|
+    Coord at;
+|};
+
+type Branch record {|
+    int id;
+    json parent?;
+|};
