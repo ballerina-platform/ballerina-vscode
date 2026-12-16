@@ -22,7 +22,8 @@ import { Property } from "./model";
  * Picks the current package's configurables out of a package config schema.
  *
  * The schema nests configurables by org, then package, and holds the configurables of the package's
- * dependencies too, so a dependency can share the package's name under another org. The org decides.
+ * dependencies too, so a dependency can share the package's name under another org. The org name picks
+ * between packages of the same name.
  * A language server that sends no org name gets the one org holding a package of that name; when
  * several do, there is no telling which is the current package, so nothing is returned.
  *
