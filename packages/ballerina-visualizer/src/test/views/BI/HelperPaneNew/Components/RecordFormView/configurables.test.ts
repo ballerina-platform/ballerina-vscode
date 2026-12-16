@@ -77,7 +77,7 @@ function connectionConfig(): TypeField {
 describe("fields a configurable can stand for", () => {
     it("are the checked simple fields, by their path through records", () => {
         expect(configurableFields(connectionConfig()).map(({ path }) => path))
-            .toEqual(["auth.token", "baseUrl", "timeout"]);
+            .toEqual(["timeout", "baseUrl", "auth.token"]);
     });
 
     it("leave out lists, which the language server doesn't look into, and choices", () => {

@@ -60,6 +60,7 @@ jest.mock("@vscode/webview-ui-toolkit/react", () => ({
 
 import { ParameterBranch } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/ParameterBranch";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
+import { shownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 
 declare global {
     var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -209,6 +210,25 @@ describe("ParameterBranch row names", () => {
         });
         const picker = container.querySelector("select[aria-label='proxy Type']") as HTMLSelectElement;
         expect(Array.from(picker.options).map((option) => option.textContent)).toEqual(["Proxy Config", "None"]);
+    });
+
+    it("lists a record's fields in the form's order: required first, records of fields last", () => {
+        // time:Civil as the language server lists it: its own optional fields before those of the records it includes.
+        const civil: TypeField[] = [
+            { typeName: "record", name: "utcOffset", optional: true, selected: true, fields: [{ typeName: "int", name: "hours", selected: true }] },
+            { typeName: "string", name: "timeAbbrev", optional: true, selected: true },
+            { typeName: "int", name: "year", selected: true },
+            { typeName: "int", name: "month", selected: true },
+            { typeName: "decimal", name: "second", defaultable: true, selected: true },
+        ] as TypeField[];
+        act(() => {
+            root.render(<ParameterBranch parameters={civil} depth={2} onChange={(): void => undefined} />);
+        });
+        const rows = Array.from(container.querySelectorAll("[aria-label^='Include '], [aria-label$=' is required']"))
+            .map((row) => row.getAttribute("aria-label").replace(/^Include | is required$/g, ""));
+        expect(rows).toEqual(["Year", "Month", "Second", "Time Abbrev", "Utc Offset", "Hours"]);
+        expect(shownFields({ typeName: "record", name: "Civil", fields: civil } as TypeField).map((field) => field.name))
+            .toEqual(["year", "month", "second", "timeAbbrev", "utcOffset"]);
     });
 
     it("shows the type of a value a nilable field holds, not None", () => {

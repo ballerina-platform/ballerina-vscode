@@ -19,7 +19,7 @@ import React, { useContext } from "react";
 
 import { TypeField } from "@wso2/ballerina-core";
 
-import { isOptionalParam, isRequiredParam } from "./utils";
+import { byFieldOrder } from "../RecordFormView/model";
 import { matchesQuery, TreeQuery } from "./TreeRow";
 
 import * as Types from "./Types";
@@ -44,9 +44,7 @@ export function ParameterBranch(props: ParameterBranchProps) {
     const { parameters, depth, onChange } = props;
     const query = useContext(TreeQuery);
     const shown = (parameters ?? []).filter((param) => matchesQuery(param, query));
-    // Required fields first, then defaultable, then optional ones.
-    const rank = (param: TypeField) => isRequiredParam(param) ? 0 : isOptionalParam(param) ? 2 : 1;
-    const ordered = shown.sort((a, b) => rank(a) - rank(b));
+    const ordered = shown.sort(byFieldOrder);
 
     return (
         <div data-testid="parameter-branch" style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
