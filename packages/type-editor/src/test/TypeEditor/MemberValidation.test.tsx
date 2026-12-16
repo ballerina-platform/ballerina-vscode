@@ -432,6 +432,50 @@ describe("ClassEditor", () => {
             expect(formError()).toBe("false");
         });
 
+        it("disables both Saves for a parameter renamed to a name its method already has", () => {
+            render(<Form initial={classOf([withParam("id", "count")])} />);
+            openParam("count");
+            const nameInput = () => screen.getAllByTestId("identifier-field").at(-1);
+            expect(paramSave()).not.toBeDisabled();
+
+            fireEvent.change(nameInput(), { target: { value: "id" } });
+            expect(nameErrors()).toEqual(["Parameter 'id' is already used in this method."]);
+            expect(paramSave()).toBeDisabled();
+            expect(formError()).toBe("true");
+
+            fireEvent.change(nameInput(), { target: { value: "key" } });
+            expect(nameErrors()).toEqual([]);
+            expect(paramSave()).not.toBeDisabled();
+            expect(formError()).toBe("false");
+        });
+
+        it("keeps editing the same parameter when one before it is deleted", () => {
+            render(<Form initial={classOf([withParam("id", "count")])} />);
+            openParam("count");
+
+            // Trash icons: the method's, then one per parameter.
+            fireEvent.click(screen.getAllByTestId("codicon-trash")[1]);
+
+            expect(nameErrors()).toEqual([]);
+            expect(paramSave()).not.toBeDisabled();
+            expect(formError()).toBe("false");
+
+            fireEvent.change(screen.getAllByTestId("identifier-field").at(-1), { target: { value: "total" } });
+            fireEvent.click(paramSave());
+            expect(screen.getAllByText(/^(total|count|id)$/).map((node) => node.textContent)).toEqual(["total"]);
+        });
+
+        it("closes the form when the parameter it edits is deleted", () => {
+            render(<Form initial={classOf([withParam("id", "count")])} />);
+            openParam("count");
+
+            fireEvent.click(screen.getAllByTestId("codicon-trash")[2]);
+
+            expect(screen.queryByText("Cancel")).toBeNull();
+            expect(screen.getByText("id")).toBeTruthy();
+            expect(formError()).toBe("false");
+        });
+
         it("counts the errors of a parameter opened while another one's form is open", () => {
             render(<Form initial={classOf([withParam("id", "count")])} />);
             openParam("id");

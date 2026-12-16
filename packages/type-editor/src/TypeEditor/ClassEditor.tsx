@@ -438,6 +438,18 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             parameters: updatedParameters
         };
 
+        // The form edits a parameter by its index: close it if that parameter is deleted, and move it up with the
+        // parameter when one before it is deleted, so it is not checked against, or saved over, another parameter.
+        if (showParameterForm === functionIndex && editingParamIndex !== null) {
+            if (paramIndex === editingParamIndex) {
+                setShowParameterForm(null);
+                setEditingParamIndex(null);
+                setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
+            } else if (paramIndex < editingParamIndex) {
+                setEditingParamIndex(editingParamIndex - 1);
+            }
+        }
+
         onChange({
             ...type,
             functions: updatedFunctions
