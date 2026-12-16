@@ -391,6 +391,8 @@ public class PackageUtil {
                 if (clearFailedBirCache(e, current.project(), clearedPackages)) {
                     buildOptions = current.project().buildOptions();
                 } else if (!current.project().buildOptions().offlineBuild()) {
+                    LOGGER.log(Level.WARNING, String.format("Cannot compile %s; reloading it with the offline "
+                            + "build options", current.project().sourceRoot()), e);
                     buildOptions = offlineBalaBuildOptions();
                 } else {
                     throw e;
@@ -607,9 +609,8 @@ public class PackageUtil {
      * Loads the newest locally held version of a package that is compatible with {@code requestedVersion}, and
      * builds it offline, for when the requested version cannot be pulled. A version the compiler deems incompatible
      * (another major, or below 1.0.0 another minor) is never taken, as its API may not match what the user's code
-     * expects. The build is
-     * offline too: its SOFT locking resolves the bala's transitive dependencies to the versions held locally, as the
-     * versions baked into the bala may be missing as well.
+     * expects. The build is offline too: its SOFT locking resolves the bala's transitive dependencies to the versions
+     * held locally, as the versions baked into the bala may be missing as well.
      *
      * @param org              the package's organization
      * @param name             the package name
