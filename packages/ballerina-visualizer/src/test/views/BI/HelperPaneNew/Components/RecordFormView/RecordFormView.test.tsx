@@ -305,6 +305,21 @@ describe("RecordFormView", () => {
         expect(byTestId("record-form-mode-auth")).toBeNull();
     });
 
+    it("collapses a section to its heading, and opens it again when a field is ticked under it", () => {
+        const record = connectionConfig();
+        render(record);
+        click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+        expect(byTestId("record-form-section-auth")).not.toBeNull();
+        expect(byTestId("record-form-field-auth.token")).toBeNull();
+        click(container.querySelector("[aria-label='Expand Auth']") as HTMLElement);
+        expect(byTestId("record-form-field-auth.token")).not.toBeNull();
+
+        click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+        record.fields![0].fields!.push({ typeName: "string", name: "scope", selected: true });
+        render(record);
+        expect(byTestId("record-form-field-auth.scope")).not.toBeNull();
+    });
+
     it("names a section by its field, not its record type, while its fields keep their types", () => {
         render(connectionConfig());
         const chips = Array.from(container.querySelectorAll('[data-testid="type-chip"]')).map((chip) => chip.textContent);
