@@ -32,6 +32,19 @@ export const DEVANT_DEPLOY_WORDS = {
     deployRemaining: "Deploy Remaining",
 };
 
+/** The deploy-to-cloud guide every deploy card's "Learn more" opens. */
+export const DEPLOY_TO_CLOUD_DOCS_URL =
+    "https://wso2.com/integration-platform/docs/integrator/deploy-and-run/deploy-to-wso2-cloud";
+
+/** Why a deploy button is disabled, shown under it rather than only on hover. */
+export const DEPLOY_DISABLED_WORDS = {
+    nothingToDeploy: "Add a service, automation or workflow to deploy this integration.",
+    nothingToCreate: (cloud: string) => `Add a service, automation or workflow to create this integration in ${cloud}.`,
+    addArtifact: "Add Artifact",
+    checkingStatus: "Checking deployment status…",
+    noLocalChanges: "No local changes to push.",
+};
+
 /** The lines of a workspace with some integrations deployed and some not. */
 export function devantPartlyDeployedWords(params: {
     deployableCount: number;

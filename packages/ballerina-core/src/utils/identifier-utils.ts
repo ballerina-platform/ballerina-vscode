@@ -22,8 +22,14 @@ import { DIRECTORY_MAP, ProjectStructure } from "../interfaces/bi";
 import { BallerinaProjectComponents } from "../interfaces/extended-lang-client";
 import { SCOPE } from "../interfaces/shared-types";
 
-/** Modules that map to the INTEGRATION_AS_API scope. */
-const INTEGRATION_API_MODULES: ReadonlySet<string> = new Set(["http", "graphql", "tcp"]);
+/**
+ * Modules that map to the INTEGRATION_AS_API scope. Besides the Add Artifact page's API cards (http,
+ * graphql, tcp), this lists the other request/response listeners its search offers, which need an
+ * exposed endpoint once deployed.
+ */
+const INTEGRATION_API_MODULES: ReadonlySet<string> = new Set([
+    "http", "graphql", "tcp", "websocket", "grpc", "websub", "udp",
+]);
 
 /** Modules that map to the EVENT_INTEGRATION scope. */
 const EVENT_INTEGRATION_MODULES: ReadonlySet<string> = new Set([
@@ -69,8 +75,8 @@ export function findScopeByModule(moduleName: string): SCOPE {
 /**
  * The connector-declared semantic `kind` values known to the designer (not to be confused with the
  * unrelated LSP-completion `TriggerKind` in `extended-lang-client.ts`). Single source of truth for
- * every `kind`-keyed lookup table (e.g. {@link KIND_TO_SCOPE} here, `KIND_TO_DEVANT_SCOPE` in
- * `rpc-types/platform-ext/utils.ts`) so a new kind added here fails those tables to compile until
+ * every `kind`-keyed lookup table (e.g. {@link KIND_TO_SCOPE}, which the Devant lookups in
+ * `rpc-types/platform-ext/utils.ts` build on) so a new kind added here fails those tables to compile until
  * they're updated too, instead of silently degrading at runtime.
  */
 export const INTEGRATION_KINDS = ["event", "file", "http", "graphql", "ai", "mcp"] as const;
@@ -102,6 +108,17 @@ export function findScope(triggerKind: string | undefined, moduleName: string | 
         return KIND_TO_SCOPE[triggerKind];
     }
     return moduleName ? findScopeByModule(moduleName) : undefined;
+}
+
+/**
+ * The integration type a service deploys as: {@link findScope}, else Event Integration. A service the
+ * extension cannot place otherwise is on a listener none of the lists name, such as a trigger connector
+ * that ships no metadata; the Add Artifact page's search adds every package it offers with the `event`
+ * kind (`TriggerSearchUtil` in the language server), so the deploy follows it rather than finding no
+ * type. Request/response listeners the search also offers are listed as APIs above.
+ */
+export function findServiceScope(triggerKind: string | undefined, moduleName: string | undefined): SCOPE {
+    return findScope(triggerKind, moduleName) ?? SCOPE.EVENT_INTEGRATION;
 }
 
 /**

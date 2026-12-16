@@ -199,6 +199,7 @@ import {
 } from "vscode";
 import { DebugProtocol } from "vscode-debugprotocol";
 import { selectIntegrationType as pickIntegrationType } from "../../features/devant/integration-type";
+import { promptToAddConstruct } from "../../features/devant/add-construct-prompt";
 import { extension } from "../../BalExtensionContext";
 import { notifyCurrentWebview } from "../../RPCLayer";
 import { getOldBackendUrl } from "../../features/ai/utils";
@@ -1331,6 +1332,12 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             componentInfo = projectInfo;
         } else {
             componentInfo = projectInfo?.children?.find(child => isSamePath(child.projectPath, componentPath));
+        }
+
+        if (!scopes?.length) {
+            // Same answer the deploy command gives, rather than a click that does nothing.
+            promptToAddConstruct();
+            return { isCompleted: true };
         }
 
         const integrationType = await this.selectIntegrationType(scopes);

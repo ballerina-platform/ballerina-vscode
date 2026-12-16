@@ -45,6 +45,9 @@ jest.mock("@wso2/ballerina-core", () => {
         findScope: (triggerKind?: string, moduleName?: string) =>
             (triggerKind && byKind[triggerKind]) ?? (moduleName && byModule[moduleName]),
         findScopeByModule: (moduleName: string) => byModule[moduleName],
+        // The real helper's contract: the known type, else Event Integration.
+        findServiceScope: (triggerKind?: string, moduleName?: string) =>
+            (triggerKind && byKind[triggerKind]) ?? (moduleName && byModule[moduleName]) ?? SCOPE.EVENT_INTEGRATION,
     };
 });
 
@@ -87,5 +90,17 @@ describe("deployment scope extraction", () => {
             { moduleName: "unknown", kind: "event" },
             { moduleName: "ftp" },
         ]))).toEqual([SCOPE.EVENT_INTEGRATION, SCOPE.FILE_INTEGRATION]);
+    });
+
+    // wso2/product-integrator issue 1705: the language server reports a QuickBooks trigger service with
+    // no triggerKind, and no module list names it. It still has to deploy, or the click does nothing.
+    it("gives a service the extension cannot otherwise place a type", () => {
+        expect(getIntegrationTypes(projectWithServices([
+            { moduleName: "trigger.quickbooks" },
+        ]))).toEqual([SCOPE.EVENT_INTEGRATION]);
+        expect(getIntegrationTypes(projectWithServices([
+            { moduleName: "tcp" },
+            { moduleName: "trigger.quickbooks" },
+        ]))).toEqual([SCOPE.INTEGRATION_AS_API, SCOPE.EVENT_INTEGRATION]);
     });
 });

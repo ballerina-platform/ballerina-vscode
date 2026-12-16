@@ -19,7 +19,7 @@
 import {
     SyntaxTree,
     DIRECTORY_MAP,
-    findDevantScope,
+    findServiceDevantScope,
     AvailableNode,
     hasWorkflowArtifacts,
     isSamePath,
@@ -771,8 +771,7 @@ export class DevantPlatformExtRpcManager implements PlatformExtManager {
         let scopes: DevantScopes[] = [];
         if (services?.length > 0) {
             const svcScopes = services
-                .map((svc) => findDevantScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName))
-                .filter((svc) => svc !== undefined);
+                .map((svc) => findServiceDevantScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName));
             scopes.push(...Array.from(new Set(svcScopes)));
         }
         if (hasWorkflowArtifacts(project)) {

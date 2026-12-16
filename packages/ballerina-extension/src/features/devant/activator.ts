@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { BI_COMMANDS, DIRECTORY_MAP, SCOPE, findScope, hasWorkflowArtifacts, isSamePath } from "@wso2/ballerina-core";
+import { BI_COMMANDS, DIRECTORY_MAP, SCOPE, findServiceScope, hasWorkflowArtifacts, isSamePath } from "@wso2/ballerina-core";
 import {
     WICommandIds,
     ICommitAndPushCmdParams,
@@ -86,10 +86,7 @@ const handleComponentPushToDevant = async () => {
 
         if (services) {
             services.find((svc) => {
-                const scope = findScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName);
-                if (scope) {
-                    scopeSet.add(scope);
-                }
+                scopeSet.add(findServiceScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName));
             });
         }
 

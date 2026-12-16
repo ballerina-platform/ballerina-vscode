@@ -23,6 +23,7 @@ import {
     ProjectScopeMapping,
     findScopeByModule,
     findScope,
+    findServiceScope,
     hasWorkflowArtifacts
 } from "@wso2/ballerina-core";
 export { validateComponentName } from "../ProjectForm/utils";
@@ -48,8 +49,7 @@ export function getIntegrationTypes(projectStructure: ProjectStructure | undefin
     // Extract scopes from services based on their module names
     if (services) {
         const svcScopes = services
-            .map(svc => findScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName))
-            .filter(svc => svc !== undefined);
+            .map(svc => findServiceScope(svc?.triggerKind ?? svc?.kind, svc?.moduleName));
         scopes = Array.from(new Set(svcScopes)); // Remove duplicates
     }
 

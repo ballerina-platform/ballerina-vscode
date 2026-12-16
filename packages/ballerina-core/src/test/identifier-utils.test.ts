@@ -19,8 +19,8 @@
 import { DevantScopes } from "@wso2/wso2-platform-core";
 import { DIRECTORY_MAP, ProjectStructure } from "../interfaces/bi";
 import { SCOPE } from "../interfaces/shared-types";
-import { findDevantScope } from "../rpc-types/platform-ext/utils";
-import { findScope, hasWorkflowArtifacts } from "../utils/identifier-utils";
+import { findDevantScope, findServiceDevantScope } from "../rpc-types/platform-ext/utils";
+import { findScope, findServiceScope, hasWorkflowArtifacts } from "../utils/identifier-utils";
 
 describe("metadata-driven integration scope", () => {
     it.each([
@@ -46,6 +46,42 @@ describe("metadata-driven integration scope", () => {
         ["http", DevantScopes.INTEGRATION_AS_API],
     ])("routes a new %s connector for deployment using only triggerKind", (triggerKind, expected) => {
         expect(findDevantScope(triggerKind, "new.connector.not.in.any.allowlist")).toBe(expected);
+    });
+});
+
+// Every service deploys as some type, and the desktop and Devant deploys agree on it. A service the
+// extension cannot otherwise place, such as one on ballerinax/trigger.quickbooks (no trigger metadata,
+// absent from the module lists; wso2/product-integrator issue 1705), gets Event Integration, the kind
+// the Add Artifact page gives a trigger without metadata.
+describe("service deployment type", () => {
+    const API = SCOPE.INTEGRATION_AS_API;
+    const EVENT = SCOPE.EVENT_INTEGRATION;
+    const FILE = SCOPE.FILE_INTEGRATION;
+    // Responses the deploy sees (a declared triggerKind or legacy kind, or only a module name), each with
+    // the type it must deploy as.
+    const services: Array<[string | undefined, string, SCOPE]> = [
+        ["event", "new.connector", EVENT], ["file", "new.connector", FILE], ["http", "new.connector", API],
+        ["graphql", "new.connector", API], ["ai", "new.connector", SCOPE.AI_AGENT], ["mcp", "new.connector", SCOPE.MCP],
+        [undefined, "http", API], [undefined, "graphql", API], [undefined, "tcp", API],
+        [undefined, "websocket", API], [undefined, "grpc", API], [undefined, "websub", API], [undefined, "udp", API],
+        [undefined, "ai", SCOPE.AI_AGENT], [undefined, "mcp", SCOPE.MCP],
+        [undefined, "kafka", EVENT], [undefined, "trigger.github", EVENT], [undefined, "salesforce", EVENT],
+        [undefined, "solace", EVENT], [undefined, "aws.sqs", EVENT], [undefined, "email", EVENT],
+        [undefined, "ftp", FILE], [undefined, "file", FILE], [undefined, "smb", FILE],
+        [undefined, "azure.storage.files", FILE],
+        [undefined, "trigger.quickbooks", EVENT], [undefined, "acme.listener", EVENT],
+        ["listener", "trigger.quickbooks", EVENT],
+    ];
+
+    it.each(services)("deploys a %s service on %s as %s", (triggerKind, moduleName, expected) => {
+        expect(findServiceScope(triggerKind, moduleName)).toBe(expected);
+    });
+
+    // DevantScopes and SCOPE share their string values, so the two deploys agree when the values match.
+    it.each(services)("gives a %s service on %s the same type on desktop and Devant", (triggerKind, moduleName) => {
+        expect(String(findServiceDevantScope(triggerKind, moduleName)))
+            .toBe(String(findServiceScope(triggerKind, moduleName)));
+        expect(findDevantScope(triggerKind, moduleName)).toBe(findScope(triggerKind, moduleName));
     });
 });
 

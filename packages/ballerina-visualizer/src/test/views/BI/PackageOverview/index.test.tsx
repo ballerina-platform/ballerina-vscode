@@ -48,6 +48,8 @@ jest.mock("@wso2/ballerina-core", () => ({
     // from. Irrelevant to which add-artifact button renders; undefined means "no scope",
     // which the caller already filters out.
     findScope: (): undefined => undefined,
+    findServiceScope: jest.requireActual(
+        "../../../../../../ballerina-core/src/utils/identifier-utils").findServiceScope,
     SCOPE: { AUTOMATION: "AUTOMATION", WORKFLOW: "WORKFLOW", LIBRARY: "LIBRARY" },
 }));
 
@@ -105,9 +107,12 @@ jest.mock("../../../../components/EditableTitle", () => ({
 jest.mock("../../../../components/Markdown", () => ({ __esModule: true, Markdown: (): null => null }));
 jest.mock("../../../../views/AIPanel/AlertBoxWithClose", () => ({ __esModule: true, AlertBoxWithClose: (): null => null }));
 jest.mock("../../../../components/UndoRedoGroup", () => ({ __esModule: true, UndoRedoGroup: (): null => null }));
+// Mutable so a suite can put the integration in the cloud already (`selectedIntegration`).
+let mockPlatformExtState: Record<string, unknown> = {};
 jest.mock("../../../../providers/platform-ext-ctx-provider", () => ({
     __esModule: true,
-    usePlatformExtContext: () => ({ platformExtState: {} }),
+    usePlatformExtContext: () => ({ platformExtState: mockPlatformExtState }),
+    useCloudName: () => "WSO2 Cloud",
 }));
 jest.mock("../../../../components/TopNavigationBar", () => ({ __esModule: true, TopNavigationBar: (): null => null }));
 jest.mock("../../../../components/TitleBar", () => ({ __esModule: true, TitleBar: (): null => null }));
@@ -559,4 +564,94 @@ describe("PackageOverview ICP toggle", () => {
         await toggle();
         expect(icpCheckbox().checked).toBe(false);
     });
+});
+
+// A disabled deploy button says why, under the button rather than only on hover, and offers the fix
+// when there is one. A grey button with no reason was all the cloud editor showed before.
+describe("PackageOverview disabled deploy buttons", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
+
+    afterEach(() => {
+        act(() => root.unmount());
+        container.remove();
+        mockPlatformExtState = {};
+    });
+
+    const render = async (rpcClient: any, isInDevant: boolean) => {
+        await act(async () => {
+            root.render(
+                <TestRpcContext.Provider value={{ rpcClient }}>
+                    <PackageOverview projectPath={PROJECT_PATH} isInDevant={isInDevant} />
+                </TestRpcContext.Provider>
+            );
+        });
+        for (let i = 0; i < 10; i++) {
+            await act(async () => undefined);
+        }
+    };
+
+    // An integration with artifacts but no entry point, so there is nothing to deploy.
+    const nothingToDeploy = () => ({ ...emptyDirectoryMap(), FUNCTION: [{ name: "helper" }] });
+    const link = (label: string) =>
+        Array.from(container.querySelectorAll("a")).find((a) => (a.textContent ?? "") === label);
+    const button = (label: string) =>
+        Array.from(container.querySelectorAll("button")).find((b) => (b.textContent ?? "").includes(label));
+
+    it("gives every disabled deploy button on the desktop a visible reason", async () => {
+        const { rpcClient } = makeRpc(nothingToDeploy());
+        await render(rpcClient, false);
+
+        const deployButtons = ["Create Docker Image", "Create Executable"].map(button);
+        expect(deployButtons.every((b) => b?.disabled)).toBe(true);
+        for (const disabled of deployButtons) {
+            expect(disabled!.nextElementSibling?.textContent)
+                .toContain("Add a service, automation or workflow to deploy this integration.");
+        }
+    });
+
+    it("opens the artifact list from the reason's Add Artifact link", async () => {
+        const { rpcClient, openView } = makeRpc(nothingToDeploy());
+        await render(rpcClient, false);
+
+        await act(async () => {
+            link("Add Artifact")!.click();
+        });
+        expect(openView).toHaveBeenCalledWith({ type: "OPEN_VIEW", location: { view: "BIComponentView" } });
+    });
+
+    it("shows no reason while the button is enabled", async () => {
+        const { rpcClient } = makeRpc({ ...emptyDirectoryMap(), AUTOMATION: [{ name: "main" }] });
+        await render(rpcClient, false);
+
+        expect(button("Create Docker Image")?.disabled).toBe(false);
+        expect(container.textContent).not.toContain("to deploy this integration");
+    });
+
+    it("tells the cloud editor what to add, with the way to add it", async () => {
+        const { rpcClient, openView } = makeRpc(nothingToDeploy());
+        await render(rpcClient, true);
+
+        expect(container.textContent).toContain("Add a service, automation or workflow to create this integration in WSO2 Cloud.");
+        await act(async () => {
+            link("Add Artifact")!.click();
+        });
+        expect(openView).toHaveBeenCalledWith({ type: "OPEN_VIEW", location: { view: "BIComponentView" } });
+    });
+
+    it.each<[boolean, boolean]>([[false, true], [true, false]])(
+        "says why Push Changes is off in the cloud editor (local changes: %s)", async (hasLocalChanges, showsReason) => {
+            mockPlatformExtState = { selectedIntegration: { name: "orders" }, hasLocalChanges };
+            const { rpcClient } = makeRpc({ ...emptyDirectoryMap(), SERVICE: [{ name: "api", moduleName: "http" }] });
+            await render(rpcClient, true);
+
+            expect(button("Push Changes")?.disabled).toBe(!hasLocalChanges);
+            expect(container.textContent?.includes("No local changes to push.")).toBe(showsReason);
+        });
 });
