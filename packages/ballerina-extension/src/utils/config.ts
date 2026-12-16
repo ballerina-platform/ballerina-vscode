@@ -212,8 +212,24 @@ export function isSupportedSLVersion(
     return compareVersions(currentVersion, minSupportedVersion);
 }
 
+/**
+ * Set by hosts such as the Cloud editor to open every Ballerina package in the WSO2 Integrator
+ * (BI) view. They cannot inject `ballerina.isBI` into `.vscode/settings.json` without it landing
+ * in the user's sources.
+ */
+export const WI_ENV_VAR = 'IS_WI';
+
+/**
+ * Only forces the BI view on; an unset or false value falls through to the `ballerina.isBI`
+ * setting. Unlike `isInWI`, this does not switch on Integrator branding or ICP.
+ */
+export function isWIEnabledByEnv(): boolean {
+    const value = process.env[WI_ENV_VAR]?.trim().toLowerCase();
+    return value === 'true' || value === '1';
+}
+
 export function checkIsBI(uri: Uri): boolean {
-    if (isInWI()) {
+    if (isInWI() || isWIEnabledByEnv()) {
         return true;
     }
 
