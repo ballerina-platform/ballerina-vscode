@@ -215,6 +215,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const [breakpointInfo, setBreakpointInfo] = useState<BreakpointInfo>();
     const [selectedConnectionKind, setSelectedConnectionKind] = useState<ConnectionKind>();
     const [selectedNodeId, setSelectedNodeId] = useState<string>();
+    // The node whose form was reopened after a save with a node-level error; its form says the step was saved.
+    const [reopenedNodeId, setReopenedNodeId] = useState<string>();
     const [importingConn, setImportingConn] = useState<ConnectionListItem>();
     const [projectOrg, setProjectOrg] = useState<string>("");
     const visualizerLocationRef = useRef<VisualizerLocation>();
@@ -236,8 +238,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     const isMountedRef = useRef(true);
     const selectedNodeRef = useRef<FlowNode>();
-    // A node the form saved with a node-level error, to reopen once its save lands (see reopenSavedNodeWithErrors).
-    const savedNodeWithErrorsRef = useRef<FlowNode | undefined>(undefined);
+    // A node the form saved with a node-level error, to reopen once its save lands, and the flow's nodes before the
+    // save, to tell how far the save moved them (see reopenSavedNodeWithErrors).
+    const savedNodeWithErrorsRef = useRef<{ node: FlowNode; before?: FlowNode[] } | undefined>(undefined);
     const nodeTemplateRef = useRef<FlowNode>();
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
@@ -1017,6 +1020,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                     renameTrackerRef.current.replaceSelected(currentSelectedNode, updatedSelectedNode);
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
+                                    // A node id follows its range: a reopened node keeps its mark when it moves.
+                                    setReopenedNodeId((reopened) =>
+                                        reopened === currentSelectedNode.id ? updatedSelectedNode.id : reopened);
                                 }
                             }
                             updateAgentModelTypes(model?.flowModel);
@@ -1268,6 +1274,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     const resetNodeSelectionStates = () => {
         setShowSidePanel(false);
+        setReopenedNodeId(undefined);
         setSidePanelView(SidePanelView.NODE_LIST);
         childWorkflowKindRef.current = null;
         durableAgentObjectVarRef.current = null;
@@ -1889,7 +1896,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await handleActivityAdded((artifacts.artifacts?.find((a: any) => a.isNew) as any)?.name);
             return;
         }
-        if (savedNodeWithErrors && await reopenSavedNodeWithErrors(savedNodeWithErrors)) {
+        if (savedNodeWithErrors
+                && await reopenSavedNodeWithErrors(savedNodeWithErrors.node, savedNodeWithErrors.before)) {
             return;
         }
         closeSidePanelAndFetchUpdatedFlowModel();
@@ -1904,7 +1912,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
      * reopen then succeeds or fails: reopening would bring back a panel they dismissed, and closing would close the
      * one they moved to.
      */
-    const reopenSavedNodeWithErrors = async (submitted: FlowNode): Promise<boolean> => {
+    const reopenSavedNodeWithErrors = async (submitted: FlowNode, before?: FlowNode[]): Promise<boolean> => {
         const navEpoch = panelNavEpochRef.current;
         const superseded = () => panelNavEpochRef.current !== navEpoch;
         // A failure leaves the caller to close the panel, but not one the user has since closed or moved on from.
@@ -1924,7 +1932,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             if (superseded()) {
                 return true;
             }
-            const saved = findSavedNode(flowModel.nodes, submitted);
+            const saved = findSavedNode(flowModel.nodes, submitted, before);
             if (!saved?.diagnostics?.hasDiagnostics) {
                 return fail();
             }
@@ -1950,6 +1958,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             nodeTemplateRef.current = template;
             selectedNodeRef.current = saved;
             setSelectedNodeId(saved.id);
+            setReopenedNodeId(saved.id);
             showEditForm.current = true;
             setSidePanelView(SidePanelView.FORM);
             setShowSidePanel(true);
@@ -2746,7 +2755,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         // form keeps showing it as submitted, rather than going blank while it saves.
                         const reopensSavedNode = hasNodeLevelErrors(nodeToSubmit);
                         selectedNodeRef.current = reopensSavedNode ? nodeToSubmit : undefined;
-                        savedNodeWithErrorsRef.current = reopensSavedNode ? nodeToSubmit : undefined;
+                        savedNodeWithErrorsRef.current = reopensSavedNode
+                            ? { node: nodeToSubmit, before: model?.nodes }
+                            : undefined;
                         await updateArtifactLocation(response);
                     }
                     if (options?.closeSidePanel) {
@@ -4407,6 +4418,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 onAddChunker={handleOnAddNewChunker}
                 onSubmitForm={handleOnFormSubmit}
                 saveWithNodeErrors
+                savedWithNodeErrors={reopenedNodeId !== undefined && reopenedNodeId === selectedNodeId}
                 showProgressIndicator={showProgressIndicator}
                 onDiscardSuggestions={onDiscardSuggestions}
                 onSubPanel={handleSubPanel}

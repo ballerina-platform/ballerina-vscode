@@ -33,6 +33,19 @@ export function hasNodeLevelErrors(node?: FlowNode | null): boolean {
     return nodeLevelErrors(node).length > 0;
 }
 
+// The compiler's wording for a `check` or `fail` whose error the enclosing function, worker or anonymous function
+// cannot return. The node's diagnostics carry no compiler code, only the message, so this is matched on the wording;
+// should it change, such a node falls back to blocking Save, as before.
+const NO_ERROR_RETURN = /no matching error return type\(s\) in the enclosing invokable/;
+
+/**
+ * Whether a node-level error is one the form cannot fix: it is about the function the node sits in, not about the
+ * node. Other node-level errors, such as one spanning a whole list or record argument, are fixed in the form.
+ */
+export function isSavableNodeError(diagnostic: DiagnosticMessage): boolean {
+    return NO_ERROR_RETURN.test(diagnostic?.message ?? "");
+}
+
 export interface SaveVerdict {
     /** Whether the form may save the node. */
     save: boolean;
@@ -41,9 +54,10 @@ export interface SaveVerdict {
 }
 
 /**
- * Whether a form saves a node the language server checked. A field error is fixed in the form, so it blocks Save.
- * A node-level error blocks Save too, unless the host saves such nodes and reopens them (saveWithNodeErrors).
- * A node flagged without any message is saved: the flag alone is not an error the user can act on.
+ * Whether a form saves a node the language server checked. A field error is fixed in the form, so it blocks Save,
+ * and so does a node-level error the form can fix. A node-level error the form cannot fix (see isSavableNodeError)
+ * blocks Save too, unless the host saves such nodes and reopens them (saveWithNodeErrors). A node flagged without
+ * any message is saved: the flag alone is not an error the user can act on.
  */
 export function saveVerdict(checked: FlowNode | null | undefined, hasFieldErrors: boolean,
     saveWithNodeErrors: boolean): SaveVerdict {
@@ -51,7 +65,8 @@ export function saveVerdict(checked: FlowNode | null | undefined, hasFieldErrors
         return { save: true, nodeErrors: [] };
     }
     const nodeErrors = nodeLevelErrors(checked);
-    if (hasFieldErrors || (nodeErrors.length > 0 && !saveWithNodeErrors)) {
+    const blockingNodeError = nodeErrors.some((diagnostic) => !saveWithNodeErrors || !isSavableNodeError(diagnostic));
+    if (hasFieldErrors || blockingNodeError) {
         return { save: false, nodeErrors: [] };
     }
     return { save: true, nodeErrors };
@@ -64,31 +79,65 @@ function flattenNodes(nodes: FlowNode[]): FlowNode[] {
     ]);
 }
 
+const startOf = (node?: FlowNode) => node?.codedata?.lineRange?.startLine;
+
+// How far the save moved the function: the lines it added above it, such as an import. The Start node's range is
+// the function body's, which no edit inside the body moves.
+function functionShift(before: FlowNode[] | undefined, after: FlowNode[]): number {
+    const start = (nodes: FlowNode[]) => startOf(nodes.find((node) => node.codedata?.node === "EVENT_START"));
+    const was = before ? start(before) : undefined;
+    const is = start(after);
+    return was && is ? is.line - was.line : 0;
+}
+
+// Narrows the candidates to those that match, unless none does.
+function preferring(candidates: FlowNode[], matches: (node: FlowNode) => boolean): FlowNode[] {
+    const matched = candidates.filter(matches);
+    return matched.length > 0 ? matched : candidates;
+}
+
 /**
- * The submitted node as saved, among the flow's nodes of its kind. A node that declares a variable is matched by
- * that name first, since a save that adds an import moves every node below it and the start line alone can then
- * name another node. Among the matches, an edited node is the one at its own start line, and otherwise (a new
- * node, or one the save moved) the nearest at or after the line it was submitted at.
+ * The submitted node as saved, among the flow's nodes of its kind, preferring those that make the same call and
+ * declare the same variable. A save that adds an import moves the whole function down, so positions are compared
+ * after that shift, measured against the flow before the save (before). An edited node is the one at its own
+ * start line; a new node is the nearest at or after the line it was inserted at that was not already there, above
+ * the insertion point, before the save. Without the flow before the save, positions are compared unshifted.
  */
-export function findSavedNode(nodes: FlowNode[], submitted: FlowNode): FlowNode | undefined {
-    const startLine = submitted.codedata?.lineRange?.startLine;
-    const sameKind = flattenNodes(nodes).filter((node) => node.codedata?.node === submitted.codedata?.node);
+export function findSavedNode(nodes: FlowNode[], submitted: FlowNode, before?: FlowNode[]): FlowNode | undefined {
+    const kind = submitted.codedata?.node;
+    const shift = functionShift(before, nodes);
+    const submittedStart = startOf(submitted);
+    const start = submittedStart && { line: submittedStart.line + shift, offset: submittedStart.offset };
+    const at = (node: FlowNode, line: number, offset: number) =>
+        startOf(node)?.line === line && startOf(node)?.offset === offset;
+
+    let candidates = flattenNodes(nodes).filter((node) => node.codedata?.node === kind);
+    const { org, module, symbol } = submitted.codedata ?? {};
+    if (symbol) {
+        candidates = preferring(candidates, (node) =>
+            node.codedata?.symbol === symbol && node.codedata?.module === module && node.codedata?.org === org);
+    }
     const name = submitted.properties?.variable?.value;
-    const named = typeof name === "string" && name.trim()
-        ? sameKind.filter((node) => node.properties?.variable?.value === name)
-        : [];
-    const candidates = named.length > 0 ? named : sameKind;
-    if (!submitted.codedata?.isNew && startLine) {
-        const atStart = candidates.find((node) =>
-            node.codedata?.lineRange?.startLine?.line === startLine.line &&
-            node.codedata?.lineRange?.startLine?.offset === startLine.offset);
+    if (typeof name === "string" && name.trim()) {
+        candidates = preferring(candidates, (node) => node.properties?.variable?.value === name);
+    }
+
+    if (!submitted.codedata?.isNew && start) {
+        const atStart = candidates.find((node) => at(node, start.line, start.offset));
         if (atStart) {
             return atStart;
         }
     }
+    if (submitted.codedata?.isNew && submittedStart && before) {
+        // Nodes of the kind at or above the insertion point were there before the save; the new node is below it.
+        const earlier = flattenNodes(before).filter((node) =>
+            node.codedata?.node === kind && (startOf(node)?.line ?? Infinity) <= submittedStart.line);
+        candidates = preferring(candidates, (node) =>
+            !earlier.some((old) => at(node, startOf(old).line + shift, startOf(old).offset)));
+    }
     return candidates
-        .filter((node) => !startLine || (node.codedata?.lineRange?.startLine?.line ?? -1) >= startLine.line)
-        .sort((a, b) => a.codedata.lineRange.startLine.line - b.codedata.lineRange.startLine.line)[0];
+        .filter((node) => !start || (startOf(node)?.line ?? -1) >= start.line)
+        .sort((a, b) => startOf(a).line - startOf(b).line)[0];
 }
 
 /** Whether a form template fetched for one node also fits another: same kind, from the same function. */

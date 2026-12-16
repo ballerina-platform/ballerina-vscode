@@ -23,6 +23,7 @@ import type { DiagnosticMessage, FlowNode } from "@wso2/ballerina-core";
 import {
     findSavedNode,
     hasNodeLevelErrors,
+    isSavableNodeError,
     isTemplateFor,
     nodeLevelErrors,
     saveVerdict,
@@ -31,6 +32,12 @@ import {
 const CHECK_ERROR: DiagnosticMessage = {
     severity: "ERROR",
     message: "invalid usage of the 'check' expression operator: no matching error return type(s) in the enclosing invokable",
+};
+
+// A node-level error the form can fix: one spanning a whole list argument (see 47846e85aa).
+const LIST_ERROR: DiagnosticMessage = {
+    severity: "ERROR",
+    message: "incompatible types: expected 'string[]', found '[int,int]'",
 };
 
 interface NodeSpec {
@@ -92,6 +99,21 @@ describe("nodeLevelErrors", () => {
     });
 });
 
+describe("isSavableNodeError", () => {
+    it("takes a check or fail whose error the enclosing function cannot return", () => {
+        expect(isSavableNodeError(CHECK_ERROR)).toBe(true);
+        expect(isSavableNodeError({
+            severity: "ERROR",
+            message: "invalid usage of the 'fail' expression: no matching error return type(s) in the enclosing invokable",
+        })).toBe(true);
+    });
+
+    it("leaves errors the form can fix", () => {
+        expect(isSavableNodeError(LIST_ERROR)).toBe(false);
+        expect(isSavableNodeError({ severity: "ERROR", message: "undefined symbol 'settings'" })).toBe(false);
+    });
+});
+
 describe("saveVerdict", () => {
     const withNodeError = node({ line: 4, diagnostics: [CHECK_ERROR] });
     const clean = node({ line: 4 });
@@ -112,6 +134,17 @@ describe("saveVerdict", () => {
 
     it("blocks a node-level error in a host that does not reopen saved nodes", () => {
         expect(saveVerdict(withNodeError, false, false)).toEqual({ save: false, nodeErrors: [] });
+    });
+
+    // Invariant: a node-level error the form can fix blocks Save in every host, alone or beside a savable one.
+    it.each([
+        ["alone", [LIST_ERROR]],
+        ["beside a check error", [CHECK_ERROR, LIST_ERROR]],
+    ])("blocks a node-level error the form can fix (%s)", (_case, diagnostics) => {
+        for (const saveWithNodeErrors of [true, false]) {
+            expect(saveVerdict(node({ line: 4, diagnostics }), false, saveWithNodeErrors))
+                .toEqual({ save: false, nodeErrors: [] });
+        }
     });
 
     // Invariant: a node with nothing to act on saves without errors, whatever the host.
@@ -160,6 +193,34 @@ describe("findSavedNode", () => {
         const nested = node({ id: "nested", line: 7, variable: "jsonResult" });
         const block = node({ id: "if", kind: "IF", line: 5, variable: "jsonResult", children: [nested] });
         expect(findSavedNode([block], node({ line: 6, variable: "jsonResult", isNew: true }))?.id).toBe("nested");
+    });
+
+    // The flow's Start node spans the function body, so it moves only by the lines the save added above the function.
+    const start = (line: number) => node({ id: `start-${line}`, kind: "EVENT_START", line, offset: 25 });
+
+    it("finds a new node without a variable when an added import moved the step above it", () => {
+        const before = [start(1), node({ id: "old-prev", line: 3 })];
+        const after = [start(3), node({ id: "prev", line: 5 }), node({ id: "added", line: 6 })];
+        expect(findSavedNode(after, node({ line: 4, isNew: true }), before)?.id).toBe("added");
+    });
+
+    it("finds a new node without a variable when the moved step above it ends on the insertion line", () => {
+        const before = [start(1), node({ id: "old-prev", line: 4 })];
+        const after = [start(3), node({ id: "prev", line: 6 }), node({ id: "added", line: 7 })];
+        expect(findSavedNode(after, node({ line: 4, isNew: true }), before)?.id).toBe("added");
+    });
+
+    it("finds an edited node without a variable when an added import moved the step above onto its line", () => {
+        const before = [start(1), node({ id: "old-above", line: 4 }), node({ id: "old-edited", line: 5 })];
+        const after = [start(2), node({ id: "above", line: 5 }), node({ id: "edited", line: 6 })];
+        expect(findSavedNode(after, node({ line: 5, isNew: false }), before)?.id).toBe("edited");
+    });
+
+    it("prefers a node making the same call, even without the flow before the save", () => {
+        const prev = node({ id: "prev", line: 5, symbol: "localFn" });
+        const added = node({ id: "added", line: 6, symbol: "fileWriteString" });
+        expect(findSavedNode([prev, added], node({ line: 4, isNew: true, symbol: "fileWriteString" }))?.id)
+            .toBe("added");
     });
 
     it("finds nothing when no node of the kind is at or after the insertion line", () => {

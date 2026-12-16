@@ -246,9 +246,15 @@ interface FlowNodeFormProps {
     /**
      * Set by a host that reopens a node saved with a node-level error (one about where the node sits, such as a
      * `check` its function cannot return; wso2/product-integrator#282), so the error can be fixed with AI on the saved
-     * source. The form then saves such a node instead of blocking Save. Without it, node-level errors block Save.
+     * source. The form then saves such a node instead of blocking Save. Only errors the form cannot fix are saved this
+     * way (see isSavableNodeError); other node-level errors, and all of them without this option, block Save.
      */
     saveWithNodeErrors?: boolean;
+    /**
+     * Set by the host when the node shown is one it reopened after saving it with a node-level error. The form then
+     * says the step was saved; a node opened any other way, or a save the form refused, says nothing of the kind.
+     */
+    savedWithNodeErrors?: boolean;
 }
 
 // How many times, and how far apart, the connection is looked for after a configurable's rename edited its source.
@@ -980,9 +986,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 return;
             }
             const updatedNode = mergeFormDataWithFlowNode(data, targetLineRange, dirtyFields);
-            if (submittedNodeErrorsRef.current.length > 0) {
-                updatedNode.diagnostics = { hasDiagnostics: true, diagnostics: submittedNodeErrorsRef.current };
-            }
+            // The stamp is the host's only sign to reopen the node, so the diagnostics the node was opened with
+            // (it is a copy of the node, errors and all) are not passed on.
+            updatedNode.diagnostics = submittedNodeErrorsRef.current.length > 0
+                ? { hasDiagnostics: true, diagnostics: submittedNodeErrorsRef.current }
+                : undefined;
             const editorConfig = data["editorConfig"];
             onSubmit(updatedNode, editorConfig, formImportsRef.current);
         }
@@ -1036,9 +1044,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     }, [canFixFormDiagnostics, diagnosticsTargetRange, fileName, formDiagnostics, rpcClient]);
 
     // A node saved with a node-level error is reopened on its source (wso2/product-integrator#282), so Fix with AI
-    // finds the step in the file, where the unsaved node had no source to fix.
-    const showsSavedNodeErrors = !!props.saveWithNodeErrors && node?.codedata?.isNew !== true &&
-        !!node?.codedata?.lineRange && formDiagnostics.some((diagnostic) => diagnostic?.severity === "ERROR");
+    // finds the step in the file, where the unsaved node had no source to fix. Only the host knows it reopened it.
+    const showsSavedNodeErrors = !!props.savedWithNodeErrors &&
+        formDiagnostics.some((diagnostic) => diagnostic?.severity === "ERROR");
 
     const buildValidationData = (data: FormValues): FormValues => {
         const expressionFieldKeys = fields

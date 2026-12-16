@@ -143,6 +143,8 @@ interface PanelManagerProps {
     onSubmitForm: (updatedNode?: FlowNode, editorConfig?: EditorConfig, options?: FormSubmitOptions) => void;
     /** Save a node with a node-level error and reopen it, for Fix with AI (see FlowNodeForm's saveWithNodeErrors). */
     saveWithNodeErrors?: boolean;
+    /** The form shows a node reopened after a save with a node-level error (see FlowNodeForm's savedWithNodeErrors). */
+    savedWithNodeErrors?: boolean;
     /** The open node form began (true) or finished (false) an in-place rename of its own. */
     onInPlaceRenameChange?: (renaming: boolean) => void;
     onDiscardSuggestions: () => void;
@@ -232,6 +234,7 @@ export function PanelManager(props: PanelManagerProps) {
         onAddChunker,
         onSubmitForm,
         saveWithNodeErrors,
+        savedWithNodeErrors,
         onInPlaceRenameChange,
         onDiscardSuggestions,
         onSubPanel,
@@ -716,6 +719,7 @@ export function PanelManager(props: PanelManagerProps) {
                         onSaveNewVariable={onSubmitForm}
                         navigateToPanel={onNavigateToPanel}
                         saveWithNodeErrors={saveWithNodeErrors}
+                        savedWithNodeErrors={savedWithNodeErrors}
                     />
                     </>
                 );
