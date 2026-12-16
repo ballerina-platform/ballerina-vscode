@@ -61,7 +61,7 @@ import { RelativeLoader } from "../../../components/RelativeLoader";
 import styled from "@emotion/styled";
 import { URI, Utils } from "vscode-uri";
 import { cloneDeep } from "lodash";
-import { buildAgentToolFields, buildApprovalToolData, createRequiresApprovalField, createToolInputFields, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, prepareToolInputFields, isInferredResultTypeField, stripCodeFences, stripCodeFencesInline, updateToolParameters, withMappedValue } from "./formUtils";
+import { buildAgentToolFields, buildApprovalToolData, createRequiresApprovalField, createToolInputFields, withInputsInScope, extractRecordTypeFields, extractRecordTypeFieldsFromEntries, prepareToolInputFields, isInferredResultTypeField, stripCodeFences, stripCodeFencesInline, updateToolParameters, withMappedValue } from "./formUtils";
 import { createApprovalFunctionActions } from "./approvalFunctionActions";
 import { ImplementationBadge } from "../../../components/ImplementationBadge";
 import { FUNCTION_CALL, KNOWLEDGE_BASE_CALL, METHOD_CALL, REMOTE_ACTION_CALL, RESOURCE_ACTION_CALL } from "../../../constants";
@@ -305,7 +305,8 @@ const AgentConnectionPopupContainer = styled(PopupContainer) <{ $compact?: boole
     width: ${(props: { $compact?: boolean }) => props.$compact ? "calc(100vw - 64px) !important" : "80%"};
     max-width: ${(props: { $compact?: boolean }) => props.$compact ? "680px !important" : "800px"};
     height: ${(props: { $compact?: boolean }) => props.$compact ? "auto !important" : "80vh"};
-    min-height: ${(props: { $compact?: boolean }) => props.$compact ? "0 !important" : "480px"};
+    /* Full size keeps PopupContainer's min-height, which is capped at the webview's height. */
+    ${(props: { $compact?: boolean }) => props.$compact && "min-height: 0 !important;"}
     max-height: ${(props: { $compact?: boolean }) => props.$compact ? "calc(100vh - 64px) !important" : "800px"};
 `;
 
@@ -893,7 +894,7 @@ export function AIAgentSidePanel(props: BIFlowDiagramProps) {
             if (funcDef?.properties !== undefined) {
                 funcDef.properties.parameters.metadata.label = "Tool Inputs";
                 funcDef.properties.parameters.metadata.description = "Define the inputs the agent must provide when invoking this tool.";
-                toolInputFields = convertConfig(funcDef.properties, ["functionName", "functionNameDescription", "isIsolated", "type", "typeDescription", "isPublic"]);
+                toolInputFields = withInputsInScope(convertConfig(funcDef.properties, ["functionName", "functionNameDescription", "isIsolated", "type", "typeDescription", "isPublic"]));
             }
 
             const position = funcDef?.codedata.lineRange.startLine || { line: 0, offset: 0 };

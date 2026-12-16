@@ -102,6 +102,7 @@ export function TextAreaEditor(props: TextAreaEditorProps) {
                         <TextAreaContainer>
                             <AutoResizeTextArea
                                 id={field.key}
+                                data-testid={`textarea-${field.key}`}
                                 name={name}
                                 aria-label={field.label}
                                 required={!field.optional}

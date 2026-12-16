@@ -108,6 +108,14 @@ function getValidationWarnings(validationErrors?: ValidationResult[]): Validatio
         .map(withNamedSeverity);
 }
 
+// An agent's Automation writes main and an Edit Schedule save rewrites only its listener, so neither reports a service.
+function createdArtifactType(model?: ServiceInitSourceRequest["serviceInitModel"]): DIRECTORY_MAP {
+    if (model?.moduleName === "automation") {
+        return DIRECTORY_MAP.AUTOMATION;
+    }
+    return model?.properties?.editListener ? DIRECTORY_MAP.LISTENER : DIRECTORY_MAP.SERVICE;
+}
+
 export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
 
     async exportOASFile(params: ExportOASRequest): Promise<ExportOASResponse> {
@@ -563,7 +571,8 @@ export class ServiceDesignerRpcManager implements ServiceDesignerAPI {
 
                 const edits = { textEdits: res.textEdits, preformatted: res.formatted, resolveMissingDependencies: false };
 
-                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType: DIRECTORY_MAP.SERVICE }, description: 'Service and Listener Creation' });
+                const artifactType = createdArtifactType(params.serviceInitModel);
+                const artifacts = await updateSourceCode({ ...edits, artifactData: { artifactType }, description: 'Service and Listener Creation' });
                 let result: UpdatedArtifactsResponse = {
                     artifacts: artifacts,
                     validationErrors: getValidationWarnings(res.validationErrors)

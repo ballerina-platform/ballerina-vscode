@@ -25,9 +25,10 @@ jest.mock("../features/ai/expression-assist/context", () => ({}));
 jest.mock("@wso2/ballerina-core", () => ({
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"),
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/form-property-utils"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/source-name-utils"),
 }));
 import { FORM_FIX_REQUEST } from "@wso2/ballerina-core";
-import { checkForm, fixingErrors, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
+import { checkForm, fixingErrors, formVariables, joinCandidates, needsConfigurable, toResponse } from "../features/ai/expression-assist/form";
 import { asDeclared, createConfigurableTool, namedIn } from "../features/ai/expression-assist/configurable";
 import { handOffRequestErrors } from "../features/ai/expression-assist/attempt";
 
@@ -182,5 +183,40 @@ describe("a submit and a hand-off sent together", () => {
         expect(joined.values).toEqual({ "properties.maxIter": "5" });
         expect(joined.flowChange?.request).toBe("Add a memory.");
         expect(joined.skipped).toBeUndefined();
+    });
+});
+
+describe("form Copilot checking a value that uses the form's own inputs", () => {
+    const inputs = { id: "parameters", declares: { name: "variable", type: "type" }, rows: [{ type: "string", variable: "city" }] };
+    const variables = (groups: Record<string, Record<string, string>[]> = {}, group: object = inputs) =>
+        formVariables({ groups: [group] } as unknown as Parameters<typeof formVariables>[0], { groups } as unknown as Parameters<typeof formVariables>[1]);
+
+    it("declares a tool input the path uses, since the source declares it only on save", () => {
+        expect(asDeclared("string `/${city}`", namedIn("string `/${city}`", variables())))
+            .toBe("let string city = <string><any>() in (string `/${city}`)");
+    });
+
+    it("takes the inputs as the candidate leaves them and skips an unfinished row", () => {
+        expect(variables({ parameters: [{ type: "int", variable: "days" }, { type: "", variable: "x" }] })).toEqual([{ name: "days", type: "int" }]);
+    });
+
+    it("matches and declares a keyword-named input as source writes it", () => {
+        for (const name of ["limit", "'limit"]) {
+            expect(namedIn("int:min('limit, 20)", [{ name }])).toHaveLength(1);
+            expect(asDeclared("'limit", [{ name, type: "int" }])).toBe("let int 'limit = <int><any>() in ('limit)");
+        }
+        expect(namedIn("string `${'type}`", [{ name: "'type" }])).toHaveLength(1);
+        // A bare keyword is not the input, so plain text like content-type is left alone.
+        expect(namedIn("content-type", [{ name: "type" }])).toHaveLength(0);
+    });
+
+    it("matches a name only as a whole word and never breaks on regex characters", () => {
+        expect(namedIn("cityOld", [{ name: "city" }])).toHaveLength(0);
+        expect(namedIn("'city + x", [{ name: "city" }])).toHaveLength(1);
+        expect(() => namedIn("a[b", [{ name: "a[b" }])).not.toThrow();
+    });
+
+    it("declares nothing for rows that are not variables", () => {
+        expect(variables({}, { ...inputs, declares: undefined })).toEqual([]);
     });
 });

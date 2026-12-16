@@ -20,6 +20,7 @@ package io.ballerina.flowmodelgenerator.core.expressioneditor.services;
 
 import io.ballerina.flowmodelgenerator.core.expressioneditor.ExpressionEditorContext;
 import io.ballerina.flowmodelgenerator.core.expressioneditor.KeptImports;
+import io.ballerina.flowmodelgenerator.core.utils.WorkspaceProbes;
 import io.ballerina.tools.text.TextDocument;
 import io.ballerina.tools.text.TextDocumentChange;
 import io.ballerina.tools.text.TextEdit;
@@ -74,20 +75,23 @@ public abstract class DebouncedExpressionEditorRequest<T> implements Callable<T>
 
     @Override
     public T call() throws Exception {
-        Lock lock = context.documentContext().workspaceManagerProxy().exprCopyLock();
-        lock.lock();
-        try {
-            KeptImports.prepare(context, kept -> keepsImports(context, kept));
-            // Capture the first state of the document
-            prevDoc = context.textDocument();
+        // Takes turns with the other probes, so the document captured here is the document, not another's probe.
+        return WorkspaceProbes.exclusively(() -> {
+            Lock lock = context.documentContext().workspaceManagerProxy().exprCopyLock();
+            lock.lock();
+            try {
+                KeptImports.prepare(context, kept -> keepsImports(context, kept));
+                // Capture the first state of the document
+                prevDoc = context.textDocument();
 
-            // Write the statement and generate the response
-            return getResponse(context);
-        } finally {
-            // Revert the document to the previous state
-            revertDocument();
-            lock.unlock();
-        }
+                // Write the statement and generate the response
+                return getResponse(context);
+            } finally {
+                // Revert the document to the previous state, also when the response failed
+                revertDocument();
+                lock.unlock();
+            }
+        });
     }
 
     public final void revertDocument() {

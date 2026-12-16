@@ -20,6 +20,7 @@ import React, { forwardRef, useCallback, useMemo, useEffect, useImperativeHandle
 import isEqual from "lodash/isEqual";
 import { FieldErrors, useForm } from "react-hook-form";
 import {
+    Banner,
     Button,
     Codicon,
     ErrorBanner,
@@ -34,7 +35,7 @@ import {
 import styled from "@emotion/styled";
 import { indentedFieldStyles } from "./styles";
 
-import { ExpressionFormField, FieldDerivation, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues, InjectedComponent } from "./types";
+import { ExpressionFormField, FieldDerivation, FieldFooterRenderer, FieldGroup, FormExpressionEditorProps, FormField, FormImports, FormValues, InjectedComponent } from "./types";
 import { FieldFactory } from "../editors/FieldFactory";
 import { InputMode } from "../editors/MultiModeExpressionEditor/ChipExpressionEditor/types";
 import { assistProperty, getValueForDropdown, isDropdownField } from "../editors/utils";
@@ -79,6 +80,7 @@ import {
 } from "./utils";
 import { DiagnosticsStoreContext, useDiagnosticsStoreState } from "./DiagnosticsStore";
 import { IdentifierRenameLog } from "../editors/identifierRenames";
+import { createDiagnosticsRevisions } from "./diagnosticsRevisions";
 import FormDescription from "./FormDescription";
 import MarkdownDescription from "./MarkdownDescription";
 import TypeHelperText from "./TypeHelperText";
@@ -482,6 +484,8 @@ export interface FormProps {
     nestedForm?: boolean;
     isInferredReturnType?: boolean;
     disableSaveButton?: boolean;
+    /** Why the host disabled Save, when the user can't otherwise tell; shown above the fields. */
+    saveBlockedReason?: string;
     compact?: boolean;
     concertRequired?: boolean;
     concertMessage?: string;
@@ -521,6 +525,11 @@ export interface FormProps {
         onSaved: (variableName: string) => void;
     }) => void;
     onCreateNode?: (kind: string, onCreated: (variableName: string) => void, nodeCodeData?: CodeData) => void;
+    /** Draws under each field's editor what the host adds for that field, such as a connection's configurable line. */
+    renderFieldFooter?: FieldFooterRenderer;
+    // The host's log of in-place renames, when the host must move ranges of its own (its node's)
+    // by the renames made in this form. Without it, a nested form shares its parent form's log.
+    renameLog?: IdentifierRenameLog;
 }
 
 // A host may hand a field its diagnostics as a list or wrapped as `{ diagnostics: [...] }`.
@@ -576,6 +585,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         popupManager,
         formDiagnostics,
         formDiagnosticsAction,
+        saveBlockedReason,
         serverValidationErrors,
         compact = false,
         isInferredReturnType,
@@ -600,6 +610,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         updateImports,
         onRequestCreateConnection,
         onCreateNode,
+        renderFieldFooter,
     } = props;
 
     const { rpcClient } = useRpcContext();
@@ -639,10 +650,11 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     // parent's log: renaming the function moves the parameters, and renaming one moves the next.
     const parentRenameLog = useFormContext()?.renameLog;
     const ownRenameLog = useRef<IdentifierRenameLog>();
-    if (!parentRenameLog && !ownRenameLog.current) {
+    if (!props.renameLog && !parentRenameLog && !ownRenameLog.current) {
         ownRenameLog.current = new IdentifierRenameLog();
     }
-    const renameLog = parentRenameLog ?? ownRenameLog.current;
+    // A host's own log comes first: the host saves with ranges this form's renames move.
+    const renameLog = props.renameLog ?? parentRenameLog ?? ownRenameLog.current;
     renameLog.trackFields(formFields);
 
     // Per field, not `isDirty`: that compares the whole form, so a value an editor normalized on load counts too.
@@ -959,6 +971,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         setActiveFormField(key);
     };
 
+    const diagnosticsRevisionsRef = useRef(createDiagnosticsRevisions());
+
     const handleSetDiagnosticsInfo = useCallback((diagnostics: FormDiagnostics) => {
         setDiagnosticsInfo(prev => {
             const otherDiagnostics = prev?.filter((item) => item.key !== diagnostics.key) || [];
@@ -969,9 +983,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
     // Bumped per field on every diagnostics request and on every drop. A result is applied only if
     // nothing bumped it since it was requested, so neither a slower answer about an earlier value
     // nor a fetch requested before a drop (still debounced in the host, or in flight) can land.
-    const diagnosticsRequestRef = useRef<Record<string, number>>({});
-    const bumpDiagnosticsRequest = (key: string) =>
-        (diagnosticsRequestRef.current[key] = (diagnosticsRequestRef.current[key] ?? 0) + 1);
+    const bumpDiagnosticsRequest = (key: string) => diagnosticsRevisionsRef.current.next(key);
 
     const expressionEditorRef = useRef(expressionEditor);
     expressionEditorRef.current = expressionEditor;
@@ -1015,7 +1027,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         const isVariableNode = selectedNode === "VARIABLE";
         const request = bumpDiagnosticsRequest(key);
         const setDiagnosticsUnlessDropped = (diagnostics: FormDiagnostics): boolean => {
-            if (diagnosticsRequestRef.current[key] !== request) {
+            if (!diagnosticsRevisionsRef.current.isCurrent(key, request)) {
                 return false;
             }
             const arrivedWith = formFieldsRef.current.find((field) => field.key === key)?.diagnostics;
@@ -1212,6 +1224,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         onRequestCreateConnection,
         onCreateNode,
         renameLog,
+        renderFieldFooter,
         assistHost,
         partOfParentForm,
         assistPrefix: partOfParentForm ? parentContext?.nestedAssistPrefix : undefined,
@@ -1490,6 +1503,11 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
                             {formDiagnosticsAction}
                         </S.FormDiagnosticsActionContainer>
                     )}
+                </S.FormDiagnosticsContainer>
+            )}
+            {saveBlockedReason && (
+                <S.FormDiagnosticsContainer data-testid="form-save-blocked" role="status">
+                    <Banner type="warning" icon={<Codicon name="warning" />} message={saveBlockedReason} />
                 </S.FormDiagnosticsContainer>
             )}
             {unmappedValidationErrors.length > 0 && (

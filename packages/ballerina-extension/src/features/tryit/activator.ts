@@ -204,7 +204,7 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
             await openMcpInspector(serviceUrl);
         } else {
             // Gather all agent services for multi-agent support
-            const allAgentServices = services.filter(s => s.type === ServiceType.AGENT);
+            const allAgentServices = services.filter(s => s.type === ServiceType.AGENT || s.type === ServiceType.AGENT_MANAGER);
             const agentServicesWithPorts: { service: ServiceInfo; port: number }[] = [];
             for (const agentService of allAgentServices) {
                 const port = await getServicePort(projectPath, agentService);
@@ -338,6 +338,7 @@ async function openChatView(
                 chatEp: chatEndpoint,
                 endpointKey,
                 chatSessionId: sessionId,
+                agentManager: service.type === ServiceType.AGENT_MANAGER,
             };
         });
 

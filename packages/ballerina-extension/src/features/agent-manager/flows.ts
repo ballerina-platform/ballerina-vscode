@@ -41,7 +41,8 @@ import { forgetCopilotMcpTokens } from "./copilot";
 import { buildConfigFields, configEnvKey } from "./configurables";
 import { injectedEnvNames, reconcileAgentConfigs } from "./bindings";
 import {
-    buildBranch, changesOutside, ensureGitIgnored, git, inspectSource, isExposed, isIgnored, linkCandidates, LOCAL_ONLY_FILES, Preparation, pushBlocker, readFacts, SourceFacts, SourceStepId,
+    buildBranch, changesOutside, ensureGitIgnored, git, inspectSource, isExposed, isIgnored, linkCandidates, LOCAL_ONLY_FILES, Preparation, pushBlocker, pushToRemote,
+    readFacts, SourceFacts, SourceStepId,
     untrack,
 } from "./github";
 import {
@@ -117,23 +118,32 @@ const CERTIFICATE_ERRORS: Record<string, string> = {
     UNABLE_TO_VERIFY_LEAF_SIGNATURE: UNTRUSTED_CA,
     UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNTRUSTED_CA,
     CERT_HAS_EXPIRED: "has expired. Ask your Agent Manager administrator to renew it.",
-    ERR_TLS_CERT_ALTNAME_INVALID: "doesn't match the address you entered. Use the hostname the certificate was issued for.",
+    ERR_TLS_CERT_ALTNAME_INVALID: "doesn't match its address.",
 };
 
 function describeError(error: unknown, instanceUrl?: string): string {
     const message = error instanceof Error ? error.message : String(error);
-    if (message !== lastStatusError) {
-        lastStatusError = message;
-        outputChannel().appendLine(message);
+    // fetch reports network and TLS failures as a TypeError whose cause carries the code, and for DNS failures the host after any redirect.
+    const cause = (error as { cause?: { code?: string; hostname?: string } }).cause;
+    const code = cause?.code;
+    const host = cause?.hostname ?? (error as { host?: string }).host ?? (instanceUrl ? new URL(instanceUrl).host : "Agent Manager");
+    const logged = code ? `${message}: ${code} (${host})` : message;
+    if (logged !== lastStatusError) {
+        lastStatusError = logged;
+        outputChannel().appendLine(logged);
     }
     if (error instanceof AgentManagerApiError && error.status === 401) {
         return "Your Agent Manager session has expired. Sign in again to continue.";
     }
-    // fetch reports network and TLS failures as a TypeError whose cause carries the code.
-    const code = (error as { cause?: { code?: string } }).cause?.code;
-    const host = instanceUrl ? new URL(instanceUrl).host : "Agent Manager";
     if (code && CERTIFICATE_ERRORS[code]) {
         return `The certificate of ${host} ${CERTIFICATE_ERRORS[code]}`;
+    }
+    if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
+        // Some systems resolve *.localhost names, as a local Agent Manager uses, only from the hosts file.
+        const hostname = host.replace(/:\d+$/, "");
+        return `Can't reach ${host}. ${hostname.endsWith(".localhost")
+            ? `Add ${hostname} to this machine's hosts file for 127.0.0.1.`
+            : "Check the URL and your network or VPN connection."}`;
     }
     return error instanceof TypeError && message === "fetch failed" ? `Can't reach ${host}. Check that it's running and try again.` : message;
 }
@@ -445,21 +455,30 @@ async function requireGitHubSource(projectPath: string): Promise<AgentManagerSou
     return source;
 }
 
-export async function readPreparation(projectPath: string, facts?: SourceFacts): Promise<Preparation> {
+/**
+ * What preparing the project would add or fix.
+ *
+ * @param apiSpec whether the deploy needs openapi.yaml. Agent Manager reads it from the repository for an agent it
+ *                creates; Choreo Cloud creates its agents with a schema path its build fills in from the Ballerina
+ *                build's own exported spec, so it does not.
+ */
+export async function readPreparation(projectPath: string, facts?: SourceFacts, apiSpec = true): Promise<Preparation> {
     const inRepo = !!(facts ?? await readFacts(projectPath)).root;
     const [exposed, ignored] = await Promise.all([
         Promise.all(LOCAL_ONLY_FILES.map((file) => isExposed(projectPath, file, inRepo))),
         Promise.all(LOCAL_ONLY_FILES.map((file) => isIgnored(projectPath, file, inRepo))),
     ]);
     // A chat agent is served Agent Manager's own chat schema, so it needs no openapi.yaml.
-    const chat = isChatAgent(projectPath);
+    const needsSpec = apiSpec && !isChatAgent(projectPath);
     return {
-        openApiSpec: !chat && !fs.existsSync(path.join(projectPath, OPENAPI_FILE)),
+        openApiSpec: needsSpec && !fs.existsSync(path.join(projectPath, OPENAPI_FILE)),
         ampImport: !hasAmpImport(projectPath) && readManifest(projectPath).autoInstrumentation !== false,
         exposedFiles: LOCAL_ONLY_FILES.filter((_, index) => exposed[index]),
         gitignore: ignored.some((isFileIgnored) => !isFileIgnored),
-        buildFiles: [AMP_IMPORT_FILE, OPENAPI_FILE].filter((file) => fs.existsSync(path.join(projectPath, file))),
-        specStep: chat ? undefined : await specStep(projectPath),
+        // A spec already in the project is still built from for Agent Manager, even for a chat agent.
+        buildFiles: [AMP_IMPORT_FILE, ...(apiSpec ? [OPENAPI_FILE] : [])]
+            .filter((file) => fs.existsSync(path.join(projectPath, file))),
+        specStep: needsSpec ? await specStep(projectPath) : undefined,
     };
 }
 
@@ -629,11 +648,10 @@ export async function commitAndPush(projectPath: string, _autoInstrumentation?: 
         await commitFolder(projectPath, exposedFiles, message);
     }
     // A branch that tracks a differently named one pushes there instead of creating a same-named branch.
-    const pushArgs = facts.upstreamBranch ? [facts.remoteName, `HEAD:${facts.upstreamBranch}`] : ["-u", facts.remoteName, facts.branch];
-    const pushed = await git(projectPath, ["push", ...pushArgs], HOOK_TIMEOUT_MS);
+    const pushed = await pushToRemote(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch, !facts.upstreamBranch, HOOK_TIMEOUT_MS);
     // Publish to GitHub returns before its own push ends, so a push can lose that race to the same commit.
     if (pushed.status !== 0 && !(await remoteHasHead(projectPath, facts.remoteName, facts.upstreamBranch ?? facts.branch))) {
-        throw gitError("push", pushed);
+        throw new Error(`${gitError("push", pushed).message.replace(/\.?$/, ".")} Push from Source Control instead.`);
     }
 }
 
@@ -694,13 +712,16 @@ const gitError = (action: string, { stderr, stdout }: { stderr: string; stdout: 
 
 const STANDARD_GITIGNORE = ["target/", "generated/", ...LOCAL_ONLY_FILES];
 
-async function prepareProject(projectPath: string, autoInstrumentation = true): Promise<string | void> {
-    const prep = await readPreparation(projectPath);
+/** Adds what the deploy needs; {@link readPreparation} says what that is, and what `apiSpec` means. */
+export async function prepareProject(projectPath: string, autoInstrumentation = true, apiSpec = true): Promise<string | void> {
+    const prep = await readPreparation(projectPath, undefined, apiSpec);
     const added: string[] = [];
     if (prep.openApiSpec) {
         writeOpenApiSpec(projectPath, (await detectInterface(projectPath)).spec);
         added.push(OPENAPI_FILE);
     }
+    // The opt-out is shared by Agent Manager and Choreo Cloud on purpose: the tracing import is a source file both build
+    // from, so a per-target choice would have one target add the file the other was told to leave out.
     if (prep.ampImport && !autoInstrumentation) {
         updateManifest(projectPath, (manifest) => ({ ...manifest, autoInstrumentation: false }));
     } else if (prep.ampImport && ensureAmpInstrumentation(projectPath)) {

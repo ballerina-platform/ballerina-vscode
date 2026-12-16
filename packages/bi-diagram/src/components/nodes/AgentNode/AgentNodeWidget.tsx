@@ -1093,6 +1093,11 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         handleUsageMenuClose();
     };
 
+    const onEditTrigger = (usage: AgentUsage) => {
+        agentNode?.onEditTrigger?.(usage, model.node);
+        handleUsageMenuClose();
+    };
+
     const onTryTrigger = (usage: AgentUsage) => {
         agentNode?.onTryTrigger?.(usage, model.node);
         handleUsageMenuClose();
@@ -1213,12 +1218,15 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     };
 
     const canDeleteTrigger = (usage: AgentUsage) =>
-        Boolean(usage.trigger) && Boolean(agentNode?.onDeleteTrigger);
+        (Boolean(usage.trigger) || usage.type === "automation") && Boolean(agentNode?.onDeleteTrigger);
 
     const canTryTrigger = (usage: AgentUsage) =>
         Boolean(usage.tryIt) && Boolean(agentNode?.onTryTrigger);
 
-    const hasUsageMenu = canDeleteTrigger;
+    const canEditTrigger = (usage: AgentUsage) =>
+        Boolean(usage.editLabel) && Boolean(agentNode?.onEditTrigger);
+
+    const hasUsageMenu = (usage: AgentUsage) => canEditTrigger(usage) || canDeleteTrigger(usage);
 
     const deleteTriggerLabel = (usage: AgentUsage) =>
         `Delete ${triggerScopeNoun(usage.trigger?.scope)}`;
@@ -1521,6 +1529,16 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                     sx={{ padding: 0, borderRadius: 0 }}
                 >
                     <Menu>
+                        {selectedUsage && canEditTrigger(selectedUsage) && (
+                            <MenuItem
+                                key="edit-trigger"
+                                item={{
+                                    id: "editTrigger",
+                                    label: selectedUsage.editLabel,
+                                    onClick: () => onEditTrigger(selectedUsage),
+                                }}
+                            />
+                        )}
                         {selectedUsage && canDeleteTrigger(selectedUsage) && (
                             <MenuItem
                                 key="delete-trigger"

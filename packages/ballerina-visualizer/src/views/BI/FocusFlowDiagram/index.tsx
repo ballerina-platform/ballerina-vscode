@@ -54,12 +54,11 @@ import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
 import { AgentEditorPanelContent, getAgentEditorPanelTitle } from "../AIChatAgent/AgentEditorPanelContent";
 import { AgentEditorView, useAgentEditorController, useStableFlow } from "../AIChatAgent/useAgentEditorController";
-import { confirmTriggerDeletion, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat } from "../AIChatAgent/utils";
+import { confirmTriggerRemoval, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat, startEditAgentTrigger } from "../AIChatAgent/utils";
 import { buildAgentRenderNode, withAgentUsages } from "./agent";
 import {
     agentCallerProtocols,
     enteringUsageKeys,
-    removeAgentTrigger,
     findAgentUsages,
     getAgentTriggerScopes,
     findAgentToolTargets,
@@ -400,26 +399,22 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     };
 
     const deleteAgentTrigger = async (usage: AgentUsage) => {
-        const trigger = usage.trigger;
-        if (!trigger) {
-            return;
-        }
-        const scope = await confirmTriggerDeletion(rpcClient, usage);
-        if (!scope) {
+        const removal = await confirmTriggerRemoval(rpcClient, usage);
+        if (!removal) {
             return;
         }
         setShowProgressIndicator(true);
         deletingTriggerRef.current = true;
         try {
             // Queued with the tool edits, so its changes never join a tool deletion's undo step.
-            await serializeAgentToolsEdit(() => removeAgentTrigger(rpcClient, trigger, scope));
+            await serializeAgentToolsEdit(removal.run);
             usagesDirtyRef.current = true;
             usagesContentRef.current++;
             refreshFocusModel();
         } catch (error) {
             console.error(">>> agent focus: failed to delete trigger", error);
             rpcClient.getCommonRpcClient().showErrorMessage({
-                message: `Unable to delete the ${scope === "endpoint" ? "endpoint" : "trigger"}. `
+                message: `Unable to delete the ${removal.noun}. `
                     + "Some changes may have been applied. Review the source before retrying.",
             });
         } finally {
@@ -1048,6 +1043,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         resolveAgentNode: (node) => agentDeclRef.current ?? node,
         onChat: productMode === ProductMode.AGENT_BUILDER ? undefined : (node) => startAgentChat(node, filePath, rpcClient),
         onAddTrigger: (node) => startAddAgentTrigger(node, rpcClient),
+        onEditTrigger: (usage, node) => void startEditAgentTrigger(node, usage, rpcClient),
         onDeleteTrigger: (usage) => void deleteAgentTrigger(usage),
         onTryTrigger: (usage) => void tryAgentTrigger(usage),
     });

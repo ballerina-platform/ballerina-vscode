@@ -82,7 +82,7 @@ describe("deleting an agent with its triggers", () => {
 
         expect(labels(plan.triggers)).toEqual(["Agent Chat", "POST /ask"]);
         expect(plan.triggers.map((row) => agentDeletionScope(row.trigger!))).toEqual(["service", "endpoint"]);
-        expect(labels(plan.blockers)).toEqual(["main", "supervisor"]);
+        expect(labels(plan.blockers)).toEqual(["Automation", "supervisor"]);
         expect(plan.shared).toEqual([]);
     });
 

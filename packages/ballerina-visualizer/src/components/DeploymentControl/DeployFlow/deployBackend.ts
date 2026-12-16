@@ -76,6 +76,8 @@ export interface DeployRemote {
     defaultBranch: string;
     /** Private repositories need a saved Git secret or a new token for the platform to clone them. */
     isPrivate: boolean;
+    /** Why the branches couldn't be read; `branches` then holds only the branch the folder tracks. */
+    error?: string;
 }
 
 export interface DeployForm {

@@ -76,7 +76,7 @@ function runField(req: ExpressionAssistRequest, run: RunState, model: AnthropicM
             return {
                 system: SYSTEM_PROMPT,
                 prompt: buildUserPrompt(site, scope, type, errors, enclosing) + earlierTry,
-                tools: buildTools(req, run, type, scopeNames(scope)),
+                tools: buildTools(req, run, type, [...scopeNames(scope), ...(req.variables ?? []).map(({ name }) => name)]),
                 maxSteps: MAX_STEPS,
                 done: () => run.verified || run.stalled || answered(run),
             };
@@ -131,9 +131,10 @@ async function submitValue(req: ExpressionAssistRequest, run: RunState, names: s
         return `The value must be one of ${allowed.join(", ")}.`;
     }
     const named = namedIn(clean, run.configurables);
-    const checked = await checkSlot(req, asDeclared(clean, named), used, names, run);
-    // The let around a value that names a new configurable is there only for the check.
-    const value = named.length ? { expression: clean, actions: named } : { expression: checked.expression };
+    const declared = [...named, ...namedIn(clean, req.variables ?? [])];
+    const checked = await checkSlot(req, asDeclared(clean, declared), used, names, run);
+    // The let around a value that names a new configurable or a form variable is there only for the check.
+    const value = declared.length ? { expression: clean, actions: named.length ? named : undefined } : { expression: checked.expression };
     const secret = checked.errors.length ? undefined : secretInValue(clean, req.context.expression);
     const candidate = { ...value, imports: used, note, errors: secret ? [secret] : checked.errors };
     return recordAttempt(run, candidate) ? "OK" : attemptFeedback(candidate.errors, checked.hints, next);

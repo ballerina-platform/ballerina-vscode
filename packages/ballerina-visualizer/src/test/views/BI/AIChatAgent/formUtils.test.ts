@@ -30,6 +30,7 @@ import {
     buildApprovalToolData,
     createRequiresApprovalField,
     createToolInputFields,
+    withInputsInScope,
     defaultApprovalFunctionName,
     existingApprovalConfig,
     initialApproval,
@@ -310,6 +311,12 @@ describe("createToolInputFields", () => {
 
     it("leaves every typedesc parameter out of the tool inputs", () => {
         expect(parameterKeys([...typedescParams(), stringParam("query")])).toEqual(["query"]);
+    });
+
+    it("puts a tool's inputs in scope of its mappings, whichever way they are built", () => {
+        expect(createToolInputFields([stringParam("query")])[0].paramManagerProps.inScope).toBe(true);
+        const fromFunction = { key: "parameters", paramManagerProps: { paramValues: [], formFields: [], handleParameter: (param: any) => param } } as unknown as FormField;
+        expect(withInputsInScope([fromFunction, stringParam("query")]).map((field) => field.paramManagerProps?.inScope)).toEqual([true, undefined]);
     });
 });
 

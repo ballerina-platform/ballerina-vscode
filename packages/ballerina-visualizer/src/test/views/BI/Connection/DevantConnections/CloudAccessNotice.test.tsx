@@ -33,6 +33,7 @@ jest.mock("../../../../../providers/platform-ext-ctx-provider", () => ({
         platformExtState: mockPlatformExtState,
         loginToDevant: mockLoginToDevant,
     }),
+    useCloudName: () => "Choreo Cloud",
 }));
 
 jest.mock("@vscode/webview-ui-toolkit/react", () => {

@@ -27,6 +27,7 @@ export interface AgentChatContextAgent {
     chatEp: string;
     endpointKey: string;
     chatSessionId: string;
+    agentManager?: boolean;
 }
 
 export interface AgentChatContext {

@@ -1,0 +1,6 @@
+{
+    "description": "wso2/product-integrator#3087: a sign-in is reported while WSO2 Integrator still says signed out (it reads the organization first, or has not read the platform switched to) — it is still a sign-in",
+    "start": { "session": false, "integrator": false },
+    "changes": [{ "session": true, "integrator": false }],
+    "expected": [true]
+}

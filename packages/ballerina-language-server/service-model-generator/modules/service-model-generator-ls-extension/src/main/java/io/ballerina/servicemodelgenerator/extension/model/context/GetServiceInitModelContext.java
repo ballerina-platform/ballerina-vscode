@@ -40,12 +40,22 @@ import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentT
  * @param agentKind         {@code "durable"} for a {@code workflow:DurableAgent}, else {@code null}
  * @param eventChannel      the data-event channel an event trigger sends on, or {@code null}
  * @param eventResponse     the declared type of an event trigger's response, or {@code null}
+ * @param listenerName      the listener of an existing trigger whose form is filled in for editing, or {@code null}
  * @since 1.3.0
  */
 public record GetServiceInitModelContext(String orgName, String packageName, String moduleName, String version,
                                          Project project, SemanticModel semanticModel, Document document,
                                          boolean isLocalRepository, String agentName, String agentOrgName,
-                                         String agentKind, String eventChannel, String eventResponse) {
+                                         String agentKind, String eventChannel, String eventResponse,
+                                         String listenerName) {
+
+    public GetServiceInitModelContext(String orgName, String packageName, String moduleName, String version,
+                                      Project project, SemanticModel semanticModel, Document document,
+                                      boolean isLocalRepository, String agentName, String agentOrgName,
+                                      String agentKind, String eventChannel, String eventResponse) {
+        this(orgName, packageName, moduleName, version, project, semanticModel, document, isLocalRepository,
+                agentName, agentOrgName, agentKind, eventChannel, eventResponse, null);
+    }
 
     public GetServiceInitModelContext(String orgName, String packageName, String moduleName, String version,
                                       Project project, SemanticModel semanticModel, Document document,

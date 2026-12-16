@@ -30,6 +30,7 @@ interface RowShape {
     held: (rows: Row[], field: FormField, current: unknown) => unknown;
     // Set when the editor marks each row on its own; names one row, e.g. "Parameter".
     rowLabel?: (field: FormField) => string;
+    declares?: (field: FormField) => FormAssistGroup["declares"];
 }
 
 const typed = (property: ExpressionProperty, type: Partial<InputType>): ExpressionProperty =>
@@ -133,6 +134,10 @@ const paramsShape: RowShape = {
             .map((param) => (config?.handleParameter ? config.handleParameter(param) : param));
     },
     rowLabel: (field) => field.addNewButtonLabel || "Parameter",
+    declares: (field) => {
+        const type = paramFields(field).find((child) => kindOf(child) === "TYPE")?.key;
+        return field.paramManagerProps?.inScope && type ? { name: nameKey(field), type } : undefined;
+    },
 };
 
 const ROW_SHAPES: Partial<Record<FormFieldInputType, RowShape>> = {
@@ -152,4 +157,17 @@ export function rowShape(field: FormField): RowShape | undefined {
         return field.paramManagerProps ? paramsShape : undefined;
     }
     return ROW_SHAPES[type];
+}
+
+// A name a row can declare: plain, or quoted for a keyword ('type); a row still being typed has neither.
+const IDENTIFIER = /^'?[A-Za-z_]\w*$/;
+
+/** The variables a form's parameter rows declare for its other fields, e.g. a tool's inputs. */
+export function formVariables(fields: FormField[], values: Record<string, unknown>): { name: string; type: string }[] {
+    return fields.flatMap((field) => {
+        const declares = rowShape(field)?.declares?.(field);
+        return declares ? rowShape(field)!.rows(values[field.key] ?? field.value)
+            .map((row) => ({ name: row[declares.name]?.trim() ?? "", type: row[declares.type]?.trim() ?? "" }))
+            .filter(({ name, type }) => IDENTIFIER.test(name) && type) : [];
+    });
 }

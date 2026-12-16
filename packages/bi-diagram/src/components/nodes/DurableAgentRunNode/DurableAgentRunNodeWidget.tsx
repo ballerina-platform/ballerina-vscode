@@ -34,6 +34,7 @@ import {
     LABEL_HEIGHT,
     LABEL_WIDTH,
     LINK_COLOR,
+    CANVAS_BG_COLOR,
     NODE_BG_COLOR,
     NODE_BG_HOVER_COLOR,
     NODE_HOVER_GLOW,
@@ -594,7 +595,7 @@ function UsageRows({ column, boxEdgeX, codedata, markerId, readOnly, entering, o
                     markerId={markerId}
                     entering={entering.has(agentUsageKey(usage))}
                     onOpen={onOpen}
-                    onMenu={!readOnly && usage.trigger ? onMenu : undefined}
+                    onMenu={!readOnly && (usage.trigger || usage.type === "automation") ? onMenu : undefined}
                 />
             ))}
             {column.hidden > 0 && (
@@ -841,6 +842,10 @@ function ModelProviderLabel({ name, readOnly, onClick }: { name?: string; readOn
         </text>
     );
 }
+
+// The agent box stands for the agent whichever call draws it (`run` or `runWithId`), so it always
+// takes the agent's icon rather than the colour the call's own kind has in the palette.
+const AGENT_BOX_ICON_KIND = "DURABLE_AGENT_RUN";
 
 export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps) {
     const { model, engine, onClick } = props;
@@ -1318,14 +1323,19 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     <NodeStyles.Column style={{ height: "auto", paddingBottom: "12px" }}>
                         <NodeStyles.Row readOnly={readOnly}>
                             <NodeStyles.IconBox onClick={handleOnClick}>
-                                <NodeIcon type={model.node.codedata.node} size={24} />
+                                <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                                 <NodeStyles.RunBadge>
                                     <Icon name="bi-play" iconSx={{ fontSize: "20px" }} sx={{ color: "var(--vscode-charts-green)", display: "flex", justifyContent: "center", alignItems: "center" }} />
                                 </NodeStyles.RunBadge>
                             </NodeStyles.IconBox>
                             <NodeStyles.Row readOnly={readOnly}>
                                 <NodeStyles.Header onClick={handleOnClick}>
-                                    <NodeStyles.Title>durable agent : run</NodeStyles.Title>
+                                    {/* `run` or `runWithId`: both are drawn as this box. The title names the method
+                                        from the node kind, since a run box's symbol is the LS's internal
+                                        `buildAndRunAgent`. */}
+                                    <NodeStyles.Title>
+                                        durable agent : {model.node.codedata.node === "DURABLE_AGENT_RUN_WITH_ID" ? "runWithId" : "run"}
+                                    </NodeStyles.Title>
                                     <NodeStyles.Description>
                                         {getResultVariableName(model.node)}
                                     </NodeStyles.Description>
@@ -1452,6 +1462,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                                         fontSize={hasSenders ? "12px" : "14px"}
                                         fontFamily="GilmerRegular"
                                         dominantBaseline="middle"
+                                        style={hasSenders ? { paintOrder: "stroke", stroke: CANVAS_BG_COLOR, strokeWidth: 6, strokeLinejoin: "round" } : undefined}
                                     >
                                         {itemName.length > 20 ? `${itemName.slice(0, 20)}...` : itemName}
                                         <title>{itemName}</title>

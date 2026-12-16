@@ -37,6 +37,7 @@ export interface AgentNodeActions {
     onAddTrigger?: (node: FlowNode) => void;
     onAddEventTrigger?: (node: FlowNode, event: ToolData) => void;
     onDeleteTrigger?: (usage: AgentUsage, node: FlowNode) => void;
+    onEditTrigger?: (usage: AgentUsage, node: FlowNode) => void;
     onTryTrigger?: (usage: AgentUsage, node: FlowNode) => void;
     onAddActivity?: (node: FlowNode) => void;
     onAddHumanTask?: (node: FlowNode) => void;

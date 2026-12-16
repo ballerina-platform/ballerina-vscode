@@ -35,7 +35,8 @@ interface DropdownEditorProps {
 export function DropdownEditor(props: DropdownEditorProps) {
     const { field, openSubPanel } = props;
     const { form } = useFormContext();
-    const { register, setValue } = form;
+    const { register, setValue, clearErrors, formState: { errors } } = form;
+    const errorMsg = errors[field.key]?.message;
 
     useEffect(() => {
         // if field.key is "modelType" and value is not set and default value set. then setValue to default value initially
@@ -81,8 +82,10 @@ export function DropdownEditor(props: DropdownEditorProps) {
             disabled={!field.editable}
             onChange={(e) => {
                 setValue(field.key, e.target.value, { shouldDirty: true });
+                clearErrors(field.key);
                 field.onValueChange?.(e.target.value);
             }}
+            errorMsg={errorMsg ? String(errorMsg) : undefined}
             sx={{ width: "100%" }}
             containerSx={{ width: "100%" }}
             addNewBtnClick={field.addNewButton ? () => openSubPanel({ view: SubPanelView.ADD_NEW_FORM }) : undefined}

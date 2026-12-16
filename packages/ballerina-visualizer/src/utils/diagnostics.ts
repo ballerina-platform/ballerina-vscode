@@ -88,6 +88,7 @@ export function filterToolInputSymbolDiagnostics(
 
         const symbolName = match[1];
         // Filter out if symbol is a Tool Input parameter
-        return !toolInputs.some(input => input.variable === symbolName);
+        // A keyword input is held quoted ('type), and the message names it without the quote.
+        return !toolInputs.some(input => input.variable?.replace(/^'/, "") === symbolName);
     });
 }

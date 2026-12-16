@@ -68,6 +68,8 @@ import {
     WorkflowDataRequest,
     WorkflowDataResponse,
     BISourceCodeRequest,
+    ConnectionConfigurablesRequest,
+    ConnectionConfigurablesResponse,
     BISourceCodeResponse,
     BISuggestedFlowModelRequest,
     BI_COMMANDS,
@@ -147,6 +149,7 @@ import {
     RecordSourceGenResponse,
     RecordsInWorkspaceMentions,
     RenameIdentifierRequest,
+    RenameIdentifierResponse,
     RenameRequest,
     SCOPE,
     ServiceClassModelResponse,
@@ -241,11 +244,13 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
-import { PlatformExtRpcManager } from "../platform-ext/rpc-manager";
+import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
 import { CommonRpcManager } from "../common/rpc-manager";
 import * as toml from "@iarna/toml";
+import { renamedFileEdits, renameFilePath, textEditsBetween } from "./rename-path";
+import { configTomlRenameEdits, saveOpenConfigTomls } from "./configurable-rename";
 import { readOrWriteReadmeContent } from "./utils";
 import { registerFormOpen, registerFormClose, setFormDirtyState } from "./form-state";
 import { isAiSourceParseable } from "../diagram-validity";
@@ -310,6 +315,16 @@ async function saveConfigTomls(configFilePath: string): Promise<void> {
         .map((document) => document.save()));
     if (saved.includes(false)) {
         throw new Error("Couldn't save Config.toml, so its configurable values were not changed. Save it and try again.");
+    }
+}
+
+/** The text of a project file as the editor has it, or undefined when it cannot be read. */
+async function readDocumentText(filePath: string): Promise<string | undefined> {
+    try {
+        return (await workspace.openTextDocument(Uri.file(filePath))).getText();
+    } catch (error) {
+        console.error('Could not read', filePath, error);
+        return undefined;
     }
 }
 
@@ -390,17 +405,33 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
+    /**
+     * The configurable each literal of a connection, new or edited, gets when it is saved, without saving it, so the
+     * connection form can show the names beside the fields.
+     */
+    async getConnectionConfigurables(params: ConnectionConfigurablesRequest): Promise<ConnectionConfigurablesResponse> {
+        try {
+            // The LS reads the configurables' values from Config.toml on disk, so unsaved editor text must reach it
+            // first, as it does before saving the connection. Only this project's: the preview runs as the user types.
+            const errorMessage = await saveOpenConfigTomls(StateMachine.context().projectPath);
+            if (errorMessage) {
+                return { configurables: [], errorMsg: errorMessage };
+            }
+            return await StateMachine.langClient().getConnectionConfigurables(params);
+        } catch (error) {
+            return { configurables: [], errorMsg: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
     async getSourceCode(params: BISourceCodeRequest): Promise<UpdatedArtifactsResponse> {
-        console.log(">>> requesting bi source code from ls", params);
+        // Not the node itself, nor the edits below: a connection's can hold its configurables' values from Config.toml.
+        console.log(">>> requesting bi source code from ls", { filePath: params.filePath, node: params.flowNode?.codedata?.node });
         try {
             this.ensureTargetFileExists(params.filePath);
             if (params?.isConnector) {
                 // The LS computes a connection's Config.toml edits from disk, so unsaved editor text must reach it first.
-                const saved = await Promise.all(workspace.textDocuments
-                    .filter((document) => document.isDirty && path.basename(document.fileName) === "Config.toml")
-                    .map((document) => document.save()));
-                if (saved.includes(false)) {
-                    const errorMessage = "Config.toml has unsaved changes that could not be saved.";
+                const errorMessage = await saveOpenConfigTomls();
+                if (errorMessage) {
                     window.showErrorMessage(`Failed to save changes: ${errorMessage}`);
                     return { artifacts: [], error: errorMessage };
                 }
@@ -408,7 +439,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             const model = await StateMachine.langClient().getSourceCode(
                 { ...params, formatted: true }
             );
-            console.log(">>> bi source code from ls", model);
+            console.log(">>> bi source code from ls", { files: Object.keys(model?.textEdits ?? {}), error: model?.errorMsg });
 
             if (model?.errorMsg) {
                 const errorMessage = model.errorMsg;
@@ -1553,9 +1584,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             const context = StateMachine.context();
             if (!context.projectPath) {
                 console.log(">>> projectPath not found in the context");
-                return new Promise((resolve) => {
-                    resolve(undefined);
-                });
+                resolve(undefined);
+                return;
             }
 
             const params: BIModuleNodesRequest = {
@@ -1570,9 +1600,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 })
                 .catch((error) => {
                     console.log(">>> error fetching bi module nodes from ls", error);
-                    return new Promise((resolve) => {
-                        resolve(undefined);
-                    });
+                    // Settled, so a caller waiting on it (a retry, a spinner) can go on.
+                    resolve(undefined);
                 });
         });
     }
@@ -1819,7 +1848,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
 
         if (params.nodeType === "connection-node") {
             // If its a Devant connection, need to delete it from Devant backend as well
-            await new PlatformExtRpcManager().deleteBiDevantConnection({
+            await (await platformExtManagerReady()).deleteBiDevantConnection({
                 filePath: params.filePath,
                 ...params.component
             });
@@ -2267,6 +2296,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 resolve(res);
             } catch (error) {
                 console.log(error);
+                resolve({ errorMsg: error instanceof Error ? error.message : String(error) });
             }
         });
     }
@@ -2291,6 +2321,7 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 resolve(res);
             } catch (error) {
                 console.log(error);
+                resolve({ errorMsg: error instanceof Error ? error.message : String(error) });
             }
         });
     }
@@ -2366,9 +2397,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
-    async renameIdentifier(params: RenameIdentifierRequest): Promise<boolean> {
-        const projectPath = StateMachine.context().projectPath;
-        const filePath = path.join(projectPath, params.fileName);
+    async renameIdentifier(params: RenameIdentifierRequest): Promise<RenameIdentifierResponse> {
+        const filePath = renameFilePath(StateMachine.context().projectPath, params.fileName);
         const fileUri = Uri.file(filePath).toString();
         // The name is typed plain (issue-number, type); the language server's rename takes it in source form
         const newName = toSourceIdentifier(params.newName);
@@ -2380,13 +2410,36 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
             newName
         };
         try {
+            // A configurable's value in Config.toml is renamed with it. Worked out before the rename, from the files
+            // as saved: if the language server refuses it, nothing is renamed, so the configurable keeps its value.
+            let configTomlEdits: { [key: string]: TextEdit[] } = {};
+            if (params.configurableName) {
+                const result = await configTomlRenameEdits(
+                    { filePath, name: params.configurableName, newName: params.newName },
+                    (editsRequest) => StateMachine.langClient().getConfigurableRenameEdits(editsRequest)
+                );
+                if ("error" in result) {
+                    window.showErrorMessage(`Could not rename ${params.configurableName}: ${result.error}`);
+                    return { renamed: false, textEdits: [], exact: true };
+                }
+                configTomlEdits = result.edits;
+            }
             const workspaceEdit = await StateMachine.langClient().rename(request);
             // Resolves to whether the LS sent edits to apply: a rename at a position with no
             // identifier comes back empty and leaves the source as it was.
             const hasEdits = !!workspaceEdit && 'changes' in workspaceEdit && !!workspaceEdit.changes
                 && Object.values(workspaceEdit.changes).some((edits) => edits?.length > 0);
+            // The renamed file as it was, to describe what the rename and the formatting after it changed.
+            const textBefore = hasEdits ? await readDocumentText(filePath) : undefined;
             if (hasEdits) {
-                const response = await updateSourceCode({ textEdits: workspaceEdit.changes, description: 'Rename for ' + params.newName, isRenameOperation: true });
+                // One update applies the source edits, then the Config.toml ones. The view waits for the source's
+                // artifacts as for any rename, rather than returning early as it does for Config.toml alone.
+                const response = await updateSourceCode({
+                    textEdits: { ...workspaceEdit.changes, ...configTomlEdits },
+                    description: 'Rename for ' + params.newName,
+                    isRenameOperation: true,
+                    skipUpdateViewOnTomlUpdate: Object.keys(configTomlEdits).length > 0
+                });
                 if (response && response.length > 0) {
                     // Find the artifact that is renamed or send all
                     const artifact = response.find(res => [params.newName, newName].includes(res.name)
@@ -2398,7 +2451,25 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                     }
                 }
             }
-            return hasEdits;
+            if (!hasEdits) {
+                return { renamed: false, textEdits: [], exact: true };
+            }
+            // The edits in the renamed file let a form move the ranges it read before the rename (its node's and its
+            // other identifiers'). Saving the rename also formats the whole document, so they are read off the file
+            // before and after. The LS's rename edits stand in when a read fails, the diff is too large, or it is
+            // empty (the file read after the update did not show the rename yet); they leave out the formatting, so
+            // the response says they are not exact and a form reads its ranges again rather than trust them.
+            const textAfter = textBefore !== undefined ? await readDocumentText(filePath) : undefined;
+            const changed = textBefore !== undefined && textAfter !== undefined
+                ? textEditsBetween(textBefore, textAfter)
+                : undefined;
+            const exact = !!changed?.length;
+            const textEdits = (exact ? changed : renamedFileEdits(
+                'changes' in workspaceEdit ? workspaceEdit.changes : undefined,
+                filePath,
+                (uri) => Uri.parse(uri).fsPath
+            )) as TextEdit[];
+            return { renamed: true, textEdits, exact };
         } catch (error) {
             console.error('Error in renameIdentifier:', error);
             throw error;

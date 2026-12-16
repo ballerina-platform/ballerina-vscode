@@ -44,6 +44,7 @@ jest.mock("../../../../views/BI/Forms/FlowNodeForm", () => {
     return { __esModule: true, default: FlowNodeForm, FlowNodeForm };
 });
 jest.mock("../../../../views/BI/HelperView", () => ({ HelperView: (): null => null }));
+jest.mock("../../../../providers/platform-ext-ctx-provider", () => ({ useCloudName: () => "Choreo Cloud" }));
 jest.mock("../../../../views/BI/DataBrowser", () => ({
     takesPrompts: () => false, useValuePicker: (): { context: null; picker: null } => ({ context: null, picker: null }),
 }));

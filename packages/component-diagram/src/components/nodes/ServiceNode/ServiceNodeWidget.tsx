@@ -247,13 +247,13 @@ export function ServiceNodeWidget(props: ServiceNodeWidgetProps) {
             <Header
                 hovered={headerHovered}
                 clickable={!readonly}
-                title={isService ? `Open ${entry.title}` : "Open main"}
+                title={`Open ${entry.title}`}
                 {...headerHandlers}
             >
                 <TriggerGlyph glyphType={entry.glyphType} icon={entry.icon} size={22} />
                 <Titles>
                     <Title hovered={headerHovered}>{entry.title}</Title>
-                    <Subtitle>{entry.subtitle}</Subtitle>
+                    {entry.subtitle && <Subtitle>{entry.subtitle}</Subtitle>}
                 </Titles>
                 <CardMenuButton menu={menu} />
             </Header>

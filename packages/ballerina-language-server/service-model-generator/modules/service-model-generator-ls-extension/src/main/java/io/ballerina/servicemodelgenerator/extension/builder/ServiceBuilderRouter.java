@@ -225,7 +225,7 @@ public class ServiceBuilderRouter {
                 request.orgName(), request.pkgName(), request.moduleName(), request.version(),
                 project, semanticModel, document, request.isLocalRepository(),
                 request.agentName(), request.agentOrgName(), request.agentKind(), request.eventChannel(),
-                request.eventResponse());
+                request.eventResponse(), request.listenerName());
         ServiceNodeBuilder serviceBuilder;
         if (AgentTriggerServiceBuilder.handles(request)) {
             serviceBuilder = new AgentTriggerServiceBuilder();

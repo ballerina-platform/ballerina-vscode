@@ -28,8 +28,18 @@ const mockCloud = {
 
 jest.mock("../utils/cloud-auth", () => ({
     getPlatformGate: async () => ({ isLoggedIn: () => mockCloud.loggedIn }),
-    onDidChangeCloudSessions: (listener: () => void) => {
-        mockCloud.sessionsChanged = listener;
+    // As the real one: where things stand is read after the session event, and only a change is reported.
+    onDidChangeCloudSignIn: (gate: { isLoggedIn: () => boolean }, listener: (signedIn: boolean) => void) => {
+        let signedIn = gate.isLoggedIn();
+        mockCloud.sessionsChanged = () => {
+            void Promise.resolve().then(() => {
+                const now = gate.isLoggedIn();
+                if (now !== signedIn) {
+                    signedIn = now;
+                    listener(now);
+                }
+            });
+        };
         return { dispose: () => undefined };
     },
     describeCloudAccess: () => "",

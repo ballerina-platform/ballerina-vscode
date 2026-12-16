@@ -79,6 +79,8 @@ export interface ParamConfig {
     paramValues: Parameter[];
     formFields: FormField[];
     handleParameter: (parameter: Parameter) => Parameter;
+    // The parameters are variables the form's other fields can use, e.g. a tool's inputs in its path.
+    inScope?: boolean;
 }
 
 export interface ParamManagerProps {
