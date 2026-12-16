@@ -36,6 +36,7 @@ import java.nio.file.Path;
 public class ResolveMissingDependenciesTest {
 
     private static final String PULL_PROGRESS_TITLE = "Pull Module";
+    private static final String PULL_FAILED_MESSAGE = "Failed to pull unresolved modules!";
 
     private final Path resourceRoot = FileUtils.RES_DIR.resolve("extensions").resolve("document")
             .resolve("resolveMissingDependencies");
@@ -52,6 +53,9 @@ public class ResolveMissingDependenciesTest {
             String messages = clientMessages.toString(StandardCharsets.UTF_8);
             Assert.assertEquals(messages.contains(PULL_PROGRESS_TITLE), pullStarted,
                     "Unexpected pull for workspace: " + workspace);
+            // The second member's module isn't on Central, so a check of only the first member reports success
+            Assert.assertEquals(messages.contains(PULL_FAILED_MESSAGE), pullStarted,
+                    "Unexpected pull result for workspace: " + workspace);
         } finally {
             TestUtil.shutdownLanguageServer(serviceEndpoint);
         }
