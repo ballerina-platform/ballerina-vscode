@@ -47,6 +47,15 @@ describe("carryOverDefaults", () => {
         expect(carryOverDefaults({ doc: TYPED }, { doc: true }, {})).toEqual({ doc: TYPED });
     });
 
+    it("INVARIANT: treats an array or object field as edited only when one of its leaves is", () => {
+        const values = { params: [{ name: "a" }], record: { host: "h" } };
+        const applied = { params: [{ name: "old" }], record: { host: "old" } };
+        expect(carryOverDefaults(values, { params: [{ name: false }], record: { host: false } }, applied))
+            .toEqual(values);
+        expect(carryOverDefaults(values, { params: [{ name: true }], record: { host: true } }, applied))
+            .toEqual(applied);
+    });
+
     it("leaves out fields without a value", () => {
         expect(carryOverDefaults({ a: "", b: undefined, c: "3" }, {}, {})).toEqual({ c: "3" });
     });

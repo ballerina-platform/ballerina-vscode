@@ -42,7 +42,18 @@ export function carryOverDefaults(
         if (formValues[key] === undefined || formValues[key] === "") {
             return;
         }
-        defaults[key] = dirtyFields?.[key] && key in appliedDefaults ? appliedDefaults[key] : formValues[key];
+        defaults[key] = isEdited(dirtyFields?.[key]) && key in appliedDefaults ? appliedDefaults[key] : formValues[key];
     });
     return defaults;
+}
+
+/**
+ * Tells whether a dirtyFields entry marks an edit. For an array or object value react-hook-form keeps a nested
+ * structure with a flag per leaf, which is truthy even when every flag is false.
+ */
+function isEdited(dirty: unknown): boolean {
+    if (dirty !== null && typeof dirty === "object") {
+        return Object.values(dirty).some(isEdited);
+    }
+    return dirty === true;
 }
