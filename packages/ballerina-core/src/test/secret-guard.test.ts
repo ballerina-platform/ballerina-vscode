@@ -50,6 +50,11 @@ describe("secret-guard", () => {
         expect(shouldWithhold("\"hunter2\"", true)).toBe(true);
         expect(shouldWithhold("{username: \"\", password: \"\"}", true)).toBe(false);
         expect(shouldWithhold("{username: \"\", password: \"hunter2\"}", true)).toBe(true);
+        // A sensitive field's record goes to Copilot unless an entry for a secret holds a value.
+        expect(shouldWithhold("{grant: {clientConfig: {clientId: \"support-app\", issuer: \"https://idp\"}, redirectUri: \"hello\"}}", true)).toBe(false);
+        expect(shouldWithhold("{grant: {clientConfig: {clientId: \"support-app\", clientSecret: \"s3cret\"}}}", true)).toBe(true);
+        expect(shouldWithhold("{token: \"abc123\"}", true)).toBe(true);
+        expect(shouldWithhold("{refreshToken: os:getEnv(\"SF_REFRESH_TOKEN\")}", true)).toBe(false);
         expect(shouldWithhold("anthropicApiKey", true)).toBe(false);
         expect(shouldWithhold("\"localhost\"", false)).toBe(false);
         expect(shouldWithhold("\"sk-abcdefghijklmnopqrstuvwx\"", false)).toBe(true);
