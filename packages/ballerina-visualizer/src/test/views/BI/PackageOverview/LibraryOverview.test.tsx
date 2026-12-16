@@ -24,6 +24,9 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 
+// artifactCards builds JSX at module load, before any component renders.
+(globalThis as any).React = React;
+
 // The core barrel pulls in ESM-only LS transport modules that jest cannot load; only its enums are read here.
 jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
@@ -31,6 +34,8 @@ jest.mock("@wso2/ballerina-core", () => ({
     EVENT_TYPE: { OPEN_VIEW: "OPEN_VIEW" },
     MACHINE_VIEW: {},
     VISIBILITY: { PUBLIC: "PUBLIC" },
+    ProductMode: jest.requireActual("../../../../../../ballerina-core/src/state-machine-types").ProductMode,
+    seededProductMode: (): undefined => undefined,
 }));
 
 jest.mock("@wso2/ballerina-rpc-client", () => {
@@ -47,6 +52,8 @@ jest.mock("@wso2/ui-toolkit", () => ({
     Typography: ({ children }: any) => <div>{children}</div>,
     ThemeColors: { PRIMARY: "#000", ON_SURFACE: "#000", SURFACE_BRIGHT: "#fff", OUTLINE_VARIANT: "#ccc" },
 }));
+
+jest.mock("@wso2/bi-diagram", () => ({ __esModule: true, DurableAgentIcon: (): null => null }));
 
 jest.mock("@vscode/webview-ui-toolkit/react", () => ({
     __esModule: true,

@@ -49,6 +49,10 @@ jest.mock("../../../../../views/BI/ProjectForm/embedded/wsRpc", () => ({
     createCompositeClient: jest.fn(() => ({ composite: true })),
 }));
 
+jest.mock("@wso2/ballerina-core", () => ({
+    __esModule: true,
+    ProductMode: { BALLERINA: "ballerina", INTEGRATOR: "integrator", AGENT_BUILDER: "agent-builder" },
+}));
 jest.mock("@wso2/ui-toolkit", () => ({
     __esModule: true,
     ProgressIndicator: (): null => null,
