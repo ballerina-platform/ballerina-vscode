@@ -26,6 +26,8 @@ interface ConfigSchemaFixture {
     description: string;
     orgName: string;
     packageName: string;
+    // The configurables the package declares itself, written out so the lookup is checked against them.
+    expectedConfigurables: string[];
     configSchema: { properties: Record<string, Property> };
 }
 
@@ -56,10 +58,9 @@ describe("findPackageConfigSchema", () => {
             expect(findPackageConfigSchema(schema, orgName, packageName)).toBe(packagesOf(schema[orgName])[packageName]);
         });
 
-        it("finds the package the schema was sent for", () => {
-            expect(findPackageConfigSchema(schema, fixture.orgName, fixture.packageName)).toBe(
-                packagesOf(schema[fixture.orgName])[fixture.packageName]
-            );
+        it("finds the configurables of the package the schema was sent for", () => {
+            const found = findPackageConfigSchema(schema, fixture.orgName, fixture.packageName);
+            expect(Object.keys(found?.properties ?? {})).toEqual(fixture.expectedConfigurables);
         });
     });
 

@@ -2,6 +2,7 @@
     "description": "myorg/app depends on ballerinax/mysql; the dependency's org comes first and has no package named app",
     "orgName": "myorg",
     "packageName": "app",
+    "expectedConfigurables": ["appPort"],
     "configSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",

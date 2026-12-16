@@ -2,6 +2,7 @@
     "description": "#589: zzz/hello depends on aaa/hello; the dependency's org comes first in the schema",
     "orgName": "zzz",
     "packageName": "hello",
+    "expectedConfigurables": ["appPort"],
     "configSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
