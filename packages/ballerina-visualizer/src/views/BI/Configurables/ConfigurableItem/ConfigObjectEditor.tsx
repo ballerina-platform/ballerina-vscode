@@ -761,13 +761,12 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 if (!mountedRef.current) {
                     return;
                 }
-                setGenerationError('');
-                if (fieldErrorsRef.current.size === 0) {
-                    // Every field holds a valid value again, so an error kept from an earlier editor is over
-                    reportError('');
-                }
-
                 if (response.recordValue !== undefined) {
+                    setGenerationError('');
+                    if (fieldErrorsRef.current.size === 0) {
+                        // Every field holds a valid value again, so an error kept from an earlier editor is over
+                        reportError('');
+                    }
                     // Format the recordValue as a minified single line JSON-like string
                     if (response.recordValue && typeof response.recordValue === 'string') {
                         // Remove newlines and unnecessary whitespaces between tokens
@@ -779,6 +778,9 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     } else {
                         onChange(response.recordValue);
                     }
+                } else {
+                    // The language server reports a value it could not build with an errorMessage and no value
+                    setGenerationError(RECORD_VALUE_GENERATION_ERROR);
                 }
             } catch (err) {
                 console.error('Error generating record source:', err);

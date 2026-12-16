@@ -159,6 +159,14 @@ describe("ConfigObjectEditor", () => {
         expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
     });
 
+    it("reports a value the language server answered with an error instead of building it", async () => {
+        await type("8080");
+        await act(async () => build.resolve({ errorMessage: "Failed to generate the value" }));
+        expect(onChange).not.toHaveBeenCalled();
+        expect(lastError()).toBe(RECORD_VALUE_GENERATION_ERROR);
+        expect(container.querySelector("[data-testid='record-value-error']")?.textContent).toBe(RECORD_VALUE_GENERATION_ERROR);
+    });
+
     it("drops a value that finishes building after the editor is gone", async () => {
         await type("8080");
         act(() => root.unmount());
