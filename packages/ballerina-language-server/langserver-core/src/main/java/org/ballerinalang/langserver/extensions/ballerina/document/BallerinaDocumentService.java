@@ -541,8 +541,9 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                     return reply;
                 }
 
-                awaitPull(PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
-                        workspaceManagerProxy.get(fileUri), serverContext), fileUri);
+                // Not awaited: callers such as listener creation subscribe to the post-pull update after this returns
+                PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
+                        workspaceManagerProxy.get(fileUri), serverContext);
                 reply.setParseSuccess(true);
             } catch (Throwable e) {
                 reply.setParseSuccess(false);
@@ -554,11 +555,13 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
         });
     }
 
-    // Waits for the pull so the startup step ends only after the project is refreshed, but not forever
-    private void awaitPull(CompletableFuture<Void> pull, String fileUri)
-            throws InterruptedException, ExecutionException {
+    // Waits for the workspace pull so the startup step ends only after the members are refreshed, but not forever
+    private void awaitPull(CompletableFuture<Void> pull, String fileUri) throws InterruptedException {
         try {
             pull.get(PULL_WAIT_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (ExecutionException e) {
+            // The pull has already shown its own error to the user
+            this.clientLogger.logTrace("Module pull of " + fileUri + " failed: " + e.getCause());
         } catch (TimeoutException e) {
             // The pull keeps running and publishes a project update when it finishes
             this.clientLogger.logWarning("Stopped waiting for the module pull of " + fileUri + " after "
