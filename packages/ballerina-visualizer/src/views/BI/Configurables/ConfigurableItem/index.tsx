@@ -359,7 +359,8 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
             }
             <ConfigValueField>
                 {isRecordType() && <ConfigObjectEditor
-                    key={resetToken}
+                    // It reads the value only when mounted, so another environment's value needs a new editor
+                    key={`${resetToken}-${activeValueKey}`}
                     fileName={fileName}
                     configValue={sanitizeConfigValue()}
                     typeValue={configVariable?.properties?.type}

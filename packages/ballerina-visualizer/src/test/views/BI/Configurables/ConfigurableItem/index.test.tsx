@@ -51,11 +51,16 @@ jest.mock("../../../../../views/BI/Configurables/EditConfigurableVariables", () 
     __esModule: true,
     default: (props: any): null => { editFormVariable = props.variable; return null; },
 }));
-// The record editor records the value it is given.
+// The record editor records the value it is given and counts the times it is mounted.
 let recordEditorValue: unknown;
+let recordEditorMounts = 0;
 jest.mock("../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor", () => ({
     __esModule: true,
-    default: (props: any): null => { recordEditorValue = props.configValue; return null; },
+    default: (props: any): null => {
+        recordEditorValue = props.configValue;
+        require("react").useEffect(() => { recordEditorMounts++; }, []);
+        return null;
+    },
 }));
 
 import { TestRpcContext } from "../../../../rpcHarness";
@@ -176,6 +181,26 @@ describe("ConfigurableItem value box", () => {
 
         await render({ variable: record, isTestsContext: true, pendingValue: '{name = "edited"}' });
         expect(recordEditorValue).toBe('{name = "edited"}');
+    });
+
+    it("gives the record editor a fresh start when the environment changes, as it reads its value only once", async () => {
+        const recordType = { types: [{ typeMembers: [{ type: "Profile", kind: "RECORD_TYPE" }] }], value: "Profile" };
+        const record = {
+            properties: {
+                ...variable.properties,
+                type: recordType,
+                configValue: { value: '{name = "app"}' },
+                testConfigValue: { value: '{name = "test"}' },
+            },
+        };
+        await render({ variable: record, isTestsContext: true });
+        const mounts = recordEditorMounts;
+        await render({ variable: record, isTestsContext: true, pendingValue: '{name = "edited"}' });
+        expect(recordEditorMounts).toBe(mounts); // an edit keeps the editor
+
+        await render({ variable: record, isTestsContext: false });
+        expect(recordEditorMounts).toBe(mounts + 1);
+        expect(recordEditorValue).toBe('{name = "app"}');
     });
 
     it("reports the validation error with the edit", async () => {
