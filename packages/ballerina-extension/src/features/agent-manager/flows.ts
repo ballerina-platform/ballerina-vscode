@@ -455,21 +455,30 @@ async function requireGitHubSource(projectPath: string): Promise<AgentManagerSou
     return source;
 }
 
-export async function readPreparation(projectPath: string, facts?: SourceFacts): Promise<Preparation> {
+/**
+ * What preparing the project would add or fix.
+ *
+ * @param apiSpec whether the deploy needs openapi.yaml. Agent Manager reads it from the repository for an agent it
+ *                creates; Choreo Cloud creates its agents with a schema path its build fills in from the Ballerina
+ *                build's own exported spec, so it does not.
+ */
+export async function readPreparation(projectPath: string, facts?: SourceFacts, apiSpec = true): Promise<Preparation> {
     const inRepo = !!(facts ?? await readFacts(projectPath)).root;
     const [exposed, ignored] = await Promise.all([
         Promise.all(LOCAL_ONLY_FILES.map((file) => isExposed(projectPath, file, inRepo))),
         Promise.all(LOCAL_ONLY_FILES.map((file) => isIgnored(projectPath, file, inRepo))),
     ]);
     // A chat agent is served Agent Manager's own chat schema, so it needs no openapi.yaml.
-    const chat = isChatAgent(projectPath);
+    const needsSpec = apiSpec && !isChatAgent(projectPath);
     return {
-        openApiSpec: !chat && !fs.existsSync(path.join(projectPath, OPENAPI_FILE)),
+        openApiSpec: needsSpec && !fs.existsSync(path.join(projectPath, OPENAPI_FILE)),
         ampImport: !hasAmpImport(projectPath) && readManifest(projectPath).autoInstrumentation !== false,
         exposedFiles: LOCAL_ONLY_FILES.filter((_, index) => exposed[index]),
         gitignore: ignored.some((isFileIgnored) => !isFileIgnored),
-        buildFiles: [AMP_IMPORT_FILE, OPENAPI_FILE].filter((file) => fs.existsSync(path.join(projectPath, file))),
-        specStep: chat ? undefined : await specStep(projectPath),
+        // A spec already in the project is still built from for Agent Manager, even for a chat agent.
+        buildFiles: [AMP_IMPORT_FILE, ...(apiSpec ? [OPENAPI_FILE] : [])]
+            .filter((file) => fs.existsSync(path.join(projectPath, file))),
+        specStep: needsSpec ? await specStep(projectPath) : undefined,
     };
 }
 
@@ -703,13 +712,16 @@ const gitError = (action: string, { stderr, stdout }: { stderr: string; stdout: 
 
 const STANDARD_GITIGNORE = ["target/", "generated/", ...LOCAL_ONLY_FILES];
 
-async function prepareProject(projectPath: string, autoInstrumentation = true): Promise<string | void> {
-    const prep = await readPreparation(projectPath);
+/** Adds what the deploy needs; {@link readPreparation} says what that is, and what `apiSpec` means. */
+export async function prepareProject(projectPath: string, autoInstrumentation = true, apiSpec = true): Promise<string | void> {
+    const prep = await readPreparation(projectPath, undefined, apiSpec);
     const added: string[] = [];
     if (prep.openApiSpec) {
         writeOpenApiSpec(projectPath, (await detectInterface(projectPath)).spec);
         added.push(OPENAPI_FILE);
     }
+    // The opt-out is shared by Agent Manager and Choreo Cloud on purpose: the tracing import is a source file both build
+    // from, so a per-target choice would have one target add the file the other was told to leave out.
     if (prep.ampImport && !autoInstrumentation) {
         updateManifest(projectPath, (manifest) => ({ ...manifest, autoInstrumentation: false }));
     } else if (prep.ampImport && ensureAmpInstrumentation(projectPath)) {
