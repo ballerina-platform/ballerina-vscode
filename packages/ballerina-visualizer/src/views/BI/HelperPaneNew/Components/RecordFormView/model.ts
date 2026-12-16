@@ -182,8 +182,16 @@ export function fieldKind(field: TypeField): FieldKind {
 }
 
 /** Fields of a record that the form shows: the ones checked in the tree. */
+// Required fields first, then those with a default, then optional ones; records of fields come after all of them.
+const fieldRank = (field: TypeField): number =>
+    (fieldKind(field) === "record" ? 3 : 0) + (field.optional ? 2 : field.defaultable ? 1 : 0);
+
+/** The order the tree and the form both list a record's fields in, so no field after a section seems to be in it. */
+export const byFieldOrder = (a: TypeField, b: TypeField): number => fieldRank(a) - fieldRank(b);
+
+/** The fields a record shows, in the tree's order. */
 export function shownFields(record: TypeField): TypeField[] {
-    return (record.fields ?? []).filter((field) => field.selected);
+    return (record.fields ?? []).filter((field) => field.selected).sort(byFieldOrder);
 }
 
 /** The record whose fields a "record" field's section lists: the field itself, or a union's chosen member. */
