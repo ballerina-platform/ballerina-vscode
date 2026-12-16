@@ -17,7 +17,7 @@
 
 import React, { useRef, useState } from "react";
 import { Confirm, ConfirmProps } from "@wso2/ui-toolkit";
-import { LineRange } from "@wso2/ballerina-core";
+import { CDService, LineRange } from "@wso2/ballerina-core";
 import { CDComponent, useDiagramContext } from "../DiagramContext";
 import { DeleteCheck, getDeleteConfirmMessage } from "./deleteConfirmMessage";
 
@@ -31,10 +31,19 @@ const CONFIRM_HEIGHT = 200;
 /** How long a usage check may take before the confirm stops waiting and asks plainly. */
 export const USAGE_CHECK_TIMEOUT_MS = 10000;
 
+/** Greys out the confirm button and lets no click through while usages are being checked. */
+const CHECKING_SX = {
+    '& [data-testid="dm-save-popover-continue-btn"]': { opacity: 0.5, cursor: "not-allowed", pointerEvents: "none" },
+};
+
+/** A service declares no name, so nothing can refer to it and there are no usages to check. */
+const isService = (component: CDComponent): component is CDService => "attachedListeners" in component;
+
 /**
  * Puts a confirmation in front of deleting a component, the way the type diagram does: it opens at once while the
  * language server looks for usages, then either asks plainly or warns that the component is still in use. A check
- * that fails, or takes longer than {@link USAGE_CHECK_TIMEOUT_MS}, asks plainly, as for an unused component.
+ * that fails, or takes longer than {@link USAGE_CHECK_TIMEOUT_MS}, asks plainly, as for an unused component. A service
+ * is never checked, since nothing can refer to it. The confirm button stays disabled while the check runs.
  *
  * @param component the component the node renders
  * @param label     the name the node shows, used in the message
@@ -58,7 +67,7 @@ export function useDeleteConfirm(component: CDComponent, label: string, nodeType
         setTransformOrigin({ vertical: opensAbove ? "bottom" : "top", horizontal: "right" });
         setAnchorEl(anchor);
 
-        if (!verifyComponentDelete) {
+        if (!verifyComponentDelete || isService(component)) {
             setCheck({ status: "verified", usages: [] });
             return;
         }
@@ -102,6 +111,7 @@ export function useDeleteConfirm(component: CDComponent, label: string, nodeType
             transformOrigin={transformOrigin}
             message={getDeleteConfirmMessage(label, check)}
             confirmText={check.status === "verifying" ? "Checking..." : "Delete"}
+            sx={check.status === "verifying" ? CHECKING_SX : undefined}
             onConfirm={handleConfirm}
         />
     ) : null;

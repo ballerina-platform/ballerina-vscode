@@ -18,7 +18,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { CDConnection, LineRange } from "@wso2/ballerina-core";
+import { CDConnection, CDService, LineRange } from "@wso2/ballerina-core";
 import { CDComponent, DiagramContext, DiagramContextState } from "../components/DiagramContext";
 import { USAGE_CHECK_TIMEOUT_MS, useDeleteConfirm } from "../components/DeleteConfirm/useDeleteConfirm";
 
@@ -31,10 +31,25 @@ const connection: CDConnection = {
     sortText: "weatherClient",
 };
 
+const service: CDService = {
+    location: { filePath: "main.bal", startLine: { line: 4, offset: 0 }, endLine: { line: 8, offset: 1 } },
+    attachedListeners: ["usedListener"],
+    connections: [],
+    functions: [],
+    remoteFunctions: [],
+    resourceFunctions: [],
+    absolutePath: "/api",
+    type: "http",
+    icon: "",
+    uuid: "api",
+    enableFlowModel: true,
+    sortText: "api",
+};
+
 const usage: LineRange = { fileName: "functions.bal", startLine: { line: 1, offset: 11 }, endLine: { line: 1, offset: 24 } };
 
-function DeletableNode() {
-    const { requestDelete, deleteConfirm } = useDeleteConfirm(connection, connection.symbol, "connection-node");
+function DeletableNode({ component, label }: { component: CDComponent; label: string }) {
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(component, label, "connection-node");
     return (
         <>
             <button onClick={(event) => requestDelete(event.currentTarget)}>menu delete</button>
@@ -43,7 +58,11 @@ function DeletableNode() {
     );
 }
 
-function renderNode(verifyComponentDelete?: (component: CDComponent) => Promise<LineRange[]>) {
+function renderNode(
+    verifyComponentDelete?: (component: CDComponent) => Promise<LineRange[]>,
+    component: CDComponent = connection,
+    label = connection.symbol
+) {
     const onDeleteComponent = jest.fn();
     const context = {
         project: { connections: [connection], listeners: [], services: [] },
@@ -53,7 +72,7 @@ function renderNode(verifyComponentDelete?: (component: CDComponent) => Promise<
     } as unknown as DiagramContextState;
     render(
         <DiagramContext.Provider value={context}>
-            <DeletableNode />
+            <DeletableNode component={component} label={label} />
         </DiagramContext.Provider>
     );
     return { onDeleteComponent };
@@ -77,6 +96,31 @@ describe("useDeleteConfirm", () => {
 
         await act(async () => resolve([]));
         expect(screen.getByText("Are you sure you want to delete 'weatherClient'?")).toBeInTheDocument();
+    });
+
+    test("shows the confirm button disabled while usages are being checked, and enabled once they are", async () => {
+        let resolve: (usages: LineRange[]) => void = () => undefined;
+        renderNode(() => new Promise<LineRange[]>((r) => { resolve = r; }));
+
+        openConfirm();
+        expect(confirmButton()).toHaveTextContent("Checking...");
+        expect(confirmButton()).toHaveStyle({ pointerEvents: "none", cursor: "not-allowed" });
+
+        await act(async () => resolve([]));
+        expect(confirmButton()).toHaveTextContent("Delete");
+        expect(confirmButton()).not.toHaveStyle({ pointerEvents: "none" });
+    });
+
+    test("asks plainly about a service without checking usages, since nothing can refer to it", () => {
+        const verify = jest.fn(() => Promise.resolve([usage]));
+        const { onDeleteComponent } = renderNode(verify, service, "/api");
+
+        openConfirm();
+        expect(verify).not.toHaveBeenCalled();
+        expect(screen.getByText("Are you sure you want to delete '/api'?")).toBeInTheDocument();
+        fireEvent.click(confirmButton());
+
+        expect(onDeleteComponent).toHaveBeenCalledWith(service, "connection-node");
     });
 
     test("warns that a referenced component is in use, and deletes once the person confirms", async () => {
