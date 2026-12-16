@@ -24,6 +24,7 @@ import io.ballerina.compiler.syntax.tree.RequiredParameterNode;
 import io.ballerina.compiler.syntax.tree.RestParameterNode;
 import io.ballerina.projects.Project;
 import io.ballerina.tools.text.LineRange;
+import org.ballerinalang.langserver.LSClientLogger;
 import org.ballerinalang.langserver.common.constants.CommandConstants;
 import org.ballerinalang.langserver.common.utils.PathUtil;
 import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
@@ -47,7 +48,8 @@ import java.util.Objects;
 public class BallerinaRunnerUtil {
 
     public static Map<String, List<Diagnostic>> getErrorDiagnosticMap(WorkspaceManager workspaceManager,
-                                                                      Project project, Path projectRoot) {
+                                                                      Project project, Path projectRoot,
+                                                                      LSClientLogger clientLogger) {
         Map<String, List<Diagnostic>> diagnosticsMap = new HashMap<>();
         BallerinaCompilerApi compilerApi = BallerinaCompilerApi.getInstance();
         if (!compilerApi.isWorkspaceProject(project)) {
@@ -65,6 +67,8 @@ public class BallerinaRunnerUtil {
                     throw e;
                 }
                 // Keep collecting, so one broken member doesn't hide another's missing modules
+                clientLogger.logWarning("Skipped the diagnostics of " + memberProject.sourceRoot() + ": "
+                        + e.getMessage());
                 if (memberFailure == null) {
                     memberFailure = e;
                 }

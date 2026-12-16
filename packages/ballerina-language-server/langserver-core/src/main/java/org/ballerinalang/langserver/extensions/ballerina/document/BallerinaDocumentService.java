@@ -72,6 +72,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Implementation of Ballerina Document extension for Language Server.
@@ -85,6 +87,7 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
     protected static final String MINUTIAE = "WHITESPACE_MINUTIAE";
     private static final String RESOLVE_MODULE_FAILURE_MESSAGE =
             "An internal error occurred while resolving module dependencies.";
+    private static final long PULL_WAIT_TIMEOUT_MINUTES = 5;
 
     private WorkspaceManagerProxy workspaceManagerProxy;
     private LSClientLogger clientLogger;
@@ -519,9 +522,9 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                 if (compilerApi.isWorkspaceProject(project)) {
                     // The semantic model of a workspace root covers only its first member, so check every member
                     if (hasUnresolvedModules(compilerApi.getWorkspaceProjectsInOrder(project))) {
-                        // Wait for the pull so the startup step ends only after every member is refreshed
-                        PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
-                                workspaceManager, serverContext).get();
+                        awaitPull(PullModuleExecutor.resolveModules(fileUri,
+                                serverContext.get(ExtendedLanguageClient.class), workspaceManager, serverContext),
+                                fileUri);
                     }
                     reply.setParseSuccess(true);
                     return reply;
@@ -538,8 +541,8 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                     return reply;
                 }
 
-                PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
-                        workspaceManagerProxy.get(fileUri), serverContext);
+                awaitPull(PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
+                        workspaceManagerProxy.get(fileUri), serverContext), fileUri);
                 reply.setParseSuccess(true);
             } catch (Throwable e) {
                 reply.setParseSuccess(false);
@@ -549,6 +552,18 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
             }
             return reply;
         });
+    }
+
+    // Waits for the pull so the startup step ends only after the project is refreshed, but not forever
+    private void awaitPull(CompletableFuture<Void> pull, String fileUri)
+            throws InterruptedException, ExecutionException {
+        try {
+            pull.get(PULL_WAIT_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (TimeoutException e) {
+            // The pull keeps running and publishes a project update when it finishes
+            this.clientLogger.logWarning("Stopped waiting for the module pull of " + fileUri + " after "
+                    + PULL_WAIT_TIMEOUT_MINUTES + " minutes");
+        }
     }
 
     private boolean hasUnresolvedModules(List<Project> memberProjects) {

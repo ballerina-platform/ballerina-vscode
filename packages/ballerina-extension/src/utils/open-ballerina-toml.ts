@@ -18,18 +18,23 @@
 
 import { readFileSync } from "fs";
 import path from "path";
-import { Uri } from "vscode";
+import { Uri, workspace } from "vscode";
 import { ExtendedLangClient } from "../core";
 
 // Opens the Ballerina.toml in projectRoot on the LS, which loads the project and publishes its diagnostics
 export function openBallerinaToml(langClient: ExtendedLangClient, projectRoot: string): void {
     const ballerinaTomlFile = path.join(projectRoot, "Ballerina.toml");
+    const tomlUri = Uri.file(ballerinaTomlFile).toString();
+    // An open toml editor already synced it to the LS: a synthetic open would replace its unsaved edits there
+    if (workspace.textDocuments.some(doc => doc.uri.toString() === tomlUri && doc.languageId === "toml")) {
+        return;
+    }
     try {
         const content = readFileSync(ballerinaTomlFile, "utf8");
         if (content) {
             langClient.didOpen({
                 textDocument: {
-                    uri: Uri.file(ballerinaTomlFile).toString(),
+                    uri: tomlUri,
                     languageId: "toml",
                     version: 1,
                     text: content,

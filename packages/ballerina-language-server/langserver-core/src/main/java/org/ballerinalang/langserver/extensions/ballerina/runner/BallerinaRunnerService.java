@@ -86,7 +86,8 @@ public class BallerinaRunnerService implements ExtendedLanguageServerService {
                 WorkspaceManager workspaceManager = workspaceManagerProxy.get(filePathUri);
                 Project project = workspaceManager.loadProject(filePath);
                 Map<String, List<Diagnostic>> errorDiagnosticMap =
-                        BallerinaRunnerUtil.getErrorDiagnosticMap(workspaceManager, project, filePath);
+                        BallerinaRunnerUtil.getErrorDiagnosticMap(workspaceManager, project, filePath,
+                                this.clientLogger);
                 projectDiagnosticsResponse.setErrorDiagnosticMap(errorDiagnosticMap);
                 return projectDiagnosticsResponse;
             } catch (Throwable e) {
