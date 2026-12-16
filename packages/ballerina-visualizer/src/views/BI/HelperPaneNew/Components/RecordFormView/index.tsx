@@ -28,7 +28,7 @@ import {
 } from "@wso2/ballerina-side-panel";
 import { usePromptFieldEditor } from "../RecordConstructView/PromptFieldEditorContext";
 import { DEFAULT_MODEL_PROVIDER_ITEM } from "../../../../../utils/node-property-utils";
-import { cloneElement, resetFieldValues, selectUnionMember, unionMemberName, updateFieldsSelection } from "../RecordConstructView/utils";
+import { cloneElement, selectUnionMember, unionMemberName } from "../RecordConstructView/utils";
 import {
     PrimitiveTypeName,
     childPath,
@@ -653,17 +653,6 @@ function ExpressionOnlyField({ field, path }: { field: TypeField; path: string }
 // Long paths keep their first record and last two; the full path is in the title.
 const crumbs = (names: string[]) => names.length > 3 ? [names[0], "…", ...names.slice(-2)] : names;
 
-/** Leaves the record out of the value, with everything under it. */
-function deselect(field: TypeField) {
-    field.selected = false;
-    resetFieldValues(field);
-    updateFieldsSelection(field.fields ?? [], false);
-    (field.members ?? []).forEach((member) => {
-        member.selected = false;
-        updateFieldsSelection(member.fields ?? [], false);
-    });
-}
-
 /** Whether a union offers a choice of type: `string|string[]` does; `string?` and `"a"|"b"`, a choice of value, don't. */
 const picksMember = (field: TypeField) =>
     field.typeName === "union" && resolveUnion(field) !== field
@@ -701,7 +690,7 @@ function UnionMemberSelect({ field, label, id = field.name, picked = selectedUni
 
 /** A record's fields under its path; nested records follow as their own sections, so the form stays one column. */
 function RecordSection({ field, path, trail = [] }: { field: TypeField; path: string; trail?: string[] }) {
-    const { onStructureChange, renderChangeMark } = useFormView();
+    const { renderChangeMark } = useFormView();
     // Shown until then as the member the union falls back to (resolveUnion).
     const record = sectionRecord(field);
     useEffect(() => {
@@ -713,13 +702,20 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
     const fields = shownFields(record);
     const names = [...trail, fieldLabel(field)];
     const shown = crumbs(names);
-    const remove = () => {
-        deselect(field);
-        onStructureChange();
-    };
+    const [open, setOpen] = useState(true);
+    // A field ticked in the tree under a collapsed section has to come into view.
+    useEffect(() => setOpen(true), [fields.length]);
     return (
         <RecordBlock data-testid={`record-form-section-${path}`}>
             <SectionHeader>
+                <ToggleButton
+                    type="button"
+                    aria-expanded={open}
+                    aria-label={`${open ? "Collapse" : "Expand"} ${names.join(" ")}`}
+                    onClick={() => setOpen(!open)}
+                >
+                    <Codicon name={open ? "chevron-down" : "chevron-right"} />
+                </ToggleButton>
                 <SectionPath title={names.length > 1 ? names.join(" › ") : undefined}>
                     {shown.map((name, index) => (
                         <React.Fragment key={index}>
@@ -732,23 +728,19 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
                     {isRequiredField(field) && <RequiredMark>*</RequiredMark>}
                 </SectionPath>
                 <SectionRule />
-                {!isRequiredField(field) && (
-                    <RemoveButton type="button" aria-label={`Remove ${names.join(" ")}`} title="Remove" onClick={remove}>
-                        <Codicon name="close" />
-                    </RemoveButton>
-                )}
             </SectionHeader>
-            {field.typeName === "union" && (field.members ?? []).length > 1 && (
-                <UnionMemberSelect field={field} label={names[names.length - 1]} />
-            )}
             {renderChangeMark?.(path)}
-            {fields.length === 0 ? (
-                record.typeName !== "()" && <FieldDescription>Select its fields on the left.</FieldDescription>
-            ) : (
+            {open && (
                 <SectionBody>
+                    {field.typeName === "union" && (field.members ?? []).length > 1 && (
+                        <UnionMemberSelect field={field} label={names[names.length - 1]} />
+                    )}
                     {fields.map((child) => (
                         <FieldView key={child.name} field={child} path={childPath(path, child.name)} trail={names} />
                     ))}
+                    {fields.length === 0 && record.typeName !== "()" && (
+                        <FieldDescription>Select its fields on the left.</FieldDescription>
+                    )}
                 </SectionBody>
             )}
         </RecordBlock>
