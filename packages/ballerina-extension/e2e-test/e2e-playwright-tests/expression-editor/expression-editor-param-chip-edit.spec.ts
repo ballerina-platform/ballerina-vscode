@@ -163,8 +163,15 @@ export default function createTests() {
             const panel = frame.getByTestId('side-panel');
             const exprCm = panel.locator('.cm-content').last();
             await exprCm.click({ force: true });
-            await page.page.waitForTimeout(800);
-            await frame.getByText('Functions', { exact: true }).first().click({ force: true });
+            // The editor opens the helper pane when it gains focus, which it does not report while the window
+            // itself is unfocused (seen on the Windows runner). Its Ctrl+/ (Cmd+/) shortcut opens the pane either way.
+            const functions = frame.getByText('Functions', { exact: true }).first();
+            if (!await functions.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+                logStep('The helper pane did not open on focus; opening it with Ctrl+/');
+                await exprCm.press('ControlOrMeta+/');
+                await functions.waitFor({ state: 'visible', timeout: 15000 });
+            }
+            await functions.click({ force: true });
             await page.page.waitForTimeout(800);
             const search = frame.getByRole('textbox', { name: 'Text field' }).last();
             await search.click({ force: true });
