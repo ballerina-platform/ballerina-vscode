@@ -20,9 +20,8 @@ import { ReactNode, useCallback, useContext, useEffect, useRef, useState } from 
 import { debounce } from 'lodash';
 import { Imports, LineRange, PayloadContext, Type, Protocol, functionKinds } from '@wso2/ballerina-core';
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
-import { ContextTypeEditor, TypeEditor, TypeHelperCategory, TypeHelperItem, TypeHelperOperator } from '@wso2/type-editor';
-import { TYPE_HELPER_OPERATORS } from './constants';
-import { filterOperators, filterTypes, getFilteredTypesByKind, getTypeBrowserTypes, getTypes } from './utils';
+import { ContextTypeEditor, TypeEditor, TypeHelperCategory, TypeHelperItem } from '@wso2/type-editor';
+import { filterTypes, getFilteredTypesByKind, getTypeBrowserTypes, getTypes } from './utils';
 import { useMutation } from '@tanstack/react-query';
 import { Overlay, ThemeColors } from '@wso2/ui-toolkit';
 import { createPortal } from 'react-dom';
@@ -99,7 +98,6 @@ export const FormTypeEditor = (props: FormTypeEditorProps) => {
     const [importedTypes, setImportedTypes] = useState<TypeHelperCategory[]>([]);
     const [workspaceTypes, setWorkspaceTypes] = useState<TypeHelperCategory[]>([]);
     const [filteredBasicTypes, setFilteredBasicTypes] = useState<TypeHelperCategory[]>([]);
-    const [filteredOperators, setFilteredOperators] = useState<TypeHelperOperator[]>([]);
     const [filteredTypeBrowserTypes, setFilteredTypeBrowserTypes] = useState<TypeHelperCategory[]>([]);
 
     const fetchedInitialTypes = useRef<boolean>(false);
@@ -190,7 +188,7 @@ export const FormTypeEditor = (props: FormTypeEditorProps) => {
                 } finally {
                     setLoading(false);
                 }
-            } else if (isType) {
+            } else {
                 setFilteredBasicTypes(filterTypes(basicTypes, searchText));
 
                 if (!isCdcService) {
@@ -218,9 +216,6 @@ export const FormTypeEditor = (props: FormTypeEditorProps) => {
                 } else {
                     setLoading(false);
                 }
-            } else {
-                setFilteredOperators(filterOperators(TYPE_HELPER_OPERATORS, searchText));
-                setLoading(false);
             }
         }, 150),
         [basicTypes, filePath, targetLineRange, rpcClient]
@@ -326,7 +321,6 @@ export const FormTypeEditor = (props: FormTypeEditorProps) => {
                             basicTypes: filteredBasicTypes,
                             importedTypes,
                             workspaceTypes,
-                            operators: filteredOperators,
                             typeBrowserTypes: filteredTypeBrowserTypes,
                             onSearchTypeHelper: handleSearchTypeHelper,
                             onSearchTypeBrowser: handleSearchTypeBrowser,
@@ -372,7 +366,6 @@ export const FormTypeEditor = (props: FormTypeEditorProps) => {
                             basicTypes: filteredBasicTypes,
                             importedTypes,
                             workspaceTypes,
-                            operators: filteredOperators,
                             typeBrowserTypes: filteredTypeBrowserTypes,
                             onSearchTypeHelper: handleSearchTypeHelper,
                             onSearchTypeBrowser: handleSearchTypeBrowser,

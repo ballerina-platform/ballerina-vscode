@@ -132,14 +132,14 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         return stack.length > 0 ? stack[stack.length - 1] : null;
     };
 
-    const replaceTop = (item: StackItem) => {
-        if (stack.length <= 1) return;
-        setStack((prev) => {
-            const newStack = [...prev];
-            newStack[newStack.length - 1] = item;
-            return newStack;
-        });
-    }
+    // Each popup edits its own level, so a parent's edits never land on the type created from one of its fields.
+    const levelEditorContext = (level: number) => ({
+        stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack,
+        replaceTop: (item: StackItem) => {
+            setStack((prev) => prev.map((current, i) =>
+                i === level ? { ...item, fieldIndex: item.fieldIndex ?? current.fieldIndex } : current));
+        },
+    });
 
     useEffect(() => {
         if (isOpen) {
@@ -203,8 +203,8 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         });
     }
 
-    const createNewType = (): Type => ({
-        name: "NewType",
+    const createNewType = (name?: string): Type => ({
+        name: name || "NewType",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -219,9 +219,9 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         allowAdditionalFields: false
     });
 
-    const getNewTypeCreateForm = () => {
+    const getNewTypeCreateForm = (fieldIndex?: number, typeName?: string) => {
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false
         });
         setTypeEditorState({
@@ -302,7 +302,7 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
                         isPopupTypeForm={true}
                         onSaveType={onSaveType}
                         getNewTypeCreateForm={getNewTypeCreateForm}
-                        refetchTypes={false}
+                        refetchTypes={refetchStates[0]}
                         isContextTypeForm={true}
                         payloadContext={payloadContext}
                         defaultTab={defaultTab}
@@ -310,49 +310,49 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
                     />
                 </div>
             </DynamicModal>
-            <EditorContext.Provider value={{ stack, push: pushTypeStack, pop: popTypeStack, peek: peekTypeStack, replaceTop: replaceTop }}>
-
-                {stack.slice(1).map((item, i) => {
-                    return (
-                        <DynamicModal
-                            key={i}
-                            width={584}
-                            height={564}
-                            anchorRef={undefined}
-                            title="Create New Type"
-                            openState={typeEditorState.isTypeCreatorOpen}
-                            sx={i === 0 ? { background: 'rgba(0, 0, 0, 0.1)' } : undefined}
-                            setOpenState={handleTypeEditorStateChange}>
-                            <>
-                                <BreadcrumbContainer>
-                                    {stack.slice(1, i + 2).map((stackItem, index) => (
-                                        <React.Fragment key={index}>
-                                            {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                                            <BreadcrumbItem>
-                                                {stackItem?.type?.name || "NewType"}
-                                            </BreadcrumbItem>
-                                        </React.Fragment>
-                                    ))}
-                                </BreadcrumbContainer>
-                                <div style={{ height: '500px', overflow: 'auto' }}>
+            {stack.slice(1).map((item, i) => {
+                return (
+                    <DynamicModal
+                        key={i}
+                        width={584}
+                        height={564}
+                        anchorRef={undefined}
+                        title="Create New Type"
+                        openState={typeEditorState.isTypeCreatorOpen}
+                        sx={i === 0 ? { background: 'rgba(0, 0, 0, 0.1)' } : undefined}
+                        setOpenState={handleTypeEditorStateChange}>
+                        <>
+                            <BreadcrumbContainer>
+                                {stack.slice(1, i + 2).map((stackItem, index) => (
+                                    <React.Fragment key={index}>
+                                        {index > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                                        <BreadcrumbItem>
+                                            {stackItem?.type?.name || "NewType"}
+                                        </BreadcrumbItem>
+                                    </React.Fragment>
+                                ))}
+                            </BreadcrumbContainer>
+                            <div style={{ height: '500px', overflow: 'auto' }}>
+                                <EditorContext.Provider value={levelEditorContext(i + 1)}>
                                     <FormTypeEditor
                                         key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? 'new-type'}
-                                        type={peekTypeStack()?.type}
-                                        newType={peekTypeStack()?.isDirty}
+                                        type={item.type}
+                                        newType={item.isDirty}
                                         isPopupTypeForm={true}
-                                        onTypeChange={onTypeChange}
+                                        // A nested type belongs to its parent's field; only the outermost editor talks to the host.
+                                        onTypeChange={() => undefined}
                                         onTypeCreate={() => { }}
                                         onSaveType={onSaveType}
                                         getNewTypeCreateForm={getNewTypeCreateForm}
                                         refetchTypes={refetchStates[i + 1]}
                                         defaultTab={defaultTab}
                                     />
-                                </div>
-                            </>
-                        </DynamicModal>
-                    )
-                })}
-            </EditorContext.Provider>
+                                </EditorContext.Provider>
+                            </div>
+                        </>
+                    </DynamicModal>
+                )
+            })}
         </>
     );
 }

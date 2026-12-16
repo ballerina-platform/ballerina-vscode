@@ -123,8 +123,8 @@ export default function createTests() {
             // Near the input's left edge: on hover the {} record toggle takes the field's centre.
             await typeField.locator('input').dblclick({ position: TYPE_INPUT_CLICK });
 
-            logStep('Clicking "Create New Type" in the helper panel');
-            const createNewTypeBtn = artifactWebView.getByRole('button', { name: 'Create New Type' });
+            logStep('Clicking "Create Type" in the type picker');
+            const createNewTypeBtn = artifactWebView.getByTestId('add-type-completion');
             await createNewTypeBtn.waitFor({ state: 'visible', timeout: 15000 });
             await createNewTypeBtn.click();
 

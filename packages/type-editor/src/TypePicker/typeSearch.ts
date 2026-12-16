@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import type { TypeHelperCategory, TypeHelperItem } from "@wso2/type-editor";
+import type { TypeHelperCategory, TypeHelperItem } from "../TypeHelper";
 
 /** Where a type comes from; also the order sources rank in when matches tie. */
 export type TypeSource = "builtin" | "project" | "imported" | "library";
@@ -43,6 +43,18 @@ export interface TypeOption {
     // The module a library type comes from, shown beside its name.
     module?: string;
 }
+
+export interface TypeSection {
+    title: string;
+    options: TypeOption[];
+    // Shown under the title, e.g. while a search is still running.
+    note?: string;
+}
+
+// With nothing typed, imported modules can hold hundreds of types; a few show what is there.
+const IMPORTED_PREVIEW = 30;
+// Libraries the project does not import yet are searched on the server, once a query narrows them down.
+export const LIBRARY_QUERY_MIN = 2;
 
 // Anonymous descriptors such as `isolated service object {...}` are not names a user picks.
 const isNamedType = (name: string) => !!name && name !== "record" && !/[\s{}()]/.test(name);
@@ -139,3 +151,32 @@ export function replaceTypeAt(text: string, cursor: number, insert: string): { t
 /** A new type can be created for a plain name that no known type already has. */
 export const canCreateType = (name: string, options: TypeOption[]): boolean =>
     IDENTIFIER.test(name) && !options.some((option) => option.item.name === name);
+
+export const optionKey = (option: TypeOption) => `${option.module ?? ""}:${option.item.name}`;
+
+/** Library search results the local list does not already hold. */
+export const newLibraryOptions = (options: TypeOption[], local: TypeOption[]): TypeOption[] => {
+    const known = new Set(local.map(optionKey));
+    return options.filter((option) =>
+        option.item.kind !== "CURRENT" && option.item.kind !== "IMPORTED" && !known.has(optionKey(option)));
+};
+
+/** While typing: one ranked list, then libraries not imported yet. Otherwise: what is in reach, by where it comes from. */
+export function buildSections(local: TypeOption[], query: string, libraryOptions: TypeOption[], searching: boolean): TypeSection[] {
+    if (query) {
+        return [
+            { title: "Matches", options: rankTypes(local, query) },
+            { title: "From Libraries", options: rankTypes(libraryOptions, query, 20), note: searching ? "Searching…" : undefined },
+        ];
+    }
+    const imported = local.filter((option) => option.source === "imported");
+    return [
+        { title: "This Integration", options: local.filter((option) => option.source === "project") },
+        { title: "Built-in", options: local.filter((option) => option.source === "builtin") },
+        {
+            title: "Imported",
+            options: imported.slice(0, IMPORTED_PREVIEW),
+            note: imported.length > IMPORTED_PREVIEW ? "Type to narrow" : undefined
+        },
+    ];
+}

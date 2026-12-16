@@ -17,10 +17,10 @@
  */
 
 import React, { forwardRef, useRef, useState, useEffect, useCallback } from 'react';
-import { Codicon, TextField, Position } from '@wso2/ui-toolkit';
+import { Codicon, TextField } from '@wso2/ui-toolkit';
 import { AddImportItemResponse, Imports, Type } from '@wso2/ballerina-core';
-import { typeToSource } from './TypeUtil';
-import { TypeHelper, TypeHelperItem } from '../TypeHelper';
+import { TypeHelperItem } from '../TypeHelper';
+import { TypeFieldPicker } from './TypeFieldPicker';
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
 import { URI, Utils } from 'vscode-uri';
 import { debounce } from 'lodash';
@@ -75,7 +75,6 @@ interface TypeFieldProps {
 
 export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, ref) => {
     const {
-        type,
         onChange,
         fieldIndex,
         onUpdateImports,
@@ -92,13 +91,9 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
         extraToggles = [],
         nonNullToggle = false
     } = props;
-    const { onTypeItemClick, onTypeCreate, ...rest } = useTypeHelperContext();
+    const { onTypeItemClick, onTypeCreate, referenceTypes } = useTypeHelperContext();
 
     const typeFieldRef = useRef<HTMLInputElement>(null);
-    const typeHelperRef = useRef<HTMLDivElement>(null);
-    const typeBrowserRef = useRef<HTMLDivElement>(null);
-    const [typeFieldCursorPosition, setTypeFieldCursorPosition] = useState<number>(0);
-    const [helperPaneOffset, setHelperPaneOffset] = useState<Position>({ top: 0, left: 0 });
     const [helperPaneOpened, setHelperPaneOpened] = useState<boolean>(false);
     const [typeError, setTypeError] = useState<string>("");
     const { rpcClient } = useRpcContext();
@@ -129,6 +124,7 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
     };
 
     const handleTypeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setHelperPaneOpened(true);
         if (!showsModifiersApart) {
             applyType(e.target.value);
             return;
@@ -144,8 +140,6 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
         // The helper edits the text the field shows, which is the type without its modifiers when they stand apart.
         applyType(showsModifiersApart ? applyTypedText(shape, newType, modifiers) : newType);
 
-        setTypeFieldCursorPosition(newCursorPosition);
-
         // Focus the type field
         typeFieldRef.current?.focus();
         // Set cursor position
@@ -154,30 +148,14 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
             ?.setSelectionRange(newCursorPosition, newCursorPosition);
     };
 
-    const handleTypeFieldFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-        const rect = typeFieldRef.current.getBoundingClientRect();
-        const sidePanelLeft = window.innerWidth - 400; // Side panel width
-        const helperPaneLeftOffset = sidePanelLeft - rect.left;
-        setHelperPaneOffset({ top: 0, left: helperPaneLeftOffset });
+    const handleTypeFieldFocus = () => {
         setHelperPaneOpened(true);
         validateType(memberName);
     };
 
-    const handleTypeFieldBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
-        /* Prevent blur event when clicked on the type helper */
-        const searchElements = Array.from(document.querySelectorAll('#helper-pane-search'));
-        if (
-            (typeHelperRef.current?.contains(e.relatedTarget as Node) ||
-                typeBrowserRef.current?.contains(e.relatedTarget as Node)) &&
-            !searchElements.some(element => element.contains(e.relatedTarget as Node))
-        ) {
-            e.preventDefault();
-            e.stopPropagation();
-            typeFieldRef.current?.shadowRoot?.querySelector('input')?.focus();
-        } else {
-            setDraft(undefined);
-        }
-
+    const handleTypeFieldBlur = () => {
+        setHelperPaneOpened(false);
+        setDraft(undefined);
         validateType(memberName);
     };
 
@@ -247,21 +225,6 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
         }
     }, 250), [rpcClient, rootType]);
 
-    const handleSelectionChange = () => {
-        const selection = window.getSelection();
-        if (!selection || selection.rangeCount === 0) {
-            return;
-        }
-
-        const range = selection.getRangeAt(0);
-
-        if (typeFieldRef.current?.parentElement?.contains(range.startContainer)) {
-            setTypeFieldCursorPosition(
-                typeFieldRef.current.shadowRoot.querySelector('input').selectionStart ?? 0
-            );
-        }
-    };
-
     const handleTypeItemClick = async (item: TypeHelperItem): Promise<string> => {
         const response = await onTypeItemClick(item) as AddImportItemResponse;
         if (response) {
@@ -281,19 +244,6 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
         onTypeCreate?.(fieldIndex, typeName);
     };
 
-    /* Track cursor position */
-    useEffect(() => {
-        const typeField = typeFieldRef.current;
-        if (!typeField) {
-            return;
-        }
-
-        document.addEventListener('selectionchange', handleSelectionChange);
-        return () => {
-            document.removeEventListener('selectionchange', handleSelectionChange);
-        };
-    }, [typeFieldRef.current]);
-
     /* Validate on initial mount to catch empty fields and existing errors */
     useEffect(() => {
         validateType(memberName);
@@ -304,7 +254,7 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
         if (typeError) {
             validateType(memberName);
         }
-    }, [rest.referenceTypes]);
+    }, [referenceTypes]);
 
     const toggleModifier = (modifier: TypeModifier) => {
         if (nonNullToggle && modifier === 'nullable' && !shape.base) {
@@ -349,20 +299,16 @@ export const TypeField = forwardRef<HTMLInputElement, TypeFieldProps>((props, re
                 autoFocus={autoFocus}
                 inputProps={toggles.length ? { endAdornment: <SyntaxToggles items={toggles} /> } : undefined}
             />
-            <TypeHelper
-                ref={typeHelperRef}
-                typeFieldRef={typeFieldRef}
-                typeBrowserRef={typeBrowserRef}
-                currentType={showsModifiersApart ? shownValue : typeToSource(type)}
-                currentCursorPosition={typeFieldCursorPosition}
-                onChange={handleTypeHelperChange}
-                positionOffset={helperPaneOffset}
-                open={helperPaneOpened}
-                onClose={() => setHelperPaneOpened(false)}
-                onTypeItemClick={handleTypeItemClick}
-                {...onTypeCreate && { onTypeCreate: handleTypeCreate }}
-                {...rest}
-            />
+            {helperPaneOpened && (
+                <TypeFieldPicker
+                    anchor={typeFieldRef}
+                    text={shownValue}
+                    resolveItem={handleTypeItemClick}
+                    onApply={handleTypeHelperChange}
+                    onCreate={onTypeCreate ? handleTypeCreate : undefined}
+                    onClose={() => setHelperPaneOpened(false)}
+                />
+            )}
         </>
     );
 });

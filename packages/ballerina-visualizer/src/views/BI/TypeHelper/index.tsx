@@ -22,7 +22,10 @@ import styled from "@emotion/styled";
 import { useMutation } from "@tanstack/react-query";
 import { CodeData, InputType, LineRange, functionKinds, getPrimaryInputType } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
-import { TypeHelperItem } from "@wso2/type-editor";
+import {
+    buildSections, canCreateType, LIBRARY_QUERY_MIN, newLibraryOptions, replaceTypeAt, splitTypeQuery, toTypeOptions,
+    TypeHelperItem, TypeOption, TypePicker, typeQueryAt
+} from "@wso2/type-editor";
 import { FormExpressionEditorRef, HelperPaneHeight, Overlay, ThemeColors } from "@wso2/ui-toolkit";
 import { LoadingRing } from "../../../components/Loader";
 import { TypeHelperContext } from "../../../constants";
@@ -30,8 +33,6 @@ import { getFilteredTypesByKind, getTypeBrowserTypes, getTypes } from "../TypeEd
 import {
     getTypedescConstraint, getUserDefinedTypeNames, isTypedescField, restrictCurrentModuleTypes
 } from "../../../utils/type-constraint";
-import { TypePicker, TypeSection } from "./TypePicker";
-import { canCreateType, rankTypes, replaceTypeAt, splitTypeQuery, toTypeOptions, typeQueryAt, TypeOption } from "./typeSearch";
 
 const LoadingContainer = styled.div`
     position: absolute;
@@ -42,11 +43,7 @@ const LoadingContainer = styled.div`
     z-index: 5000;
 `;
 
-// Libraries the project does not import yet are searched on the server, once a query narrows them down.
-const LIBRARY_QUERY_MIN = 2;
 const LIBRARY_SEARCH_DELAY_MS = 200;
-// With nothing typed, imported modules can hold hundreds of types; a few show what is there.
-const IMPORTED_PREVIEW = 30;
 
 type TypeHelperProps = {
     fieldKey: string;
@@ -67,28 +64,6 @@ type TypeHelperProps = {
     typeHelperContext?: TypeHelperContext;
     recordsOnly?: boolean;
 };
-
-const optionKey = (option: TypeOption) => `${option.module ?? ""}:${option.item.name}`;
-
-// While typing: one ranked list, then libraries not imported yet. Otherwise: what is in reach, by where it comes from.
-function buildSections(local: TypeOption[], query: string, libraryOptions: TypeOption[], searching: boolean): TypeSection[] {
-    if (query) {
-        return [
-            { title: "Matches", options: rankTypes(local, query) },
-            { title: "From Libraries", options: rankTypes(libraryOptions, query, 20), note: searching ? "Searching…" : undefined },
-        ];
-    }
-    const imported = local.filter((option) => option.source === "imported");
-    return [
-        { title: "This Integration", options: local.filter((option) => option.source === "project") },
-        { title: "Built-in", options: local.filter((option) => option.source === "builtin") },
-        {
-            title: "Imported",
-            options: imported.slice(0, IMPORTED_PREVIEW),
-            note: imported.length > IMPORTED_PREVIEW ? "Type to narrow" : undefined
-        },
-    ];
-}
 
 const TypeHelperEl = (props: TypeHelperProps) => {
     const {
@@ -204,11 +179,7 @@ const TypeHelperEl = (props: TypeHelperProps) => {
                     queryMap: { q: typedName, offset: 0, limit: 50 },
                     searchKind: "TYPE"
                 });
-                const known = new Set(visible.map(optionKey));
-                const options = toTypeOptions(getTypeBrowserTypes(response.categories), "library").filter((option) =>
-                    option.item.kind !== functionKinds.CURRENT
-                    && option.item.kind !== functionKinds.IMPORTED
-                    && !known.has(optionKey(option)));
+                const options = newLibraryOptions(toTypeOptions(getTypeBrowserTypes(response.categories), "library"), visible);
                 if (!cancelled) {
                     setLibraries({ query, options });
                 }
@@ -274,11 +245,11 @@ const TypeHelperEl = (props: TypeHelperProps) => {
                 query={query}
                 sections={sections}
                 loading={!visible}
-                createName={!recordsOnly && onTypeCreate && canCreateType(query, local) ? query : undefined}
+                createName={canCreateType(query, local) ? query : undefined}
                 input={input}
                 width={input?.getBoundingClientRect().width}
                 onPick={pick}
-                onCreate={onTypeCreate ? create : undefined}
+                onCreate={!recordsOnly && onTypeCreate ? create : undefined}
                 onClose={close}
             />
             {isAddingType && createPortal(

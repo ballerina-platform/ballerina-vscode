@@ -164,6 +164,14 @@ describe("FieldFactory on a type change", () => {
         expect(mode()).toBe("NUMBER");
     });
 
+    it("keeps a parameter list's rows when the form rebuilds its fields", () => {
+        const PARAMS: InputType = { fieldType: "PARAM_MANAGER", selected: false };
+        const rows = [{ id: 0, key: "text", value: "string text", formValues: { type: "string", variable: "text" } }];
+        const { retype, value } = renderRetypable([PARAMS], rows);
+        retype([PARAMS]);
+        expect(value()).toEqual(rows);
+    });
+
     it("keeps an expression across a type change", () => {
         const { retype, value } = renderRetypable([NUMBER, EXPRESSION], "check client->get(\"/a\")");
         retype(INT_LIST);

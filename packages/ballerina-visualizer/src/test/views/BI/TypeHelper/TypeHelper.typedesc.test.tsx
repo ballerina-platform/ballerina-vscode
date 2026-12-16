@@ -33,10 +33,10 @@ jest.mock("@wso2/ballerina-rpc-client", () => {
     const h = require("../../../rpcHarness");
     return { useRpcContext: h.useRpcContext };
 });
-jest.mock("@wso2/type-editor", () => ({}));
-// Capture what the helper hands the picker.
+// Capture what the helper hands the picker; the search helpers are the real ones, from source as type-editor's lib is ESM.
 let pickerProps: any;
-jest.mock("../../../../views/BI/TypeHelper/TypePicker", () => ({
+jest.mock("@wso2/type-editor", () => ({
+    ...jest.requireActual("../../../../../../type-editor/src/TypePicker/typeSearch"),
     TypePicker: (props: any): null => {
         pickerProps = props;
         return null;

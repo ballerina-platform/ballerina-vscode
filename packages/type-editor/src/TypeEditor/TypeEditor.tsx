@@ -21,7 +21,7 @@ import { SidePanelBody, ProgressRing, Icon, TabPanel } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { Member, Type, TypeNodeKind, Imports, AddImportItemResponse, EVENT_TYPE, UpdateTypeResponse } from "@wso2/ballerina-core";
-import { TypeHelperCategory, TypeHelperItem, TypeHelperOperator } from "../TypeHelper";
+import { TypeHelperCategory, TypeHelperItem } from "../TypeHelper";
 import { TypeHelperContext } from "../Context";
 import { ImportTab } from "./Tabs/ImportTab";
 import { TypeCreatorTab } from "./Tabs/TypeCreatorTab";
@@ -55,7 +55,6 @@ interface TypeEditorProps {
         basicTypes: TypeHelperCategory[];
         importedTypes: TypeHelperCategory[];
         workspaceTypes: TypeHelperCategory[];
-        operators: TypeHelperOperator[];
         typeBrowserTypes: TypeHelperCategory[];
         onSearchTypeHelper: (searchText: string, isType?: boolean) => void;
         onSearchTypeBrowser: (searchText: string) => void;
