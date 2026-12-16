@@ -19,6 +19,7 @@
 export enum ServiceType {
     HTTP = 'HTTP',
     AGENT = 'AI Agent',
+    AGENT_MANAGER = 'Agent Manager',
     GRAPHQL = 'GraphQL',
     MCP = 'MCP'
 }
@@ -41,6 +42,8 @@ export function resolveServiceType(type: string): ServiceType | undefined {
             return ServiceType.MCP;
         case 'ai':
             return ServiceType.AGENT;
+        case 'amp':
+            return ServiceType.AGENT_MANAGER;
         default:
             return undefined;
     }
