@@ -38,6 +38,7 @@ import {
     pickValueMember,
     resolveUnion,
     setChoiceValue,
+    shownFields,
     toStringLiteral,
     typeLabel,
     valueMember,
@@ -326,5 +327,23 @@ describe("nil", () => {
         const field = union({ selected: true }, [color, nil(true)]);
         expect(fieldKind(field)).toBe("choice");
         expect(valueMember(field)).toBe(color);
+    });
+});
+
+describe("the order of a record's fields", () => {
+    // time:Civil as the language server lists it: its own optional fields before those of the records it includes.
+    const civil = (): TypeField => ({
+        typeName: "record", name: "Civil", selected: true,
+        fields: [
+            { typeName: "record", name: "utcOffset", optional: true, selected: true, fields: [{ typeName: "int", name: "hours", selected: true }] },
+            { typeName: "string", name: "timeAbbrev", optional: true, selected: true },
+            { typeName: "int", name: "year", selected: true },
+            { typeName: "int", name: "month", selected: true },
+            { typeName: "decimal", name: "second", defaultable: true, selected: true },
+        ],
+    } as TypeField);
+
+    it("is required first, with sections after the other fields so no field seems to be in one", () => {
+        expect(shownFields(civil()).map((field) => field.name)).toEqual(["year", "month", "second", "timeAbbrev", "utcOffset"]);
     });
 });
