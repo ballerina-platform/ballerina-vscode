@@ -49,6 +49,9 @@ public class FunctionDataBuilderLocalVersionFallbackTest {
     private static final String ORG = "ballerinax";
     private static final String PACKAGE_NAME = "redis";
     private static final String UNCACHED_VERSION = "3.2.2";
+    // A package below 1.0.0, where only the same minor is compatible
+    private static final String INITIAL_PACKAGE_NAME = "edifact.d03a.supplychain";
+    private static final String INITIAL_CACHED_VERSION = "0.9.0";
 
     @Test
     public void testUncachedVersionFallsBackToLocalVersion() {
@@ -82,6 +85,26 @@ public class FunctionDataBuilderLocalVersionFallbackTest {
     }
 
     @Test
+    public void testInitialVersionFallsBackWithinTheSameMinor() {
+        List<MessageParams> messages = new ArrayList<>();
+        FunctionData functionData = function(INITIAL_PACKAGE_NAME, "0.9.5", messages);
+
+        Assert.assertEquals(functionData.version(), INITIAL_CACHED_VERSION);
+        Assert.assertEquals(messages.getLast().getType(), MessageType.Warning);
+    }
+
+    @Test
+    public void testInitialVersionOfAnotherMinorIsNotUsed() {
+        List<MessageParams> messages = new ArrayList<>();
+
+        Assert.assertThrows(IllegalStateException.class, () -> function(INITIAL_PACKAGE_NAME, "0.10.0", messages));
+        MessageParams last = messages.getLast();
+        Assert.assertEquals(last.getType(), MessageType.Error);
+        Assert.assertEquals(last.getMessage(), "Failed to pull the module: ballerinax/" + INITIAL_PACKAGE_NAME
+                + ":0.10.0");
+    }
+
+    @Test
     public void testPackageWithNoLocalVersionStillFails() {
         List<MessageParams> messages = new ArrayList<>();
 
@@ -99,6 +122,14 @@ public class FunctionDataBuilderLocalVersionFallbackTest {
                 .name("init")
                 .moduleInfo(new ModuleInfo(org, packageName, packageName, version))
                 .functionResultKind(FunctionData.Kind.CONNECTOR)
+                .lsClientLogger(recordingLogger(messages))
+                .build();
+    }
+
+    private static FunctionData function(String packageName, String version, List<MessageParams> messages) {
+        return new FunctionDataBuilder()
+                .name("fromEdiString")
+                .moduleInfo(new ModuleInfo(ORG, packageName, packageName, version))
                 .lsClientLogger(recordingLogger(messages))
                 .build();
     }
