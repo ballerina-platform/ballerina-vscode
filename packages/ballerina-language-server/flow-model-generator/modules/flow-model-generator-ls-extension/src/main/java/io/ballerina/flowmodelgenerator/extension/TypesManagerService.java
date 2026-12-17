@@ -482,8 +482,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                 }
                 Type type = Type.fromSemanticSymbol(typeSymbol.get(), semanticModel.get(), packageName);
                 serializeRecordConfig(type, response);
-            } catch (OutOfMemoryError oom) {
-                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, oom));
+            } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
+                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
             } catch (Throwable e) {
                 response.setError(e);
             }
@@ -567,7 +567,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
             RecordConfigResponse response = new RecordConfigResponse();
             try {
                 String expression = request.expr();
-                for (PropertyTypeMemberInfo memberInfo : request.typeMembers()) {
+                for (PropertyTypeMemberInfo memberInfo : TypeSymbolAnalyzerFromTypeModel.castMemberFirst(expression,
+                        request.typeMembers(), PropertyTypeMemberInfo::type)) {
                     try {
                         FindTypeRequest.TypePackageInfo info = FindTypeRequest.TypePackageInfo
                                 .from(memberInfo.packageInfo(), memberInfo.packageName());
@@ -585,8 +586,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                             response.setTypeName(memberInfo.type());
                             break;
                         }
-                    } catch (OutOfMemoryError oom) {
-                        response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, oom));
+                    } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
+                        response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
                         return response;
                     } catch (Throwable ignored) {
                     }

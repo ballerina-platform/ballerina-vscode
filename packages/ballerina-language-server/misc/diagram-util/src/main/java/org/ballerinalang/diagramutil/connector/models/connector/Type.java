@@ -87,6 +87,9 @@ public class Type {
 
     // Per thread, since concurrent requests convert types and each conversion clears the map when it ends.
     private static final ThreadLocal<Map<String, VisitedType>> visitedTypeMap = ThreadLocal.withInitial(HashMap::new);
+    // Each occurrence of a record is built afresh, so one shared at many depths multiplies: no response could carry it.
+    private static final int MAX_NODES = 200_000;
+    private static final ThreadLocal<int[]> builtNodes = ThreadLocal.withInitial(() -> new int[1]);
 
     @Expose
     public String name;
@@ -150,6 +153,23 @@ public class Type {
 
     public static void clearVisitedTypeMap() {
         visitedTypeMap.get().clear();
+        builtNodes.get()[0] = 0;
+    }
+
+    private static void countNode() {
+        if (++builtNodes.get()[0] > MAX_NODES) {
+            throw new TooLargeException();
+        }
+    }
+
+    /**
+     * Thrown when a type expands past {@link #MAX_NODES} nodes, as Microsoft Graph's {@code BaseItem} does.
+     */
+    public static final class TooLargeException extends RuntimeException {
+
+        public TooLargeException() {
+            super("The type has too many nested fields to convert.");
+        }
     }
 
     public static Optional<Type> fromSyntaxNode(Node node, SemanticModel semanticModel) {
@@ -324,6 +344,7 @@ public class Type {
 
     private static Type fromSemanticSymbol(Symbol symbol, Map<String, String> documentationMap,
                                            SemanticModel semanticModel, String packageName) {
+        countNode();
         Type type = null;
         if (symbol instanceof TypeReferenceTypeSymbol typeReferenceTypeSymbol) {
             type = getEnumType(typeReferenceTypeSymbol, symbol, documentationMap, semanticModel, packageName);
@@ -514,7 +535,7 @@ public class Type {
                 subType.setOptional(field.isOptional());
                 subType.setDefaultable(field.hasDefaultValue());
                 if (subType instanceof EnumType enumType && field.hasDefaultValue()) {
-                    String defaultValue = getDefaultValue(field, semanticModel, packageName);
+                    String defaultValue = getDefaultValue(field, semanticModel);
                     if (defaultValue != null) {
                         // Clean the default value: remove quotes and normalize for comparison
                         String cleanedDefaultValue = defaultValue;
@@ -598,11 +619,10 @@ public class Type {
         }
     }
 
-    private static String getDefaultValue(RecordFieldSymbol fieldSymbol, SemanticModel semanticModel,
-                                          String packageName) {
+    private static String getDefaultValue(RecordFieldSymbol fieldSymbol, SemanticModel semanticModel) {
         Package resolvedPackage = null;
 
-        // Try to resolve the package using the field symbol's module information and provided packageName
+        // The field's own package: a lookup in the requested one stalls when the field is declared elsewhere.
         if (fieldSymbol.getModule().isPresent()) {
             ModuleID moduleID = fieldSymbol.getModule().get().id();
             String org = moduleID.orgName();
