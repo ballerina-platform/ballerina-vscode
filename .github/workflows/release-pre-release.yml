@@ -28,9 +28,10 @@ on:
         default: false
 
 jobs:
-  # Fails in seconds, before the build, when the version this run would release is
-  # already released from another commit. The release action refuses the same case
-  # before touching any asset; this only saves the build it would otherwise wait for.
+  # Fails in seconds, before the build, when the tag of the version this run would
+  # release already points at another commit, whether or not a release exists for it.
+  # The release action refuses the same case before it creates or changes a release;
+  # this only saves the build it would otherwise wait for.
   CheckReleaseVersion:
     name: Check the release version is free
     runs-on: ubuntu-latest
@@ -59,7 +60,9 @@ jobs:
           case "${authored}" in
             *-SNAPSHOT)
               if [ "${IS_PRE_RELEASE}" = "true" ]; then
-                echo "${authored} is a snapshot, so this pre-release gets a timestamped version of its own."
+                # Unique per UTC hour only: a second pre-release in the same hour gets the
+                # same version, and the release action refuses it after its build.
+                echo "${authored} is a snapshot, so this pre-release gets a timestamped version (unique per UTC hour; the release action refuses a same-hour clash)."
                 exit 0
               fi
               version="${authored%-SNAPSHOT}"
@@ -73,7 +76,7 @@ jobs:
           case "${status}" in
             200) ;;
             404|422)
-              echo "${tag} is not released yet."
+              echo "${tag} does not exist yet."
               exit 0
               ;;
             *)
@@ -88,10 +91,10 @@ jobs:
           tagCommit=$(jq -r '.sha' tag-commit.json)
           tagParent=$(jq -r '.parents[0].sha // empty' tag-commit.json)
           if [ "${tagCommit}" = "${SHA}" ] || [ "${tagParent}" = "${SHA}" ]; then
-            echo "${tag} is released from this commit already; a rerun may reuse it."
+            echo "${tag} already points at this commit; a rerun may reuse it."
             exit 0
           fi
-          echo "::error::${tag} is already released from ${tagCommit}, and this run would replace its VSIX and jar with a build of ${SHA}." >&2
+          echo "::error::${tag} already points at ${tagCommit}, and this run would publish a build of ${SHA} under it." >&2
           echo "::error::Give this branch its own version in packages/ballerina-extension/package.json, or run without 'githubRelease'." >&2
           exit 1
 
@@ -363,7 +366,9 @@ jobs:
           threadKey: ballerina-release-${{ github.run_id }}
 
   Notify:
-    needs: [Release]
+    # needs.*.result holds only direct needs, and a failed CheckReleaseVersion leaves
+    # Release skipped rather than failed, so it is listed to be reported too.
+    needs: [CheckReleaseVersion, Release]
     if: ${{ always() && contains(needs.*.result, 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
     runs-on: ubuntu-latest
     steps:
