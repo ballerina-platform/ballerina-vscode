@@ -74,6 +74,7 @@ import {
 } from "../../../../utils/bi";
 import { debounce } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { completeItemPick, debounceCompletionRequests } from "../../../../utils/completion-requests";
 import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
 import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../constants";
@@ -540,6 +541,8 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related functions */
     const handleExpressionEditorCancel = () => {
+        // A completions request still waiting out its debounce is not needed either.
+        debouncedRetrieveCompletions.cancel();
         completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
@@ -552,9 +555,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string,
-            // Only the latest edit's request publishes; a direct call counts as the latest.
-            requestToken = completionsRequestGate.begin()
+            triggerCharacter: string | undefined,
+            // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+            requestToken: number
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -634,7 +637,13 @@ export function ArtifactForm(props: ArtifactFormProps) {
         [rpcClient, completions, fileName, targetLineRange]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        () => debounceCompletionRequests(fetchCompletions, completionsRequestGate, () => {
+            setFilteredCompletions([]);
+            setCompletions([]);
+        }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(async (
         value: string,
@@ -666,7 +675,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
-            return fetchCompletions(value, property, offset, triggerCharacter);
+            return fetchCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin());
         },
         [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions]
     );
@@ -740,23 +749,31 @@ export function ArtifactForm(props: ArtifactFormProps) {
         fieldKey: string,
         additionalTextEdits?: TextEdit[]
     ) => {
-        if (additionalTextEdits?.[0].newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: fileName,
-                importStatement: additionalTextEdits[0].newText
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-
-            if (response.prefix && response.moduleId) {
-                const importStatement = {
-                    [response.prefix]: response.moduleId
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0].newText) {
+                    return;
                 }
-                handleUpdateImports(fieldKey, importStatement);
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: fileName,
+                    importStatement: additionalTextEdits[0].newText
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+
+                if (response.prefix && response.moduleId) {
+                    const importStatement = {
+                        [response.prefix]: response.moduleId
+                    }
+                    handleUpdateImports(fieldKey, importStatement);
+                }
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                debouncedGetVisibleTypes.cancel();
+                handleExpressionEditorCancel();
             }
-        }
-        debouncedRetrieveCompletions.cancel();
-        debouncedGetVisibleTypes.cancel();
-        handleExpressionEditorCancel();
+        );
     };
 
     const handleExpressionEditorBlur = () => {

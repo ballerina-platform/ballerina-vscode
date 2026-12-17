@@ -307,9 +307,9 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         // Fetches completions for an expression, publishes them to the editor, and returns them. Rejects on RPC failure.
         const fetchCompletions = useCallback(
             async (
-                expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string,
-                // Only the latest edit's request publishes; a direct call counts as the latest.
-                requestToken = completionsRequestGate.begin()
+                expression: string, property: ExpressionProperty, offset: number, triggerCharacter: string | undefined,
+                // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+                requestToken: number
             ) => {
                 if (!rpcClient || !filePath) {
                     setCompletions([]);
@@ -381,13 +381,13 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
         // Typing stays silent on failure: the lists are cleared and the editor carries on.
         const debouncedRetrieveCompletions = useMemo(
             () => debounce(async (
-                expression: string, property: ExpressionProperty, offset: number, triggerCharacter?: string, requestToken?: number
+                expression: string, property: ExpressionProperty, offset: number, triggerCharacter: string | undefined,
+                requestToken: number
             ) => {
-                const token = requestToken ?? completionsRequestGate.begin();
                 try {
-                    return await fetchCompletions(expression, property, offset, triggerCharacter, token);
+                    return await fetchCompletions(expression, property, offset, triggerCharacter, requestToken);
                 } catch (error) {
-                    clearCompletionsOnError(error, token);
+                    clearCompletionsOnError(error, requestToken);
                 }
             }, 250),
             [fetchCompletions, clearCompletionsOnError]
@@ -493,6 +493,7 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             onFocus: () => { },
             onBlur: () => { },
             onCancel: () => {
+                debouncedRetrieveCompletions.cancel();
                 completionsRequestGate.invalidate();
                 setCompletions([]);
                 setFilteredCompletions([]);
@@ -500,7 +501,7 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
             onOpenRecordConfigPage: openRecordConfigPage,
         }) as unknown as FormExpressionEditorProps, [
             filteredCompletions, handleRetrieveCompletions, debouncedDiagnostics, handleGetHelperPane, rpcClient,
-            openRecordConfigPage, handleCompletionItemSelect,
+            openRecordConfigPage, handleCompletionItemSelect, debouncedRetrieveCompletions,
         ]);
 
         const formContextValue = useMemo(() => ({

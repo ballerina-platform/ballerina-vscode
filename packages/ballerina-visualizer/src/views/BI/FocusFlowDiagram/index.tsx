@@ -17,6 +17,7 @@
  */
 
 import { debounce } from "lodash";
+import { completeItemPick, debounceCompletionRequests } from "../../../utils/completion-requests";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { createRequestGate } from "../../../utils/request-gate";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -625,6 +626,8 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
 
     /* expression editor related */
     const handleExpressionEditorCancel = () => {
+        // A completions request still waiting out its debounce is not needed either.
+        debouncedRetrieveCompletions.cancel();
         completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
@@ -632,14 +635,14 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     };
 
     const debouncedRetrieveCompletions = useCallback(
-        debounce(
+        debounceCompletionRequests(
             async (
                 value: string,
                 property: ExpressionProperty,
                 offset: number,
-                triggerCharacter?: string,
-                // Only the latest edit's request publishes.
-                requestToken = completionsRequestGate.begin()
+                triggerCharacter: string | undefined,
+                // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+                requestToken: number
             ) => {
                 let expressionCompletions: CompletionItem[] = [];
                 const { parentContent, currentContent } = value
@@ -711,7 +714,11 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                     setFilteredCompletions(expressionCompletions);
                 }
             },
-            250
+            completionsRequestGate,
+            () => {
+                setFilteredCompletions([]);
+                setCompletions([]);
+            }
         ),
         [rpcClient, completions, filePath, selectedNode]
     );
@@ -736,15 +743,23 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     );
 
     const handleCompletionItemSelect = async (value: string, additionalTextEdits?: TextEdit[]) => {
-        if (additionalTextEdits?.[0]?.newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: filePath,
-                importStatement: additionalTextEdits[0].newText,
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-        }
-        debouncedRetrieveCompletions.cancel();
-        handleExpressionEditorCancel();
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0]?.newText) {
+                    return;
+                }
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: filePath,
+                    importStatement: additionalTextEdits[0].newText,
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                handleExpressionEditorCancel();
+            }
+        );
     };
 
     const handleGetExpressionTokens = async (

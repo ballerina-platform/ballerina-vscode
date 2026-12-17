@@ -201,7 +201,9 @@ describe("AnnotationExpressionField", () => {
     });
 
     it("clears the lists when the latest request fails", async () => {
-        getExpressionCompletions.mockRejectedValueOnce(new Error("completion request failed"));
+        getExpressionCompletions
+            .mockResolvedValueOnce([{ label: "DEFAULT_URL", detail: "kafka", sortText: "A", kind: "variable" }])
+            .mockRejectedValueOnce(new Error("completion request failed"));
         const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
         act(() => {
             root.render(<AnnotationExpressionField value="" property={property}
@@ -210,11 +212,17 @@ describe("AnnotationExpressionField", () => {
         act(() => {
             provided.context!.expressionEditor.getHelperPane("expression", undefined, undefined, "", "", jest.fn(), jest.fn(), 300);
         });
+        const shown = () => provided.context!.expressionEditor.completions.map((c) => c.label);
         await act(async () => {
-            await expect(provided.helperPane!.handleRetrieveCompletions("kafka:", {}, 6, ":"))
+            await provided.helperPane!.handleRetrieveCompletions("kafka:", {}, 6, ":");
+        });
+        expect(shown()).toEqual(["DEFAULT_URL"]);
+
+        await act(async () => {
+            await expect(provided.helperPane!.handleRetrieveCompletions("crypto:", {}, 7, ":"))
                 .rejects.toThrow("completion request failed");
         });
-        expect(provided.context!.expressionEditor.completions).toEqual([]);
+        expect(shown()).toEqual([]);
         consoleError.mockRestore();
     });
 });

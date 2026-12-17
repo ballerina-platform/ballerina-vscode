@@ -111,6 +111,7 @@ import { ConnectionConfigurationPopup } from "../../Connection/ConnectionConfigu
 import { createPortal } from "react-dom";
 import { cloneDeep, debounce, isEqual } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { completeItemPick, debounceCompletionRequests } from "../../../../utils/completion-requests";
 import {
     clearHiddenDependentValues,
     dependentKeys,
@@ -1430,8 +1431,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
 
     /* Expression editor related functions */
     const handleExpressionEditorCancel = () => {
-        // Drop a type request still waiting out its debounce too: it would otherwise take a fresh token when it
-        // fires and publish types for a field that has closed.
+        // Drop requests still waiting out their debounce too: a type request would otherwise take a fresh token
+        // when it fires and publish types for a field that has closed, and a completions request is not needed.
+        debouncedRetrieveCompletionsRef.current?.cancel();
         debouncedGetVisibleTypesRef.current?.cancel();
         typesRequestGate.invalidate();
         completionsRequestGate.invalidate();
@@ -1446,9 +1448,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string,
-            // Only the latest edit's request publishes; a direct call counts as the latest.
-            requestToken = completionsRequestGate.begin()
+            triggerCharacter: string | undefined,
+            // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+            requestToken: number
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -1523,7 +1525,13 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         [rpcClient, fileName, targetLineRange, node]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        () => debounceCompletionRequests(fetchCompletions, completionsRequestGate, () => {
+            setFilteredCompletions([]);
+            setCompletions([]);
+        }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(
         async (
@@ -1558,7 +1566,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
-            return fetchCompletions(value, property, offset, triggerCharacter);
+            return fetchCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin());
         },
         [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions]
     );
@@ -1887,23 +1895,31 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         fieldKey: string,
         additionalTextEdits?: TextEdit[]
     ) => {
-        if (additionalTextEdits?.[0]?.newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: fileName,
-                importStatement: additionalTextEdits[0].newText,
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-
-            if (response.prefix && response.moduleId) {
-                const importStatement = {
-                    [response.prefix]: response.moduleId
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0]?.newText) {
+                    return;
                 }
-                handleUpdateImports(fieldKey, importStatement);
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: fileName,
+                    importStatement: additionalTextEdits[0].newText,
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+
+                if (response.prefix && response.moduleId) {
+                    const importStatement = {
+                        [response.prefix]: response.moduleId
+                    }
+                    handleUpdateImports(fieldKey, importStatement);
+                }
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                debouncedGetVisibleTypes.cancel();
+                handleExpressionEditorCancel();
             }
-        }
-        debouncedRetrieveCompletions.cancel();
-        debouncedGetVisibleTypes.cancel();
-        handleExpressionEditorCancel();
+        );
     };
 
     const handleExpressionEditorBlur = () => {
