@@ -1,0 +1,4 @@
+{
+  "description": "A connection name longer than the room beside its circle: it was clipped at the SVG's edge as 'weatherAPIClien'",
+  "names": ["weatherAPIClientName"]
+}

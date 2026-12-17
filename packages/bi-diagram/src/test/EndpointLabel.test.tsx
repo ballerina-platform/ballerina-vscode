@@ -26,13 +26,14 @@ import React from "react";
 import { render } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { EndpointLabel } from "../components/EndpointLabel";
+import issue687 from "./fixtures/endpoint-label/issue-687.json";
 
 const NAMES = [
     "db",
     "httpClient",
-    "weatherAPIClientName",
     "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
     "'select",
+    ...issue687.names,
 ];
 
 // [centerX, svgWidth]: the API call node's circle (80 in a 130-wide viewBox), a circle off to the left,
