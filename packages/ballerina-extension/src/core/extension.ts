@@ -2902,7 +2902,7 @@ function findWindowsBallerinaPath(): string {
             const candidate = path.join(entry, 'bal.bat');
             if (fs.existsSync(candidate)) {
                 debug(`[WIN_BAL_FIND] Found bal.bat in registry PATH entry: ${entry}`);
-                return entry + path.sep;
+                return path.join(entry, path.sep);
             }
         }
         debug('[WIN_BAL_FIND] bal.bat not found in registry PATH entries');

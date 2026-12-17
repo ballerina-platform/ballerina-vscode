@@ -1,0 +1,20 @@
+{
+    "commandLines": [
+        "\"C:\\Program Files\\Ballerina\\bin\\bal.bat\" run --watch c:\\Users\\me\\order_service",
+        "\"C:\\Program Files\\Ballerina\\bin\\bal.bat\" build",
+        "bal.bat run --watch c:\\Users\\me\\order_service",
+        "C:\\Ballerina\\bin\\bal.bat test"
+    ],
+    "powerShells": [
+        "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        "C:\\Program Files\\PowerShell\\7\\PWSH.EXE",
+        "/usr/local/bin/pwsh"
+    ],
+    "otherShells": [
+        "C:\\WINDOWS\\System32\\cmd.exe",
+        "C:\\Program Files\\Git\\bin\\bash.exe",
+        "/bin/zsh",
+        ""
+    ]
+}

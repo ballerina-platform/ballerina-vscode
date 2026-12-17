@@ -23,7 +23,8 @@
  * distribution's bin/bal after checking the `bal` launcher fails with a JAVA_HOME error.
  */
 
-import { ballerinaCommandAfterVersionCheck } from "../utils/ballerina-command";
+import { loadFixtures } from "@wso2/test-config/fixtures";
+import { ballerinaCommandAfterVersionCheck, commandLineForShell } from "../utils/ballerina-command";
 
 const DIST = "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/";
 
@@ -48,5 +49,37 @@ describe("ballerinaCommandAfterVersionCheck", () => {
     it("uses the distribution's executable outside WSL, even when the check ran bal", () => {
         expect(ballerinaCommandAfterVersionCheck("bal", DIST, "bal", "", false, false)).toBe(`${DIST}bal`);
         expect(ballerinaCommandAfterVersionCheck("bal", "", "bal", ".bat", false, false)).toBe("bal.bat");
+    });
+});
+
+interface TerminalShellFixture {
+    commandLines: string[];
+    powerShells: string[];
+    otherShells: string[];
+}
+
+const shellFixtures = loadFixtures<TerminalShellFixture>(__dirname, "fixtures", "terminal-shell");
+
+describe("commandLineForShell", () => {
+    it("has fixtures to run", () => {
+        expect(shellFixtures.length).toBeGreaterThan(0);
+    });
+
+    describe.each(shellFixtures)("$name", ({ data }) => {
+        it("runs a line that starts with a quoted path through the call operator in PowerShell", () => {
+            for (const shell of data.powerShells) {
+                for (const line of data.commandLines) {
+                    expect(commandLineForShell(line, shell)).toBe(line.startsWith('"') ? `& ${line}` : line);
+                }
+            }
+        });
+
+        it("leaves the line unchanged in any other shell", () => {
+            for (const shell of data.otherShells) {
+                for (const line of data.commandLines) {
+                    expect(commandLineForShell(line, shell)).toBe(line);
+                }
+            }
+        });
     });
 });

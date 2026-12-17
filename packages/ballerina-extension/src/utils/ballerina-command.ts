@@ -33,3 +33,13 @@ export function ballerinaCommandAfterVersionCheck(
 ): string {
     return (inWsl && !homeConfigured && checkedCommand === 'bal' ? checkedCommand : distPath + executor + exeExtension).trim();
 }
+
+/**
+ * A command line as typed into a terminal running `shellPath`. PowerShell reads a line that starts
+ * with a quoted path, such as `"C:\Program Files\Ballerina\bin\bal.bat" run`, as a string and fails
+ * at the next word, so the call operator is put in front of it there. Other shells take the line as is.
+ */
+export function commandLineForShell(commandLine: string, shellPath: string): string {
+    const shell = shellPath.split(/[\\/]/).pop() ?? '';
+    return /^(powershell|pwsh)(\.exe)?$/i.test(shell) && commandLine.startsWith('"') ? `& ${commandLine}` : commandLine;
+}
