@@ -35,6 +35,20 @@ describe("the agent's tools list", () => {
         expect(addToolToList("[weatherAgent, sumTool]", "weatherAgent")).toBe("[weatherAgent, sumTool]");
     });
 
+    it("keeps entries that contain commas whole", () => {
+        expect(toolNames("[a, check getTool(a, b)]")).toEqual(["a", "check getTool(a, b)"]);
+        expect(addToolToList("[a, check getTool(a, b)]", "weatherAgent"))
+            .toBe("[a, check getTool(a, b), weatherAgent]");
+    });
+
+    it("refuses a list held in a variable instead of replacing it", () => {
+        expect(() => addToolToList("myTools", "weatherAgent")).toThrow("not written as a list");
+    });
+
+    it("refuses a list with comments instead of commenting out the rest", () => {
+        expect(() => addToolToList("[\n    a, // first\n    b // note\n]", "weatherAgent")).toThrow("has comments");
+    });
+
     it("adds a toolkit to a list given as form entries, once", () => {
         const entries: any[] = [{ value: "sumTool" }];
         const updated = addToolToList(entries, "weatherAgent") as any[];

@@ -21,18 +21,19 @@
  * manager.
  */
 
+import { parseToolListSource, toolListForEdit } from "@wso2/ballerina-core";
+
 /** The entries of a list's source text such as `[a, b]`; anything that isn't a list has none. */
 export function toolNames(list: string): string[] {
-    const trimmed = list.trim();
-    if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-        return [];
-    }
-    return trimmed.slice(1, -1).split(",").map((entry) => entry.trim()).filter(Boolean);
+    return parseToolListSource(list)?.entries ?? [];
 }
 
 /**
  * Adds `name` to the value of an agent's `tools` property, which is either the list's source text or the form's list
  * of entries. A name that is already there keeps its place.
+ *
+ * @throws Error when the source text is not a list literal, or has comments in it, since rebuilding it would drop or
+ * break the user's code
  */
 export function addToolToList(tools: unknown, name: string): unknown {
     if (Array.isArray(tools)) {
@@ -41,6 +42,6 @@ export function addToolToList(tools: unknown, name: string): unknown {
         }
         return tools;
     }
-    const entries = typeof tools === "string" ? toolNames(tools) : [];
+    const entries = typeof tools === "string" ? toolListForEdit(tools) : [];
     return `[${entries.includes(name) ? entries.join(", ") : [...entries, name].join(", ")}]`;
 }

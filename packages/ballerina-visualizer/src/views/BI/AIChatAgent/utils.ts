@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
+import { parseToolListSource, toolListForEdit, AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { deleteComponentAt, removeAgentTrigger, type TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
@@ -754,21 +754,9 @@ export const removeToolFromAgentNode = async (agentNode: FlowNode, toolName: str
     // clone the node to avoid modifying the original
     const updatedAgentNode = cloneDeep(agentNode);
     let toolsValue = updatedAgentNode.properties.tools.value;
-    // remove new lines from the tools value
+    // Remove the tool from the tools list; a list that can't be rebuilt from its entries is refused
     if (typeof toolsValue === "string") {
-        toolsValue = toolsValue.replace(/\n/g, "");
-    }
-    // Remove the tools from the tools array
-    if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Remove the tool
-            const existingTools = toolsArray.filter((t) => t !== toolName);
-            // Update the tools value
-            toolsValue = existingTools.length === 1 ? `[${existingTools[0]}]` : `[${existingTools.join(", ")}]`;
-        } else {
-            toolsValue = `[]`;
-        }
+        toolsValue = `[${toolListForEdit(toolsValue).filter((t: string) => t !== toolName).join(", ")}]`;
     } else if (Array.isArray(toolsValue)) {
         toolsValue = (toolsValue as Property[]).filter((tool: any) => tool.value !== toolName);
     } else {
@@ -1046,17 +1034,12 @@ export const addToolToAgentNode = async (agentNode: FlowNode, toolName: string, 
         toolsValue = [];
     }
     if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Add the tool if not exists
-            if (!toolsArray.includes(toolName)) {
-                toolsArray.push(toolName);
-            }
-            // Update the tools value
-            toolsValue = toolsArray.length === 1 ? `[${toolsArray[0]}]` : `[${toolsArray.join(", ")}]`;
-        } else {
-            toolsValue = `[${toolName}]`;
+        // A list that can't be rebuilt from its entries is refused
+        const toolsArray = toolListForEdit(toolsValue);
+        if (!toolsArray.includes(toolName)) {
+            toolsArray.push(toolName);
         }
+        toolsValue = `[${toolsArray.join(", ")}]`;
     } else if (Array.isArray(toolsValue)) {
         // Check if the tool already exists in the array
         const toolExists = toolsValue.some((tool: any) => tool.value === toolName);
@@ -1238,17 +1221,12 @@ export const addMcpServerToAgentNode = async (agentNode: FlowNode, toolConfig: M
         toolString = `check new ai:McpToolKit("${toolConfig.serviceUrl}", permittedTools = [${toolsString}], info = {name: "${toolConfig.name}", version: ""})`;
     }
     if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Add the tool if not exists
-            if (!toolsArray.includes(toolString)) {
-                toolsArray.push(toolString);
-            }
-            // Update the tools value
-            toolsValue = toolsArray.length === 1 ? `[${toolsArray[0]}]` : `[${toolsArray.join(", ")}]`;
-        } else {
-            toolsValue = `[${toolString}]`;
+        // A list that can't be rebuilt from its entries is refused
+        const toolsArray = toolListForEdit(toolsValue);
+        if (!toolsArray.includes(toolString)) {
+            toolsArray.push(toolString);
         }
+        toolsValue = `[${toolsArray.join(", ")}]`;
     } else if (Array.isArray(toolsValue)) {
         const toolExists = (toolsValue as Property[]).some((tool: any) => tool.value === toolString);
         if (!toolExists) {
@@ -1312,7 +1290,7 @@ export const updateFlowNodePropertyValuesWithKeys = (flowNode: FlowNode) => {
 const agentToolNames = (agent: FlowNode): string[] => {
     const tools = agent.properties?.tools?.value;
     if (typeof tools === "string") {
-        return parseToolsString(tools.replace(/\n/g, ""));
+        return parseToolsString(tools);
     }
     return Array.isArray(tools) ? (tools as Property[]).map((tool) => tool.value as string) : [];
 };
@@ -1324,19 +1302,8 @@ export const isToolUsedByOtherAgent = (moduleNodes: Flow | undefined, agentVarNa
         && agentToolNames(node).includes(toolName));
 
 export const parseToolsString = (toolsStr: string, removeQuotes: boolean = false): string[] => {
-    // Remove brackets and split by comma
-    const trimmed = toolsStr.trim();
-    if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-        return [];
-    }
-    const inner = trimmed.substring(1, trimmed.length - 1).trim();
-    // Handle empty array case
-    if (!inner) {
-        return [];
-    }
-    // Split by comma and process each element
-    return inner.split(",").map((tool) => {
-        const trimmedTool = tool.trim();
+    // Anything but a list literal has no entries to show
+    return (parseToolListSource(toolsStr)?.entries ?? []).map((trimmedTool: string) => {
         // Remove surrounding single or double quotes if requested
         if (
             removeQuotes &&

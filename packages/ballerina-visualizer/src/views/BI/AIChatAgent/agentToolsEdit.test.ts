@@ -22,9 +22,13 @@
 import type { Flow, FlowNode } from "@wso2/ballerina-core";
 import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 
+// The tools-list parser is real: the tests edit real list text. The rest of core is not needed here.
 jest.mock("@wso2/ballerina-core", () =>
     new Proxy(
-        { EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true },
+        {
+            EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true,
+            ...jest.requireActual("@wso2/ballerina-core/lib/utils/tool-list"),
+        },
         { get: (target, key) => (key in target ? target[key as keyof typeof target] : {}) }
     )
 );
@@ -36,11 +40,14 @@ jest.mock("./toolForm", () => ({ OAUTH_GROUP: "oauth" }));
 
 import { debouncedUndoRedoManager } from "../../../utils/debouncedUndoRedo";
 import {
+    addToolToAgentNode,
     addToolToCurrentAgent,
     drawnFlowKey,
     drawsAgentTool,
     drawToolEdits,
     hideDeletingTools,
+    parseToolsString,
+    removeToolFromAgentNode,
     saveAgentDeclaration,
     saveToolOnAgent,
     serializeAgentToolsEdit,
@@ -305,5 +312,36 @@ describe("adding a tool to the agent from inside the queue", () => {
             getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
         } as unknown as BallerinaRpcClient;
         await expect(addToolToCurrentAgent(agentNode, "t1", rpcClient)).rejects.toThrow("edit rejected");
+    });
+});
+
+describe("editing the tools list as text", () => {
+    it("keeps an entry with commas whole when adding and removing", async () => {
+        const entry = "check getTool(a, b)";
+        const added = await addToolToAgentNode(agent(`[a, ${entry}]`), "c");
+        expect(added?.properties.tools.value).toBe(`[a, ${entry}, c]`);
+        const removed = await removeToolFromAgentNode(agent(`[a, ${entry}]`), entry);
+        expect(removed?.properties.tools.value).toBe("[a]");
+    });
+
+    it("refuses a list held in a variable, which it would replace", async () => {
+        await expect(addToolToAgentNode(agent("myTools"), "c")).rejects.toThrow("not written as a list");
+        await expect(removeToolFromAgentNode(agent("myTools"), "c")).rejects.toThrow("not written as a list");
+    });
+
+    it("refuses a list with comments, which it would comment out", async () => {
+        const commented = "[\n    a, // first\n    b // note\n]";
+        await expect(addToolToAgentNode(agent(commented), "c")).rejects.toThrow("has comments");
+        await expect(removeToolFromAgentNode(agent(commented), "a")).rejects.toThrow("has comments");
+    });
+
+    it("still starts a list from none", async () => {
+        const added = await addToolToAgentNode(agent("[]"), "c");
+        expect(added?.properties.tools.value).toBe("[c]");
+    });
+
+    it("reads the names to show from a list, comments left out", () => {
+        expect(parseToolsString("[\n    a, // first\n    b // note\n]")).toEqual(["a", "b"]);
+        expect(parseToolsString("myTools")).toEqual([]);
     });
 });
