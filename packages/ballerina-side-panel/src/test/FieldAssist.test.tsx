@@ -28,6 +28,7 @@ import {
     FieldThread,
     createForValue,
     dropReplaced,
+    removeItems,
     useFieldAssist,
 } from "../components/editors/FieldAssist/FieldAssist";
 import { DialogFieldAssist, useFieldThread } from "../components/editors/FieldAssist/StructuredFieldAssist";
@@ -374,7 +375,7 @@ describe("DialogFieldAssist", () => {
                     }}
                     fieldChanges={async () => changes}
                 >
-                    {["allowMethods", "maxAge"].map((path) => (
+                    {["allowMethods", "maxAge", "allowHeaders"].map((path) => (
                         <div key={path} data-testid={path}><AssistMark fieldKey={recordMarkKey(field.key, path)} /></div>
                     ))}
                     <AssistButton />
@@ -453,6 +454,26 @@ describe("DialogFieldAssist", () => {
             expect(removeCreated).toHaveBeenCalledTimes(1);
             changes.forEach(({ revert }) => expect(revert).not.toHaveBeenCalled());
             expect(screen.queryByRole("group", { name: /Copilot change/ })).toBeNull();
+        });
+
+        it("leaves a kept change as it is on Undo All, and undoes the others one by one", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60"),
+                change("allowHeaders", "Allow Headers", "", "X-Id")];
+            const onApply = jest.fn();
+            await askForPut(changes, onApply);
+            await screen.findByRole("group", { name: /Copilot change 1 of 3/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Keep"));
+            });
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo All"));
+            });
+            expect(onApply).not.toHaveBeenCalledWith(BEFORE);
+            expect(changes[0].revert).not.toHaveBeenCalled();
+            expect(changes[1].revert).toHaveBeenCalledTimes(1);
+            expect(changes[2].revert).toHaveBeenCalledTimes(1);
+            expect(removeCreated).not.toHaveBeenCalled();
         });
 
         it("tells Copilot that every turn Undo All took back was undone", async () => {
@@ -539,6 +560,14 @@ describe("items a value created", () => {
         const secret = item("bearerToken", true);
         expect(await dropReplaced([secret], "crmToken")).toEqual([secret]);
         expect(secret.remove).not.toHaveBeenCalled();
+    });
+
+    it("removes an item once, so a later item of its name survives an earlier turn's Undo", async () => {
+        const remove = jest.fn(async () => undefined);
+        const [created] = await createForValue(jest.fn(async () => remove), [{ name: "bearerToken", type: "string" }] as never, "bearerToken");
+        await dropReplaced([created], "crmToken");
+        await removeItems([created]);
+        expect(remove).toHaveBeenCalledTimes(1);
     });
 
     it("creates each action on its own, noting which move a literal into Config.toml", async () => {

@@ -208,7 +208,7 @@ describe("declared type", () => {
     it("edits int and string subtypes, decimals written with d, and constants that may be () or sit in a union", () => {
         expect(fieldKind({ typeName: "int:Signed8" } as TypeField)).toBe("primitive");
         expect(fieldKind({ typeName: "string:Char" } as TypeField)).toBe("primitive");
-        expect(literalText("-8", "int:Signed8" as any)).toBe("-8");
+        expect(literalText("-8", "int:Signed8")).toBe("-8");
         expect(literalText("2.5d", "decimal")).toBe("2.5d");
         const level = { typeName: "union", members: [{ typeName: "LOW" }, { typeName: "HIGH", selected: true }, { typeName: "()" }] };
         expect(fieldKind(level as TypeField)).toBe("choice");
@@ -222,6 +222,14 @@ describe("declared type", () => {
         expect(declaredType(union, {})).toBe("mongodb:ServerAddress|mongodb:ServerAddress[]");
         const list = { typeName: "array", memberType: { typeName: "union", members: [{ typeName: "int" }, { typeName: "()" }] } } as TypeField;
         expect(declaredType(list, {})).toBe("(int|())[]");
+    });
+
+    it("checks an expression for a field whose nil the form hides against a type that still takes nil", () => {
+        const timeout = normalizeNil({ typeName: "union", defaultable: true, members: [{ typeName: "int" }, { typeName: "()" }] } as TypeField);
+        expect(timeout.members!.map((member) => member.typeName)).toEqual(["int"]);
+        expect(declaredType(timeout, {})).toBe("int|()");
+        expect(declaredType({ ...timeout }, {})).toBe("int|()");
+        expect(JSON.stringify(timeout)).not.toContain("nil");
     });
 
     it("declares nothing for a type it can't name", () => {
@@ -277,7 +285,7 @@ describe("over the captured record configs", () => {
 });
 
 describe("nil", () => {
-    const basic = (): TypeField => ({ typeName: "record", name: "ProbeBasic", fields: [], typeInfo: { name: "ProbeBasic" } as any });
+    const basic = (): TypeField => ({ typeName: "record", name: "ProbeBasic", fields: [], typeInfo: { name: "ProbeBasic", orgName: "test", moduleName: "probe" } });
     const nil = (selected?: boolean): TypeField => ({ typeName: "()", selected });
     const union = (extra: Partial<TypeField>, members: TypeField[] = [basic(), nil()]): TypeField =>
         ({ typeName: "union", name: "proxy", members, ...extra });
@@ -322,7 +330,7 @@ describe("nil", () => {
     });
 
     it("shows nil picked beside a named set of constants as that choice", () => {
-        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor" } as any,
+        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor", orgName: "test", moduleName: "probe" },
             members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
         const field = union({ selected: true }, [color, nil(true)]);
         expect(fieldKind(field)).toBe("choice");

@@ -59,6 +59,7 @@ jest.mock("@vscode/webview-ui-toolkit/react", () => ({
 }));
 
 import { ParameterBranch } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/ParameterBranch";
+import { matchesQuery } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/TreeRow";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
 import { shownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 
@@ -201,7 +202,7 @@ describe("ParameterBranch row names", () => {
         const proxy: TypeField = {
             typeName: "union", name: "proxy", selected: true,
             members: [
-                { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig" } as any, fields: [], selected: true },
+                { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig", orgName: "ballerina", moduleName: "http" }, fields: [], selected: true },
                 { typeName: "()" },
             ],
         };
@@ -264,6 +265,25 @@ describe("ParameterBranch row names", () => {
         expect(host.selected).toBe(true);
         act(() => (container.querySelector("[aria-label='Include Host']") as HTMLButtonElement).click());
         expect(host.selected).toBe(false);
+    });
+
+    it("keeps a list in a filtered tree when one of its items holds a matching field", () => {
+        const servers: TypeField = {
+            typeName: "array", name: "servers", selected: true, memberType: { typeName: "record", fields: [] },
+            elements: [{ typeName: "record", selected: true, fields: [{ typeName: "string", name: "host", selected: true }] }],
+        };
+        expect(matchesQuery(servers, "host")).toBe(true);
+        expect(matchesQuery(servers, "port")).toBe(false);
+    });
+
+    it("folds a record from a button the keyboard reaches, which says whether it is open", () => {
+        const auth: TypeField = { typeName: "record", name: "auth", selected: true, fields: [{ typeName: "string", name: "token", selected: true }] };
+        act(() => {
+            root.render(<ParameterBranch parameters={[auth]} depth={1} onChange={(): void => undefined} />);
+        });
+        const fold = container.querySelector("[aria-label='Collapse Auth']") as HTMLButtonElement;
+        expect(fold.tabIndex).toBe(0);
+        expect(fold.getAttribute("aria-expanded")).toBe("true");
     });
 
     it("keep a required list as [] when its last item is removed, and leave an optional one out", () => {

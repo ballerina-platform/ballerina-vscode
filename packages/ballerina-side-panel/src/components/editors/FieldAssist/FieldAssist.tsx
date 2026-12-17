@@ -17,6 +17,7 @@
  */
 
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { once } from "lodash";
 import { AssistFlowChange, ExpressionAssistAction, ExpressionAssistMode, ExpressionAssistResponse, FormAssistQuestion, looksLikeCredential, shouldWithhold } from "@wso2/ballerina-core";
 import { Icon } from "@wso2/ui-toolkit";
 import { S } from "./styles";
@@ -147,7 +148,8 @@ export async function createForValue(run: RunAssistActions | undefined, actions:
     const items: CreatedItem[] = [];
     for (const action of actions ?? []) {
         const remove = await runValueActions(run, [action], fieldValue);
-        remove && items.push({ name: action.name, valued: !!action.useFieldValue && configLiteral(fieldValue), remove });
+        // Once only: a later turn may drop it, and the item's name may then be taken by another.
+        remove && items.push({ name: action.name, valued: !!action.useFieldValue && configLiteral(fieldValue), remove: once(remove) });
     }
     return items;
 }

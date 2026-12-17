@@ -619,7 +619,15 @@ export function reviewRecordChanges(host: AssistHostValue, key: string, changes:
         formId: "",
         changes: { [`field:${key}`]: Object.keys(marks) },
         marks,
-        revert: () => {
+        revert: (keys) => {
+            // A change kept, or undone on its own, is left as it is: only the rest go back.
+            if (keys.length < changes.length) {
+                keys.forEach((markKey) => {
+                    marks[markKey]?.revert();
+                    marks[markKey]?.undone?.();
+                });
+                return {};
+            }
             restore();
             undoneAll();
             return {};

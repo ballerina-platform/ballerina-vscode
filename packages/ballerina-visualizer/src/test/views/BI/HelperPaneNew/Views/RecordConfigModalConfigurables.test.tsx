@@ -105,8 +105,9 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         FieldProvider: ({ children }: any) => <>{children}</>,
         // The Copilot assist around the code view's editor: a test applies a value as Copilot would.
         FieldAssistContext,
-        DialogFieldAssist: ({ children, onApply }: any) => {
+        DialogFieldAssist: ({ children, onApply, fieldChanges }: any) => {
             mockApplyAssist = onApply;
+            mockFieldChanges = fieldChanges;
             return <FieldAssistContext.Provider value={{ open: () => undefined, isOpen: false, fix: mockAssistFix }}>{children}</FieldAssistContext.Provider>;
         },
         FixButton: ({ onClick }: any) => <button type="button" onClick={onClick}>Fix</button>,
@@ -163,6 +164,8 @@ let lastDiagnosticsRequest: (() => void) | undefined;
 let checkedProperties: Record<string, { imports?: Record<string, string> }> = {};
 /** Applies a value as the modal's Copilot does. */
 let mockApplyAssist: ((expression: string, imports?: Record<string, string>) => void) | undefined;
+/** How the modal's Copilot asks for a value's changes, field by field, to review. */
+let mockFieldChanges: ((before: string, after: string) => Promise<{ path?: string; revert: () => void }[] | undefined>) | undefined;
 /** The property each completion request sent. */
 let completionProperties: { types?: { ballerinaType?: string }[] }[] = [];
 /** What the modal's Copilot was asked to fix. */
@@ -784,12 +787,24 @@ describe.each([
         expect(sent["auth.token"]).toEqual({ name: "salesforceClientAuthToken1", existing: true });
     });
 
+    it("undoes one of Copilot's changes from the value it proposed, before that value reaches the form", async () => {
+        // The proposal's diagnostics never come, so the code sync never puts it in the form.
+        answerEveryDiagnosticsRequest = false;
+        const after = "{baseUrl: \"https://copilot\", auth: {token: \"copilot-token\"}}";
+        act(() => mockApplyAssist!(after));
+        let changes: { path?: string; revert: () => void }[] = [];
+        await act(async () => { changes = (await mockFieldChanges!(SOURCE, after))!; });
+        act(() => changes.find((change) => change.path === "baseUrl")!.revert());
+        await flush();
+        expect(fieldInput("auth.token").value).toBe("copilot-token");
+    });
+
     it("checks a field with the modules a Copilot value imports", async () => {
         const value = "{baseUrl: \"https://example.com/\" + time:utcToString(time:utcNow()), auth: {token: salesforceClientAuthToken1}}";
         act(() => mockApplyAssist!(value, { time: "ballerina/time" }));
         await act(async () => { jest.advanceTimersByTime(500); });
         await flush();
-        expect(checkedProperties[`${fieldKey}.baseUrl`]?.imports).toEqual({ time: "ballerina/time" });
+        expect(checkedProperties[`${fieldKey}__baseUrl`]?.imports).toEqual({ time: "ballerina/time" });
     });
 
     it("checks and saves a field with the module of a function the data browser adds", async () => {
@@ -801,7 +816,7 @@ describe.each([
         });
         await act(async () => { jest.advanceTimersByTime(500); });
         await flush();
-        expect(checkedProperties[`${fieldKey}.baseUrl`]?.imports).toEqual({ uuid: "ballerina/uuid" });
+        expect(checkedProperties[`${fieldKey}__baseUrl`]?.imports).toEqual({ uuid: "ballerina/uuid" });
         expect(onChange.mock.calls[onChange.mock.calls.length - 1]).toEqual(
             [expect.stringContaining("uuid:createType4AsString()"), true, true, { uuid: "ballerina/uuid" }]);
     });
@@ -818,7 +833,7 @@ describe.each([
 
     it("offers Fix on a field's errors, which asks the modal's Copilot about that field", async () => {
         mockAssistFix.mockClear();
-        DIAGNOSTICS = [{ severity: 1, message: "missing double quote" } as any];
+        DIAGNOSTICS = [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, severity: 1, message: "missing double quote" }];
         const input = fieldInput("baseUrl");
         act(() => {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "https://");

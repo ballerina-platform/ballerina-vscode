@@ -1620,6 +1620,12 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         if (recordViewRef.current !== "form" || !earlier || !now) {
             return undefined;
         }
+        // An Undo rebuilds the value from the form's model, which the code sync fills later, or never for a value with errors.
+        if (now.name === earlier.name) {
+            sourceCode.current = after;
+            recordModelRef.current = [now];
+            setRecordModel(recordModelRef.current);
+        }
         return recordChanges(earlier, now).map((change) => ({
             path: change.path,
             label: change.label || recordConfigTitle(field),
@@ -1630,7 +1636,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         }));
     };
 
-    const restoreChange = (earlier: TypeField, paths: string[]) => {
+    const restoreChange = (earlier: TypeField, paths: string[][]) => {
         const record = recordModelRef.current[0];
         if (record) {
             restoreFields(record, earlier, paths);
@@ -1724,7 +1730,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                                     triggerCharacters={triggerCharacters}
                                                     expressionEditor={formContext.expressionEditor}
                                                     getHelperPane={getHelperPane}
-                                                    checkKey={`${field?.key ?? recordTypeField.key}.${args.id}`}
+                                                    checkKey={`${field?.key ?? recordTypeField.key}__${args.id}`}
                                                     onCheck={handleFieldCheck}
                                                     ownModule={ownModule}
                                                     valueImports={fieldCheckImports}
