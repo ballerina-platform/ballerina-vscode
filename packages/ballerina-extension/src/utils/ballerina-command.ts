@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import * as path from "path";
+
 /**
  * The Ballerina command saved once the version check has run `checkedCommand`. In WSL, when the
  * check ran the `bal` launcher, that launcher is kept: a distribution's bin/bal finds its bundled
@@ -63,4 +65,13 @@ export function ballerinaRunTaskCommand(
         args.push('--experimental');
     }
     return { command: ballerinaCmd.replace(/^"(.*)"$/, '$1'), args };
+}
+
+/**
+ * The bin folder named by a Windows PATH entry, with one trailing separator. An entry such as
+ * `C:\Program Files\Ballerina\\bin` or one that already ends in a separator would otherwise put a
+ * doubled backslash into the saved Ballerina command.
+ */
+export function windowsBinDirectory(pathEntry: string): string {
+    return path.win32.join(pathEntry, path.win32.sep);
 }

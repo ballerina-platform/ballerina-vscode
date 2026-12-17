@@ -32,7 +32,7 @@ import { join, sep } from 'path';
 import { exec, spawnSync, execSync } from 'child_process';
 import { LanguageClientOptions, State as LS_STATE, RevealOutputChannelOn, ServerOptions } from "vscode-languageclient/node";
 import { forwardWorkDoneProgress } from "../utils/module-pull-state";
-import { ballerinaCommandAfterVersionCheck } from "../utils/ballerina-command";
+import { ballerinaCommandAfterVersionCheck, windowsBinDirectory } from "../utils/ballerina-command";
 import { getServerOptions, getJdkMajorVersion, resolveLanguageServerJdkDir, usesBundledLanguageServer, REQUIRED_JDK_MAJOR_VERSION } from '../utils/server/server';
 import { ExtendedLangClient } from './extended-language-client';
 import {
@@ -2902,7 +2902,7 @@ function findWindowsBallerinaPath(): string {
             const candidate = path.join(entry, 'bal.bat');
             if (fs.existsSync(candidate)) {
                 debug(`[WIN_BAL_FIND] Found bal.bat in registry PATH entry: ${entry}`);
-                return path.join(entry, path.sep);
+                return windowsBinDirectory(entry);
             }
         }
         debug('[WIN_BAL_FIND] bal.bat not found in registry PATH entries');

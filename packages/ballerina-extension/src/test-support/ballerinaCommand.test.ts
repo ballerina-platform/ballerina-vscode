@@ -24,7 +24,7 @@
  */
 
 import { loadFixtures } from "@wso2/test-config/fixtures";
-import { ballerinaCommandAfterVersionCheck, ballerinaRunTaskCommand, commandLineForShell } from "../utils/ballerina-command";
+import { ballerinaCommandAfterVersionCheck, ballerinaRunTaskCommand, commandLineForShell, windowsBinDirectory } from "../utils/ballerina-command";
 
 const DIST = "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/";
 
@@ -100,5 +100,28 @@ describe("ballerinaRunTaskCommand", () => {
     it("passes program arguments after -- and keeps --experimental last", () => {
         expect(ballerinaRunTaskCommand("bal", ["a", "b c"], true).args).toEqual(["run", "--", "a", "b c", "--experimental"]);
         expect(ballerinaRunTaskCommand("bal", [], true).args).toEqual(["run", "--experimental"]);
+    });
+});
+
+interface WindowsPathEntryFixture {
+    binDirectory: string;
+    pathEntries: string[];
+}
+
+const pathEntryFixtures = loadFixtures<WindowsPathEntryFixture>(__dirname, "fixtures", "windows-path-entry");
+
+describe("windowsBinDirectory", () => {
+    it("has fixtures to run", () => {
+        expect(pathEntryFixtures.length).toBeGreaterThan(0);
+    });
+
+    describe.each(pathEntryFixtures)("$name", ({ data }) => {
+        it("names every spelling of a PATH entry's bin folder with one trailing separator and no doubled one", () => {
+            for (const entry of data.pathEntries) {
+                const binDirectory = windowsBinDirectory(entry);
+                expect(binDirectory).toBe(data.binDirectory);
+                expect(binDirectory).not.toMatch(/\\\\/);
+            }
+        });
     });
 });
