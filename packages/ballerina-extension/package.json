@@ -1664,9 +1664,6 @@
         "@wso2/playwright-vscode-tester": "workspace:*",
         "@wso2/test-config": "workspace:*"
     },
-    "extensionPack": [
-        "be5invis.toml"
-    ],
     "repository": {
         "type": "git",
         "url": "git+https://github.com/wso2/vscode-extensions.git"

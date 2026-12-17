@@ -21,6 +21,7 @@ import { commands, debug, DebugConfiguration, Uri, window, workspace, WorkspaceF
 import { BallerinaExtension } from "../../core";
 import { ReadOnlyContentProvider } from "./readonly-content-provider";
 import * as gitStatus from "./git-status";
+import * as tomlRecommendation from "./toml-recommendation";
 import { INTERNAL_DEBUG_COMMAND, clearTerminal, FOCUS_DEBUG_CONSOLE_COMMAND, SOURCE_DEBUG_COMMAND, TEST_DEBUG_COMMAND } from "../project";
 import { sendTelemetryEvent, TM_EVENT_SOURCE_DEBUG_CODELENS, CMP_EXECUTOR_CODELENS, TM_EVENT_TEST_DEBUG_CODELENS } from "../telemetry";
 import { constructDebugConfig } from "../debugger";
@@ -41,6 +42,7 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
     ballerinaExtInstance.context.subscriptions.push(workspace.registerTextDocumentContentProvider('bala', blProvider));
 
     gitStatus.activate(ballerinaExtInstance);
+    tomlRecommendation.activate(ballerinaExtInstance.context);
 
     if (!ballerinaExtInstance.isAllCodeLensEnabled()) {
         return;
