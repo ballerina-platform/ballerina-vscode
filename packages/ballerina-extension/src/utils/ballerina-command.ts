@@ -43,3 +43,24 @@ export function commandLineForShell(commandLine: string, shellPath: string): str
     const shell = shellPath.split(/[\\/]/).pop() ?? '';
     return /^(powershell|pwsh)(\.exe)?$/i.test(shell) && commandLine.startsWith('"') ? `& ${commandLine}` : commandLine;
 }
+
+/**
+ * The program and arguments of the task that runs an integration. A task given one command line
+ * passes it to its shell unchanged, so a quoted program path fails in PowerShell. Given the program
+ * and arguments separately, VS Code quotes the program for the task's shell and adds PowerShell's
+ * call operator itself.
+ */
+export function ballerinaRunTaskCommand(
+    ballerinaCmd: string,
+    programArgs: string[] | undefined,
+    experimental: boolean
+): { command: string; args: string[] } {
+    const args = ['run'];
+    if (programArgs && programArgs.length > 0) {
+        args.push('--', ...programArgs);
+    }
+    if (experimental) {
+        args.push('--experimental');
+    }
+    return { command: ballerinaCmd.replace(/^"(.*)"$/, '$1'), args };
+}

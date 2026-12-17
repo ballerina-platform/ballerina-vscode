@@ -24,7 +24,7 @@
  */
 
 import { loadFixtures } from "@wso2/test-config/fixtures";
-import { ballerinaCommandAfterVersionCheck, commandLineForShell } from "../utils/ballerina-command";
+import { ballerinaCommandAfterVersionCheck, ballerinaRunTaskCommand, commandLineForShell } from "../utils/ballerina-command";
 
 const DIST = "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/";
 
@@ -81,5 +81,24 @@ describe("commandLineForShell", () => {
                 }
             }
         });
+    });
+});
+
+describe("ballerinaRunTaskCommand", () => {
+    const programs = ["C:\\Program Files\\Ballerina\\bin\\bal.bat", "bal.bat", "/usr/bin/bal", "bal"];
+
+    it("gives the task the Ballerina command unquoted, apart from its arguments", () => {
+        for (const program of programs) {
+            for (const saved of [program, `"${program}"`]) {
+                const { command, args } = ballerinaRunTaskCommand(saved, undefined, false);
+                expect(command).toBe(program);
+                expect(args).toEqual(["run"]);
+            }
+        }
+    });
+
+    it("passes program arguments after -- and keeps --experimental last", () => {
+        expect(ballerinaRunTaskCommand("bal", ["a", "b c"], true).args).toEqual(["run", "--", "a", "b c", "--experimental"]);
+        expect(ballerinaRunTaskCommand("bal", [], true).args).toEqual(["run", "--experimental"]);
     });
 });
