@@ -33,6 +33,7 @@ const childFields = (param: TypeField): TypeField[] => [
     ...(param.fields ?? []),
     ...(param.members ?? []).flatMap((member) => member.fields ?? []),
     ...(param.inclusionType?.fields ?? []),
+    ...(param.elements ?? []),
 ];
 
 /** A field stays in a filtered tree when it, or anything inside it, matches. */
@@ -310,7 +311,7 @@ export function TreeItem({ label, type, onRemove, open, onOpen }: TreeItemProps)
 
 function Fold({ open, label, onOpen }: { open?: boolean; label: string; onOpen?: (open: boolean) => void }) {
     return (
-        <Twisty type="button" tabIndex={-1} open={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={() => onOpen?.(!open)}>
+        <Twisty type="button" open={open} aria-expanded={!!open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={() => onOpen?.(!open)}>
             <Glyph name="bi-arrow-down" />
         </Twisty>
     );

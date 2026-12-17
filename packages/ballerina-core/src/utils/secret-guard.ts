@@ -62,8 +62,9 @@ const CODE_LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g;
 // The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"` or `secret == "…"`.
 const ASSIGNED_NAME = /(\w[\w-]*)"?\s*(?:[:=]|[=!]=)\s*(?:\w+\s*)?$/;
 
-const assignedToSecret = (code: string, offset: number): boolean =>
-    isSensitiveField(ASSIGNED_NAME.exec(code.slice(Math.max(0, offset - 80), offset))?.[1]);
+// Brackets, line breaks and comments between the name and its literal keep the name: `password: ("…")`.
+const assignedToSecret = (code: string, offset: number): boolean => isSensitiveField(ASSIGNED_NAME.exec(code
+    .slice(Math.max(0, offset - 200), offset).replace(/(?:\/\/[^\n]*\n\s*)+$/, " ").replace(/[(\s]+/g, " "))?.[1]);
 
 /** Source with every literal that looks like a credential, or is assigned to a name for a secret, replaced by `<redacted>`. */
 export function redactSecrets(code: string): string {

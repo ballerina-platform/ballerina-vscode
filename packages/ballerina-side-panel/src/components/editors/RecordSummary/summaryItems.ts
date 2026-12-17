@@ -152,10 +152,10 @@ export interface SummaryItem {
     unset?: string;
 }
 
-// A string's text, and a template that is a single interpolation as the name it reads.
+// A string's text, and a template that is a single interpolation as the name it reads; `""` stays, unlike unset.
 const unquote = (text: string): string => {
     const literal = text.match(/^"((?:[^"\\]|\\.)*)"$/s)?.[1] ?? text.match(/^string\s*`([^`]*)`$/s)?.[1] ?? text;
-    return literal.match(/^\$\{([^}]*)\}$/)?.[1] ?? literal;
+    return (literal.match(/^\$\{([^}]*)\}$/)?.[1] ?? literal) || text;
 };
 
 const takesNil = (field: TypeField): boolean => kindOf(field) === "value" && !!field.members?.some((member) => member.typeName === "()");

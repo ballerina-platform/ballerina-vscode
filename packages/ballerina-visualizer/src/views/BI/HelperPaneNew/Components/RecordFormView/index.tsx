@@ -833,7 +833,8 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
                             id: path,
                             value: source,
                             onChange: (value) => {
-                                list.elements = [];
+                                // No items: RecordValueGenerator writes an empty item list as `[]`, over the expression.
+                                delete list.elements;
                                 forgetItems(path);
                                 field.value = value;
                                 onValueChange();

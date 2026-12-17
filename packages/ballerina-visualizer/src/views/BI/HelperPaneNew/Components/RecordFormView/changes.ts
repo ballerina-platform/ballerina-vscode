@@ -33,8 +33,8 @@ export interface RecordChange {
     after: string;
     /** Fields the change took out of the form, by label. */
     removed: string[];
-    /** The fields, by path, that undoing the change copies back from the earlier record. */
-    restores: string[];
+    /** The fields, each as its field names from the record down, that undoing the change copies back. */
+    restores: string[][];
 }
 
 /** A field's name as the side panel labels its fields (`baseUrl` is `Base URL`). */
@@ -86,51 +86,55 @@ export function recordChanges(before: TypeField | undefined, after: TypeField): 
     if (before && before.name !== after.name) {
         return [{ path: RECORD_TYPE, label: "Type", before: before.name, after: after.name, removed: shownFields(before).map(fieldLabel), restores: [] }];
     }
-    return fieldChanges(before, after, "", "");
+    return fieldChanges(before, after, [], "");
 }
 
-function fieldChanges(before: TypeField | undefined, after: TypeField, path: string, sectionLabel: string): RecordChange[] {
+// A field's names from the record down; a name may hold a dot (`'a\.b`), so the dotted path can't be split back.
+function fieldChanges(before: TypeField | undefined, after: TypeField, names: string[], sectionLabel: string): RecordChange[] {
+    const path = names.length ? names.reduce(childPath) : "";
     const changes: RecordChange[] = [];
     const removed: TypeField[] = [];
     for (const field of after.fields ?? []) {
         const earlier = before?.fields?.find((other) => other.name === field.name);
-        const fieldPath = childPath(path, field.name);
+        const fieldNames = [...names, field.name ?? ""];
         if (!field.selected) {
             earlier?.selected && removed.push(earlier);
         } else if (!earlier?.selected) {
-            changes.push(...addedChanges(earlier, field, fieldPath));
+            changes.push(...addedChanges(earlier, field, fieldNames));
         } else {
-            changes.push(...changesWithin(earlier, field, fieldPath));
+            changes.push(...changesWithin(earlier, field, fieldNames));
         }
     }
     if (removed.length) {
         const labels = removed.map(fieldLabel);
         changes.push({
             path, label: sectionLabel, before: labels.join(", "), after: "", removed: labels,
-            restores: removed.map((field) => childPath(path, field.name)),
+            restores: removed.map((field) => [...names, field.name ?? ""]),
         });
     }
     return changes;
 }
 
 // A section the value adds is reviewed on each field it fills, unless it takes a type the form did not offer there.
-function addedChanges(earlier: TypeField | undefined, field: TypeField, path: string): RecordChange[] {
+function addedChanges(earlier: TypeField | undefined, field: TypeField, names: string[]): RecordChange[] {
     const opens = earlier && fieldKind(field) === "record" && unionMemberName(resolveUnion(earlier)) === unionMemberName(resolveUnion(field));
-    const filled = opens ? fieldChanges(sectionRecord(earlier), sectionRecord(field), path, fieldLabel(field)) : [];
-    return filled.length ? filled : [{ path, label: fieldLabel(field), before: "", after: shown(field), removed: [], restores: [path] }];
+    const filled = opens ? fieldChanges(sectionRecord(earlier), sectionRecord(field), names, fieldLabel(field)) : [];
+    const path = names.reduce(childPath);
+    return filled.length ? filled : [{ path, label: fieldLabel(field), before: "", after: shown(field), removed: [], restores: [names] }];
 }
 
-function changesWithin(earlier: TypeField, field: TypeField, path: string): RecordChange[] {
+function changesWithin(earlier: TypeField, field: TypeField, names: string[]): RecordChange[] {
+    const path = names.reduce(childPath);
     if (fieldKind(field) !== "record" || fieldKind(earlier) !== "record") {
-        return sameValue(earlier, field) ? [] : [{ path, label: fieldLabel(field), before: shown(earlier), after: shown(field), removed: [], restores: [path] }];
+        return sameValue(earlier, field) ? [] : [{ path, label: fieldLabel(field), before: shown(earlier), after: shown(field), removed: [], restores: [names] }];
     }
     if (field.typeName === "union" && unionMemberName(resolveUnion(earlier)) !== unionMemberName(resolveUnion(field))) {
         return [{
             path, label: fieldLabel(field), before: typeTitle(resolveUnion(earlier)), after: typeTitle(resolveUnion(field)),
-            removed: shownFields(sectionRecord(earlier)).map(fieldLabel), restores: [path],
+            removed: shownFields(sectionRecord(earlier)).map(fieldLabel), restores: [names],
         }];
     }
-    return fieldChanges(sectionRecord(earlier), sectionRecord(field), path, fieldLabel(field));
+    return fieldChanges(sectionRecord(earlier), sectionRecord(field), names, fieldLabel(field));
 }
 
 // The record a section's path leads to: each name is a field, and a union stands for its chosen member.
@@ -160,9 +164,8 @@ function emptied(record: TypeField, before: TypeField, names: string[]): boolean
 }
 
 /** Puts the fields at `paths` back as `before` held them, with any section it left out that now holds nothing. */
-export function restoreFields(record: TypeField, before: TypeField, paths: string[]): void {
-    for (const path of paths) {
-        const names = path.split(".");
+export function restoreFields(record: TypeField, before: TypeField, paths: string[][]): void {
+    for (const names of paths) {
         restoreField(record, before, names);
         for (let section = names.slice(0, -1); section.length && emptied(record, before, section); section = section.slice(0, -1)) {
             restoreField(record, before, section);

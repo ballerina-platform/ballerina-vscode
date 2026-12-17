@@ -28,7 +28,8 @@ import { holdsOwnExpression } from "../RecordConstructView/utils/unionValue";
 
 /** Simple types the form edits as a literal. */
 export const PRIMITIVE_TYPE_NAMES = ["string", "int", "float", "decimal", "byte", "boolean"] as const;
-export type PrimitiveTypeName = typeof PRIMITIVE_TYPE_NAMES[number];
+// With the built-in subtypes, such as `int:Signed8` and `string:Char`, which edit as their base type.
+export type PrimitiveTypeName = typeof PRIMITIVE_TYPE_NAMES[number] | `${"int" | "string"}:${string}`;
 
 const NUMERIC_TYPE_NAMES = new Set<string>(["int", "float", "decimal", "byte"]);
 
@@ -89,6 +90,10 @@ export const isNil = (field: TypeField | undefined) => field?.typeName === "()";
 /** Whether a union can hold nil beside its other members. */
 export const takesNil = (field: TypeField) => field.typeName === "union" && (field.members ?? []).some(isNil);
 
+// A union whose nil normalizeNil hid, which an expression may still give; a symbol survives spreads and skips JSON.
+const NIL_LEFT_OUT = Symbol("nilLeftOut");
+type NilLeftOut = TypeField & { [NIL_LEFT_OUT]?: true };
+
 /**
  * A union that takes nil, as the form shows it. Left out, a field that may be left out, or has a default, is nil
  * already, so it offers no None. Nil it holds in source stays None picked: the language server sends no default, and
@@ -101,7 +106,9 @@ export function normalizeNil(field: TypeField): TypeField {
     const value = typeof field.value === "string" ? field.value.trim() : "";
     const nilPicked = value === "()" || field.members.some((member) => isNil(member) && member.selected);
     if ((field.optional || field.defaultable) && !nilPicked) {
-        return { ...field, members: field.members.filter((member) => !isNil(member)) };
+        const shown: NilLeftOut = { ...field, members: field.members.filter((member) => !isNil(member)) };
+        shown[NIL_LEFT_OUT] = true;
+        return shown;
     }
     return value === "()"
         ? { ...field, value: "", members: field.members.map((member) => ({ ...member, selected: isNil(member) })) }
@@ -267,7 +274,8 @@ export function declaredType(field: TypeField, imports: Record<string, string>, 
         return member && (member.includes("|") ? `(${member})[]` : `${member}[]`);
     }
     const members = field.typeName === "union" ? (field.members ?? []).map((member) => declaredType(member, imports, ownModule)) : [];
-    return members.length && members.every(Boolean) ? members.join("|") : undefined;
+    const union = members.length && members.every(Boolean) ? members.join("|") : undefined;
+    return union && (field as NilLeftOut)[NIL_LEFT_OUT] ? `${union}|()` : union;
 }
 
 /** Whether a field must be given: neither optional (`field?`) nor defaultable (`field = default`). */
