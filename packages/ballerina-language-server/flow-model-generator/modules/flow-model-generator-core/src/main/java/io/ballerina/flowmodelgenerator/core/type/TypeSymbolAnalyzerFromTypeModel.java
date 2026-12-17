@@ -38,10 +38,13 @@ import org.ballerinalang.diagramutil.connector.models.connector.types.RecordType
 import org.ballerinalang.diagramutil.connector.models.connector.types.UnionType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Analyzes the record value and updates the type configuration.
@@ -53,6 +56,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
     public static Type analyze(Symbol typeSymbol, String expr, SemanticModel semanticModel) {
         // Rest of your existing type processing logic
         ExpressionNode expressionNode = NodeParser.parseExpression(expr);
+        String castMember = castMemberName(expressionNode);
         // Unwrap to handle cast record types
         if (expressionNode instanceof TypeCastExpressionNode typeCast) {
             expressionNode = typeCast.expression();
@@ -65,7 +69,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
             if (type instanceof RecordType recordType) {
                 TypeSymbolAnalyzerFromTypeModel.updateTypeConfig(recordType, mapping);
             } else if (type instanceof UnionType unionType) {
-                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping, null);
+                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping, castMember);
             } else if (type instanceof IntersectionType intersectionType) {
                 TypeSymbolAnalyzerFromTypeModel.updateIntersectionTypeConfig(intersectionType, mapping);
             }
@@ -74,6 +78,13 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
 
         return type;
+    }
+
+    /** The members to read a value as, the one a `<T>{...}` cast names first: another may fit the value too. */
+    public static <M> List<M> castMemberFirst(String expr, List<M> members, Function<M, String> typeName) {
+        String castMember = castMemberName(NodeParser.parseExpression(expr));
+        Predicate<M> named = member -> castMember != null && castMember.equals(localName(typeName.apply(member)));
+        return members.stream().sorted(Comparator.comparing(named.negate()::test)).toList();
     }
 
     private static void updateIntersectionTypeConfig(IntersectionType intersectionType,
@@ -184,21 +195,28 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
     }
 
-    // The array a list fills: the field itself, or the array member of a union such as `string|string[]`.
+    // The array a list fills: the field itself, or the one array member of a union such as `string|string[]`.
     private static Type listType(Type field) {
-        return field instanceof UnionType ut
-                ? ut.members.stream().filter(ArrayType.class::isInstance).findFirst().orElse(null) : field;
+        if (!(field instanceof UnionType ut)) {
+            return field;
+        }
+        List<Type> arrays = ut.members.stream().filter(ArrayType.class::isInstance).toList();
+        return arrays.size() == 1 ? arrays.getFirst() : null;
     }
 
     // The member a value names (a constant, an enum member) or, for a literal, the member of its type.
     private static boolean selectMember(Type field, ExpressionNode expr) {
-        String literal = sanitizeValue(expr.toSourceCode());
+        String source = expr.toSourceCode().trim();
         String literalType = literalType(expr);
         List<Type> members = field instanceof UnionType ut ? ut.members
                 : field instanceof EnumType et ? et.members : List.of();
-        // A member that is itself a set of constants, such as `Color` in `Color|int`, is picked by its constant.
-        var member = members.stream().filter(m -> literal.equals(m.typeName) || localName(literal).equals(m.name)
-                        || literalType.equals(m.typeName) || selectMember(m, expr))
+        // A name (`HIGH`, `mod:HIGH`, `()`) picks the member it names.
+        Predicate<Type> named = m -> literalType.isEmpty()
+                && (source.equals(m.typeName) || localName(source).equals(m.name));
+        // A singleton holds one value, as source (`"int"` is a string, not `int`); a member that is itself a set of
+        // constants, such as `Color` in `Color|int`, is picked by its constant.
+        var member = members.stream().filter(m -> named.test(m) || (m.defaultValue != null
+                        ? source.equals(m.defaultValue) : literalType.equals(m.typeName) || selectMember(m, expr)))
                 .findFirst();
         member.ifPresent(m -> m.selected = true);
         return member.isPresent();
@@ -259,9 +277,5 @@ public class TypeSymbolAnalyzerFromTypeModel {
         } else if (type instanceof ArrayType at) {
             at.elements = null;
         }
-    }
-
-    private static String sanitizeValue(String value) {
-        return value.replace("\"", "").trim();
     }
 }
