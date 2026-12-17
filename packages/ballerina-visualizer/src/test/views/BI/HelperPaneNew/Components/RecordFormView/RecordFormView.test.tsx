@@ -530,7 +530,7 @@ describe("RecordFormView", () => {
     });
 
     it("offers None after the names of a nilable set of constants", () => {
-        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor" } as any, members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
+        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor", orgName: "test", moduleName: "probe" }, members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
         const field: TypeField = { typeName: "union", name: "color", selected: true, members: [color, { typeName: "()", selected: true }] };
         render({ typeName: "record", name: "Config", selected: true, fields: [field] });
         const select = byTestId("record-form-color") as HTMLSelectElement;
@@ -544,7 +544,7 @@ describe("RecordFormView", () => {
     it("names nil None in a nilable boolean and in a record's type picker", () => {
         const flag: TypeField = { typeName: "union", name: "flag", selected: true, members: [{ typeName: "boolean" }, { typeName: "()", selected: true }] };
         const proxy: TypeField = { typeName: "union", name: "proxy", selected: true, members: [
-            { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig" } as any, fields: [] }, { typeName: "()", selected: true }] };
+            { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig", orgName: "ballerina", moduleName: "http" }, fields: [] }, { typeName: "()", selected: true }] };
         render({ typeName: "record", name: "Config", selected: true, fields: [flag, proxy] });
         expect((byTestId("record-form-flag") as HTMLSelectElement).options[0].textContent).toBe("None");
         expect(Array.from((byTestId("record-form-member-proxy") as HTMLSelectElement).options).map((o) => o.textContent))
@@ -660,6 +660,16 @@ describe("RecordFormView", () => {
         click(byTestId("record-form-mode-tags-primary")!);
         expect(tags.elements!.map((element) => element.value)).toEqual(["string `gift`"]);
         expect(editorFor("tags[0]")).toMatchObject({ text: true, value: "string `gift`" });
+    });
+
+    it("writes the expression typed for a list rather than an empty list of items", () => {
+        const record = connectionConfig();
+        render(record);
+        const tags = record.fields![6];
+        click(byTestId("record-form-mode-tags-secondary")!);
+        typeInEditor("tags", "otherTags");
+        expect(tags.elements).toBeUndefined();
+        expect(tags.value).toBe("otherTags");
     });
 
     it("writes a list item of a nilable number as a number", () => {
