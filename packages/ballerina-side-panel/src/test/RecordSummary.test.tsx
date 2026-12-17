@@ -76,6 +76,12 @@ describe("record summary rows", () => {
         expect(rows([leaf("token", "string", { value: "string `${apiToken}`" })])).toEqual(["0:Token=apiToken"]);
     });
 
+    it("shows an empty string as \"\", not as a field left unset", () => {
+        const name = leaf("name", "string", { selected: true, value: "\"\"" });
+        const label = leaf("label", "string", { optional: true, selected: true, value: "\"\"" });
+        expect(rows([name, label])).toEqual(["0:Name=\"\"", "0:Label=\"\""]);
+    });
+
     it("heads a record set to nil with None", () => {
         const proxy = leaf("proxy", "union", { selected: true, members: [
             leaf("ProxyConfig", "record", { fields: [leaf("host", "string")] }), leaf("", "()", { selected: true })] });
