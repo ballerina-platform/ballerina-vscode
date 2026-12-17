@@ -22,10 +22,13 @@ import io.ballerina.projects.BuildOptions;
 import io.ballerina.projects.Package;
 import io.ballerina.projects.PackageCompilation;
 import io.ballerina.projects.Project;
+import io.ballerina.projects.ProjectEnvironmentBuilder;
 import io.ballerina.projects.ProjectKind;
+import io.ballerina.projects.bala.BalaProject;
 import io.ballerina.projects.util.ProjectConstants;
 import io.ballerina.projects.util.ProjectUtils;
 import org.ballerinalang.compiler.BLangCompilerException;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
@@ -35,7 +38,9 @@ import org.wso2.ballerinalang.util.RepoUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -124,6 +129,40 @@ public class StaleBirCacheTest {
     }
 
     @Test
+    public void testCompileBalaReloadsAnOnlineBuildOffline() throws Exception {
+        Package pkg = mockPackage(ProjectKind.BALA_PROJECT, "online-failure");
+        Mockito.when(pkg.project().buildOptions()).thenReturn(BuildOptions.builder().setOffline(false).build());
+        Mockito.when(pkg.getCompilation()).thenThrow(new IllegalStateException("unresolved dependency"));
+        Package reloaded = mockPackage(ProjectKind.BALA_PROJECT, "online-failure");
+        Mockito.when(reloaded.getCompilation()).thenReturn(Mockito.mock(PackageCompilation.class));
+
+        List<BuildOptions> reloadOptions = new ArrayList<>();
+        try (AutoCloseable ignored = mockBalaReload(reloaded, reloadOptions)) {
+            Assert.assertSame(PackageUtil.compileBala(pkg), reloaded);
+        }
+        Assert.assertEquals(reloadOptions.size(), 1);
+        Assert.assertTrue(reloadOptions.getFirst().offlineBuild());
+    }
+
+    @Test
+    public void testCompileBalaStopsWhenTheOfflineReloadFails() throws Exception {
+        Package pkg = mockPackage(ProjectKind.BALA_PROJECT, "offline-failure");
+        Mockito.when(pkg.project().buildOptions()).thenReturn(BuildOptions.builder().setOffline(false).build());
+        Mockito.when(pkg.getCompilation()).thenThrow(new IllegalStateException("unresolved dependency"));
+        IllegalStateException offlineError = new IllegalStateException("still unresolved");
+        Package reloaded = mockPackage(ProjectKind.BALA_PROJECT, "offline-failure");
+        Mockito.when(reloaded.project().buildOptions()).thenReturn(BuildOptions.builder().setOffline(true).build());
+        Mockito.when(reloaded.getCompilation()).thenThrow(offlineError);
+
+        List<BuildOptions> reloadOptions = new ArrayList<>();
+        try (AutoCloseable ignored = mockBalaReload(reloaded, reloadOptions)) {
+            Assert.assertSame(Assert.expectThrows(IllegalStateException.class, () -> PackageUtil.compileBala(pkg)),
+                    offlineError);
+        }
+        Assert.assertEquals(reloadOptions.size(), 1);
+    }
+
+    @Test
     public void testCompileBalaLeavesTheCacheOfNonBalaProjects() throws IOException {
         Path ai = createCachedBir("ai", "1.15.0");
         BLangCompilerException error = new BLangCompilerException("failed to load the module '" + ORG
@@ -142,6 +181,26 @@ public class StaleBirCacheTest {
         Package pkg = Mockito.mock(Package.class);
         Mockito.when(pkg.project()).thenReturn(project);
         return pkg;
+    }
+
+    /**
+     * Stubs the reload in {@code PackageUtil.loadBalaPackage} to return {@code reloaded}, with no real environment.
+     */
+    private static AutoCloseable mockBalaReload(Package reloaded, List<BuildOptions> reloadOptions) {
+        BalaProject project = Mockito.mock(BalaProject.class);
+        Mockito.when(project.currentPackage()).thenReturn(reloaded);
+        MockedStatic<ProjectEnvironmentBuilder> environment =
+                Mockito.mockStatic(ProjectEnvironmentBuilder.class, Mockito.RETURNS_MOCKS);
+        MockedStatic<BalaProject> balaProject = Mockito.mockStatic(BalaProject.class);
+        balaProject.when(() -> BalaProject.loadProject(Mockito.any(), Mockito.any(), Mockito.any()))
+                .thenAnswer(invocation -> {
+                    reloadOptions.add(invocation.getArgument(2));
+                    return project;
+                });
+        return () -> {
+            balaProject.close();
+            environment.close();
+        };
     }
 
     private Path createCachedBir(String name, String version) throws IOException {
