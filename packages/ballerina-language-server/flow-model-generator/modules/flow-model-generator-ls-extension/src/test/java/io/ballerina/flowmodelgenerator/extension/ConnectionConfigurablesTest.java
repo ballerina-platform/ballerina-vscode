@@ -51,6 +51,7 @@ public class ConnectionConfigurablesTest {
     private RecordTypeSymbol pool;
     private RecordTypeSymbol client;
     private RecordTypeSymbol credentials;
+    private RecordTypeSymbol twins;
     private TypeSymbol connection;
     private Symbol sharedUrl;
     private Symbol sharedSize;
@@ -66,6 +67,7 @@ public class ConnectionConfigurablesTest {
         pool = record(model, "Pool");
         client = record(model, "Client");
         credentials = record(model, "Credentials");
+        twins = record(model, "Twins");
         connection = model.moduleSymbols().stream()
                 .filter(symbol -> symbol instanceof TypeDefinitionSymbol
                         && symbol.getName().orElseThrow().equals("Connection"))
@@ -227,6 +229,15 @@ public class ConnectionConfigurablesTest {
                 false), "{auth: <ScramCredential>{username: cAuthUsername}}");
         Assert.assertEquals(configurables.previews(), List.of(
                 new Preview("config", "auth.username", "cAuthUsername", "string", false, false, null)));
+    }
+
+    @Test
+    public void aCastWhoseNameTwoMembersShareIsLeftAsWritten() {
+        // `twinb:Config` reads as `Config`, as `twina:Config` does: a configurable could take the wrong field type.
+        ConnectionConfigurables configurables = new ConnectionConfigurables("c", Map.of(), symbol -> false, true);
+        Assert.assertEquals(configurables.rewrite("{value: <twinb:Config>{size: 1}}", "config", twins, false),
+                "{value: <twinb:Config>{size: 1}}");
+        Assert.assertEquals(configurables.previews(), List.of());
     }
 
     @Test

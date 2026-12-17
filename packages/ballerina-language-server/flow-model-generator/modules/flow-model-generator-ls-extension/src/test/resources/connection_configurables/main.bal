@@ -1,3 +1,6 @@
+import configurables.twina;
+import configurables.twinb;
+
 type Config record {|
     string foo_bar?;
     string fooBar?;
@@ -46,6 +49,11 @@ type ScramCredential record {|
 
 type Credentials record {|
     BasicCredential|ScramCredential auth?;
+|};
+
+// Two members of one name from different modules, whose fields differ in type.
+type Twins record {|
+    twina:Config|twinb:Config value?;
 |};
 
 configurable string sharedUrl = ?;
