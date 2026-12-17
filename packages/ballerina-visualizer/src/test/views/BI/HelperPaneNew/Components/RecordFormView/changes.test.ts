@@ -60,7 +60,7 @@ describe("recordChanges", () => {
     it("names nil None in a change", () => {
         const level = (picked: string) => union("level", ["LOW", "()"].map((name) => ({ typeName: name, selected: name === picked }) as TypeField));
         expect(recordChanges(record("Config", [level("LOW")]), record("Config", [level("()")]))).toEqual([
-            { path: "level", label: "Level", before: "LOW", after: "None", removed: [], restores: ["level"] },
+            { path: "level", label: "Level", before: "LOW", after: "None", removed: [], restores: [["level"]] },
         ]);
     });
 
@@ -68,7 +68,7 @@ describe("recordChanges", () => {
         const before = record("Config", [text("username", "admin")]);
         const after = record("Config", [text("username", "svc")]);
         expect(recordChanges(before, after)).toEqual([
-            { path: "username", label: "Username", before: "admin", after: "svc", removed: [], restores: ["username"] },
+            { path: "username", label: "Username", before: "admin", after: "svc", removed: [], restores: [["username"]] },
         ]);
     });
 
@@ -85,7 +85,7 @@ describe("recordChanges", () => {
         const before = record("Config", [text("clientId", "a"), text("clientSecret", "b"), text("username", "u")]);
         const after = record("Config", [text("clientId"), text("clientSecret"), text("username", "u")]);
         expect(recordChanges(before, after)).toEqual([
-            { path: "", label: "", before: "Client ID, Client Secret", after: "", removed: ["Client ID", "Client Secret"], restores: ["clientId", "clientSecret"] },
+            { path: "", label: "", before: "Client ID, Client Secret", after: "", removed: ["Client ID", "Client Secret"], restores: [["clientId"], ["clientSecret"]] },
         ]);
     });
 
@@ -99,7 +99,7 @@ describe("recordChanges", () => {
         const before = record("Config", [record("auth", [text("username", "admin"), text("database", "db")])]);
         const after = record("Config", [record("auth", [text("username", "admin"), text("database")])]);
         expect(recordChanges(before, after)).toEqual([
-            { path: "auth", label: "Auth", before: "Database", after: "", removed: ["Database"], restores: ["auth.database"] },
+            { path: "auth", label: "Auth", before: "Database", after: "", removed: ["Database"], restores: [["auth", "database"]] },
         ]);
     });
 
@@ -110,7 +110,7 @@ describe("recordChanges", () => {
         const before = record("Config", [union("auth", [basic(true), x509(false)])]);
         const after = record("Config", [union("auth", [basic(false), x509(true)])]);
         expect(recordChanges(before, after)).toEqual([
-            { path: "auth", label: "Auth", before: "Basic Auth Credential", after: "X509 Credential", removed: ["Username", "Password"], restores: ["auth"] },
+            { path: "auth", label: "Auth", before: "Basic Auth Credential", after: "X509 Credential", removed: ["Username", "Password"], restores: [["auth"]] },
         ]);
     });
 
@@ -157,14 +157,22 @@ describe("restoreFields", () => {
     it("puts a nested field back as it was, leaving the others as they are", () => {
         const before = record("Config", [record("auth", [text("username", "admin"), text("password", "old")])]);
         const now = record("Config", [record("auth", [text("username", "svc"), text("password", "new")])]);
-        restoreFields(now, before, ["auth.username"]);
+        restoreFields(now, before, [["auth", "username"]]);
         expect(now.fields[0].fields.map((field) => field.value)).toEqual(['"admin"', '"new"']);
+    });
+
+    it("puts back a field whose name holds a dot, not the field its dotted path also spells", () => {
+        const before = record("Config", [text("'a\\.b", "old"), record("a", [text("b", "inner")])]);
+        const now = record("Config", [text("'a\\.b", "new"), record("a", [text("b", "changed")])]);
+        const [change] = recordChanges(before, now).filter((each) => each.label !== "B");
+        restoreFields(now, before, change.restores);
+        expect(now.fields.map((field) => field.value ?? field.fields?.[0].value)).toEqual(['"old"', '"changed"']);
     });
 
     it("puts back a copy, so a later edit leaves the earlier record alone", () => {
         const before = record("Config", [text("username", "admin")]);
         const now = record("Config", [text("username", "svc")]);
-        restoreFields(now, before, ["username"]);
+        restoreFields(now, before, [["username"]]);
         now.fields[0].value = '"edited"';
         expect(before.fields[0].value).toBe('"admin"');
     });
@@ -172,23 +180,23 @@ describe("restoreFields", () => {
     it("takes out an added section once its last filled field is put back", () => {
         const before = record("Config", [record("retryConfig", [text("count"), text("interval")], false)]);
         const now = record("Config", [record("retryConfig", [text("count", "3"), text("interval", "2")])]);
-        restoreFields(now, before, ["retryConfig.count"]);
+        restoreFields(now, before, [["retryConfig", "count"]]);
         expect(now.fields[0].selected).toBe(true);
-        restoreFields(now, before, ["retryConfig.interval"]);
+        restoreFields(now, before, [["retryConfig", "interval"]]);
         expect(now.fields[0].selected).toBe(false);
     });
 
     it("keeps a section the earlier record held when its field is put back", () => {
         const before = record("Config", [record("auth", [text("username"), text("token", "t")])]);
         const now = record("Config", [record("auth", [text("username", "u"), text("token", "t")])]);
-        restoreFields(now, before, ["auth.username"]);
+        restoreFields(now, before, [["auth", "username"]]);
         expect(now.fields[0].selected).toBe(true);
     });
 
     it("leaves alone a path either record lacks", () => {
         const before = record("Config", [text("username", "admin")]);
         const now = record("Config", [text("token", "t")]);
-        restoreFields(now, before, ["username", "missing.field"]);
+        restoreFields(now, before, [["username"], ["missing", "field"]]);
         expect(now.fields.map((field) => field.name)).toEqual(["token"]);
     });
 });
