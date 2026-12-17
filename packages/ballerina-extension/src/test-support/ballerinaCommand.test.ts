@@ -101,6 +101,21 @@ describe("ballerinaRunTaskCommand", () => {
         expect(ballerinaRunTaskCommand("bal", ["a", "b c"], true).args).toEqual(["run", "--", "a", "b c", "--experimental"]);
         expect(ballerinaRunTaskCommand("bal", [], true).args).toEqual(["run", "--experimental"]);
     });
+
+    it("drops missing program arguments and passes the rest as strings", () => {
+        expect(ballerinaRunTaskCommand("bal", [undefined], false).args).toEqual(["run"]);
+        expect(ballerinaRunTaskCommand("bal", ["a", undefined, null, 8080, true], false).args)
+            .toEqual(["run", "--", "a", "8080", "true"]);
+    });
+
+    it("asks for the command to be quoted exactly when its path has a space", () => {
+        for (const program of ["C:\\Program Files\\Ballerina\\bin\\bal.bat", "/tmp/O'Brien/Ballerina Home/bin/bal"]) {
+            expect(ballerinaRunTaskCommand(`"${program}"`, undefined, false).quoteCommand).toBe(true);
+        }
+        for (const program of ["bal.bat", "/usr/bin/bal", "bal"]) {
+            expect(ballerinaRunTaskCommand(program, undefined, false).quoteCommand).toBe(false);
+        }
+    });
 });
 
 interface WindowsPathEntryFixture {

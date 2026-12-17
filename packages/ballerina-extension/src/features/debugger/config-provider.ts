@@ -28,7 +28,8 @@ import {
     DebugAdapterTracker,
     ViewColumn,
     TaskScope,
-    TaskPanelKind
+    TaskPanelKind,
+    ShellQuoting
 } from 'vscode';
 import * as child_process from "child_process";
 import { getPortPromise } from 'portfinder';
@@ -860,10 +861,14 @@ class BIRunAdapter extends LoggingDebugSession {
                 return;
             }
 
-            const execution = new ShellExecution(runCommand.command, runCommand.args, {
-                env: env as { [key: string]: string },
-                cwd: cwd
-            });
+            const execution = new ShellExecution(
+                runCommand.quoteCommand ? { value: runCommand.command, quoting: ShellQuoting.Weak } : runCommand.command,
+                runCommand.args,
+                {
+                    env: env as { [key: string]: string },
+                    cwd: cwd
+                }
+            );
             const task = new Task(
                 taskDefinition,
                 TaskScope.Workspace,
