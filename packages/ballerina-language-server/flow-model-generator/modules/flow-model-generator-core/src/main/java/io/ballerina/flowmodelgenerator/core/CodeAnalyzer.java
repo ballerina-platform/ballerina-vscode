@@ -485,13 +485,14 @@ public class CodeAnalyzer extends NodeVisitor {
 
     @Override
     public void visit(ExpressionFunctionBodyNode expressionFunctionBodyNode) {
-        // `=> expr;` returns expr, so it is shown as a single return node
+        // `=> expr;` returns expr, so it is shown as a single return node. The node takes the expression's range:
+        // the function's start node already has the body's, and a node's id is derived from its range.
         ExpressionNode expr = expressionFunctionBodyNode.expression();
-        startNode(NodeKind.RETURN, expressionFunctionBodyNode)
+        startNode(NodeKind.RETURN, expr)
                 .metadata().description(String.format(ReturnBuilder.DESCRIPTION, expr)).stepOut()
                 .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true);
         nodeBuilder.returning();
-        endNode(expressionFunctionBodyNode);
+        endNode(expr);
     }
 
     @Override

@@ -44,7 +44,7 @@
         "flags": 0
       },
       {
-        "id": "43523",
+        "id": "43615",
         "metadata": {
           "label": "Return",
           "description": "Value of '{year, modified: \"\", items: []}'"
@@ -55,14 +55,14 @@
             "fileName": "http_api_event_node.bal",
             "startLine": {
               "line": 10,
-              "offset": 57
+              "offset": 60
             },
             "endLine": {
               "line": 10,
-              "offset": 92
+              "offset": 91
             }
           },
-          "sourceCode": "=> {year, modified: \"\", items: []};"
+          "sourceCode": "{year, modified: \"\", items: []}"
         },
         "returning": true,
         "properties": {

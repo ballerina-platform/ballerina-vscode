@@ -18,6 +18,7 @@
 
 package io.ballerina.flowmodelgenerator.extension;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -31,7 +32,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Test cases for the flow model generator service.
@@ -50,6 +53,8 @@ public class ModelGeneratorTest extends AbstractLSTest {
                 getSourcePath(testConfig.source()), testConfig.start(),
                 testConfig.end());
         JsonObject jsonModel = getResponseAndCloseFile(request, testConfig.source()).getAsJsonObject("flowModel");
+        // The diagram keys nodes by id, so a repeated id drops a node from the canvas
+        assertUniqueNodeIds(jsonModel.getAsJsonArray("nodes"), new HashSet<>(), configJsonPath);
 
         // Assert only the file name since the absolute path may vary depending on the machine
         String balFileName = Path.of(jsonModel.getAsJsonPrimitive("fileName").getAsString()).getFileName().toString();
@@ -65,6 +70,24 @@ public class ModelGeneratorTest extends AbstractLSTest {
 //            updateConfig(configJsonPath, updatedConfig);
             compareJsonElements(modifiedDiagram, testConfig.diagram());
             Assert.fail(String.format("Failed test: '%s' (%s)", testConfig.description(), configJsonPath));
+        }
+    }
+
+    private static void assertUniqueNodeIds(JsonArray nodes, Set<String> seenIds, Path configJsonPath) {
+        if (nodes == null) {
+            return;
+        }
+        for (JsonElement node : nodes) {
+            JsonObject nodeObject = node.getAsJsonObject();
+            String id = nodeObject.get("id").getAsString();
+            Assert.assertTrue(seenIds.add(id), String.format("Repeated node id '%s' in %s", id, configJsonPath));
+            JsonArray branches = nodeObject.getAsJsonArray("branches");
+            if (branches == null) {
+                continue;
+            }
+            for (JsonElement branch : branches) {
+                assertUniqueNodeIds(branch.getAsJsonObject().getAsJsonArray("children"), seenIds, configJsonPath);
+            }
         }
     }
 
