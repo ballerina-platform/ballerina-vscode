@@ -311,5 +311,10 @@ export default function createTests() {
             expect(response.status).toBe(200);
             expect(response.body).toContain('"header":"X-Api-Key"');
         });
+
+        test.afterAll(() => {
+            clearInterval(designerWatch);
+            designerWatch = undefined;
+        });
     });
 }
