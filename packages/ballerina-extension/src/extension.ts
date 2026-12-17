@@ -27,6 +27,7 @@ import {
 import { activateDebugConfigProvider } from './features/debugger';
 import { activate as activateProjectFeatures } from './features/project';
 import { activate as activateEditorSupport } from './features/editor-support';
+import { activate as activateTomlRecommendation } from './features/editor-support/toml-recommendation';
 import { activate as activateTesting } from './features/testing/activator';
 import { activate as activateBITesting } from './features/test-explorer/activator';
 import { StaticFeature, DocumentSelector, ServerCapabilities, InitializeParams, FeatureState } from 'vscode-languageclient';
@@ -168,6 +169,10 @@ export async function activate(context: ExtensionContext) {
         vscode.window.registerWebviewPanelSerializer(VisualizerWebview.viewType, disposeOnRestore),
         vscode.window.registerWebviewPanelSerializer(AiPanelWebview.viewType, disposeOnRestore),
     );
+
+    // Needs only the context, so it also runs when the language server never starts
+    // (no Ballerina distribution, or an incompatible JRE).
+    activateTomlRecommendation(context);
 
     // Wait for the ballerina extension to be ready
     await StateMachine.initialize();
