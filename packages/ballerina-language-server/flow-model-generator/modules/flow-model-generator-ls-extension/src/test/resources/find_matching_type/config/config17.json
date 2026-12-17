@@ -1,0 +1,172 @@
+{
+  "filePath": "proj",
+  "description": "A literal picks the singleton holding it, never a member whose type name it spells; a list fitting two array members is kept as written",
+  "typeMembers": [
+    {
+      "type": "Shape",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{kind: \"object\", jsonKind: \"object\", idOrName: \"int\", values: [1, 2]}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "members": [
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"string\"",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "number",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"number\"",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "object",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"object\"",
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "kind",
+          "typeName": "union",
+          "optional": false,
+          "typeInfo": {
+            "name": "SchemaKind",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"object\"",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "name": "STRING_KIND",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"string\"",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "name": "OBJECT_KIND",
+              "typeName": "object",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"object\"",
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "jsonKind",
+          "typeName": "enum",
+          "optional": false,
+          "typeInfo": {
+            "name": "JsonKind",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"object\"",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "idOrName",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"int\"",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "memberType": {
+                "typeName": "string",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              "typeName": "array",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "memberType": {
+                "typeName": "int",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              "typeName": "array",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "name": "values",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "[1, 2]",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Shape",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Shape"
+  }
+}

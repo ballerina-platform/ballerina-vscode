@@ -86,3 +86,22 @@ type Palette record {|
     (Shade|int)[] list;
     Point|Shade one;
 |};
+
+type SchemaKind "string"|"number"|"object";
+
+enum JsonKind {
+    OBJECT_KIND = "object",
+    STRING_KIND = "string"
+}
+
+type Shape record {|
+    SchemaKind kind;
+    JsonKind jsonKind;
+    int|string idOrName;
+    string[]|int[] values;
+|};
+
+type Twin record {|
+    string name;
+    int id;
+|};

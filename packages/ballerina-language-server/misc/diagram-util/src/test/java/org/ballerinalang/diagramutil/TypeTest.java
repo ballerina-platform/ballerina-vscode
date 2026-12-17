@@ -28,6 +28,7 @@ import io.ballerina.projects.PackageCompilation;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.directory.ProjectLoader;
 import org.ballerinalang.diagramutil.connector.models.connector.Type;
+import org.ballerinalang.diagramutil.connector.models.connector.types.RecordType;
 import org.testng.Assert;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -60,27 +61,7 @@ public class TypeTest {
         JsonObject jsonObject = JsonParser.parseString(jsonContent).getAsJsonObject();
         String sourcePath = jsonObject.get("source").getAsString();
         String typeSymbolName = jsonObject.get("typeSymbolName").getAsString();
-        Path balSourcePath = TestUtil.RES_DIR.resolve(sourcePath);
-        Path inputFile = TestUtil.createTempProject(balSourcePath);
-
-
-        // Tests must never pull from Central; resolve only from the build-provisioned Ballerina home.
-        Project project = ProjectLoader.loadProject(inputFile, BuildOptions.builder().setOffline(true).build());
-        Optional<ModuleId> optionalModuleId = project.currentPackage().moduleIds().stream().findFirst();
-        if (optionalModuleId.isEmpty()) {
-            Assert.fail("Failed to retrieve the module ID");
-        }
-        ModuleId moduleId = optionalModuleId.get();
-        PackageCompilation packageCompilation = project.currentPackage().getCompilation();
-        SemanticModel semanticModel = packageCompilation.getSemanticModel(moduleId);
-
-        Symbol typeSymbol = semanticModel.moduleSymbols().stream()
-                .filter(symbol -> symbol.getName().isPresent() &&
-                        symbol.getName().get().equals(typeSymbolName))
-                .findFirst()
-                .orElseThrow(() -> new RuntimeException("Type symbol '" + typeSymbolName + "' not found"));
-
-        Type type = Type.fromSemanticSymbol(typeSymbol);
+        Type type = Type.fromSemanticSymbol(typeSymbol(semanticModel(sourcePath), typeSymbolName));
         String typeJson = gson.toJson(type).concat(System.lineSeparator());
         String expectedTypeJson = gson.toJson(jsonObject.get("Type")).concat(System.lineSeparator());
         if (!typeJson.equals(expectedTypeJson)) {
@@ -89,6 +70,34 @@ public class TypeTest {
                     String.format("Type JSON does not match.\n Expected : %s\n Received %s",
                             expectedTypeJson, typeJson));
         }
+    }
+
+    @Test
+    public void aTypeThatExpandsPastTheCapIsRefused() throws IOException {
+        SemanticModel semanticModel = semanticModel("TypeTest/BalProject3");
+        Assert.assertThrows(Type.TooLargeException.class,
+                () -> Type.fromSemanticSymbol(typeSymbol(semanticModel, "L20")));
+        Assert.assertEquals(((RecordType) Type.fromSemanticSymbol(typeSymbol(semanticModel, "L1"))).fields.size(), 2);
+    }
+
+    private static SemanticModel semanticModel(String sourcePath) throws IOException {
+        Path inputFile = TestUtil.createTempProject(TestUtil.RES_DIR.resolve(sourcePath));
+        // Tests must never pull from Central; resolve only from the build-provisioned Ballerina home.
+        Project project = ProjectLoader.loadProject(inputFile, BuildOptions.builder().setOffline(true).build());
+        Optional<ModuleId> optionalModuleId = project.currentPackage().moduleIds().stream().findFirst();
+        if (optionalModuleId.isEmpty()) {
+            Assert.fail("Failed to retrieve the module ID");
+        }
+        PackageCompilation packageCompilation = project.currentPackage().getCompilation();
+        return packageCompilation.getSemanticModel(optionalModuleId.get());
+    }
+
+    private static Symbol typeSymbol(SemanticModel semanticModel, String typeSymbolName) {
+        return semanticModel.moduleSymbols().stream()
+                .filter(symbol -> symbol.getName().isPresent() &&
+                        symbol.getName().get().equals(typeSymbolName))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("Type symbol '" + typeSymbolName + "' not found"));
     }
 
     protected void updateConfig(Path configJsonPath, String objString) throws IOException {
