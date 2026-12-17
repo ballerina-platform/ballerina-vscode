@@ -40,6 +40,7 @@ import {
     NODE_TEXT_COLOR,
     NODE_WIDTH,
 } from "../../../resources/constants";
+import { EndpointLabel } from "../../EndpointLabel";
 import { Button, Icon, Item, Menu, MenuItem, Tooltip } from "@wso2/ui-toolkit";
 import { MoreVertIcon } from "../../../resources";
 import NodeIcon from "../../NodeIcon";
@@ -619,18 +620,12 @@ export function CallActivityNodeWidget(props: CallActivityNodeWidgetProps) {
                                     transition: "filter 0.1s ease",
                                 }}
                             />
-                            <text
-                                x="80"
-                                y={66 + offsetY}
-                                textAnchor="middle"
-                                fill={NODE_TEXT_COLOR}
-                                fontSize="14px"
-                                fontFamily="GilmerRegular"
-                            >
-                                {connection.name.length > 16
-                                    ? `${connection.name.slice(0, 16)}...`
-                                    : connection.name}
-                            </text>
+                            <EndpointLabel
+                                name={connection.name}
+                                centerX={80}
+                                baselineY={66 + offsetY}
+                                svgWidth={CONNECTION_SVG_WIDTH}
+                            />
                             <foreignObject x="68" y={12 + offsetY} width="24" height="24" fill={NODE_TEXT_COLOR}>
                                 <ConnectorIcon
                                     url={connection.iconUrl}

@@ -56,6 +56,7 @@ import {
     NODE_TEXT_COLOR,
     NODE_WIDTH,
 } from "../../../resources/constants";
+import { EndpointLabel } from "../../EndpointLabel";
 
 const ENDPOINT_BOX_SIZE = 44;
 const ENDPOINT_BOX_RADIUS = 12;
@@ -513,20 +514,16 @@ export function SendDataNodeWidget(props: SendDataNodeWidgetProps) {
                         />
                     </div>
                 </foreignObject>
-                <text
-                    x={boxX + ENDPOINT_BOX_SIZE / 2}
-                    y={svgHeight - 2}
-                    textAnchor="middle"
-                    fill={NODE_TEXT_COLOR}
-                    fontSize="14px"
-                    fontFamily="GilmerRegular"
+                <EndpointLabel
+                    name={workflowName}
+                    centerX={boxX + ENDPOINT_BOX_SIZE / 2}
+                    baselineY={svgHeight - 2}
+                    svgWidth={svgWidth}
                     onClick={onWorkflowClick}
                     onMouseEnter={() => !readOnly && setIsWorkflowHovered(true)}
                     onMouseLeave={() => setIsWorkflowHovered(false)}
                     style={{ cursor: readOnly || !canViewWorkflow ? "default" : "pointer" }}
-                >
-                    {workflowName.length > 16 ? `${workflowName.slice(0, 16)}...` : workflowName}
-                </text>
+                />
             </svg>
         </NodeStyles.Node>
     );

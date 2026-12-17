@@ -42,6 +42,7 @@ import {
     NODE_TEXT_COLOR,
     NODE_WIDTH,
 } from "../../../resources/constants";
+import { EndpointLabel } from "../../EndpointLabel";
 import { Button, Icon, Item, Menu, MenuItem } from "@wso2/ui-toolkit";
 import { MoreVertIcon } from "../../../resources";
 import { FlowNode } from "../../../utils/types";
@@ -554,16 +555,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                     }}
                 />
                 )}
-                <text
-                    x="80"
-                    y="66"
-                    textAnchor="middle"
-                    fill={NODE_TEXT_COLOR}
-                    fontSize="14px"
-                    fontFamily="GilmerRegular"
-                >
-                    {endpointLabel.length > 16 ? `${endpointLabel.slice(0, 16)}...` : endpointLabel}
-                </text>
+                <EndpointLabel name={endpointLabel} centerX={80} baselineY={66} svgWidth={130} />
                 <foreignObject x="68" y="12" width="24" height="24" fill={NODE_TEXT_COLOR}>
                     {isWorkflowTarget ? (
                         <Icon name="bi-flowchart" sx={{ width: 24, height: 24, fontSize: 24 }} />

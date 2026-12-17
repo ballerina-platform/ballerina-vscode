@@ -6387,16 +6387,19 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 stroke-width="1.5"
                 style="filter: none; transition: filter 0.1s ease;"
               />
-              <text
-                fill="var(--vscode-foreground)"
-                font-family="GilmerRegular"
-                font-size="14px"
-                text-anchor="middle"
-                x="80"
-                y="66"
+              <foreignobject
+                height="20"
+                width="100"
+                x="30"
+                y="49"
               >
-                gcalendarClient
-              </text>
+                <div
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                  title="gcalendarClient"
+                >
+                  gcalendarClient
+                </div>
+              </foreignobject>
               <foreignobject
                 fill="var(--vscode-foreground)"
                 height="24"
@@ -10902,16 +10905,19 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 stroke-width="1.5"
                 style="filter: none; transition: filter 0.1s ease;"
               />
-              <text
-                fill="var(--vscode-foreground)"
-                font-family="GilmerRegular"
-                font-size="14px"
-                text-anchor="middle"
-                x="80"
-                y="66"
+              <foreignobject
+                height="20"
+                width="100"
+                x="30"
+                y="49"
               >
-                redisClient
-              </text>
+                <div
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                  title="redisClient"
+                >
+                  redisClient
+                </div>
+              </foreignobject>
               <foreignobject
                 fill="var(--vscode-foreground)"
                 height="24"
@@ -11427,16 +11433,19 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 stroke-width="1.5"
                 style="filter: none; transition: filter 0.1s ease;"
               />
-              <text
-                fill="var(--vscode-foreground)"
-                font-family="GilmerRegular"
-                font-size="14px"
-                text-anchor="middle"
-                x="80"
-                y="66"
+              <foreignobject
+                height="20"
+                width="100"
+                x="30"
+                y="49"
               >
-                redisClient
-              </text>
+                <div
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                  title="redisClient"
+                >
+                  redisClient
+                </div>
+              </foreignobject>
               <foreignobject
                 fill="var(--vscode-foreground)"
                 height="24"
