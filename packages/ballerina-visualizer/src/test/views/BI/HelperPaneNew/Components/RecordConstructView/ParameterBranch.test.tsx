@@ -252,16 +252,18 @@ describe("ParameterBranch row names", () => {
         expect(keepAlive.members!.map((member) => !!member.selected)).toEqual([false, true]);
     });
 
-    it("tick and untick an optional field, as its box does", () => {
-        const host: TypeField = { typeName: "string", name: "host", optional: true, selected: true };
+    it("tick an optional field from its name, and leave unticking, which clears its value, to its box", () => {
+        const host: TypeField = { typeName: "string", name: "host", optional: true, selected: false };
         const name = () => container.querySelector("button[title='host']") as HTMLButtonElement;
         act(() => {
             root.render(<ParameterBranch parameters={[host]} depth={2} onChange={(): void => undefined} />);
         });
         act(() => name().click());
-        expect(host.selected).toBe(false);
+        expect(host.selected).toBe(true);
         act(() => name().click());
         expect(host.selected).toBe(true);
+        act(() => (container.querySelector("[aria-label='Include Host']") as HTMLButtonElement).click());
+        expect(host.selected).toBe(false);
     });
 
     it("keep a required list as [] when its last item is removed, and leave an optional one out", () => {

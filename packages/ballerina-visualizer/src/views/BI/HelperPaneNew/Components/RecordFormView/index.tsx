@@ -51,6 +51,8 @@ import {
     shownFields,
     takesNil,
     toStringLiteral,
+    fieldElements,
+    scrollBehavior,
     typeLabel,
     valueMember,
 } from "./model";
@@ -61,6 +63,7 @@ import {
     EmptyState,
     EnteringField,
     FieldBlock,
+    FieldSlot,
     FieldDescription,
     FieldHeading,
     FieldLabel,
@@ -251,14 +254,24 @@ function useEntering(path: string): boolean {
 
 function FieldView(props: { field: TypeField; path: string; trail?: string[] }) {
     const entering = useEntering(props.path);
+    const nested = useContext(EnclosingField) !== "";
     const ref = useRef<HTMLDivElement>(null);
     // A field ticked in the tree comes into view where it lands in the form, if it lands out of sight.
     useEffect(() => {
-        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-        ref.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+        if (entering) {
+            ref.current?.scrollIntoView?.({ block: "nearest", behavior: scrollBehavior() });
+        }
     }, []);
+    useEffect(() => {
+        fieldElements.set(props.field, ref.current);
+        return () => {
+            fieldElements.delete(props.field);
+        };
+    }, [props.field]);
     const view = <EnclosingField.Provider value={props.path}><FieldOfKind {...props} /></EnclosingField.Provider>;
-    return entering ? <EnteringField ref={ref} data-testid="record-form-entering">{view}</EnteringField> : view;
+    return entering
+        ? <EnteringField ref={ref} nested={nested} data-testid="record-form-entering">{view}</EnteringField>
+        : <FieldSlot ref={ref} nested={nested}>{view}</FieldSlot>;
 }
 
 function FieldOfKind({ field, path, trail }: { field: TypeField; path: string; trail?: string[] }) {
