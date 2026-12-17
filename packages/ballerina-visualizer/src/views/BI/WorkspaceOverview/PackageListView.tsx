@@ -143,7 +143,10 @@ const MetaRow = styled.div`
     gap: 10px;
 `;
 
+// Themes may define chart colors with alpha (e.g. charts.orange), which washes out
+// one chip against the others; drop the alpha so every chip has the same strength.
 const Chip = styled.div<{ color: string }>`
+    --chip-color: rgb(from ${(props: { color: string }) => props.color} r g b / 1);
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -151,9 +154,9 @@ const Chip = styled.div<{ color: string }>`
     border-radius: 12px;
     font-size: 11px;
     font-weight: 500;
-    background: color-mix(in srgb, ${(props: { color: string }) => props.color} 12%, transparent);
-    color: ${(props: { color: string }) => props.color};
-    border: 1px solid color-mix(in srgb, ${(props: { color: string }) => props.color} 25%, transparent);
+    background: color-mix(in srgb, var(--chip-color) 12%, transparent);
+    color: var(--chip-color);
+    border: 1px solid color-mix(in srgb, var(--chip-color) 25%, transparent);
     text-transform: capitalize;
     white-space: nowrap;
 `;
