@@ -1,0 +1,52 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+/**
+ * @jest-environment node
+ *
+ * The saved Ballerina command must be the one the version check ran: in WSL, saving a
+ * distribution's bin/bal after checking the `bal` launcher fails with a JAVA_HOME error.
+ */
+
+import { ballerinaCommandAfterVersionCheck } from "../utils/ballerina-command";
+
+const DIST = "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/";
+
+describe("ballerinaCommandAfterVersionCheck", () => {
+    it("keeps the bal launcher in WSL when the version check ran it", () => {
+        for (const distPath of [DIST, "/usr/lib/ballerina/distributions/ballerina-2201.12.9/bin/", ""]) {
+            expect(ballerinaCommandAfterVersionCheck("bal", distPath, "bal", "", true, false)).toBe("bal");
+        }
+    });
+
+    it("uses the distribution's executable in WSL when the check ran a converted Windows path", () => {
+        const checked = "/mnt/c/program files/ballerina/bin/bal.bat";
+        expect(ballerinaCommandAfterVersionCheck(checked, "C:\\Program Files\\Ballerina\\bin\\", "bal", ".bat", true, false))
+            .toBe("C:\\Program Files\\Ballerina\\bin\\bal.bat");
+    });
+
+    it("uses the configured distribution in WSL, even when the check ran bal", () => {
+        const configured = "/home/user/ballerina-lang/distribution/zip/jballerina-tools/build/extracted-distributions/ballerina-2201.13.0/bin/";
+        expect(ballerinaCommandAfterVersionCheck("bal", configured, "bal", "", true, true)).toBe(`${configured}bal`);
+    });
+
+    it("uses the distribution's executable outside WSL, even when the check ran bal", () => {
+        expect(ballerinaCommandAfterVersionCheck("bal", DIST, "bal", "", false, false)).toBe(`${DIST}bal`);
+        expect(ballerinaCommandAfterVersionCheck("bal", "", "bal", ".bat", false, false)).toBe("bal.bat");
+    });
+});

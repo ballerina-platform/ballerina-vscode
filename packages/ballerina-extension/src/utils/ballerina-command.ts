@@ -1,0 +1,35 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+/**
+ * The Ballerina command saved once the version check has run `checkedCommand`. In WSL, when the
+ * check ran the `bal` launcher, that launcher is kept: a distribution's bin/bal finds its bundled
+ * JDK only through the BALLERINA_HOME the launcher sets. Otherwise, and whenever a Ballerina home
+ * is configured (so the configured distribution, such as a locally built pack, is the one used),
+ * it is the distribution's own executable.
+ */
+export function ballerinaCommandAfterVersionCheck(
+    checkedCommand: string,
+    distPath: string,
+    executor: string,
+    exeExtension: string,
+    inWsl: boolean,
+    homeConfigured: boolean
+): string {
+    return (inWsl && !homeConfigured && checkedCommand === 'bal' ? checkedCommand : distPath + executor + exeExtension).trim();
+}

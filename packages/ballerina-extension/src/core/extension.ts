@@ -32,6 +32,7 @@ import { join, sep } from 'path';
 import { exec, spawnSync, execSync } from 'child_process';
 import { LanguageClientOptions, State as LS_STATE, RevealOutputChannelOn, ServerOptions } from "vscode-languageclient/node";
 import { forwardWorkDoneProgress } from "../utils/module-pull-state";
+import { ballerinaCommandAfterVersionCheck } from "../utils/ballerina-command";
 import { getServerOptions, getJdkMajorVersion, resolveLanguageServerJdkDir, usesBundledLanguageServer, REQUIRED_JDK_MAJOR_VERSION } from '../utils/server/server';
 import { ExtendedLangClient } from './extended-language-client';
 import {
@@ -2085,7 +2086,8 @@ export class BallerinaExtension {
                 debug(`[VERSION] 'bal' executor is picked up by the plugin.`);
 
                 try {
-                    this.ballerinaCmd = (distPath + ballerinaExecutor + exeExtension).trim();
+                    this.ballerinaCmd = ballerinaCommandAfterVersionCheck(
+                        balExecutablePath, distPath, ballerinaExecutor, exeExtension, isWSL(), overrideBallerinaHome);
                     debug(`[VERSION] Ballerina command set to: '${this.ballerinaCmd}'`);
 
                     debug(`[VERSION] Parsing version from output: ${stdout}`);
