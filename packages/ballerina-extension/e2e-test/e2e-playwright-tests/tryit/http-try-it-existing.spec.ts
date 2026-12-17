@@ -202,12 +202,22 @@ export default function createTests() {
         // isn't, the click races against the debug-session's own auto-start
         // hook, which calls Try It generically and produces the full
         // multi-resource notebook instead of a scoped one.
-        test('Try It from a resource\'s own menu is scoped to just that resource', async () => {
+        test('Try It from a resource\'s own menu is scoped to just that resource', async ({ }, testInfo) => {
             const webview = await getWebView();
 
             logStep('Navigate to the secure resource\'s flow diagram');
             const serviceNodeLink = webview.getByText('HTTP Service - /', { exact: false }).first();
-            await serviceNodeLink.waitFor({ state: 'visible', timeout: 30000 });
+            await serviceNodeLink.waitFor({ state: 'visible', timeout: 30000 }).catch(async (error) => {
+                // Diagnostic: what the webview shows instead of the project overview. Remove with the fix.
+                const text = await webview.locator('body').innerText({ timeout: 5000 }).catch(() => '<unreadable>');
+                const tabs = await page.page.locator('.tabs-container .tab').evaluateAll((els) =>
+                    els.map((el) => el.getAttribute('aria-label')?.split(',')[0])).catch(() => []);
+                console.log(`[try-resource-view] tabs=${JSON.stringify(tabs)} webview text:\n`
+                    + text.replace(/\n{2,}/g, '\n').slice(0, 1500));
+                await testInfo.attach('webview-instead-of-overview', { body: await page.page.screenshot(), contentType: 'image/png' })
+                    .catch(() => undefined);
+                throw error;
+            });
             await domClick(serviceNodeLink);
             await page.page.waitForTimeout(2000);
             const secureRow = webview.getByText('secure', { exact: false }).first();
