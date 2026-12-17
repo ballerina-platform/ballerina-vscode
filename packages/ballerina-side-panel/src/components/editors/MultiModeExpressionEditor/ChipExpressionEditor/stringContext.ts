@@ -24,22 +24,47 @@
  */
 export type StringContext = "code" | "string" | "template";
 
-type Frame = { kind: StringContext; braceDepth: number };
+// `brackets` holds the code frame's open `(`, `[` and `{`, innermost last.
+type Frame = { kind: StringContext; brackets: string[] };
 
 type ScanResult = {
     context: StringContext;
     // Start of the escape sequence (`\n`, `\u{1F600}`) that `pos` falls inside, if any.
     escapeStart?: number;
+    // In code: whether `pos` is inside a `//` comment.
+    inComment?: boolean;
+    // In code: the bracket that encloses `pos`, or `${` for a template interpolation's own level.
+    enclosingBracket?: string;
 };
+
+const CLOSING_TO_OPENING: Record<string, string> = { ")": "(", "]": "[" };
 
 /** Scans `text` up to `pos` and returns the lexical context at `pos`. */
 export function getStringContextAt(text: string, pos: number): StringContext {
     return scan(text, pos).context;
 }
 
+export type CodeContext = { context: StringContext; inComment: boolean; enclosingBracket?: string };
+
+/**
+ * Scans `text` up to `pos` and returns the lexical context at `pos`, and, in code, whether it is
+ * inside a `//` comment and which bracket encloses it.
+ */
+export function getCodeContextAt(text: string, pos: number): CodeContext {
+    const { context, inComment = false, enclosingBracket } = scan(text, pos);
+    return { context, inComment, enclosingBracket };
+}
+
 function scan(text: string, pos: number): ScanResult {
-    const stack: Frame[] = [{ kind: "code", braceDepth: 0 }];
+    const stack: Frame[] = [{ kind: "code", brackets: [] }];
     const end = Math.min(pos, text.length);
+    const codeResult = (inComment: boolean): ScanResult => {
+        const { brackets } = stack[stack.length - 1];
+        const enclosingBracket = brackets.length > 0
+            ? brackets[brackets.length - 1]
+            : stack.length > 1 ? "${" : undefined;
+        return { context: "code", inComment, enclosingBracket };
+    };
 
     for (let i = 0; i < end; i++) {
         const top = stack[stack.length - 1];
@@ -62,27 +87,32 @@ function scan(text: string, pos: number): ScanResult {
             if (c === "`") {
                 stack.pop();
             } else if (c === "$" && text[i + 1] === "{") {
-                stack.push({ kind: "code", braceDepth: 0 });
+                stack.push({ kind: "code", brackets: [] });
                 i++;
             }
             continue;
         }
 
         if (c === '"') {
-            stack.push({ kind: "string", braceDepth: 0 });
+            stack.push({ kind: "string", brackets: [] });
         } else if (c === "`") {
-            stack.push({ kind: "template", braceDepth: 0 });
+            stack.push({ kind: "template", brackets: [] });
         } else if (c === "/" && text[i + 1] === "/") {
             const newline = text.indexOf("\n", i);
             if (newline === -1 || newline >= end) {
-                return { context: "code" };
+                return codeResult(true);
             }
             i = newline;
-        } else if (c === "{") {
-            top.braceDepth++;
+        } else if (c === "(" || c === "[" || c === "{") {
+            top.brackets.push(c);
+        } else if (c in CLOSING_TO_OPENING) {
+            if (top.brackets[top.brackets.length - 1] === CLOSING_TO_OPENING[c]) {
+                top.brackets.pop();
+            }
         } else if (c === "}") {
-            if (top.braceDepth > 0) {
-                top.braceDepth--;
+            const open = top.brackets.lastIndexOf("{");
+            if (open !== -1) {
+                top.brackets.length = open;
             } else if (stack.length > 1) {
                 // Closes the `${` that opened this code frame.
                 stack.pop();
@@ -90,7 +120,8 @@ function scan(text: string, pos: number): ScanResult {
         }
     }
 
-    return { context: stack[stack.length - 1].kind };
+    const top = stack[stack.length - 1];
+    return top.kind === "code" ? codeResult(false) : { context: top.kind };
 }
 
 // End (exclusive) of the escape sequence starting at the backslash at `start`.

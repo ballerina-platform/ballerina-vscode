@@ -260,9 +260,17 @@ export class ExpressionModeEditorConfig extends ChipExpressionEditorDefaultConfi
     }
 }
 
+// An expression array item. Its `onChange` fetches no completions, so `kafka:` would wait for a
+// member list that never comes; `:` opens the helper pane instead, as before.
+export class ArrayItemExpressionEditorConfig extends ExpressionModeEditorConfig {
+    supportsModulePrefix(): boolean {
+        return false;
+    }
+}
+
 // Text items keep chips; expression items show plain source, like Expression mode.
 export const getArrayItemEditorConfiguration = (isTextSet: boolean) =>
-    isTextSet ? new StringTemplateEditorConfig() : new ExpressionModeEditorConfig();
+    isTextSet ? new StringTemplateEditorConfig() : new ArrayItemExpressionEditorConfig();
 
 export class NumberExpressionEditorConfig extends ChipExpressionEditorDefaultConfiguration {
     DECIMAL_INPUT_REGEX = /^\d*\.?\d*$/;

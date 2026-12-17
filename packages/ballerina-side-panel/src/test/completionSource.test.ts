@@ -26,6 +26,7 @@ import {
     CompletionSourceOptions,
     createCompletionsGate,
 } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/CodeUtils";
+import { endsWithModulePrefix } from "../components/editors/MultiModeExpressionEditor/ChipExpressionEditor/utils";
 
 const crossModuleItem = {
     label: "utcFromString",
@@ -51,7 +52,7 @@ const optionsFor = async (
     items: CompletionItem[],
     onAccept?: (docValue: string, item: CompletionItem) => void
 ) => {
-    const source = buildCompletionSource(async () => items, onAccept);
+    const source = buildCompletionSource(async () => items, onAccept, { isModulePrefix: endsWithModulePrefix });
     const result = await source(contextFor("utc"));
     return result?.options ?? [];
 };
@@ -109,7 +110,8 @@ const item = (label: string, kind: string): CompletionItem =>
 
 type ModuleMembersFixture = { issue: string; text: string; items: CompletionItem[] };
 
-// Captured LS responses right after a module prefix; each must reach the popup unfiltered.
+// Hand-curated samples of what the LS returns right after a module prefix, in the shape the hosts
+// pass to the editor; each must reach the popup unfiltered.
 const moduleMemberFixtures = loadFixtures<ModuleMembersFixture>(__dirname, "fixtures", "completions");
 const KAFKA_MODULE_MEMBERS = moduleMemberFixtures.find((f) => f.name === "issue-357")!.data.items;
 
@@ -127,8 +129,14 @@ const ACCESS_MEMBERS: CompletionItem[] = [
     item("MAX", "variable"),
 ];
 
-const labelsShownWhileTyping = async (doc: string, items: CompletionItem[], options?: CompletionSourceOptions) => {
-    const result = await buildCompletionSource(async () => items, undefined, options)(contextFor(doc, false));
+const labelsShownWhileTyping = async (
+    doc: string,
+    items: CompletionItem[],
+    options: Partial<CompletionSourceOptions> = {}
+) => {
+    const result = await buildCompletionSource(
+        async () => items, undefined, { isModulePrefix: endsWithModulePrefix, ...options }
+    )(contextFor(doc, false));
     return result?.options.map((option) => option.label) ?? null;
 };
 
@@ -243,7 +251,10 @@ describe("createCompletionsGate", () => {
         const tracked = gate.track(rejected());
         tracked.catch(() => undefined);
 
-        const source = buildCompletionSource(gate.wait, undefined, { onNoModuleMembers });
+        const source = buildCompletionSource(gate.wait, undefined, {
+            isModulePrefix: endsWithModulePrefix,
+            onNoModuleMembers,
+        });
         expect(await source(contextFor("crypto:", false))).toBeNull();
         expect(onNoModuleMembers).toHaveBeenCalledTimes(1);
     });

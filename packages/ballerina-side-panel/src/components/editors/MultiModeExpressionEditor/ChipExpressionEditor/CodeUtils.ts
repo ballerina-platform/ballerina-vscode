@@ -20,7 +20,6 @@ import { StateEffect, StateField, RangeSet, Transaction, SelectionRange, Annotat
 import { WidgetType, Decoration, ViewPlugin, EditorView, ViewUpdate } from "@codemirror/view";
 import {
     filterCompletions,
-    endsWithModulePrefix,
     getParsedExpressionTokens,
     detectTokenPatterns,
     getTokenIndicesInClosedExpressionRanges,
@@ -944,16 +943,17 @@ export const createCompletionsGate = (initial: CompletionItem[]) => {
 };
 
 export type CompletionSourceOptions = {
-    // Whether the text before the cursor ends in a module prefix such as `kafka:`.
-    isModulePrefix?: (textBeforeCursor: string) => boolean;
+    // Whether the text before the cursor ends in a module prefix such as `kafka:`; the caller
+    // decides, since only code input modes have one.
+    isModulePrefix: (textBeforeCursor: string) => boolean;
     // Called when `module:` was typed but there is no member to offer, e.g. an unimported module.
     onNoModuleMembers?: () => void;
 };
 
 export const buildCompletionSource = (
     getCompletions: () => Promise<CompletionItem[]>,
-    onAccept?: (docValue: string, item: CompletionItem) => void,
-    { isModulePrefix = endsWithModulePrefix, onNoModuleMembers }: CompletionSourceOptions = {}
+    onAccept: ((docValue: string, item: CompletionItem) => void) | undefined,
+    { isModulePrefix, onNoModuleMembers }: CompletionSourceOptions
 ) => {
     return async (context: CompletionContext): Promise<CompletionResult | null> => {
         const textBeforeCursor = context.state.doc.toString().slice(0, context.pos);

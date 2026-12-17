@@ -21,6 +21,7 @@ import { INPUT_MODE_MAP, InputMode, TokenType, CompoundTokenSequence, TokenMetad
 import { getPrimaryInputType, getSecondaryInputType, InputType } from "@wso2/ballerina-core";
 import { FnSignatureDocumentation } from "@wso2/ui-toolkit";
 import { AVERAGE_HELPER_PANE_HEIGHT } from "./CodeUtils";
+import { getCodeContextAt } from "./stringContext";
 
 export const TOKEN_LINE_OFFSET_INDEX = 0;
 export const TOKEN_START_CHAR_OFFSET_INDEX = 1;
@@ -238,68 +239,47 @@ export const filterCompletions = (
     );
 };
 
-const CLOSING_TO_OPENING: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+// The text before a trailing `identifier:`, or undefined when `text` does not end in one.
+const textBeforeIdentifierColon = (text: string): string | undefined => {
+    const match = text.match(/([A-Za-z_]\w*):$/);
+    return match ? text.slice(0, text.length - match[1].length - 1) : undefined;
+};
 
 /**
- * Scans Ballerina source from the start, skipping string literals and string templates, and
- * reports whether the end of `text` sits inside a string and which bracket encloses it
- * (`${` for a template interpolation).
+ * Where an identifier that follows `beforeIdentifier` sits: not in code (a string, template text
+ * or comment), as a mapping-constructor key (`{name` or `{a: 1, name`), or as a value.
  */
-const scanCodeContext = (text: string): { inString: boolean; enclosingBracket?: string } => {
-    const stack: string[] = [];
-    let inDoubleQuote = false;
-    for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        const top = stack[stack.length - 1];
-        if (inDoubleQuote) {
-            if (char === '\\') i++;
-            else if (char === '"') inDoubleQuote = false;
-            continue;
-        }
-        if (top === '`') {
-            if (char === '\\') i++;
-            else if (char === '`') stack.pop();
-            else if (char === '$' && text[i + 1] === '{') {
-                stack.push('${');
-                i++;
-            }
-            continue;
-        }
-        if (char === '"') {
-            inDoubleQuote = true;
-        } else if (char === '`' || char === '(' || char === '[' || char === '{') {
-            stack.push(char);
-        } else if (char in CLOSING_TO_OPENING) {
-            const opening = CLOSING_TO_OPENING[char];
-            if (top === opening || (char === '}' && top === '${')) {
-                stack.pop();
-            }
-        }
+const identifierPosition = (beforeIdentifier: string): "none" | "key" | "value" => {
+    if (/[\w'.]$/.test(beforeIdentifier)) {
+        return "none";
     }
-    const top = stack[stack.length - 1];
-    return { inString: inDoubleQuote || top === '`', enclosingBracket: top };
+    const { context, inComment, enclosingBracket } = getCodeContextAt(beforeIdentifier, beforeIdentifier.length);
+    if (context !== "code" || inComment) {
+        return "none";
+    }
+    const precedingChar = beforeIdentifier.trimEnd().slice(-1);
+    const opensMappingField = precedingChar === "{" || precedingChar === ",";
+    return opensMappingField && enclosingBracket === "{" ? "key" : "value";
 };
 
 /**
  * True when the text before the cursor ends in a module prefix such as `kafka:`, i.e. an
  * identifier directly followed by `:` in code. A mapping-constructor key (`{name:` or
  * `{a: 1, name:`) has the same shape, so an identifier that opens a mapping field is not a
- * prefix, and neither is `word:` inside a string literal.
+ * prefix, and neither is `word:` inside a string literal, template text or comment.
  */
 export const endsWithModulePrefix = (textBeforeCursor: string): boolean => {
-    const match = textBeforeCursor.match(/(?:^|[^\w'.:])([A-Za-z_]\w*):$/);
-    if (!match) {
+    const beforeIdentifier = textBeforeIdentifierColon(textBeforeCursor);
+    if (beforeIdentifier === undefined) {
         return false;
     }
-
-    const beforeIdentifier = textBeforeCursor.slice(0, textBeforeCursor.length - match[1].length - 1);
-    const { inString, enclosingBracket } = scanCodeContext(beforeIdentifier);
-    if (inString) {
-        return false;
+    if (beforeIdentifier.endsWith(":")) {
+        // `{k:kafka:` is a key's value written without a space. Elsewhere `a:b:` is left out: in
+        // `c ? mod:name:` the last `:` belongs to the conditional, not to a module prefix.
+        const beforeKey = textBeforeIdentifierColon(beforeIdentifier);
+        return beforeKey !== undefined && identifierPosition(beforeKey) === "key";
     }
-    const precedingChar = beforeIdentifier.trimEnd().slice(-1);
-    const opensMappingField = precedingChar === '{' || precedingChar === ',';
-    return !(opensMappingField && enclosingBracket === '{');
+    return identifierPosition(beforeIdentifier) === "value";
 };
 
 const splitTopLevelFields = (body: string): Record<string, string> => {

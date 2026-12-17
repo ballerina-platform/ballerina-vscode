@@ -109,6 +109,12 @@ describe("endsWithModulePrefix", () => {
         "\"a:b\" + kafka:",
         "string `x ${kafka:",
         "`a, ${b}, ` + kafka:",
+        // Template text has no escapes: the `\` is a character and the backtick closes it.
+        "`a\\` + kafka:",
+        // A comment's brackets are not code.
+        "// a {\nkafka:",
+        "{k:kafka:",
+        "{a: 1, k:kafka:",
     ])("treats %p as a module prefix", (text) => {
         expect(endsWithModulePrefix(text)).toBe(true);
     });
@@ -135,6 +141,12 @@ describe("endsWithModulePrefix", () => {
         "\"a\" + \"Note:",
         "string `Note:",
         "`${a} Note:",
+        "x // Note:",
+        "x::kafka:",
+        "kafka:Foo:",
+        // Unspaced, this reads as `c ? mod:name :` as well as `c ? a : kafka:`.
+        "c ? a:kafka:",
+        "\"{k:kafka:",
     ])("does not treat %p as a module prefix", (text) => {
         expect(endsWithModulePrefix(text)).toBe(false);
     });
@@ -142,7 +154,8 @@ describe("endsWithModulePrefix", () => {
 
 // The chip editor asks its configuration whether `word:` can be a module prefix, since not every
 // call site passes an input mode. Configurations whose text is a template (Text, Template, Prompt,
-// SQL), where `Note:` is just text, must say no.
+// SQL), where `Note:` is just text, must say no. So must an expression array item, whose host
+// fetches no completions to list.
 const configurationClasses = [
     ChipExpressionEditorDefaultConfiguration,
     ...Object.values(Configurations).filter(
@@ -162,10 +175,11 @@ describe("supportsModulePrefix", () => {
     });
 
     it.each(configurationClasses.map((Config) => [Config.name, Config] as const))(
-        "INVARIANT: %s supports a module prefix exactly when its text is not a template",
+        "INVARIANT: %s supports a module prefix exactly when its text is code with completions to list",
         (_name, Config) => {
             const configuration = new Config();
-            expect(configuration.supportsModulePrefix()).toBe(!isTemplateText(configuration));
+            const listsCompletions = !(configuration instanceof Configurations.ArrayItemExpressionEditorConfig);
+            expect(configuration.supportsModulePrefix()).toBe(!isTemplateText(configuration) && listsCompletions);
         }
     );
 
@@ -178,10 +192,15 @@ describe("supportsModulePrefix", () => {
         expect(configuration.supportsModulePrefix()).toBe(false);
     });
 
-    it.each([
-        ["Expression", getEditorConfiguration(InputMode.EXP)],
-        ["expression array item", Configurations.getArrayItemEditorConfiguration(false)],
-    ])("the %s editor detects `kafka:`", (_name, configuration) => {
-        expect(configuration.supportsModulePrefix()).toBe(true);
+    it("the Expression editor detects `kafka:`", () => {
+        expect(getEditorConfiguration(InputMode.EXP).supportsModulePrefix()).toBe(true);
+    });
+
+    // Array items fetch no completions (DynamicArrayBuilder's onChange only stores the value), so
+    // `kafka:` in an item must keep opening the helper pane rather than wait for a member list.
+    it("the expression array item leaves `kafka:` to the helper pane", () => {
+        const configuration = Configurations.getArrayItemEditorConfiguration(false);
+        expect(isTemplateText(configuration)).toBe(false);
+        expect(configuration.supportsModulePrefix()).toBe(false);
     });
 });
