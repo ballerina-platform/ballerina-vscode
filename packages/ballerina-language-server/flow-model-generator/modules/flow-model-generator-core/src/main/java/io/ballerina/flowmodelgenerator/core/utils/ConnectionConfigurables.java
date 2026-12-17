@@ -495,10 +495,11 @@ public class ConnectionConfigurables {
         }
         String typeName = cast.typeCastParam().type().get().toSourceCode().strip();
         String name = typeName.substring(typeName.lastIndexOf(':') + 1);
-        return union.memberTypeDescriptors().stream()
+        List<TypeSymbol> named = union.memberTypeDescriptors().stream()
                 .filter(member -> member.getName().filter(name::equals).isPresent())
-                .findFirst()
-                .orElse(type);
+                .toList();
+        // `a:Config|b:Config` share a name: the union stays, and recordOf picks neither member when both fit.
+        return named.size() == 1 ? named.getFirst() : type;
     }
 
     /**
