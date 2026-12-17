@@ -69,6 +69,40 @@ async function runAllNotebookCells(): Promise<void> {
     await runPaletteCommand(page.page, 'Notebook: Run All');
 }
 
+/**
+ * Diagnostic: logs, every 500 ms, whether the webview shows the Service Designer with its resources, the designer's
+ * "No resources found" state or another view, each time that changes. Remove with the fix.
+ */
+let designerWatch: ReturnType<typeof setInterval> | undefined;
+function watchDesigner(): void {
+    if (designerWatch) {
+        return;
+    }
+    const started = Date.now();
+    let last = '';
+    let busy = false;
+    designerWatch = setInterval(async () => {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        try {
+            const webview = await getWebView().catch(() => undefined);
+            const text = webview ? await webview.locator('body').innerText({ timeout: 2000 }).catch(() => '<unreadable>') : '<no webview>';
+            const view = text.includes('No resources found') ? 'designer with no resources'
+                : text.includes('Resources') && text.includes('secure') ? 'designer with resources'
+                    : `other view: ${text.replace(/\s+/g, ' ').slice(0, 80)}`;
+            if (view !== last) {
+                console.log(`  [designer-watch +${((Date.now() - started) / 1000).toFixed(1)}s] ${view}`);
+                last = view;
+            }
+        } finally {
+            busy = false;
+        }
+    }, 500);
+    designerWatch.unref();
+}
+
 export default function createTests() {
     test.describe.serial('HTTP Try It Existing Service Tests', {}, async () => {
         initTest(true, true, undefined, undefined, PROJECT_TEMPLATE);
@@ -83,6 +117,7 @@ export default function createTests() {
             // The Overview's architecture diagram shows the pre-existing service; its Service Designer
             // already has the Try It button, so nothing is authored first.
             await openServiceDesigner(webview);
+            watchDesigner();
 
             const { hurl } = await tryItAutoRun(webview, path.join(newProjectPath, 'target', 'TryIt.hurl'), `${BASE_URL}/greeting`);
             logStep('Verify the generated TryIt.hurl request cell');
