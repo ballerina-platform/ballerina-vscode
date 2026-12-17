@@ -402,3 +402,14 @@ export function literalSource(text: string, typeName: PrimitiveTypeName): string
     }
     return literalModeOf(typeName) === "Text" ? toStringLiteral(text) : text.trim();
 }
+
+export const scrollBehavior = (): ScrollBehavior =>
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
+
+// Where the form draws each shown field, so a click on its name in the tree can scroll to it.
+export const fieldElements = new WeakMap<TypeField, HTMLElement>();
+
+/** Scrolls the form to a field; one the form does not show, as under a collapsed section, stays out of view. */
+export function revealField(field: TypeField) {
+    fieldElements.get(field)?.scrollIntoView?.({ block: "start", behavior: scrollBehavior() });
+}

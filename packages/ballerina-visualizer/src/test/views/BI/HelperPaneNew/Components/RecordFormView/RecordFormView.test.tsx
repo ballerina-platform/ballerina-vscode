@@ -78,6 +78,7 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
 }));
 
 import { RecordFormView, ExpressionEditorArgs, ShownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
+import { revealField } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 import { PromptFieldEditorContext } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/PromptFieldEditorContext";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
 
@@ -318,6 +319,28 @@ describe("RecordFormView", () => {
         record.fields![0].fields!.push({ typeName: "string", name: "scope", selected: true });
         render(record);
         expect(byTestId("record-form-field-auth.scope")).not.toBeNull();
+    });
+
+    it("scrolls to a field named in the tree, and leaves the form where it is for one under a collapsed section", () => {
+        const scrolled: Element[] = [];
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
+            expect(options).toMatchObject({ block: "start" });
+            scrolled.push(this);
+        };
+        try {
+            const record = connectionConfig();
+            const token = record.fields![0].fields![0];
+            render(record);
+            act(() => revealField(token));
+            expect(scrolled.map((element) => element.firstElementChild?.getAttribute("data-testid"))).toEqual(["record-form-field-auth.token"]);
+
+            click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+            act(() => revealField(token));
+            expect(scrolled).toHaveLength(1);
+        } finally {
+            HTMLElement.prototype.scrollIntoView = original;
+        }
     });
 
     it("names a section by its field, not its record type, while its fields keep their types", () => {

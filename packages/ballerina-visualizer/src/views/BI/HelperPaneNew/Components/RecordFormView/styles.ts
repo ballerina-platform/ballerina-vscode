@@ -21,6 +21,8 @@ import { keyframes } from "@emotion/react";
 import { ThemeColors } from "@wso2/ui-toolkit";
 import { FIELD_BORDER, FIELD_INPUT_GAP, FORM_FIELD_GAP, FORM_INPUT_STYLES } from "@wso2/ballerina-side-panel";
 
+const SECTION_HEADER_HEIGHT = "32px";
+
 // Sized and spaced as the side panel's form fields.
 export const FieldList = styled.div`
     ${FORM_INPUT_STYLES}
@@ -38,9 +40,15 @@ const fadeIn = keyframes`
     from { opacity: 0; }
 `;
 
+// A field scrolled to under a section stops below that section's heading, which stays over the fields under it.
+const slotStyle = ({ nested }: { nested?: boolean }) => ({ minWidth: 0, scrollMarginTop: nested ? SECTION_HEADER_HEIGHT : 0 });
+
+/** One shown field, which the tree can scroll the form to. */
+export const FieldSlot = styled.div<{ nested?: boolean }>(slotStyle);
+
 /** A field shown for the first time eases into its row, with the Copilot card's curve; under reduced motion it only fades. */
-export const EnteringField = styled.div`
-    min-width: 0;
+export const EnteringField = styled.div<{ nested?: boolean }>`
+    ${slotStyle}
     animation: ${fieldIn} 160ms cubic-bezier(0.23, 1, 0.32, 1);
     @media (prefers-reduced-motion: reduce) {
         animation-name: ${fadeIn};
@@ -96,11 +104,18 @@ export const FieldDescription = styled.span({
     overflowWrap: "anywhere",
 });
 
+/** Stays at the top of the form while its section's fields scroll under it, on the modal's own surface. */
 export const SectionHeader = styled.div({
+    position: "sticky",
+    // Up to the scroll edge, over the form pane's top padding (FormContainer), so no field shows above it.
+    top: "-4px",
+    zIndex: 1,
     display: "flex",
     alignItems: "center",
     gap: "6px",
     minWidth: 0,
+    minHeight: SECTION_HEADER_HEIGHT,
+    background: ThemeColors.SURFACE_DIM,
 });
 
 export const SectionTitle = styled.span({

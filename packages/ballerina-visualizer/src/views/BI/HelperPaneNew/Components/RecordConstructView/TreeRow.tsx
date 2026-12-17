@@ -21,6 +21,7 @@ import styled from "@emotion/styled";
 import { TypeField } from "@wso2/ballerina-core";
 import { Icon, Tooltip } from "@wso2/ui-toolkit";
 import { fieldLabel } from "../RecordFormView/changes";
+import { revealField } from "../RecordFormView/model";
 
 /** The tree's filter text, lower-cased; empty shows every field. */
 export const TreeQuery = createContext("");
@@ -249,8 +250,8 @@ interface TreeRowProps {
 export function TreeRow({ param, checked, required, onToggle, type, open, onOpen, checkTestId }: TreeRowProps) {
     const label = fieldLabel(param);
     const expandable = open !== undefined;
-    // The name does what the box does; a required field's box can't change, so its name folds the field instead.
-    const onLabel = !required ? onToggle : expandable ? () => onOpen?.(!open) : undefined;
+    // The name ticks a field, or takes the form to one already ticked; only the box unticks, which clears its value.
+    const onLabel = checked ? () => revealField(param) : onToggle;
     return (
         <Node>
             <Box
@@ -265,7 +266,7 @@ export function TreeRow({ param, checked, required, onToggle, type, open, onOpen
             >
                 {checked && <Glyph name="bi-check" size={10} />}
             </Box>
-            <NodeText type="button" title={param.name} aria-expanded={expandable ? open : undefined} onClick={onLabel}>
+            <NodeText type="button" title={param.name} onClick={onLabel}>
                 <NodeLabel>{label}{required ? "*" : ""}</NodeLabel>
                 {param.documentation && (
                     // Only pointing at the icon opens the description; hovering a row to click it shows nothing.
