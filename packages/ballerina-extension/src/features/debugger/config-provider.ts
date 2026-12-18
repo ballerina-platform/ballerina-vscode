@@ -62,7 +62,7 @@ import { Disposable } from 'monaco-languageclient';
 import { getCurrentProjectRoot, selectBallerinaProjectForDebugging } from '../../utils/project-utils';
 import { BallerinaProjectComponents, BIGetEnclosedFunctionRequest, EVENT_TYPE, MainFunctionParamsResponse, isPathInside } from '@wso2/ballerina-core';
 import { openView, StateMachine } from '../../stateMachine';
-import { DEBUG_HIT_UNSAVED_EDITS_MESSAGE, holdViewForUnsavedEdits } from './debug-hit-unsaved-edits';
+import { claimDebugWithoutSaving, DEBUG_HIT_UNSAVED_EDITS_MESSAGE, forgetDebugSession, holdViewForUnsavedEdits } from './debug-hit-unsaved-edits';
 import { waitForBallerinaService } from '../tryit/utils';
 import { BreakpointManager } from './breakpoint-manager';
 import { notifyBreakpointChange } from '../../RPCLayer';
@@ -403,9 +403,11 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
         return {
             onWillStartSession() {
                 new BreakpointManager();
+                claimDebugWithoutSaving(session.id);
             },
 
             onWillStopSession() {
+                forgetDebugSession(session.id);
                 // clear the active breakpoint
                 BreakpointManager.getInstance().setActiveBreakpoint(undefined);
                 notifyBreakpointChange();

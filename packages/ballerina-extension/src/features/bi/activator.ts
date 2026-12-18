@@ -39,6 +39,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import path from "path";
 import { isICPSupported, isInDevant } from "../../utils";
 import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
+import { markDebugWithoutSaving } from "../debugger/debug-hit-unsaved-edits";
 import { isPositionEqual, isPositionWithinDeletedComponent } from "../../utils/history/util";
 import { startDebugging } from "../editor-support/activator";
 import {
@@ -109,6 +110,10 @@ export function activate(context: BallerinaExtension) {
     commands.registerCommand(BI_COMMANDS.BI_DEBUG_PROJECT, async () => {
         if (!(await unsavedChangesGuard.confirm('debug'))) {
             return;
+        }
+        // Still unsaved after the user was asked: they chose "Debug Without Saving".
+        if (unsavedChangesGuard.wouldAsk()) {
+            markDebugWithoutSaving();
         }
         commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
         handleDebugCommandWithContext();
