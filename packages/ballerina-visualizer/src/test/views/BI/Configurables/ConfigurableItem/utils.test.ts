@@ -20,8 +20,16 @@
 // text back as a value. The two must be exact inverses, or every keystroke rewrites the box under the
 // cursor (the reported quote pile-up after typing a newline).
 
+// The core package is ESM-only; these helpers need nothing of it.
+jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
+
 import {
+    classifySaveResponse,
     fromTomlStringLiteral,
+    hasTextEdits,
+    isSameRecordValue,
+    toBallerinaStringLiteral,
+    toRecordFieldValues,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -154,5 +162,114 @@ describe("isSingleLineTomlType", () => {
         for (const type of ["string", "string?", "string|int", "string|()", "()", "int[]", "map<string>", "json", ""]) {
             expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: false });
         }
+    });
+});
+
+describe("hasTextEdits", () => {
+    it("is true only when some file has an edit, whatever error comes with it", () => {
+        expect(hasTextEdits({ textEdits: { "Config.toml": [{}] } })).toBe(true);
+        expect(hasTextEdits({ textEdits: { "config.bal": [], "Config.toml": [{}] } })).toBe(true);
+        for (const response of [undefined, {}, { textEdits: {} }, { textEdits: { "Config.toml": [] } }]) {
+            expect({ response, wrote: hasTextEdits(response) }).toEqual({ response, wrote: false });
+        }
+    });
+});
+
+describe("classifySaveResponse", () => {
+    const EDITS = { textEdits: { "Config.toml": [{}] } };
+    const edit = { name: "apiKey", value: '"secret"' };
+
+    it("counts written edits as saved, with any error as a warning", () => {
+        expect(classifySaveResponse(EDITS, edit)).toEqual({ saved: true, written: true, warning: undefined });
+        expect(classifySaveResponse({ ...EDITS, errorMsg: "Config.toml contains syntax errors." }, edit))
+            .toEqual({ saved: true, written: true, warning: "Config.toml contains syntax errors." });
+    });
+
+    it("INVARIANT: fails, but never keeps to send again, edits that reached the editor but not the disk", () => {
+        expect(classifySaveResponse({ ...EDITS, saveErrorMsg: "not saved", errorMsg: "syntax" }, edit))
+            .toEqual({ saved: true, written: true, error: "not saved", warning: "syntax" });
+    });
+
+    it("keeps an edit the language server refused, or that wrote nothing without a reason", () => {
+        expect(classifySaveResponse({ errorMsg: "not valid" }, edit)).toEqual({ saved: false, written: false, error: "not valid" });
+        expect(classifySaveResponse({ textEdits: {} }, edit))
+            .toEqual({ saved: false, written: false, error: "Could not write apiKey to Config.toml" });
+        expect(classifySaveResponse(undefined, edit).saved).toBe(false);
+    });
+
+    it("counts clearing a value Config.toml never held as saved, though nothing is written", () => {
+        for (const value of ["", '""', "  "]) {
+            expect(classifySaveResponse({ textEdits: {} }, { name: "apiKey", value })).toEqual({ saved: true, written: false });
+        }
+    });
+});
+
+describe("isSameRecordValue", () => {
+    // What Config.toml holds, and what the record editor generates for the same fields
+    const PAIRS: [string, string][] = [
+        ['{name = "app"}', '{name:"app"}'],
+        ['{name = "var3 name", id = 122, age = 11, address = {name1 = "name1", name2 = "name2"}}',
+            '{name:"var3 name",id:122,age:11,address:{name1:"name1",name2:"name2"}}'],
+        ['{rate = 1.5, on = true, tags = ["a", "b"]}', '{rate:1.5f,on:true,tags:["a","b"]}'],
+        ['{amount = 10.25}', '{amount:10.25d}'],
+        ['{text = "a \\"quoted\\" word"}', '{text:"a \\"quoted\\" word"}'],
+        ['{"type" = "x"}', "{'type:\"x\"}"],
+        ['{port = 80, host = "h"}', '{host:"h",port:80}'],
+        // What the language server reads from Config.toml for the record editor
+        ['{name: "Bryan", address: {name1: "My address", name2: "Makandana,Kesbewa1"}}',
+            '{name:"Bryan",address:{name1:"My address",name2:"Makandana,Kesbewa1"}}'],
+        ['{emoji = "\\u{1F600}"}', '{emoji:"\\uD83D\\uDE00"}'],
+    ];
+
+    it("INVARIANT: matches a stored value and the editor's value for the same fields", () => {
+        for (const [stored, generated] of PAIRS) {
+            expect({ stored, generated, same: isSameRecordValue(stored, generated) })
+                .toEqual({ stored, generated, same: true });
+        }
+    });
+
+    it("INVARIANT: tells apart values that differ in any field, and never matches what it cannot read", () => {
+        const DIFFERENT: [string, string][] = [
+            ['{name = "app"}', '{name:"apps"}'],
+            ['{name = "app"}', '{name:"app",id:1}'],
+            ['{id = 1}', '{id:"1"}'],
+            ['{tags = ["a", "b"]}', '{tags:["b","a"]}'],
+            ['{address = {name1 = "a"}}', '{address:{name1:"b"}}'],
+            ['{name = "app"', '{name:"app"}'],
+            ['{name = app}', '{name:"app"}'],
+        ];
+        for (const [a, b] of DIFFERENT) {
+            expect({ a, b, same: isSameRecordValue(a, b) }).toEqual({ a, b, same: false });
+        }
+    });
+});
+
+describe("toRecordFieldValues", () => {
+    it("INVARIANT: gives every string field a string literal, nested records included", () => {
+        // A nested string handed on bare made the generated value {address:{name2:Makandana,Kesbewa1}}: invalid
+        // TOML once written, and never the same as the stored value, so a reverted field still left an edit.
+        expect(toRecordFieldValues('{name: "Bryan", id: 12, on: true, address: {name1: "My, address", name2: "x: y"}}'))
+            .toEqual({ name: '"Bryan"', id: 12, on: true, address: { name1: '"My, address"', name2: '"x: y"' } });
+    });
+
+    it("leaves array items as the array editor holds them", () => {
+        expect(toRecordFieldValues('{tags: ["a", "b"], ports: [1, 2]}')).toEqual({ tags: ["a", "b"], ports: [1, 2] });
+    });
+
+    it("reads a TOML table and a Ballerina mapping alike, and nothing it cannot read", () => {
+        expect(toRecordFieldValues('{name = "app"}')).toEqual({ name: '"app"' });
+        expect(toRecordFieldValues('{name: app}')).toBeUndefined();
+        expect(toRecordFieldValues('"app"')).toBeUndefined();
+    });
+});
+
+describe("toBallerinaStringLiteral", () => {
+    it("escapes what a Ballerina string literal cannot hold as is, and reads back to the same text", () => {
+        for (const text of ['plain', 'say "hi"', 'back\\slash', 'two\nlines\tand tab', 'bell\u0007']) {
+            const literal = toBallerinaStringLiteral(text);
+            expect({ text, same: isSameRecordValue(`{v: ${literal}}`, `{v = ${JSON.stringify(text)}}`) })
+                .toEqual({ text, same: true });
+        }
+        expect(toBallerinaStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
     });
 });

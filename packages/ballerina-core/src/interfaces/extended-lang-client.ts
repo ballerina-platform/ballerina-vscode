@@ -1319,6 +1319,32 @@ export type UpdateConfigVariableResponseV2 = {
         [key: string]: TextEdit[];
     };
     errorMsg?: any;
+    // Set when the edits were applied in the editor but Config.toml could not be saved to disk
+    saveErrorMsg?: string;
+};
+
+// Several value updates written as one save. The language server takes one variable per request and reads
+// Config.toml from disk, so the extension sends them in order, each once the last one is on disk.
+export interface UpdateConfigVariablesBatchRequestV2 {
+    updates: UpdateConfigVariableRequestV2[];
+}
+
+export type UpdateConfigVariablesBatchResponseV2 = {
+    // One per update sent, in order. It stops after an update that reached the editor but not the disk, as the
+    // next would be placed against a stale file: an update past the last result was not sent.
+    results: UpdateConfigVariableResponseV2[];
+};
+
+// Saves .toml files an update reached in the editor but could not save to disk. Nothing is sent to the language
+// server, so the update is not applied a second time.
+export interface SaveConfigTomlFilesRequest {
+    // As the update response's textEdits named them
+    paths: string[];
+}
+
+export type SaveConfigTomlFilesResponse = {
+    // Set when a file is still not saved
+    errorMsg?: string;
 };
 
 export interface DeleteConfigVariableRequestV2 {

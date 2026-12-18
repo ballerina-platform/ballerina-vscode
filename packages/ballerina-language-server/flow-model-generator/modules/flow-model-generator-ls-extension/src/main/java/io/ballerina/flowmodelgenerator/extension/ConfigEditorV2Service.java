@@ -93,6 +93,8 @@ import io.ballerina.toml.semantic.ast.TomlTableArrayNode;
 import io.ballerina.toml.semantic.ast.TomlTableNode;
 import io.ballerina.toml.semantic.ast.TomlValueNode;
 import io.ballerina.toml.semantic.ast.TopLevelNode;
+import io.ballerina.toml.syntax.tree.TableArrayNode;
+import io.ballerina.toml.syntax.tree.TableNode;
 import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 import io.ballerina.tools.text.LinePosition;
 import io.ballerina.tools.text.LineRange;
@@ -107,10 +109,12 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonSegment;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -154,6 +158,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     private static final String TOML_MULTILINE_STRING_DELIMITER = "\"\"\"";
     private static final String EQUALS_SIGN_SPACED = " = ";
     private static final String LS = System.lineSeparator();
+    static final String INVALID_CONFIG_VALUE_ERROR =
+            "The value of %s is not valid, so nothing was written to Config.toml.";
     private static final String IMPORT_STMT_TEMPLATE = "%nimport %s/%s;%n";
 
     // TOML and Config Statement Format Constants
@@ -998,123 +1004,111 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                                                                    Path configTomlPath, Toml existingConfigToml,
                                                                    boolean isDelete, String configValueKey) {
         Map<Path, List<TextEdit>> textEditsMap = new HashMap<>();
-        try {
-            if (!isDelete && !configVariable.properties().containsKey(configValueKey)) {
-                return textEditsMap;
-            }
-
-            Property nameProp = configVariable.properties().get(VARIABLE_KEY);
-            String oldVariableName = isNameModified(nameProp) ? nameProp.oldValue().toString()
-                    : nameProp.value().toString();
-
-            Optional<TomlNode> oldConfigValue = getConfigValue(existingConfigToml, packageName, moduleName,
-                    oldVariableName, isPackageInRootProject(packageName, project));
-            String configValue = configVariable.properties().containsKey(configValueKey)
-                    ? configVariable.properties().get(configValueKey).toSourceCode() : "";
-            // Treat a Ballerina empty-string literal ("") as "no value" so the entry is removed from Config.toml.
-            if ("\"\"".equals(configValue)) {
-                configValue = EMPTY_STRING;
-            }
-            if (isDelete && oldConfigValue.isEmpty()) {
-                return textEditsMap;
-            } else if (oldConfigValue.isEmpty() && configValue.isEmpty()) {
-                return textEditsMap;
-            }
-
-            String[] pkgParts = packageName.split(FORWARD_SLASH);
-            String orgName = pkgParts.length > 0 ? pkgParts[0] : EMPTY_STRING;
-            String pkgName = pkgParts.length > 1 ? pkgParts[1] : EMPTY_STRING;
-            String variableName = nameProp.value().toString();
-
-            String newContent = isDelete || configValue.isEmpty() ? EMPTY_STRING : constructConfigTomlStatement(
-                    orgName, pkgName, moduleName, variableName, configValue, oldConfigValue.isPresent());
-            // Key-value only (no section header) for inserting into an existing section.
-            String keyValueContent = isDelete || configValue.isEmpty() ? EMPTY_STRING : constructConfigTomlStatement(
-                    orgName, pkgName, moduleName, variableName, configValue, true);
-
-            List<TextEdit> textEdits = new ArrayList<>();
-            if (oldConfigValue.isPresent()) {
-                String fileName = oldConfigValue.get().location().lineRange().fileName();
-                LineRange lineRange = oldConfigValue.get().location().lineRange();
-                LinePosition startPos = LinePosition.from(lineRange.startLine().line(), 0);
-                // When deleting, extend the end to the start of the next line to consume the trailing newline,
-                // preventing a blank line from being left behind.
-                LinePosition endPos = newContent.isEmpty()
-                        ? LinePosition.from(lineRange.endLine().line() + 1, 0)
-                        : LinePosition.from(lineRange.endLine().line(), lineRange.endLine().offset());
-
-                LineRange newlineRange = LineRange.from(fileName, startPos, endPos);
-                textEdits.add(new TextEdit(CommonUtils.toRange(newlineRange), newContent));
-            } else {
-                // if the variable is new, we need to find the relevant section in Config.toml file and add the new
-                // entry after the last entry of the section.
-                if (existingConfigToml != null) {
-                    // Try to find existing section for the module
-                    String sectionKey = moduleName.isEmpty() ? String.format("%s.%s", orgName, pkgName)
-                            : String.format("%s.%s.%s", orgName, pkgName, moduleName);
-
-                    Optional<Toml> moduleSection = existingConfigToml.getTable(sectionKey);
-                    if (moduleSection.isPresent()) {
-                        // Section exists - find the last entry and add after it
-                        TomlTableNode moduleTableNode = moduleSection.get().rootNode();
-                        if (!moduleTableNode.entries().isEmpty()) {
-                            // Get the last entry in the section
-                            TomlNode lastEntry = moduleTableNode.entries().values().stream()
-                                    .reduce((first, second) -> second)
-                                    .orElse(null);
-
-                            if (lastEntry != null) {
-                                LinePosition insertPos = LinePosition.from(
-                                        lastEntry.location().lineRange().endLine().line() + 1, 0);
-                                textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
-                                        String.format("%s%n", keyValueContent)));
-                            }
-                        } else {
-                            // Section exists but is empty - add right after section header
-                            LinePosition insertPos = LinePosition.from(
-                                    moduleTableNode.location().lineRange().endLine().line() + 1, 0);
-                            textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
-                                    String.format("%s%n", keyValueContent)));
-                        }
-                    } else {
-                        // Section doesn't exist - append to end of file
-                        TomlTableNode rootNode = existingConfigToml.rootNode();
-                        LinePosition insertPos;
-
-                        if (!rootNode.entries().isEmpty()) {
-                            // Find the last entry in the root table
-                            TomlNode lastEntry = rootNode.entries().values().stream()
-                                    .reduce((first, second) -> second)
-                                    .orElseThrow();
-                            insertPos = LinePosition.from(lastEntry.location().lineRange().endLine().line() + 1, 0);
-                        } else {
-                            // Empty config file
-                            insertPos = LinePosition.from(0, 0);
-                        }
-
-                        textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
-                                String.format("%n%s%n", newContent)));
-                    }
-                } else {
-                    // Config.toml doesn't exist - create new file with the content
-                    if (!Files.exists(configTomlPath)) {
-                        try {
-                            Files.createFile(configTomlPath);
-                        } catch (IOException createEx) {
-                            // Handle file creation error
-                            return textEditsMap;
-                        }
-                    }
-                    LinePosition startPos = LinePosition.from(0, 0);
-                    textEdits.add(new TextEdit(CommonUtils.toRange(startPos), newContent + LS));
-                }
-            }
-
-            textEditsMap.put(configTomlPath, textEdits);
+        if (!isDelete && !configVariable.properties().containsKey(configValueKey)) {
             return textEditsMap;
-        } catch (RuntimeException e) {
-            return new HashMap<>();
         }
+
+        Property nameProp = configVariable.properties().get(VARIABLE_KEY);
+        String oldVariableName = isNameModified(nameProp) ? nameProp.oldValue().toString()
+                : nameProp.value().toString();
+
+        Optional<TomlNode> oldConfigValue = getConfigValue(existingConfigToml, packageName, moduleName,
+                oldVariableName, isPackageInRootProject(packageName, project));
+        String configValue = configVariable.properties().containsKey(configValueKey)
+                ? configVariable.properties().get(configValueKey).toSourceCode() : "";
+        // Treat a Ballerina empty-string literal ("") as "no value" so the entry is removed from Config.toml.
+        if ("\"\"".equals(configValue)) {
+            configValue = EMPTY_STRING;
+        }
+        if (isDelete && oldConfigValue.isEmpty()) {
+            return textEditsMap;
+        } else if (oldConfigValue.isEmpty() && configValue.isEmpty()) {
+            return textEditsMap;
+        }
+
+        String[] pkgParts = packageName.split(FORWARD_SLASH);
+        String orgName = pkgParts.length > 0 ? pkgParts[0] : EMPTY_STRING;
+        String pkgName = pkgParts.length > 1 ? pkgParts[1] : EMPTY_STRING;
+        String variableName = nameProp.value().toString();
+
+        String newContent = isDelete || configValue.isEmpty() ? EMPTY_STRING : constructConfigTomlStatement(
+                orgName, pkgName, moduleName, variableName, configValue, oldConfigValue.isPresent());
+        // Key-value only (no section header) for inserting into an existing section.
+        String keyValueContent = isDelete || configValue.isEmpty() ? EMPTY_STRING : constructConfigTomlStatement(
+                orgName, pkgName, moduleName, variableName, configValue, true);
+
+        List<TextEdit> textEdits = new ArrayList<>();
+        if (oldConfigValue.isPresent()) {
+            String fileName = oldConfigValue.get().location().lineRange().fileName();
+            LineRange lineRange = oldConfigValue.get().location().lineRange();
+            LinePosition startPos = LinePosition.from(lineRange.startLine().line(), 0);
+            // When deleting, extend the end to the start of the next line to consume the trailing newline,
+            // preventing a blank line from being left behind.
+            LinePosition endPos = newContent.isEmpty()
+                    ? LinePosition.from(lineRange.endLine().line() + 1, 0)
+                    : LinePosition.from(lineRange.endLine().line(), lineRange.endLine().offset());
+
+            LineRange newlineRange = LineRange.from(fileName, startPos, endPos);
+            textEdits.add(new TextEdit(CommonUtils.toRange(newlineRange), newContent));
+        } else {
+            // if the variable is new, we need to find the relevant section in Config.toml file and add the new
+            // entry after the last entry of the section.
+            if (existingConfigToml != null) {
+                // Try to find existing section for the module
+                String sectionKey = moduleName.isEmpty() ? String.format("%s.%s", orgName, pkgName)
+                        : String.format("%s.%s.%s", orgName, pkgName, moduleName);
+
+                // A section with no header of its own (only its records' tables have one) is added like a
+                // missing one: a key put after one of those tables would belong to that table.
+                Optional<TomlTableNode> moduleTableNode = existingConfigToml.getTable(sectionKey)
+                        .map(Toml::rootNode)
+                        .filter(table -> !table.generated());
+                if (moduleTableNode.isPresent()) {
+                    // The section's own keys: a record value written as its own [section.record] table is an
+                    // entry of the section too, but it follows the section's keys, after a header of its own.
+                    Optional<TomlNode> lastKey = moduleTableNode.get().entries().values().stream()
+                            .filter(entry -> !isStandaloneTable(entry))
+                            .map(TomlNode.class::cast)
+                            .max(Comparator.comparingInt(entry -> entry.location().lineRange().endLine().line()));
+                    // After the section's last key, else right after its header
+                    int line = lastKey.isPresent()
+                            ? lastKey.get().location().lineRange().endLine().line()
+                            : moduleTableNode.get().location().lineRange().startLine().line();
+                    textEdits.add(insertAfterLine(configTomlPath, line, String.format("%s%n", keyValueContent)));
+                } else {
+                    // Section doesn't exist - append to end of file
+                    TomlTableNode rootNode = existingConfigToml.rootNode();
+                    String sectionContent = String.format("%n%s%n", newContent);
+
+                    if (!rootNode.entries().isEmpty()) {
+                        // Find the last entry in the root table
+                        TomlNode lastEntry = rootNode.entries().values().stream()
+                                .reduce((first, second) -> second)
+                                .orElseThrow();
+                        textEdits.add(insertAfterLine(configTomlPath,
+                                lastEntry.location().lineRange().endLine().line(), sectionContent));
+                    } else {
+                        // Empty config file
+                        textEdits.add(new TextEdit(CommonUtils.toRange(LinePosition.from(0, 0)), sectionContent));
+                    }
+                }
+            } else {
+                // Config.toml doesn't exist - create new file with the content
+                if (!Files.exists(configTomlPath)) {
+                    try {
+                        Files.createFile(configTomlPath);
+                    } catch (IOException createEx) {
+                        // Reported, not swallowed: an empty result would read as a value that needs no write.
+                        throw new UncheckedIOException("Could not create " + configTomlPath, createEx);
+                    }
+                }
+                LinePosition startPos = LinePosition.from(0, 0);
+                textEdits.add(new TextEdit(CommonUtils.toRange(startPos), newContent + LS));
+            }
+        }
+
+        textEditsMap.put(configTomlPath, textEdits);
+        return textEditsMap;
     }
 
     /**
@@ -1143,6 +1137,9 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                                                        String variableName, String value, boolean sectionHeaderExists) {
         ExpressionNode configValueExpr = NodeParser.parseExpression(value);
         String tomlValue = getInTomlSyntax(configValueExpr);
+        if (tomlValue == null) {
+            throw new IllegalArgumentException(String.format(INVALID_CONFIG_VALUE_ERROR, variableName));
+        }
 
         if (sectionHeaderExists) {
             return String.format(TOML_KEY_VALUE_FORMAT, variableName, tomlValue);
@@ -1161,6 +1158,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
 
     /**
      * Converts a Ballerina {@link ExpressionNode} into its TOML syntax string representation.
+     *
+     * @return the TOML value, or null when the expression, or a part of it, is no value Config.toml can hold
      */
     private static String getInTomlSyntax(ExpressionNode configValueExpr) {
         switch (configValueExpr.kind()) {
@@ -1171,11 +1170,15 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                     if (field.kind() == SyntaxKind.SPECIFIC_FIELD) {
                         SpecificFieldNode mappingField = (SpecificFieldNode) field;
                         String key = mappingField.fieldName().toSourceCode();
-                        String value = mappingField.valueExpr().isPresent() ?
-                                getInTomlSyntax(mappingField.valueExpr().get()) : null;
-                        if (value != null) {
-                            sb.append(key).append(EQUALS_SIGN_SPACED).append(value).append(COMMA_SPACE);
+                        if (mappingField.valueExpr().isEmpty()) {
+                            continue;
                         }
+                        String value = getInTomlSyntax(mappingField.valueExpr().get());
+                        if (value == null) {
+                            // A field it cannot write: dropping it would lose the field, so nothing is written
+                            return null;
+                        }
+                        sb.append(key).append(EQUALS_SIGN_SPACED).append(value).append(COMMA_SPACE);
                     }
                 }
                 if (sb.length() > 1) {
@@ -1190,7 +1193,11 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 List<String> memberValues = new LinkedList<>();
                 for (Node element : arrayTypeDesc.expressions()) {
                     if (element instanceof ExpressionNode expressionNode) {
-                        memberValues.add(getInTomlSyntax(expressionNode));
+                        String memberValue = getInTomlSyntax(expressionNode);
+                        if (memberValue == null) {
+                            return null;
+                        }
+                        memberValues.add(memberValue);
                     }
                 }
                 sbArray.append(String.join(COMMA_SPACE, memberValues));
@@ -1209,9 +1216,14 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             case STRING_LITERAL -> {
                 return toTomlStringLiteral(configValueExpr.toSourceCode().trim());
             }
+            case SIMPLE_NAME_REFERENCE, QUALIFIED_NAME_REFERENCE -> {
+                // A bare name, e.g. the My of {name: My address}, is no value Config.toml can hold
+                return null;
+            }
             default -> {
                 // TODO: Add support for other types if needed
-                return configValueExpr.toSourceCode();
+                // Written as is, an expression that does not parse (e.g. {name: My address}) breaks Config.toml
+                return configValueExpr.hasDiagnostics() ? null : configValueExpr.toSourceCode();
             }
         }
     }
@@ -1273,6 +1285,33 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 || (variableType != null && Boolean.TRUE.equals(variableType.modified()))
                 || (defaultValue != null && Boolean.TRUE.equals(defaultValue.modified()))
                 || (documentation != null && Boolean.TRUE.equals(documentation.modified()));
+    }
+
+    /**
+     * Inserts text on the line after the given one. When that line is the file's last and no line break ends it,
+     * the line after it does not exist: an editor applies an insert there at the end of the given line, which would
+     * join the new text to it (e.g. {@code a = 1b = 2}). The text then goes at the end of the line, after a line
+     * break of its own.
+     */
+    private static TextEdit insertAfterLine(Path tomlPath, int line, String text) {
+        try {
+            String[] lines = Files.readString(tomlPath).split("\n", -1);
+            if (line + 1 >= lines.length && line < lines.length) {
+                return new TextEdit(CommonUtils.toRange(LinePosition.from(line, lines[line].length())), LS + text);
+            }
+        } catch (IOException ignored) {
+            // Unreadable here, though parsed a moment ago: insert on the next line as before.
+        }
+        return new TextEdit(CommonUtils.toRange(LinePosition.from(line + 1, 0)), text);
+    }
+
+    /**
+     * Whether a section entry is a table with a header of its own ({@code [a.b.c]} or {@code [[a.b.c]]}), as
+     * opposed to a key of the section itself, such as {@code c = 1}, {@code c = {d = 1}} or {@code c.d = 1}.
+     */
+    private static boolean isStandaloneTable(TopLevelNode entry) {
+        io.ballerina.toml.syntax.tree.Node node = entry.externalTreeNode();
+        return node instanceof TableNode || node instanceof TableArrayNode;
     }
 
     private static void handleConfigTomlErrors(Toml configTomlValues, AbstractFlowModelResponse response) {

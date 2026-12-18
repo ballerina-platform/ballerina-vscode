@@ -72,6 +72,7 @@ export default function createTests() {
             const grownHeight = (await valueBox.boundingBox())!.height;
             expect(grownHeight, 'the value box should grow with a multiline value').toBeGreaterThan(startHeight);
             await valueBox.press('Tab');
+            await configEditor.saveChanges();
 
             logStep('Verify Config.toml holds a TOML multi-line string');
             const configToml = path.join(newProjectPath, 'Config.toml');

@@ -59,6 +59,7 @@ import { checkDependencyCompatibility } from './features/project/dependency-comp
 import { createDependencyCheckTransitions, getMissingDependencyRoot, getVisualizerCheckRoot, hasMissingModules, needsDependencyCheck } from './features/project/dependency-check-transitions';
 import { closeOrphanWebviewTabs } from './views/closeOrphanWebviewTabs';
 import { getEnclosingProjectStatus } from './utils/bi';
+import { unsavedChangesGuard } from './utils/unsaved-changes-guard';
 
 export interface ProjectMetadata {
     readonly isBI: boolean;
@@ -979,6 +980,9 @@ async function createVisualizerPanel(context: MachineContext): Promise<void> {
     const webviewReadyDisposable = RPCLayer._messenger.onNotification(webviewReady, () => {
         history = new History();
         undoRedoManager = new UndoRedoManager();
+        // The app was rendered afresh, e.g. into the same panel: it holds no edits, and a question asked of the
+        // one it replaced is never answered, which would otherwise hold back every later guarded action.
+        unsavedChangesGuard.viewClosed();
         const webview = VisualizerWebview.currentPanel?.getWebview();
         if (webview && (context.isBI || context.view === MACHINE_VIEW.BIWelcome)) {
             const biExtension = isInWI() || extensions.getExtension('wso2.ballerina-integrator');
@@ -1139,10 +1143,40 @@ export interface OpenViewOptions {
     exactView?: boolean;
 }
 
+/**
+ * Runs a navigation, first asking the open view when it holds unsaved edits that leaving it would lose.
+ * Re-opening the view already shown leaves nothing behind, so it runs at once.
+ *
+ * @returns whether the navigation ran, settled once the user answered
+ */
+export function runNavigationWhenConfirmed(location: VisualizerLocation | undefined, run: () => void): Promise<boolean> {
+    const currentView = stateService ? StateMachine.context().view : undefined;
+    if (location?.view && location.view === currentView) {
+        run();
+        return Promise.resolve(true);
+    }
+    return unsavedChangesGuard.runWhenConfirmed('navigate', run);
+}
+
+/**
+ * Opens a view, once the user agreed to leave unsaved edits behind if the open view holds any.
+ *
+ * @returns whether the view was opened: a caller that acts after the navigation waits for it, since the user
+ *          may still be answering, or may cancel
+ */
 export function openView(
     type: EVENT_TYPE,
     viewLocation: VisualizerLocation,
     resetHistory = false,
+    options?: OpenViewOptions
+): Promise<boolean> {
+    return runNavigationWhenConfirmed(viewLocation, () => openViewNow(type, viewLocation, resetHistory, options));
+}
+
+function openViewNow(
+    type: EVENT_TYPE,
+    viewLocation: VisualizerLocation,
+    resetHistory: boolean,
     options?: OpenViewOptions
 ) {
     if (resetHistory) {

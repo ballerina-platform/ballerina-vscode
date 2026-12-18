@@ -812,6 +812,23 @@ export const projectContentUpdated: NotificationType<boolean> = { method: 'proje
 export const onIdentifierUpdated: NotificationType<ProjectStructureArtifactResponse[]> = { method: 'onIdentifierUpdated' };
 export const promptUpdated: NotificationType<void> = { method: 'promptUpdated' };
 export const getVisualizerLocation: RequestType<void, VisualizerLocation> = { method: 'getVisualizerLocation' };
+
+/** What the extension is about to do that would leave the open view's unsaved edits behind. */
+export type UnsavedChangesAction = 'navigate' | 'run' | 'debug';
+export interface ConfirmUnsavedChangesRequest {
+    action: UnsavedChangesAction;
+}
+export interface ConfirmUnsavedChangesResponse {
+    /** Whether the action may go ahead. */
+    proceed: boolean;
+    /** Whether edits are still unsaved afterwards, e.g. after "Run without saving". */
+    hasUnsavedChanges: boolean;
+}
+/**
+ * Asks the visualizer webview whether the action may go ahead while it has unsaved edits. The view asks
+ * the user to save, discard or cancel; with no view listening, the webview answers that it may.
+ */
+export const confirmUnsavedChanges: RequestType<ConfirmUnsavedChangesRequest, ConfirmUnsavedChangesResponse> = { method: 'confirmUnsavedChanges' };
 export const webviewReady: NotificationType<void> = { method: `webviewReady` };
 export const dependencyPullProgress: NotificationType<string> = { method: 'dependencyPullProgress' };
 
