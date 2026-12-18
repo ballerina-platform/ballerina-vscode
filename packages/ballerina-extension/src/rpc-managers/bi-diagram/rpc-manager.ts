@@ -1179,7 +1179,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
             const response = await StateMachine.langClient().updateConfigVariablesV2(params) as UpdateConfigVariableResponseV2;
-            // The language server sends no edits with an error; there is nothing to apply then.
+            // The LS may report an error (e.g. a Config.toml syntax error)
+            // and still send edits; a refused update sends none.
             if (response?.textEdits) {
                 const editedPaths = Object.keys(response.textEdits);
                 const dirtyBefore = tomlFilesWithUnsavedChanges(editedPaths);
