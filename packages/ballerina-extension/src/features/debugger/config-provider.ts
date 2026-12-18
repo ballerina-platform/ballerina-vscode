@@ -28,7 +28,8 @@ import {
     DebugAdapterTracker,
     ViewColumn,
     TaskScope,
-    TaskPanelKind
+    TaskPanelKind,
+    ShellQuoting
 } from 'vscode';
 import * as child_process from "child_process";
 import { getPortPromise } from 'portfinder';
@@ -50,6 +51,7 @@ import {
 } from "../../utils";
 import { getProjectWorkingDirectory } from "../../utils/file-utils";
 import { quoteShellPath } from "../../utils/config";
+import { ballerinaRunTaskCommand } from "../../utils/ballerina-command";
 import { decimal, ExecutableOptions } from 'vscode-languageclient/node';
 import { BAL_NOTEBOOK, getTempFile, NOTEBOOK_CELL_SCHEME } from '../../views/notebook';
 import fileUriToPath from 'file-uri-to-path';
@@ -832,16 +834,11 @@ class BIRunAdapter extends LoggingDebugSession {
                 instanceId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
             };
 
-            let runCommand: string = `${quoteShellPath(extension.ballerinaExtInstance.getBallerinaCmd())} run`;
-
-            const programArgs = (args as any).programArgs;
-            if (programArgs && programArgs.length > 0) {
-                runCommand = `${runCommand} -- ${programArgs.join(' ')}`;
-            }
-
-            if (isSupportedSLVersion(extension.ballerinaExtInstance, createVersionNumber(2201, 13, 0)) && extension.ballerinaExtInstance.enabledExperimentalFeatures()) {
-                runCommand = `${runCommand} --experimental`;
-            }
+            const runCommand = ballerinaRunTaskCommand(
+                extension.ballerinaExtInstance.getBallerinaCmd(),
+                (args as any).programArgs,
+                isSupportedSLVersion(extension.ballerinaExtInstance, createVersionNumber(2201, 13, 0)) && extension.ballerinaExtInstance.enabledExperimentalFeatures()
+            );
 
             // Use the current process environment which should have the updated PATH
             const env = { ...process.env, ...((args as any)?.env || {}) };
@@ -864,10 +861,14 @@ class BIRunAdapter extends LoggingDebugSession {
                 return;
             }
 
-            const execution = new ShellExecution(runCommand, {
-                env: env as { [key: string]: string },
-                cwd: cwd
-            });
+            const execution = new ShellExecution(
+                runCommand.quoteCommand ? { value: runCommand.command, quoting: ShellQuoting.Weak } : runCommand.command,
+                runCommand.args,
+                {
+                    env: env as { [key: string]: string },
+                    cwd: cwd
+                }
+            );
             const task = new Task(
                 taskDefinition,
                 TaskScope.Workspace,

@@ -1,0 +1,10 @@
+{
+    "binDirectory": "C:\\Program Files\\Ballerina\\bin\\",
+    "pathEntries": [
+        "C:\\Program Files\\Ballerina\\\\bin",
+        "C:\\Program Files\\Ballerina\\bin\\",
+        "C:\\Program Files\\Ballerina\\bin",
+        "C:/Program Files/Ballerina/bin",
+        "C:\\Program Files\\Ballerina\\bin\\\\"
+    ]
+}

@@ -1,0 +1,8 @@
+{
+    "distributions": [
+        { "distPath": "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/", "exeExtension": "" },
+        { "distPath": "/usr/lib/ballerina/distributions/ballerina-2201.12.9/bin/", "exeExtension": "" },
+        { "distPath": "", "exeExtension": "" },
+        { "distPath": "", "exeExtension": ".bat" }
+    ]
+}

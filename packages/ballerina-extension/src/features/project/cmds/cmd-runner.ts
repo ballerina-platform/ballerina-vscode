@@ -18,11 +18,12 @@
 
 import * as path from "path";
 import { BallerinaProject } from "@wso2/ballerina-core";
-import { Terminal, window, workspace } from "vscode";
+import { env as vscodeEnv, Terminal, window, workspace } from "vscode";
 import { isSupportedSLVersion, isWindows, createVersionNumber, quoteShellPath } from "../../../utils";
 import { extension } from "../../../BalExtensionContext";
 import { TracerMachine } from "../../../features/tracing";
 import { markTerminalRunStarted } from "../integration-runner-state";
+import { commandLineForShell } from "../../../utils/ballerina-command";
 
 
 export const PALETTE_COMMANDS = {
@@ -221,7 +222,7 @@ export function runCommandWithConf(file: BallerinaProject | string, executor: st
     if (confPath !== '') {
         terminal.sendText(isWindows() ? `echo $Env:${BAL_CONFIG_FILES}` : `echo $${BAL_CONFIG_FILES}`);
     }
-    terminal.sendText(commandText, true);
+    terminal.sendText(commandLineForShell(commandText, vscodeEnv.shell), true);
     if (isRun) {
         ensureRunTerminalCleanup();
         runTerminals.set(path.resolve(filePath), terminal);
