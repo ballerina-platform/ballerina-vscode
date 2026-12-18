@@ -562,6 +562,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     } = useForm<FormValues>();
     // The fields the user edited, kept across refreshes of the form's fields (see EditedFields)
     const editedFieldsRef = useRef(new EditedFields());
+    // Whether a refresh left edits that react-hook-form no longer counts: they are still unsaved changes
+    const [hasRememberedEdits, setHasRememberedEdits] = useState(false);
     const reportedDirtyFields = () => editedFieldsRef.current.withRemembered(dirtyFields);
 
     // Owned here (not just rendered via DiagnosticsStoreProvider below) so the Save button can read
@@ -585,8 +587,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         if (!fileName || !rpcClient) {
             return;
         }
-        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty });
-    }, [isDirty, fileName, rpcClient]);
+        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty: isDirty || hasRememberedEdits });
+    }, [isDirty, hasRememberedEdits, fileName, rpcClient]);
 
     // Failures the language server's save-time gate produced. They arrive after submit, so they are
     // pushed onto their fields here rather than through the per-keystroke validate rules.
@@ -725,7 +727,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             console.log("Existing form values: ", formValues);
 
             // The reset below makes an edited field look unedited, so remember the edits ahead of it
-            editedFieldsRef.current.remember(dirtyFields);
+            editedFieldsRef.current.remember(dirtyFields, formValues);
+            setHasRememberedEdits(editedFieldsRef.current.hasAny());
 
             // First, preserve ALL existing form values
             Object.keys(formValues).forEach(key => {
@@ -831,6 +834,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
     const handleOnSave = (data: FormValues) => {
         console.log(">>> saved form fields", { data });
         onSubmit && onSubmit(data, reportedDirtyFields());
+        editedFieldsRef.current.forget(data);
+        setHasRememberedEdits(false);
     };
 
     const canRunExternalFormValidation = (values: FormValues) => shouldRunExternalFormValidation({

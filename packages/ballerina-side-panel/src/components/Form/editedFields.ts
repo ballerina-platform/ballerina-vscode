@@ -16,28 +16,48 @@
  * under the License.
  */
 
+import isEqual from "lodash/isEqual";
+
 /**
  * The fields the user edited, kept across refreshes of the form's fields.
  *
  * A refresh (a diagnostics answer, or a host reloading what it saved) resets the form with every value it holds as
- * that field's default. That has to stay so: a host that saved an edit and reloads it hands back the saved value,
- * and the form must then read as unedited, or the extension keeps treating it as holding unsaved changes
- * (wso2/product-integrator#3164). It also makes an edited field look pristine to react-hook-form, which tells a field
- * is dirty by comparing it with its default: the next change event carrying the same value (a text area's `change`
- * on blur as Save is clicked) drops it from dirtyFields, and the field would be saved as unmodified
- * (wso2/product-integrator#938). So the fields edited before a refresh are remembered here, and added back to the
- * dirtyFields the form hands its host.
+ * that field's default, so a submitted edit the host reloads reads as unedited (wso2/product-integrator#3164). It also
+ * makes an edited field look pristine to react-hook-form, which tells a field is dirty by comparing it with its
+ * default: the next change event carrying the same value (a text area's `change` on blur as Save is clicked) drops
+ * it from dirtyFields, and the field would be saved as unmodified (wso2/product-integrator#938). So the fields edited
+ * before a refresh are remembered here, added back to the dirtyFields the form hands its host, and still count as
+ * unsaved changes until the form is submitted. A host that saves outside the form gives the form a fresh instance
+ * for what it reloads.
  */
 export class EditedFields {
     private readonly keys = new Set<string>();
+    // The values last submitted: a field still holding its submitted value is saved, not edited
+    private submitted: Record<string, unknown> = {};
 
-    /** Remembers the fields the user has edited so far, ahead of a refresh. */
-    remember(dirtyFields: Record<string, unknown> | undefined): void {
+    /**
+     * Remembers the fields the user has edited so far, ahead of a refresh. A field react-hook-form still counts as
+     * edited because it holds what was submitted is left out: the host has it to save.
+     */
+    remember(dirtyFields: Record<string, unknown> | undefined, values: Record<string, unknown>): void {
         Object.entries(dirtyFields ?? {}).forEach(([key, dirty]) => {
-            if (isEdited(dirty)) {
+            const isSubmitted = Object.prototype.hasOwnProperty.call(this.submitted, key)
+                && isEqual(values[key], this.submitted[key]);
+            if (isEdited(dirty) && !isSubmitted) {
                 this.keys.add(key);
             }
         });
+    }
+
+    /** Tells whether any edit is remembered. */
+    hasAny(): boolean {
+        return this.keys.size > 0;
+    }
+
+    /** Forgets the remembered edits, once the form has handed them to its host to save with these values. */
+    forget(submittedValues: Record<string, unknown>): void {
+        this.keys.clear();
+        this.submitted = { ...submittedValues };
     }
 
     /**

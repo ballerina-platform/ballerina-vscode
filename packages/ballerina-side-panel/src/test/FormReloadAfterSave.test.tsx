@@ -17,10 +17,10 @@
  */
 
 // A host that saves an edit and reloads the saved value into the same form hands the form fields holding the value
-// the user typed. The form must then read as unedited: the extension asks before leaving a form it was told holds
-// unsaved changes, so a form still reporting the edit as unsaved blocked opening the saved HTTP service from the
-// project explorer (wso2/product-integrator#3164). An edit the user has not saved still reaches the host as edited
-// across a refresh (wso2/product-integrator#938).
+// the user typed. Once the form has submitted that value, it must then read as unedited: the extension asks before
+// leaving a form it was told holds unsaved changes, so a form still reporting the edit as unsaved blocked opening the
+// saved HTTP service from the project explorer (wso2/product-integrator#3164). An edit the user has not saved still
+// counts as unsaved, and still reaches the host as edited, across a refresh (wso2/product-integrator#938).
 
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react";
@@ -85,12 +85,34 @@ describe("Form — a host reloading what it saved", () => {
         return { ...rendered, view, input, type, lastReportedDirty };
     }
 
-    it("INVARIANT: reads as unedited once the host reloads the saved value", async () => {
-        const { rerender, view, input, type, lastReportedDirty } = setUp();
+    const clickSave = async (container: HTMLElement) => {
+        const save = Array.from(container.querySelectorAll("vscode-button"))
+            .find((button) => button.textContent?.trim() === "Save") as HTMLElement;
+        await act(async () => {
+            fireEvent.click(save);
+        });
+        await settle();
+    };
+
+    it("INVARIANT: keeps an unsaved edit unsaved across a refresh", async () => {
+        const { rerender, view, type, lastReportedDirty } = setUp();
         await settle();
         await type("/editedSample1");
         await settle();
         expect(lastReportedDirty()).toBe(true);
+
+        // A diagnostics answer hands the form fields holding the value the user typed
+        rerender(view([basePath("/editedSample1")]));
+        await settle();
+        expect(lastReportedDirty()).toBe(true);
+    });
+
+    it("INVARIANT: reads as unedited once the host reloads what the form submitted", async () => {
+        const { rerender, view, type, input, container, lastReportedDirty } = setUp();
+        await settle();
+        await type("/editedSample1");
+        await settle();
+        await clickSave(container);
 
         // The host saved the edit and hands the form the saved service
         rerender(view([basePath("/editedSample1")]));
@@ -113,12 +135,7 @@ describe("Form — a host reloading what it saved", () => {
         await type("/editedSample1");
         await settle();
 
-        const save = Array.from(container.querySelectorAll("vscode-button"))
-            .find((button) => button.textContent?.trim() === "Save") as HTMLElement;
-        await act(async () => {
-            fireEvent.click(save);
-        });
-        await settle();
+        await clickSave(container);
         expect(onSubmit).toHaveBeenCalledTimes(1);
         const [data, dirtyFields] = onSubmit.mock.calls[0];
         expect(data.basePath).toBe("/editedSample1");

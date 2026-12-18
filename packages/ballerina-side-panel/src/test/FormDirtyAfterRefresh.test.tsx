@@ -38,7 +38,7 @@ const TYPED = "My sample `config` value";
 describe("EditedFields", () => {
     const remembering = (...dirtyFields: Record<string, unknown>[]) => {
         const edited = new EditedFields();
-        dirtyFields.forEach((dirty) => edited.remember(dirty));
+        dirtyFields.forEach((dirty) => edited.remember(dirty, {}));
         return edited;
     };
 
@@ -66,6 +66,23 @@ describe("EditedFields", () => {
             .toEqual({ params: true, record: true });
     });
 
+    it("counts an edit as unsaved until the form is submitted", () => {
+        const edited = remembering({ doc: true });
+        expect(edited.hasAny()).toBe(true);
+        edited.forget({ doc: TYPED });
+        expect(edited.hasAny()).toBe(false);
+        expect(edited.withRemembered({})).toEqual({});
+    });
+
+    it("INVARIANT: leaves out a field that still holds what was submitted", () => {
+        const edited = new EditedFields();
+        edited.forget({ doc: TYPED });
+        edited.remember({ doc: true }, { doc: TYPED });
+        expect(edited.hasAny()).toBe(false);
+        edited.remember({ doc: true }, { doc: "edited after the save" });
+        expect(edited.withRemembered({})).toEqual({ doc: true });
+    });
+
     it("does not change the dirtyFields it is handed", () => {
         const dirtyFields = {};
         remembering({ doc: true }).withRemembered(dirtyFields);
@@ -90,7 +107,7 @@ describe("an edited field across a refresh, through react-hook-form", () => {
 
         // A refresh as Form performs it: the edits are remembered, and every value becomes its field's default
         act(() => {
-            edited.remember(form.formState.dirtyFields);
+            edited.remember(form.formState.dirtyFields, form.getValues());
             form.reset({ ...form.getValues() }, { keepDirtyValues: true });
         });
         // The text area's `change` on blur, as Save is clicked. It is the web component's own event, which React

@@ -83,6 +83,9 @@ export function ServiceConfigForm(props: ServiceConfigFormProps) {
     const [targetLineRange, setTargetLineRange] = useState<LineRange>();
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
     const initialFieldValuesRef = useRef<Record<string, any>>({});
+    // Bumped for each model loaded, so the form starts fresh on what was saved: the save happens outside the form,
+    // which would otherwise keep counting the saved edits as unsaved changes (wso2/product-integrator#3164)
+    const [formInstance, setFormInstance] = useState(0);
 
     useEffect(() => {
         // Check if the service is HTTP protocol and any properties with choices
@@ -150,6 +153,7 @@ export function ServiceConfigForm(props: ServiceConfigFormProps) {
         if (serviceModel) {
             const convertedFields = convertConfig(serviceModel);
             setServiceFields(convertedFields);
+            setFormInstance((instance) => instance + 1);
             initialFieldValuesRef.current = convertedFields.reduce((acc, field) => {
                 if (field.type === "CHOICE") {
                     // The form holds a choice as the index of its selected branch, plus that branch's fields.
@@ -239,6 +243,7 @@ export function ServiceConfigForm(props: ServiceConfigFormProps) {
                         <FormContainer>
                             {filePath && targetLineRange &&
                                 <ArtifactForm
+                                    key={formInstance}
                                     fileName={filePath}
                                     targetLineRange={targetLineRange}
                                     nestedForm={true}
