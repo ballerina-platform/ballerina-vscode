@@ -87,16 +87,20 @@ jobs:
           esac
 
           # A rerun of the same release is fine: the tag points at this commit, or, for a
-          # real release whose version commit the release action added, at that commit's
-          # child. A pre-release always tags the dispatched commit, so only a real release
-          # may match on the parent; any other pre-release would be refused after its build.
+          # real release, at the version commit the release action added on top of it.
+          # That commit has this one as its only parent and changes only the extension
+          # manifest, the one file the action stages. Anything else on the parent side,
+          # such as a merge commit tagged by hand, is another release. A pre-release always
+          # tags the dispatched commit, so it never matches on the parent.
           tagCommit=$(jq -r '.sha' tag-commit.json)
-          tagParent=$(jq -r '.parents[0].sha // empty' tag-commit.json)
           if [ "${tagCommit}" = "${SHA}" ]; then
             echo "${tag} already points at this commit; a rerun may reuse it."
             exit 0
           fi
-          if [ "${IS_PRE_RELEASE}" != "true" ] && [ "${tagParent}" = "${SHA}" ]; then
+          isVersionCommitOfSha=$(jq -r --arg sha "${SHA}" \
+            '(.parents | length) == 1 and .parents[0].sha == $sha
+             and ([.files[]?.filename] == ["packages/ballerina-extension/package.json"])' tag-commit.json)
+          if [ "${IS_PRE_RELEASE}" != "true" ] && [ "${isVersionCommitOfSha}" = "true" ]; then
             echo "${tag} points at the version commit of this commit's release; a rerun may reuse it."
             exit 0
           fi
@@ -114,6 +118,11 @@ jobs:
       APPINSIGHTS_INSTRUMENTATION_KEY: ${{ secrets.APPINSIGHTS_INSTRUMENTATION_KEY }}
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
+      # The dispatched commit, not the branch: reusable-build otherwise checks out
+      # github.ref, the branch tip when the job starts. A push after the dispatch would
+      # then be built and published under the commit CheckReleaseVersion checked and the
+      # release is tagged at.
+      ref: ${{ github.sha }}
       runOnAWS: false
       isPreRelease: ${{ inputs.isPreRelease }}
       enableCache: false
