@@ -370,6 +370,20 @@ export class LinkTargetVisitor implements BaseVisitor {
             });
             link.setTopNode(branch);
         });
+
+        // A node added on the line leaving the fork goes after the fork statement
+        const endContainerNodeModel = this.nodeModels.find(
+            (nodeModel) => nodeModel.getID() === getCustomNodeId(node.id, END_CONTAINER)
+        );
+        if (!endContainerNodeModel) {
+            return;
+        }
+        this.getOutLinksFromModel(endContainerNodeModel)?.forEach((outLink) => {
+            if (node.codedata?.lineRange?.endLine) {
+                outLink.setTarget(node.codedata.lineRange.endLine);
+            }
+            outLink.setTopNode(node);
+        });
     }
 
     skipChildren(): boolean {
