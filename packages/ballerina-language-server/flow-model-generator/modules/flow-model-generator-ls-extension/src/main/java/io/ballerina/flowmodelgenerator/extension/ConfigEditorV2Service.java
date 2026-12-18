@@ -1065,36 +1065,32 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                                     .orElse(null);
 
                             if (lastEntry != null) {
-                                LinePosition insertPos = LinePosition.from(
-                                        lastEntry.location().lineRange().endLine().line() + 1, 0);
-                                textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
+                                textEdits.add(insertAfterLine(configTomlPath,
+                                        lastEntry.location().lineRange().endLine().line(),
                                         String.format("%s%n", keyValueContent)));
                             }
                         } else {
                             // Section exists but is empty - add right after section header
-                            LinePosition insertPos = LinePosition.from(
-                                    moduleTableNode.location().lineRange().endLine().line() + 1, 0);
-                            textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
+                            textEdits.add(insertAfterLine(configTomlPath,
+                                    moduleTableNode.location().lineRange().endLine().line(),
                                     String.format("%s%n", keyValueContent)));
                         }
                     } else {
                         // Section doesn't exist - append to end of file
                         TomlTableNode rootNode = existingConfigToml.rootNode();
-                        LinePosition insertPos;
+                        String sectionContent = String.format("%n%s%n", newContent);
 
                         if (!rootNode.entries().isEmpty()) {
                             // Find the last entry in the root table
                             TomlNode lastEntry = rootNode.entries().values().stream()
                                     .reduce((first, second) -> second)
                                     .orElseThrow();
-                            insertPos = LinePosition.from(lastEntry.location().lineRange().endLine().line() + 1, 0);
+                            textEdits.add(insertAfterLine(configTomlPath,
+                                    lastEntry.location().lineRange().endLine().line(), sectionContent));
                         } else {
                             // Empty config file
-                            insertPos = LinePosition.from(0, 0);
+                            textEdits.add(new TextEdit(CommonUtils.toRange(LinePosition.from(0, 0)), sectionContent));
                         }
-
-                        textEdits.add(new TextEdit(CommonUtils.toRange(insertPos),
-                                String.format("%n%s%n", newContent)));
                     }
                 } else {
                     // Config.toml doesn't exist - create new file with the content
@@ -1276,6 +1272,24 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 || (variableType != null && Boolean.TRUE.equals(variableType.modified()))
                 || (defaultValue != null && Boolean.TRUE.equals(defaultValue.modified()))
                 || (documentation != null && Boolean.TRUE.equals(documentation.modified()));
+    }
+
+    /**
+     * Inserts text on the line after the given one. When that line is the file's last and no line break ends it,
+     * the line after it does not exist: an editor applies an insert there at the end of the given line, which would
+     * join the new text to it (e.g. {@code a = 1b = 2}). The text then goes at the end of the line, after a line
+     * break of its own.
+     */
+    private static TextEdit insertAfterLine(Path tomlPath, int line, String text) {
+        try {
+            String[] lines = Files.readString(tomlPath).split("\n", -1);
+            if (line + 1 >= lines.length && line < lines.length) {
+                return new TextEdit(CommonUtils.toRange(LinePosition.from(line, lines[line].length())), LS + text);
+            }
+        } catch (IOException ignored) {
+            // Unreadable here, though parsed a moment ago: insert on the next line as before.
+        }
+        return new TextEdit(CommonUtils.toRange(LinePosition.from(line + 1, 0)), text);
     }
 
     private static void handleConfigTomlErrors(Toml configTomlValues, AbstractFlowModelResponse response) {
