@@ -733,6 +733,29 @@ export class TypeEditorUtils {
     }
 
     /**
+     * The positions of the top-level field rows whose name box is outlined as an error. The outline is set as the
+     * text field's border colour variables in its style, as the toolkit's field has no error state of its own.
+     */
+    async outlinedFieldNames(): Promise<number[]> {
+        return this.topLevelFieldRows().locator('[data-testid="identifier-field"]').evaluateAll((fields) =>
+            fields
+                .map((field, index) =>
+                    (field as HTMLElement).style.getPropertyValue('--dropdown-border').includes('inputValidation-errorBorder')
+                        ? index : -1)
+                .filter((index) => index >= 0)
+        );
+    }
+
+    /**
+     * Click into the name box of the top-level field row at `index`, making it the field being edited.
+     */
+    async focusFieldName(index: number): Promise<void> {
+        const input = this.topLevelFieldRows().locator('[data-testid="identifier-field"] input').nth(index);
+        await this.waitForElement(input);
+        await input.click();
+    }
+
+    /**
      * Replace the contents of the last field row's name or type box. Unlike
      * fillIdentifierField()/fillTypeField() this clears the existing value
      * instead of appending, and never accepts a type-helper suggestion — the
