@@ -39,7 +39,8 @@ export function getFunctionNodePosition(nodeProperties: NodeProperties, syntaxTr
     return functionNode.position;
 }
 
-export async function applyBallerinaTomlEdit(tomlPath: Uri, textEdit: TextEdit) {
+/** @returns whether VS Code applied the edit */
+export async function applyBallerinaTomlEdit(tomlPath: Uri, textEdit: TextEdit): Promise<boolean> {
     const workspaceEdit = new WorkspaceEdit();
     let { startLine, startChar, endLine, endChar } = {
         startLine: textEdit.range.start.line,
@@ -63,7 +64,7 @@ export async function applyBallerinaTomlEdit(tomlPath: Uri, textEdit: TextEdit) 
 
     const range = new Range(new Position(startLine, startChar), new Position(endLine, endChar));
     workspaceEdit.replace(tomlPath, range, textEdit.newText);
-    await workspace.applyEdit(workspaceEdit);
+    return workspace.applyEdit(workspaceEdit);
 }
 
 /**
