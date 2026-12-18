@@ -6388,16 +6388,21 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 style="filter: none; transition: filter 0.1s ease;"
               />
               <foreignobject
-                height="20"
+                height="17"
+                style="pointer-events: none;"
                 width="100"
                 x="30"
-                y="49"
+                y="52"
               >
                 <div
-                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                  title="gcalendarClient"
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 17px; text-align: center;"
                 >
-                  gcalendarClient
+                  <span
+                    style="display: inline-block; max-width: 100%; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;"
+                    title="gcalendarClient"
+                  >
+                    gcalendarClient
+                  </span>
                 </div>
               </foreignobject>
               <foreignobject
@@ -10906,16 +10911,21 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 style="filter: none; transition: filter 0.1s ease;"
               />
               <foreignobject
-                height="20"
+                height="17"
+                style="pointer-events: none;"
                 width="100"
                 x="30"
-                y="49"
+                y="52"
               >
                 <div
-                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                  title="redisClient"
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 17px; text-align: center;"
                 >
-                  redisClient
+                  <span
+                    style="display: inline-block; max-width: 100%; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;"
+                    title="redisClient"
+                  >
+                    redisClient
+                  </span>
                 </div>
               </foreignobject>
               <foreignobject
@@ -11434,16 +11444,21 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 style="filter: none; transition: filter 0.1s ease;"
               />
               <foreignobject
-                height="20"
+                height="17"
+                style="pointer-events: none;"
                 width="100"
                 x="30"
-                y="49"
+                y="52"
               >
                 <div
-                  style="font-family: GilmerRegular; font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                  title="redisClient"
+                  style="font-family: GilmerRegular; font-size: 14px; line-height: 17px; text-align: center;"
                 >
-                  redisClient
+                  <span
+                    style="display: inline-block; max-width: 100%; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;"
+                    title="redisClient"
+                  >
+                    redisClient
+                  </span>
                 </div>
               </foreignobject>
               <foreignobject

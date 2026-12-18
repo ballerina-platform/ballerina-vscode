@@ -18,9 +18,10 @@
 
 // L2: the name under a connection or workflow circle (issue 687). It used to be cut at 16 characters
 // and centred in an SVG with less room than that on one side, so long names were clipped at the SVG's
-// edge with no sign and no way to read them. Over a corpus of names and positions, the label must stay
-// inside the SVG, centred where it was placed, and carry the full name both as its text (for the CSS
-// ellipsis to cut) and as its tooltip.
+// edge with no sign and no way to read them. Over a corpus of names and positions, the label must take all
+// the room around its centre inside the SVG (none only on the SVG's edge), and carry the full name both as
+// its text (for the CSS ellipsis to cut) and as its tooltip. Only the text takes the pointer: the box is
+// wider than a short name.
 
 import React from "react";
 import { render } from "@testing-library/react";
@@ -36,18 +37,20 @@ const NAMES = [
     ...issue687.names,
 ];
 
-// [centerX, svgWidth]: the API call node's circle (80 in a 130-wide viewBox), a circle off to the left,
-// and one on the edge
-const POSITIONS: [number, number][] = [
-    [80, 130],
-    [30, 130],
-    [130, 130],
+// [centerX, svgWidth, width]: the API call node's circle (80 in a 130-wide SVG), a circle off to the left,
+// and one on the edge, with the label width each leaves
+const POSITIONS: [number, number, number][] = [
+    [80, 130, 100],
+    [30, 130, 60],
+    [130, 130, 0],
 ];
 
-const CASES = NAMES.flatMap((name) => POSITIONS.map(([centerX, svgWidth]) => ({ name, centerX, svgWidth })));
+const CASES = NAMES.flatMap((name) =>
+    POSITIONS.map(([centerX, svgWidth, expectedWidth]) => ({ name, centerX, svgWidth, expectedWidth }))
+);
 
 describe("EndpointLabel", () => {
-    it.each(CASES)("keeps $name inside the SVG at x=$centerX of $svgWidth", ({ name, centerX, svgWidth }) => {
+    it.each(CASES)("keeps $name inside the SVG at x=$centerX of $svgWidth", ({ name, centerX, svgWidth, expectedWidth }) => {
         const { container } = render(
             <svg width={svgWidth} viewBox={`0 0 ${svgWidth} 70`}>
                 <EndpointLabel name={name} centerX={centerX} baselineY={66} svgWidth={svgWidth} />
@@ -57,15 +60,16 @@ describe("EndpointLabel", () => {
         const x = Number(box.getAttribute("x"));
         const width = Number(box.getAttribute("width"));
 
+        expect(width).toBe(expectedWidth);
         expect(x).toBeGreaterThanOrEqual(0);
         expect(x + width).toBeLessThanOrEqual(svgWidth);
-        if (width > 0) {
-            expect(x + width / 2).toBeCloseTo(centerX);
-        }
+        expect(x + width / 2).toBeCloseTo(centerX);
 
-        const label = box.querySelector("div");
+        const label = box.querySelector("[title]");
         expect(label).toHaveTextContent(name);
         expect(label).toHaveAttribute("title", name);
-        expect(label).toHaveStyle({ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" });
+        expect(label).toHaveStyle({ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", maxWidth: "100%" });
+        expect(box).toHaveStyle({ pointerEvents: "none" });
+        expect(label).toHaveStyle({ pointerEvents: "auto" });
     });
 });

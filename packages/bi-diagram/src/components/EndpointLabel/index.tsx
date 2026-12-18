@@ -20,7 +20,9 @@ import React from "react";
 import { NODE_TEXT_COLOR } from "../../resources/constants";
 
 const FONT_SIZE = 14;
-const LINE_HEIGHT = 20;
+// GilmerRegular's glyph box, measured in the diagram: it rises 1em above the baseline and drops about 0.21em below
+const ASCENT = FONT_SIZE;
+const DESCENT = 3;
 
 type EndpointLabelProps = Omit<React.SVGProps<SVGForeignObjectElement>, "x" | "y" | "width" | "height"> & {
     name: string;
@@ -36,31 +38,43 @@ type EndpointLabelProps = Omit<React.SVGProps<SVGForeignObjectElement>, "x" | "y
 // ellipsis instead of running past the SVG's edge, where it would be cut off without any sign; the full name is in
 // the tooltip.
 export function EndpointLabel(props: EndpointLabelProps) {
-    const { name, centerX, baselineY, svgWidth, ...rest } = props;
+    const { name, centerX, baselineY, svgWidth, style, ...rest } = props;
     const width = 2 * Math.max(0, Math.min(centerX, svgWidth - centerX));
 
+    // The box is the text's glyph box, so the text sits where an SVG <text> at baselineY would. Only the text itself
+    // takes the pointer: the box is wider than a short name, and the blank part must not act as the label.
     return (
         <foreignObject
             x={centerX - width / 2}
-            y={baselineY - (FONT_SIZE + (LINE_HEIGHT - FONT_SIZE) / 2)}
+            y={baselineY - ASCENT}
             width={width}
-            height={LINE_HEIGHT}
+            height={ASCENT + DESCENT}
+            style={{ ...style, pointerEvents: "none" }}
             {...rest}
         >
             <div
-                title={name}
                 style={{
                     color: NODE_TEXT_COLOR,
                     fontFamily: "GilmerRegular",
                     fontSize: `${FONT_SIZE}px`,
-                    lineHeight: `${LINE_HEIGHT}px`,
+                    lineHeight: `${ASCENT + DESCENT}px`,
                     textAlign: "center",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
                 }}
             >
-                {name}
+                <span
+                    title={name}
+                    style={{
+                        display: "inline-block",
+                        maxWidth: "100%",
+                        verticalAlign: "top",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        pointerEvents: "auto",
+                    }}
+                >
+                    {name}
+                </span>
             </div>
         </foreignObject>
     );
