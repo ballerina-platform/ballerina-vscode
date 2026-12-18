@@ -28,11 +28,23 @@ import { ballerinaCommandAfterVersionCheck, ballerinaRunTaskCommand, commandLine
 
 const DIST = "/home/user/.ballerina/ballerina-home/distributions/ballerina-2201.12.9/bin/";
 
+interface WslLauncherFixture {
+    distributions: { distPath: string; exeExtension: string }[];
+}
+
+const wslLauncherFixtures = loadFixtures<WslLauncherFixture>(__dirname, "fixtures", "wsl-launcher");
+
 describe("ballerinaCommandAfterVersionCheck", () => {
-    it("keeps the bal launcher in WSL when the version check ran it", () => {
-        for (const distPath of [DIST, "/usr/lib/ballerina/distributions/ballerina-2201.12.9/bin/", ""]) {
-            expect(ballerinaCommandAfterVersionCheck("bal", distPath, "bal", "", true, false)).toBe("bal");
-        }
+    it("has WSL launcher fixtures to run", () => {
+        expect(wslLauncherFixtures.length).toBeGreaterThan(0);
+    });
+
+    describe.each(wslLauncherFixtures)("$name", ({ data }) => {
+        it("keeps the bal launcher in WSL when the version check ran it, whatever distribution was found", () => {
+            for (const { distPath, exeExtension } of data.distributions) {
+                expect(ballerinaCommandAfterVersionCheck("bal", distPath, "bal", exeExtension, true, false)).toBe("bal");
+            }
+        });
     });
 
     it("uses the distribution's executable in WSL when the check ran a converted Windows path", () => {
