@@ -81,7 +81,7 @@ import {
 import { DiagnosticsStoreContext, useDiagnosticsStoreState } from "./DiagnosticsStore";
 import { IdentifierRenameLog } from "../editors/identifierRenames";
 import { createDiagnosticsRevisions } from "./diagnosticsRevisions";
-import { carryOverDefaults } from "./carryOverDefaults";
+import { EditedFields } from "./editedFields";
 import FormDescription from "./FormDescription";
 import MarkdownDescription from "./MarkdownDescription";
 import TypeHelperText from "./TypeHelperText";
@@ -560,8 +560,11 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         getFieldState,
         formState: { isValidating, isValid: formStateIsValid, errors, dirtyFields, isDirty },
     } = useForm<FormValues>();
-    // The defaults the last reset applied: the values an edited field is compared against to tell it is dirty
-    const appliedDefaultValuesRef = useRef<FormValues>({});
+    // The fields the user edited, kept across refreshes of the form's fields (see EditedFields)
+    const editedFieldsRef = useRef(new EditedFields());
+    // Whether a refresh left edits that react-hook-form no longer counts: they are still unsaved changes
+    const [hasRememberedEdits, setHasRememberedEdits] = useState(false);
+    const reportedDirtyFields = () => editedFieldsRef.current.withRemembered(dirtyFields);
 
     // Owned here (not just rendered via DiagnosticsStoreProvider below) so the Save button can read
     // hasBlockingErrors()/isAnyValidating() directly: Form renders the provider as its own
@@ -584,8 +587,8 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         if (!fileName || !rpcClient) {
             return;
         }
-        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty });
-    }, [isDirty, fileName, rpcClient]);
+        rpcClient.getBIDiagramRpcClient().formDirtyDidChange({ filePath: fileName, isDirty: isDirty || hasRememberedEdits });
+    }, [isDirty, hasRememberedEdits, fileName, rpcClient]);
 
     // Failures the language server's save-time gate produced. They arrive after submit, so they are
     // pushed onto their fields here rather than through the per-keystroke validate rules.
@@ -723,8 +726,16 @@ export const Form = forwardRef((props: FormProps, _ref) => {
             const formValues = getValues();
             console.log("Existing form values: ", formValues);
 
-            // First, preserve ALL existing form values; an edited field keeps the default it was edited from
-            Object.assign(defaultValues, carryOverDefaults(formValues, dirtyFields, appliedDefaultValuesRef.current));
+            // The reset below makes an edited field look unedited, so remember the edits ahead of it
+            editedFieldsRef.current.remember(dirtyFields, formValues);
+            setHasRememberedEdits(editedFieldsRef.current.hasAny());
+
+            // First, preserve ALL existing form values
+            Object.keys(formValues).forEach(key => {
+                if (formValues[key] !== undefined && formValues[key] !== "") {
+                    defaultValues[key] = formValues[key];
+                }
+            });
 
             formFields.forEach((field) => {
                 // Only set field defaults if no existing value is present
@@ -813,7 +824,6 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                 )
             );
             reset(defaultValues, { keepDirtyValues: true });
-            appliedDefaultValuesRef.current = defaultValues;
 
             if (changeOptionalFieldTitle) {
                 setOptionalFieldsTitle("Advanced Configurations");
@@ -823,7 +833,9 @@ export const Form = forwardRef((props: FormProps, _ref) => {
 
     const handleOnSave = (data: FormValues) => {
         console.log(">>> saved form fields", { data });
-        onSubmit && onSubmit(data, dirtyFields);
+        onSubmit && onSubmit(data, reportedDirtyFields());
+        editedFieldsRef.current.forget(data);
+        setHasRememberedEdits(false);
     };
 
     const canRunExternalFormValidation = (values: FormValues) => shouldRunExternalFormValidation({
@@ -840,7 +852,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         setIsValidatingForm(true);
 
         try {
-            const validationResult = await onFormValidation(data, dirtyFields);
+            const validationResult = await onFormValidation(data, reportedDirtyFields());
             return validationResult;
         } finally {
             setIsValidatingForm(false);
@@ -861,7 +873,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
         if (onFormValidation && !canRunExternalFormValidation(values)) {
             return;
         }
-        onBlur?.(values, dirtyFields);
+        onBlur?.(values, reportedDirtyFields());
     };
 
     const handleOpenRecordEditor = (open: boolean, typeField?: FormField, newType?: string | NodeProperties) => {
@@ -1363,7 +1375,7 @@ export const Form = forwardRef((props: FormProps, _ref) => {
                         setSavingButton(null);
                         return;
                     }
-                    secondarySubmitButton.onClick(data, dirtyFields);
+                    secondarySubmitButton.onClick(data, reportedDirtyFields());
                 } catch (error) {
                     console.error(">>> Error validating form before secondary action", error);
                     setSavingButton(null);
