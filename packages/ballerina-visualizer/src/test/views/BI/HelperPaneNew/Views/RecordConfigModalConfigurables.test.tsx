@@ -108,7 +108,7 @@ jest.mock("@wso2/ballerina-side-panel", () => {
         DialogFieldAssist: ({ children, onApply, fieldChanges }: any) => {
             mockApplyAssist = onApply;
             mockFieldChanges = fieldChanges;
-            return <FieldAssistContext.Provider value={{ open: () => undefined, isOpen: false, fix: mockAssistFix }}>{children}</FieldAssistContext.Provider>;
+            return <FieldAssistContext.Provider value={{ open: (): undefined => undefined, isOpen: false, fix: mockAssistFix }}>{children}</FieldAssistContext.Provider>;
         },
         FixButton: ({ onClick }: any) => <button type="button" onClick={onClick}>Fix</button>,
         // A text field's editor as an input of its text; the code view's editor as a text box the test types code into.
@@ -377,7 +377,7 @@ describe.each([
                     retrieveCompletions: async (_value: string, property: { types?: { ballerinaType?: string }[] }) => {
                         completionProperties.push(property);
                     },
-                },
+                } as any,
                 popupManager: { addPopup: () => undefined, removeLastPopup: () => undefined, closePopup: () => undefined },
                 nodeInfo: { kind: "NEW_CONNECTION" },
             }}
