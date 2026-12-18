@@ -543,7 +543,8 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
 }
 
 async function handleDebugHitVisualization(uri: Uri, clientBreakpoint: DebugProtocol.StackFrame) {
-    const newContext = StateMachine.context();
+    // A copy: openView may ask about unsaved edits first, and Cancel there must leave the current context as it is
+    const newContext = { ...StateMachine.context() };
 
     // Check if breakpoint is in a different package
     if (!isPathInside(newContext.projectPath, uri.fsPath)) {
