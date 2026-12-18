@@ -28,8 +28,89 @@ on:
         default: false
 
 jobs:
+  # Fails in seconds, before the build, when the tag of the version this run would
+  # release already points at another commit, whether or not a release exists for it.
+  # The release action refuses the same case before it creates or changes a release;
+  # this only saves the build it would otherwise wait for.
+  CheckReleaseVersion:
+    name: Check the release version is free
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse a version another commit has released
+        if: ${{ inputs.githubRelease }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          IS_PRE_RELEASE: ${{ inputs.isPreRelease }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${REPO}"
+          CURL_API=(curl -sS --connect-timeout 15 --max-time 60 -H "Authorization:token ${GH_TOKEN}")
+
+          # The same derivation as actions/updateVersion: a snapshot is timestamped for a
+          # pre-release and loses '-SNAPSHOT' for a release; any other version ships as authored.
+          authored=$("${CURL_API[@]}" -H "Accept: application/vnd.github.raw" \
+            "${API}/contents/packages/ballerina-extension/package.json?ref=${SHA}" | jq -r '.version // empty')
+          if [ -z "${authored}" ]; then
+            echo "::error::Could not read the extension version at ${SHA}." >&2
+            exit 1
+          fi
+          case "${authored}" in
+            *-SNAPSHOT)
+              if [ "${IS_PRE_RELEASE}" = "true" ]; then
+                # Unique per UTC hour only: a second pre-release in the same hour gets the
+                # same version, and the release action refuses it after its build.
+                echo "${authored} is a snapshot, so this pre-release gets a timestamped version (unique per UTC hour; the release action refuses a same-hour clash)."
+                exit 0
+              fi
+              version="${authored%-SNAPSHOT}"
+              ;;
+            *) version="${authored}" ;;
+          esac
+          tag="v${version}"
+
+          status=$("${CURL_API[@]}" -o tag-commit.json -w '%{http_code}' \
+            -H "Accept: application/vnd.github.v3+json" "${API}/commits/refs/tags/${tag}")
+          case "${status}" in
+            200) ;;
+            404|422)
+              echo "${tag} does not exist yet."
+              exit 0
+              ;;
+            *)
+              echo "::error::Could not check whether ${tag} exists (HTTP ${status})." >&2
+              cat tag-commit.json >&2
+              exit 1
+              ;;
+          esac
+
+          # A rerun of the same release is fine: the tag points at this commit, or, for a
+          # real release, at the version commit the release action added on top of it.
+          # That commit has this one as its only parent and changes only the extension
+          # manifest, the one file the action stages. Anything else on the parent side,
+          # such as a merge commit tagged by hand, is another release. A pre-release always
+          # tags the dispatched commit, so it never matches on the parent.
+          tagCommit=$(jq -r '.sha' tag-commit.json)
+          if [ "${tagCommit}" = "${SHA}" ]; then
+            echo "${tag} already points at this commit; a rerun may reuse it."
+            exit 0
+          fi
+          isVersionCommitOfSha=$(jq -r --arg sha "${SHA}" \
+            '(.parents | length) == 1 and .parents[0].sha == $sha
+             and ([.files[]?.filename] == ["packages/ballerina-extension/package.json"])' tag-commit.json)
+          if [ "${IS_PRE_RELEASE}" != "true" ] && [ "${isVersionCommitOfSha}" = "true" ]; then
+            echo "${tag} points at the version commit of this commit's release; a rerun may reuse it."
+            exit 0
+          fi
+          echo "::error::${tag} already points at ${tagCommit}, and this run would publish a build of ${SHA} under it." >&2
+          echo "::error::Give this branch its own version in packages/ballerina-extension/package.json, or run without 'githubRelease'." >&2
+          exit 1
+
   Build:
     name: Build branch - ${{ github.ref_name }}
+    needs: CheckReleaseVersion
     uses: ./.github/workflows/reusable-build.yml
     secrets:
       COPILOT_ROOT_URL: ${{ secrets.COPILOT_ROOT_URL }}
@@ -37,6 +118,11 @@ jobs:
       APPINSIGHTS_INSTRUMENTATION_KEY: ${{ secrets.APPINSIGHTS_INSTRUMENTATION_KEY }}
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
+      # The dispatched commit, not the branch: reusable-build otherwise checks out
+      # github.ref, the branch tip when the job starts. A push after the dispatch would
+      # then be built and published under the commit CheckReleaseVersion checked and the
+      # release is tagged at.
+      ref: ${{ github.sha }}
       runOnAWS: false
       isPreRelease: ${{ inputs.isPreRelease }}
       enableCache: false
@@ -295,8 +381,16 @@ jobs:
           threadKey: ballerina-release-${{ github.run_id }}
 
   Notify:
-    needs: [Release]
-    if: ${{ always() && contains(needs.*.result, 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
+    # needs.*.result holds only direct needs, and a failed CheckReleaseVersion or Build
+    # leaves Release skipped rather than failed, so both are listed. A failed Build is
+    # reported only when the run was to create a release: a build-only dispatch sends
+    # no release notifications, as before.
+    needs: [CheckReleaseVersion, Build, Release]
+    if: >-
+      ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' && (
+      needs.CheckReleaseVersion.result == 'failure' ||
+      needs.Release.result == 'failure' ||
+      (inputs.githubRelease && needs.Build.result == 'failure')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

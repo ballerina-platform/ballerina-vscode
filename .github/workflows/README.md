@@ -389,6 +389,13 @@ Gradle's `mavenJava` publication and does not run Gradle's `release` task: that 
 rewrote the `version=` key in `gradle.properties`, which no longer exists now that the
 extension manifest owns the version.
 
+An existing `v<version>` tag, and the release on it, is reused only when the tag points at
+the commit being released, so a rerun of the same release can finish, but a dispatch from
+another commit that carries the same version cannot replace the published VSIX and jar. The
+`CheckReleaseVersion` job refuses such a dispatch before the build, and the release action
+refuses it again before it creates or changes a release, including when the tag exists
+without one. To release from that commit, give it its own version in the extension manifest.
+
 ## Language server test coverage
 
 Every LS test run reports coverage to [Codecov](https://codecov.io/gh/ballerina-platform/ballerina-vscode)

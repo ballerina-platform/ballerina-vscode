@@ -184,6 +184,67 @@ runs:
         CURL_API=(curl -sS --connect-timeout 15 --max-time 60)
         CURL_UPLOAD=(curl -sS --connect-timeout 15 --max-time 900)
 
+        # A tag is reused only by a rerun of the same release: it must point at the
+        # commit this run releases. This is checked on the tag, not the release, because
+        # a tag can exist without one (older tags here have none, and deleting a release
+        # keeps its tag). POST /releases then succeeds, attaches the release to the
+        # existing tag and ignores target_commitish, so this build's VSIX and jar would
+        # be published under another commit.
+        #
+        # One mismatch is expected and fails safe: in a real release, if the release
+        # branch push failed, the tag fell back to the dispatched commit. A rerun whose
+        # push succeeds then releases the branch commit instead, and is refused here even
+        # though the early check in release-pre-release.yml let it through. Delete the
+        # tag and its release, or tag the release branch, before running it again.
+        #
+        # commits/refs/tags resolves annotated and lightweight tags alike; commits/tags
+        # answers 422 for an annotated tag, which would read as "no tag yet".
+        # With "required", the tag must exist: a release is already attached to it. A tag
+        # that POST /releases has just created can take a moment to resolve, so a missing
+        # tag is retried briefly before it counts as a failure.
+        check_tag() {
+          local required="${1:-}"
+          local lookup status tagCommit attempt
+          lookup=$(mktemp)
+          for attempt in 1 2 3 4 5; do
+            status=$("${CURL_API[@]}" -o "${lookup}" -w '%{http_code}' \
+              -H "Accept: application/vnd.github.v3+json" \
+              -H "Authorization:token ${GH_TOKEN}" \
+              "${API}/commits/refs/tags/${TAG}") || status="request failed"
+            case "${required}:${status}" in
+              required:404|required:422) [ "${attempt}" -lt 5 ] && sleep 3 ;;
+              *) break ;;
+            esac
+          done
+          case "${status}" in
+            200)
+              tagCommit=$(jq -r '.sha // empty' "${lookup}")
+              if [ -z "${tagCommit}" ]; then
+                echo "::error::Could not resolve the commit of the existing tag ${TAG}; refusing to release under it." >&2
+                exit 1
+              fi
+              if [ "${tagCommit}" != "${TARGET_COMMIT}" ]; then
+                echo "::error::${TAG} already points at ${tagCommit}, but this run releases ${TARGET_COMMIT}." >&2
+                echo "::error::Refusing to publish under it. Give this branch its own version in packages/ballerina-extension/package.json." >&2
+                exit 1
+              fi
+              echo "::notice::${TAG} points at ${TARGET_COMMIT}."
+              ;;
+            404|422)
+              if [ "${required}" = "required" ]; then
+                echo "::error::A release exists for ${TAG}, but the tag could not be resolved (HTTP ${status}); refusing to upload to it." >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Could not check whether ${TAG} exists (HTTP ${status}):" >&2
+              cat "${lookup}" >&2 || true
+              exit 1
+              ;;
+          esac
+        }
+        check_tag
+
         createResponse=$("${CURL_API[@]}" -X POST \
           -H "Accept: application/vnd.github.v3+json" \
           -H "Authorization:token ${GH_TOKEN}" \
@@ -216,6 +277,14 @@ runs:
           fi
           echo "::notice::Reusing existing release ${id} for ${TAG}."
         fi
+
+        # Checked again, whether the release was created or reused, before any asset is
+        # touched. Between the first check and the POST, another run or a person may have
+        # created the tag: with its release, the POST fails with already_exists and this run
+        # would reuse it; without one, the POST succeeds, attaches this release to that tag
+        # and ignores target_commitish. Either way the tag must still point at
+        # TARGET_COMMIT. A refused run may leave an empty release behind, never wrong assets.
+        check_tag required
 
         existingAssets=$("${CURL_API[@]}" \
           -H "Accept: application/vnd.github.v3+json" \
