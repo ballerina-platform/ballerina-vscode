@@ -1175,8 +1175,9 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         return updateConfigVariable(params, {
             ensureSourceFile: (request) => {
                 if (!fs.existsSync(request.configFilePath)) {
-                    // Create config.bal if it doesn't exist
-                    writeBallerinaFileDidOpen(request.configFilePath, "\n");
+                    // Create config.bal if it doesn't exist. Synchronous, so a file it cannot create fails the
+                    // update before the language server is asked for edits; no artifact update is waited for.
+                    writeBallerinaFileDidOpenTemp(request.configFilePath, "\n");
                 }
             },
             requestUpdate: async (request) =>

@@ -101,6 +101,17 @@ describe("saving Config.toml after a configurable update", () => {
         expect(deps.requestUpdate).toHaveBeenCalledTimes(3);
     });
 
+    it("reports a source file it cannot create, and asks for no edits", async () => {
+        const deps = {
+            ensureSourceFile: jest.fn(() => { throw new Error("EACCES: permission denied, open 'config.bal'"); }),
+            requestUpdate: jest.fn(async (): Promise<{ textEdits?: Record<string, unknown[]>; errorMsg?: string }> => ({ textEdits: {} })),
+            applyEdits: jest.fn(async () => undefined),
+        };
+        const result = await updateConfigVariable({}, deps);
+        expect(result.errorMsg).toBe("EACCES: permission denied, open 'config.bal'");
+        expect(deps.requestUpdate).not.toHaveBeenCalled();
+    });
+
     it("lists the .toml files whose buffer holds unsaved changes", () => {
         openDocument(CONFIG_TOML, true);
         expect(tomlFilesWithUnsavedChanges([CONFIG_TOML, "/ws/sample/config.bal"]).size).toBe(1);
