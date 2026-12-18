@@ -381,10 +381,16 @@ jobs:
           threadKey: ballerina-release-${{ github.run_id }}
 
   Notify:
-    # needs.*.result holds only direct needs, and a failed CheckReleaseVersion leaves
-    # Release skipped rather than failed, so it is listed to be reported too.
-    needs: [CheckReleaseVersion, Release]
-    if: ${{ always() && contains(needs.*.result, 'failure') && github.repository == 'ballerina-platform/ballerina-vscode' }}
+    # needs.*.result holds only direct needs, and a failed CheckReleaseVersion or Build
+    # leaves Release skipped rather than failed, so both are listed. A failed Build is
+    # reported only when the run was to create a release: a build-only dispatch sends
+    # no release notifications, as before.
+    needs: [CheckReleaseVersion, Build, Release]
+    if: >-
+      ${{ always() && github.repository == 'ballerina-platform/ballerina-vscode' && (
+      needs.CheckReleaseVersion.result == 'failure' ||
+      needs.Release.result == 'failure' ||
+      (inputs.githubRelease && needs.Build.result == 'failure')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
