@@ -687,7 +687,7 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
             try {
                 Path path = PathUtil.convertUriStringToPath(request.filePath());
                 WorkspaceManager workspaceManager = this.workspaceManagerProxy.get(request.filePath());
-                Project project = workspaceManager.loadProject(path);
+                workspaceManager.loadProject(path);
                 Optional<Document> document = workspaceManager.document(path);
                 if (document.isEmpty()) {
                     return response;
@@ -695,7 +695,8 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                 EnclosedNodeFinder enclosedNodeFinder =
                         new EnclosedNodeFinder(document.get(), request.position(), request.findClass());
                 LineRange enclosedRange = enclosedNodeFinder.findEnclosedNode();
-                response.setFilePath(project.sourceRoot().resolve(enclosedRange.fileName()).toString());
+                // The enclosing node is in the requested document, which may be in the generated directory
+                response.setFilePath(path.toString());
                 response.setStartLine(enclosedRange.startLine());
                 response.setEndLine(enclosedRange.endLine());
             } catch (Throwable e) {
