@@ -33,9 +33,12 @@ jest.mock("@wso2/ballerina-core", () => ({
 import type { Member, Type, TypeFunctionModel } from "@wso2/ballerina-core";
 import {
     duplicateFunctionMessage,
+    duplicateNameErrorProps,
     duplicateNameMessage,
     findDuplicateNames,
     functionKey,
+    identifierKey,
+    indexAfterDelete,
     nextAvailableName,
     typeToSource,
     withoutIndex
@@ -204,6 +207,16 @@ describe("findDuplicateNames", () => {
         }
     );
 
+    // The row being edited shows the message under it; the other rows of a clash only outline it and show it on hover.
+    it.each([
+        ["the row being edited", "clash", true, { errorMsg: "clash" }],
+        ["another row of the clash", "clash", false, { errorHint: "clash" }],
+        ["a row outside any clash", undefined, false, { errorHint: undefined }],
+        ["the row being edited, outside any clash", undefined, true, { errorMsg: undefined }],
+    ])("%s", (_label, message, isActive, expected) => {
+        expect(duplicateNameErrorProps(message, isActive)).toEqual(expected);
+    });
+
     it("names the identifier in its plain form", () => {
         expect(duplicateNameMessage("Field", "'name1", "record")).toBe("Field 'name1' is already used in this record.");
     });
@@ -236,6 +249,19 @@ describe("functionKey", () => {
     ])("names %j as %s", (func, expected) => {
         expect(duplicateFunctionMessage(func, "type")).toBe(expected);
     });
+});
+
+describe("indexAfterDelete", () => {
+    // INVARIANT: after a delete, the pointer names the same row it named before, or none if that row was deleted.
+    it.each([undefined, 0, 1, 2, 3].flatMap((active) => [0, 1, 2, 3].map((deleted) => [active, deleted] as const)))(
+        "INVARIANT: row %s still points at its row after row %i is deleted",
+        (active, deleted) => {
+            const rows = ["r0", "r1", "r2", "r3"];
+            const after = indexAfterDelete(active, deleted);
+            const expected = active === undefined || active === deleted ? undefined : rows[active];
+            expect(after === undefined ? undefined : withoutIndex(rows, deleted)[after]).toBe(expected);
+        }
+    );
 });
 
 describe("withoutIndex", () => {

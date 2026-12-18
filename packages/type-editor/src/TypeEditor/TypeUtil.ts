@@ -297,6 +297,16 @@ export const findDuplicateIndexes = <T>(items: T[], keyOf: (item: T) => string |
     return duplicates;
 };
 
+/**
+ * How a row shows a clash it is in. The row being edited shows the message under it, where the user is typing; the
+ * other rows of the clash are outlined in red and show it on hover, so the rows below them do not move.
+ */
+export const duplicateNameErrorProps = (
+    message: string | undefined,
+    isActive: boolean
+): { errorMsg?: string; errorHint?: string } =>
+    isActive ? { errorMsg: message } : { errorHint: message };
+
 /** The positions of the names another name in the list repeats, compared as Ballerina compares identifiers. */
 export const findDuplicateNames = (names: (string | undefined)[]): Set<number> =>
     findDuplicateIndexes(names, identifierKey);
@@ -335,6 +345,17 @@ export const duplicateFunctionMessage = (fn: TypeFunctionModel, where: string): 
  * deleted, so an error the deleted row reported does not stay behind on the row that takes its place.
  */
 export const withoutIndex = <T>(items: T[], index: number): T[] => [...items.slice(0, index), ...items.slice(index + 1)];
+
+/**
+ * Where a row pointer such as the active row is once the row at `deleted` is removed: a row after it moves up by one,
+ * and the deleted row itself is gone.
+ */
+export const indexAfterDelete = (index: number | undefined, deleted: number): number | undefined => {
+    if (index === undefined || index === deleted) {
+        return undefined;
+    }
+    return index > deleted ? index - 1 : index;
+};
 
 /** Whether a field's type is a record written in place (`record { ... } address`), which has fields of its own. */
 export const isInlineRecord = (type: string | Type | undefined): type is Type =>

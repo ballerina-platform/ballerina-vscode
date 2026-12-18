@@ -33,10 +33,12 @@ import { TypeField } from './TypeField';
 import { IdentifierField } from './IdentifierField';
 import {
     duplicateFunctionMessage,
+    duplicateNameErrorProps,
     duplicateNameMessage,
     findDuplicateIndexes,
     functionKey,
     identifierKey,
+    indexAfterDelete,
     isGraphQLScalarType,
     nextAvailableName,
     typeToSource,
@@ -207,6 +209,9 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     const [paramFieldErrors, setParamFieldErrors] = useState({ session: 0, name: false, type: false });
     // A GraphQL field's Returns Error choice, kept per field while its type is empty, as there is no type to hold it.
     const [returnsErrorWhileEmpty, setReturnsErrorWhileEmpty] = useState<boolean[]>([]);
+    // The method being edited: the last one whose name took focus or that changed. Every method in a clash is
+    // outlined; the message is shown under this one, and on hover on the others.
+    const [activeIndex, setActiveIndex] = useState<number | undefined>();
 
     const readFieldReturnType = (func: TypeFunctionModel, index: number) => {
         const source = returnTypeSource(func);
@@ -308,6 +313,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             ...updates,
             imports: currentImports.current
         };
+        setActiveIndex(index);
 
         onChange({
             ...type,
@@ -345,6 +351,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         const updatedFunctions = (type.functions || []).filter((_, i) => i !== index);
         setReturnsErrorWhileEmpty(prev => prev.filter((_, i) => i !== index));
         setValidationErrors(prev => withoutIndex(prev, index));
+        setActiveIndex(prev => indexAfterDelete(prev, index));
         // The methods after it move up: keep their expanded state and the parameter form with them, and close the
         // form if its own method is the one deleted.
         setExpandedFunctions(prev => prev.filter(i => i !== index).map(i => i > index ? i - 1 : i));
@@ -482,11 +489,15 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             rootType={type}
                             isGraphql={isGraphql}
                             onValidationError={(hasError) => handleValidationError(index, true, hasError)}
-                            errorMsg={duplicateFunctionIndexes.has(index)
-                                ? (isGraphql
-                                    ? duplicateNameMessage("Field", func.name, "object")
-                                    : duplicateFunctionMessage(func, "type"))
-                                : undefined}
+                            onFocus={() => setActiveIndex(index)}
+                            {...duplicateNameErrorProps(
+                                duplicateFunctionIndexes.has(index)
+                                    ? (isGraphql
+                                        ? duplicateNameMessage("Field", func.name, "object")
+                                        : duplicateFunctionMessage(func, "type"))
+                                    : undefined,
+                                index === activeIndex
+                            )}
                             placeholder="Name"
                         />
                         {isGraphql ? (

@@ -419,21 +419,6 @@ export class TypeEditorUtils {
     }
 
     /**
-     * Select the "Create from scratch" tab in the New Type panel. The panel has
-     * been observed to come up on the Import tab, where the Kind dropdown
-     * createType() fills does not exist. Clicking the tab resets the form, so
-     * call this before filling anything.
-     */
-    async openCreateFromScratchTab(): Promise<void> {
-        // The tab button carries no testid; `create-from-scratch-tab` is the id
-        // of the content it reveals, which is what confirms the switch landed.
-        const tabButton = this.webView.getByRole('button', { name: /Create from scratch/ }).first();
-        await this.waitForElement(tabButton, 30000);
-        await tabButton.click({ force: true });
-        await this.waitForElement(this.webView.locator('[data-testid="create-from-scratch-tab"]'), 30000);
-    }
-
-    /**
      * Open the Service Function form for a service class's `init` method from
      * the designer's Constructor section. `init` is configured there rather
      * than through the inline OperationForm, so this waits on the form's own
@@ -650,7 +635,8 @@ export class TypeEditorUtils {
      * whichever tab was last used, so a test that runs after an import test
      * cannot assume it. The tab buttons render outside the viewport at the
      * test window size, which makes Playwright refuse even a force-click, so
-     * dispatch a real DOM click.
+     * dispatch a real DOM click. Switching tabs resets the form, so call this
+     * before filling anything.
      */
     async openCreateFromScratchTab(): Promise<Locator> {
         const content = this.webView.locator('[data-testid="create-from-scratch-tab"]');
@@ -730,6 +716,29 @@ export class TypeEditorUtils {
         return this.topLevelFieldRows().locator('[data-testid="identifier-field"] input').evaluateAll(
             (inputs) => inputs.map((input) => (input as HTMLInputElement).value)
         );
+    }
+
+    /**
+     * The positions of the top-level field rows whose name box is outlined as an error. The outline is set as the
+     * text field's border colour variables in its style, as the toolkit's field has no error state of its own.
+     */
+    async outlinedFieldNames(): Promise<number[]> {
+        return this.topLevelFieldRows().locator('[data-testid="identifier-field"]').evaluateAll((fields) =>
+            fields
+                .map((field, index) =>
+                    (field as HTMLElement).style.getPropertyValue('--dropdown-border').includes('inputValidation-errorBorder')
+                        ? index : -1)
+                .filter((index) => index >= 0)
+        );
+    }
+
+    /**
+     * Click into the name box of the top-level field row at `index`, making it the field being edited.
+     */
+    async focusFieldName(index: number): Promise<void> {
+        const input = this.topLevelFieldRows().locator('[data-testid="identifier-field"] input').nth(index);
+        await this.waitForElement(input);
+        await input.click();
     }
 
     /**

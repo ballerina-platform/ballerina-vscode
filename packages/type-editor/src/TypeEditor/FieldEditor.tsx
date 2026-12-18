@@ -42,8 +42,12 @@ interface FieldEditorProps {
     onDelete: () => void;
     isGraphql?: boolean;
     index: number;
-    /** Set by the record when another field has the same name. */
+    /** Set by the record when another field has the same name and this is the field being edited: shown under it. */
     nameError?: string;
+    /** Set by the record when another field has the same name: the field is outlined and the message shows on hover. */
+    nameErrorHint?: string;
+    /** Called when the name field takes focus, so the record knows which field is being edited. */
+    onNameFocus?: () => void;
 }
 
 const ButtonDeactivated = styled.div<{}>`
@@ -89,7 +93,7 @@ const CheckBoxGroup = styled.div`
 `;
 
 export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
-    const { member, onChange, onDelete, type, onValidationError, onFieldValidation, onRecordValidation, isGraphql, index, nameError } = props;
+    const { member, onChange, onDelete, type, onValidationError, onFieldValidation, onRecordValidation, isGraphql, index, nameError, nameErrorHint, onNameFocus } = props;
     const [panelOpened, setPanelOpened] = useState<boolean>(false);
     const recordEditorRef = useRef<{ addMember: () => void }>(null);
     const currentImports = useRef<Imports | undefined>();
@@ -202,6 +206,8 @@ export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
                         isGraphql={isGraphql}
                         onValidationError={(hasError) => onFieldValidation(true, hasError)}
                         errorMsg={nameError}
+                        errorHint={nameErrorHint}
+                        onFocus={onNameFocus}
                         endAdornment={<SyntaxToggles items={[optionalFieldToggle]} />}
                     />
                 </div>

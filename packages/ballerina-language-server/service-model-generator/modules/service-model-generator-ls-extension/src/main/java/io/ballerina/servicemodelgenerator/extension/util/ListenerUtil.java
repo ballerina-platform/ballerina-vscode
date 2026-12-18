@@ -46,8 +46,6 @@ import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.ParameterData;
 import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.projects.Document;
-import io.ballerina.projects.DocumentId;
-import io.ballerina.projects.Module;
 import io.ballerina.projects.Project;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.Listener;
@@ -135,27 +133,10 @@ public class ListenerUtil {
                 continue;
             }
             String listenerName = variableSymbol.getName().get();
-            if (isHttp) {
-                if (variableSymbol.getLocation().isPresent()) {
-                    Location location = variableSymbol.getLocation().get();
-                    Document document = findDefaultModuleDocument(project, location.lineRange().fileName());
-                    if (!isHttpDefaultListenerDefined && document != null) {
-                        ModulePartNode node = document.syntaxTree().rootNode();
-                        TextRange range = TextRange.from(location.textRange().startOffset(),
-                                location.textRange().length());
-                        NonTerminalNode foundNode = node.findNode(range);
-                        if (foundNode != null) {
-                            while (foundNode != null && !(foundNode instanceof ListenerDeclarationNode)) {
-                                foundNode = foundNode.parent();
-                            }
-                            if (foundNode != null) {
-                                ListenerDeclarationNode listenerDeclarationNode = (ListenerDeclarationNode) foundNode;
-                                isHttpDefaultListenerDefined = listenerDeclarationNode.initializer().toSourceCode()
-                                        .trim().contains("http:getDefaultListener()");
-                            }
-                        }
-                    }
-                }
+            if (isHttp && !isHttpDefaultListenerDefined) {
+                isHttpDefaultListenerDefined = findListenerDeclaration(variableSymbol, project)
+                        .map(ListenerUtil::isHttpDefaultListener)
+                        .orElse(false);
             }
             listeners.add(listenerName);
         }
@@ -171,16 +152,34 @@ public class ListenerUtil {
         return listeners;
     }
 
-    // Matches by name, since a document in the generated directory is not at sourceRoot/<fileName>
-    private static Document findDefaultModuleDocument(Project project, String fileName) {
-        Module defaultModule = project.currentPackage().getDefaultModule();
-        for (DocumentId documentId : defaultModule.documentIds()) {
-            Document document = defaultModule.document(documentId);
-            if (document.name().equals(fileName)) {
-                return document;
-            }
+    /**
+     * Finds the declaration of a listener the semantic model gives. Its location names only the file, so the document
+     * is looked up in the listener's own module by {@link CommonUtils#findDocument}, which also finds a file in the
+     * generated directory or in a named module, not only one at {@code sourceRoot/<fileName>}.
+     *
+     * @param listener the listener's symbol
+     * @param project  the project the listener is declared in
+     * @return the listener declaration, or empty if its document or node cannot be found
+     */
+    public static Optional<ListenerDeclarationNode> findListenerDeclaration(VariableSymbol listener, Project project) {
+        if (listener.getLocation().isEmpty() || listener.getModule().isEmpty()) {
+            return Optional.empty();
         }
-        return null;
+        Location location = listener.getLocation().get();
+        return CommonUtils.findDocument(project, location, listener.getModule().get().id().moduleName())
+                .map(document -> {
+                    ModulePartNode rootNode = document.syntaxTree().rootNode();
+                    NonTerminalNode node = rootNode.findNode(
+                            TextRange.from(location.textRange().startOffset(), location.textRange().length()));
+                    while (node != null && !(node instanceof ListenerDeclarationNode)) {
+                        node = node.parent();
+                    }
+                    return (ListenerDeclarationNode) node;
+                });
+    }
+
+    private static boolean isHttpDefaultListener(ListenerDeclarationNode listener) {
+        return listener.initializer().toSourceCode().trim().contains("http:getDefaultListener()");
     }
 
     public static Optional<String> getHttpDefaultListenerNameRef(SemanticModel semanticModel, Project project) {
@@ -195,28 +194,9 @@ public class ListenerUtil {
                 continue;
             }
             String listenerName = variableSymbol.getName().get().trim();
-            if (variableSymbol.getLocation().isPresent()) {
-                Location location = variableSymbol.getLocation().get();
-                Document document = findDefaultModuleDocument(project, location.lineRange().fileName());
-                if (document != null) {
-                    ModulePartNode node = document.syntaxTree().rootNode();
-                    TextRange range = TextRange.from(location.textRange().startOffset(),
-                            location.textRange().length());
-                    NonTerminalNode foundNode = node.findNode(range);
-                    if (foundNode != null) {
-                        while (foundNode != null && !(foundNode instanceof ListenerDeclarationNode)) {
-                            foundNode = foundNode.parent();
-                        }
-                        if (foundNode != null) {
-                            ListenerDeclarationNode listenerDeclarationNode = (ListenerDeclarationNode) foundNode;
-                            boolean found = listenerDeclarationNode.initializer().toSourceCode()
-                                    .trim().contains("http:getDefaultListener()");
-                            if (found) {
-                                return Optional.of(listenerName);
-                            }
-                        }
-                    }
-                }
+            if (findListenerDeclaration(variableSymbol, project).map(ListenerUtil::isHttpDefaultListener)
+                    .orElse(false)) {
+                return Optional.of(listenerName);
             }
         }
 
