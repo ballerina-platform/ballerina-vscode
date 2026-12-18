@@ -823,6 +823,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 });
             const raw = (variables as any).configVariables as ConfigVariablesState;
             errorMsg = (variables as any).errorMsg;
+            if (!raw && errorMsg) {
+                // A failed reload (e.g. a project the language server cannot load): the last variables stay, as below
+                setErrorMessage(errorMsg);
+                setIsLoading(false);
+                return;
+            }
             // Exclude variables that have 'isTestConfig' in codedata.data — those belong to Tests only.
             // Modules and categories are always preserved even if all variables are filtered out,
             // so submodules appear in both Application and Test environments.
@@ -875,6 +881,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     projectPath: ''
                 });
             const data = (variables as any).configVariables as ConfigVariablesState;
+            const errorMsg = (variables as any).errorMsg;
+            if (!data && errorMsg) {
+                // A failed reload: the last variables stay, as in getConfigVariables
+                setErrorMessage(errorMsg);
+                return;
+            }
             setTestConfigVariables(data || {});
             const categories = Object.keys(data || {}).map(category => ({
                 name: category,

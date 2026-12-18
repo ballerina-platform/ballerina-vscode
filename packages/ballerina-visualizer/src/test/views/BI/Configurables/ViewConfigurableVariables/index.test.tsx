@@ -308,6 +308,9 @@ describe("ViewConfigurableVariables save changes", () => {
     let served: Fixture;
     // Makes the next reloads fail.
     let failReload: boolean;
+    // Makes the next reloads answer with this error and no variables, as the language server does for a project
+    // it cannot load.
+    let reloadError: string | undefined;
     let deleteConfigVariableV2: jest.Mock;
 
     const mount = async () => {
@@ -317,6 +320,9 @@ describe("ViewConfigurableVariables save changes", () => {
                 ...rpcClient.getBIDiagramRpcClient(),
                 getConfigVariablesV2: () => {
                     reloads++;
+                    if (reloadError) {
+                        return Promise.resolve({ errorMsg: reloadError });
+                    }
                     return failReload
                         ? Promise.reject(new Error("reload failed"))
                         : Promise.resolve({ configVariables: served });
@@ -354,6 +360,7 @@ describe("ViewConfigurableVariables save changes", () => {
         reloads = 0;
         served = CONFIG_VARIABLES;
         failReload = false;
+        reloadError = undefined;
         deleteConfigVariableV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/config.bal": [{ newText: "" }] } });
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -554,6 +561,22 @@ describe("ViewConfigurableVariables save changes", () => {
 
         await click(saveButton());
         expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
+    });
+
+    it.each([
+        ["Application", async (): Promise<void> => undefined, "configValue"],
+        ["Test", () => toTests(), "testConfigValue"],
+    ])("INVARIANT: keeps the %s variables and their unsaved values when a reload answers with only an error, and still saves them", async (_environment, open, valueKey) => {
+        await open();
+        await edit("apiKey", '"secret"');
+        reloadError = "Failed to load the project";
+        await act(async () => items.apiKey.onFormSubmit()); // a reload that fails
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+
+        await click(saveButton());
+        expect(updateConfigVariablesV2.mock.calls.map(([request]) => request.configVariable.properties[valueKey]))
+            .toEqual([expect.objectContaining({ value: '"secret"' })]);
     });
 
     it("says when the Test values could not be refreshed after a save", async () => {
