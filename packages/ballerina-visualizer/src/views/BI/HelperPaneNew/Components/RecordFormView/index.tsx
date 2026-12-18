@@ -32,22 +32,23 @@ import { cloneElement, selectUnionMember, unionMemberName } from "../RecordConst
 import {
     PrimitiveTypeName,
     childPath,
-    choiceOptions,
+    choiceNames,
     choiceValue,
     fieldKind,
     isNumberLiteral,
-    isNil,
     isRequiredField,
     itemPath,
     literalModeOf,
     literalSource,
     literalText,
     NIL_LABEL,
+    parseStringLiteral,
+    pickChoice,
+    pickedChoice,
     pickValueMember,
     resolveUnion,
     sectionRecord,
     selectedUnionMember,
-    setChoiceValue,
     shownFields,
     takesNil,
     toStringLiteral,
@@ -557,7 +558,7 @@ function LiteralInput(props: {
 function ChoiceField({ field, path }: { field: TypeField; path: string }) {
     const { isExpression, setExpression, renderExpressionEditor, renderChangeMark, onStructureChange } = useFormView();
     const choice = valueMember(field);
-    const current = choiceValue(choice);
+    const current = pickedChoice(field);
     const { source, write } = useFieldValue(field);
     const expression = isExpression(path, () => !current && source.trim() !== "");
 
@@ -571,8 +572,11 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
             }
             field.value = current === "()" ? current : current ? toStringLiteral(current) : "";
         } else {
-            setChoiceValue(choice, current ?? choiceOptions(choice)[0]);
-            field.value = "";
+            // The expression is on the field: a name, or None, that it spells is picked again.
+            const typed = (field.value ?? "").trim();
+            const name = typed === "()" ? typed : parseStringLiteral(typed) ?? typed;
+            const names = choiceNames(field);
+            pickChoice(field, names.includes(name) ? name : names[0]);
         }
         setExpression(path, toExpression);
         onStructureChange();
@@ -608,27 +612,16 @@ function ChoiceField({ field, path }: { field: TypeField; path: string }) {
 /** A choice's dropdown, for a field or a list item; a name picked replaces an expression the field held. */
 function ChoiceSelect({ field, path, label }: { field: TypeField; path: string; label: string }) {
     const { onStructureChange } = useFormView();
-    const choice = valueMember(field);
-    // Nil beside a named set of constants, as in `ProbeColor?`, follows its names as None.
-    const nilApart = choice !== field && takesNil(field);
-    const nilPicked = nilApart && isNil(resolveUnion(field));
     const select = (name: string) => {
-        if (nilApart) {
-            pickValueMember(field, name === "()");
-        }
-        if (!nilApart || name !== "()") {
-            setChoiceValue(choice, name);
-        }
-        field.value = "";
+        pickChoice(field, name);
         onStructureChange();
     };
-    const options = nilApart ? [...choiceOptions(choice), "()"] : choiceOptions(choice);
     return (
         <Dropdown
             id={`record-form-${path}`}
             aria-label={label}
-            value={nilPicked ? "()" : choiceValue(choice) ?? ""}
-            items={options.map((option) => ({ value: option, content: option === "()" ? NIL_LABEL : option }))}
+            value={pickedChoice(field) ?? ""}
+            items={choiceNames(field).map((option) => ({ value: option, content: option === "()" ? NIL_LABEL : option }))}
             onValueChange={select}
             sx={{ width: "100%" }}
             containerSx={{ width: "100%" }}
