@@ -1,3 +1,5 @@
 [config_tests.stringescapeconfigs]
 windowsPath = "C:\\wso2\\default"
 quotedText = "He said \"hi\""
+multilineText = """first line
+second line\twith tab"""

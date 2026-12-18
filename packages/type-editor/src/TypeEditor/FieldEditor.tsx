@@ -184,7 +184,7 @@ export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
 
     return (
         <>
-            <FieldRow>
+            <FieldRow data-testid="record-field-row">
                 <ExpandIconButton
                     data-testid={`field-expand-btn`}
                     appearance="icon"
@@ -223,7 +223,7 @@ export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
                             <Codicon name="add" />
                         </Button>
                     }
-                    <Button appearance="icon" onClick={onDelete} tooltip='Delete Field'>
+                    <Button appearance="icon" data-testid={`delete-field-${index}`} onClick={onDelete} tooltip='Delete Field'>
                         <Codicon name="trash" />
                     </Button>
                 </div>

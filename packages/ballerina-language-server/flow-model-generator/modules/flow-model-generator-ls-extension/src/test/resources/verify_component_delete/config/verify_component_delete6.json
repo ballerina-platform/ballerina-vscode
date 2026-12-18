@@ -1,0 +1,12 @@
+{
+  "description": "A recursive function's calls to itself go with it, so they are not usages",
+  "filePath": "verify_component_delete_project/functions.bal",
+  "startLine": 4,
+  "startColumn": 0,
+  "endLine": 6,
+  "endColumn": 1,
+  "output": {
+    "canDelete": true,
+    "usages": []
+  }
+}

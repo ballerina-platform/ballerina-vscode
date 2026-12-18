@@ -89,4 +89,11 @@ describe("getAttributeType", () => {
         expect(getAttributeType(member(typeOf("ARRAY", [member("string")]), "tags", true))).toBe("string[]");
         expect(getAttributeType(member("string", "name", true))).toBe("string");
     });
+
+    // product-integrator#725: `string? name?` was shown as `()`, then as `string|()|()`.
+    it("writes an optional nilable field as declared, never adding a nil for it being optional", () => {
+        const nilableString = typeOf("UNION", [member("string"), nil]);
+        expect(getAttributeType({ ...member(nilableString, "name1", true), typeName: "string?" })).toBe("string?");
+        expect(getAttributeType(member(nilableString, "name1", true))).toBe("string?");
+    });
 });

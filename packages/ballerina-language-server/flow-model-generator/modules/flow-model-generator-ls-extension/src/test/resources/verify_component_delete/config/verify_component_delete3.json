@@ -1,0 +1,24 @@
+{
+  "description": "A listener attached to a service lists the service's reference",
+  "filePath": "verify_component_delete_project/main.bal",
+  "startLine": 2,
+  "startColumn": 0,
+  "endLine": 2,
+  "endColumn": 49,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "main.bal",
+        "startLine": {
+          "line": 6,
+          "offset": 16
+        },
+        "endLine": {
+          "line": 6,
+          "offset": 28
+        }
+      }
+    ]
+  }
+}

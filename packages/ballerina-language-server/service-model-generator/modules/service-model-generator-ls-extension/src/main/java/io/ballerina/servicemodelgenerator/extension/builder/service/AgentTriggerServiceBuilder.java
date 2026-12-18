@@ -38,6 +38,7 @@ import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.ServiceDeclarationNode;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.modelgenerator.commons.IdentifierUtil;
+import io.ballerina.modelgenerator.commons.ImportPrefixReader;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.trigger.models.TriggerUISchemaModel;
 import io.ballerina.projects.DocumentId;
@@ -48,6 +49,7 @@ import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentT
 import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentTriggerChannels;
 import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentTriggerContext;
 import io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentTriggerKind;
+import io.ballerina.servicemodelgenerator.extension.builder.service.agent.DurableHttpResources;
 import io.ballerina.servicemodelgenerator.extension.connector.LocalDependencyEditUtil;
 import io.ballerina.servicemodelgenerator.extension.connector.SchemaDrivenSourceGenerator;
 import io.ballerina.servicemodelgenerator.extension.connector.TriggerModelReader;
@@ -70,7 +72,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import static io.ballerina.servicemodelgenerator.extension.builder.service.agent.AgentTriggerContext.AGENT_KIND_PROPERTY;
 import static io.ballerina.servicemodelgenerator.extension.util.Constants.NEW_LINE;
 import static io.ballerina.servicemodelgenerator.extension.util.Constants.TWO_NEW_LINES;
 
@@ -85,11 +89,11 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
     private static final String AGENT_NAME_PROPERTY = "agentName";
     private static final String TYPES_BAL = "types.bal";
     private static final String AGENT_ORG_PROPERTY = "agentOrg";
-    private static final String AGENT_KIND_PROPERTY = "agentKind";
     private static final String BALLERINA_ORG = "ballerina";
     private static final String INDENT = "    ";
     private static final String EVENTS_FIELD = "events";
     private static final String RESPONSE_FIELD = "response";
+    private static final String INPUT_TYPE_FIELD = "inputType";
     private static final String WORKFLOW_MODULE = "ballerina/workflow";
 
     public static boolean handles(ServiceModelRequest request) {
@@ -130,6 +134,10 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         boolean durable = AgentTriggerContext.DURABLE_KIND.equals(context.agentKind());
         if (durable) {
             initModel.addProperty(AGENT_KIND_PROPERTY, hiddenValue(context.agentKind()));
+        }
+        if (durable && !context.isEventTrigger() && context.project() != null) {
+            declaredInputType(moduleRoots(context.project()), context.agentName())
+                    .ifPresent(type -> initModel.addProperty(AgentTriggerContext.AGENT_INPUT_TYPE, hiddenValue(type)));
         }
         if (context.isEventTrigger()) {
             addEventChannelValues(initModel, context);
@@ -190,6 +198,13 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         return roots;
     }
 
+    private static List<ModulePartNode> moduleRoots(Project project) {
+        Module module = project.currentPackage().getDefaultModule();
+        return module.documentIds().stream()
+                .map(id -> module.document(id).syntaxTree().<ModulePartNode>rootNode())
+                .toList();
+    }
+
     private static boolean isDurableChat(AgentTriggerChannel channel, Map<String, String> formValues) {
         // An AI platform answers each turn of a session the way a chat channel does, through the same helpers.
         return (channel.kind() == AgentTriggerKind.CHAT || channel.kind() == AgentTriggerKind.AI_PLATFORM)
@@ -212,14 +227,28 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
     }
 
     public static Optional<TextEdit> chatEventEdit(ModulePartNode root, String agentVarName) {
-        return root.members().stream()
+        return agentConfigOf(List.of(root), agentVarName).flatMap(AgentTriggerServiceBuilder::declareChatEvent);
+    }
+
+    /** The {@code inputType} the agent's declaration sets, as source text. */
+    static Optional<String> declaredInputType(List<ModulePartNode> roots, String agentVarName) {
+        return agentConfigOf(roots, agentVarName)
+                .flatMap(config -> field(config, INPUT_TYPE_FIELD))
+                .flatMap(SpecificFieldNode::valueExpr)
+                .map(value -> value.toSourceCode().strip())
+                .filter(type -> !type.isEmpty() && !"json".equals(type));
+    }
+
+    private static Optional<MappingConstructorExpressionNode> agentConfigOf(List<ModulePartNode> roots,
+                                                                         String agentVarName) {
+        return roots.stream()
+                .flatMap(root -> root.members().stream())
                 .filter(ModuleVariableDeclarationNode.class::isInstance)
                 .map(ModuleVariableDeclarationNode.class::cast)
                 .filter(decl -> declares(decl, agentVarName))
                 .findFirst()
                 .flatMap(ModuleVariableDeclarationNode::initializer)
-                .flatMap(AgentTriggerServiceBuilder::agentConfig)
-                .flatMap(AgentTriggerServiceBuilder::declareChatEvent);
+                .flatMap(AgentTriggerServiceBuilder::agentConfig);
     }
 
     private static boolean declares(ModuleVariableDeclarationNode decl, String varName) {
@@ -317,8 +346,17 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         String emitAlias = SchemaDrivenSourceGenerator.resolveEmitAlias(rootNode, filledModel, triggerModel);
         Map<String, String> formValues = flattenFormValues(filledModel.getProperties());
         reclaimChannelKeys(formValues, filledModel, channel);
+        formValues.remove(AgentTriggerContext.AGENT_INPUT_TYPE);
+        declaredInputType(moduleRoots, formValues.get(AGENT_NAME_PROPERTY))
+                .ifPresent(type -> formValues.put(AgentTriggerContext.AGENT_INPUT_TYPE, type));
+        DurableHttpResources.idFieldType(filledModel.getResource(), formValues, moduleRoots)
+                .ifPresent(type -> formValues.put(AgentTriggerContext.ID_FIELD_TYPE, type));
+        ImportPrefixReader.existingImportPrefix(rootNode, BALLERINA_ORG, "workflow")
+                .ifPresent(prefix -> formValues.put(AgentTriggerContext.WORKFLOW_PREFIX, prefix));
+        ImportPrefixReader.existingImportPrefix(rootNode, BALLERINA_ORG, "workflow.management")
+                .ifPresent(prefix -> formValues.put(AgentTriggerContext.MANAGEMENT_PREFIX, prefix));
         List<TextEdit> edits = new ArrayList<>();
-        List<String> moduleRefs = new ArrayList<>(channel.imports());
+        List<String> moduleRefs = new ArrayList<>(channel.imports(formValues));
         moduleRefs.addAll(runShape.importRefs());
         if (isDurableChat(channel, formValues)) {
             moduleRefs.add(WORKFLOW_MODULE);
@@ -338,7 +376,7 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         Optional<List<TextEdit>> appended = channel.appendToExistingService(rootNode, moduleRoots, channelContext);
         if (appended.isPresent()) {
             edits.addAll(appended.get());
-            return withAuxiliaryEdits(filePath, edits, channelContext);
+            return withAuxiliaryEdits(filePath, edits, channelContext, moduleRoots);
         }
 
         Optional<ServiceDeclarationNode> existing = listener.declaration() != null ? Optional.empty()
@@ -352,7 +390,7 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
                         + "'. Create the trigger on its own listener.");
             }
             edits.addAll(mergeIntoService(existing.get(), binding.get()));
-            return withAuxiliaryEdits(filePath, edits, channelContext);
+            return withAuxiliaryEdits(filePath, edits, channelContext, moduleRoots);
         }
 
         StringBuilder block = new StringBuilder(NEW_LINE);
@@ -361,20 +399,36 @@ public class AgentTriggerServiceBuilder extends SchemaDrivenServiceBuilder {
         }
         block.append(channel.serviceBlock(channelContext));
         edits.add(new TextEdit(Utils.toRange(rootNode.lineRange().endLine()), block.toString()));
-        return withAuxiliaryEdits(filePath, edits, channelContext);
+        return withAuxiliaryEdits(filePath, edits, channelContext, moduleRoots);
     }
 
     private static Map<String, List<TextEdit>> withAuxiliaryEdits(String filePath, List<TextEdit> edits,
-                                                                 AgentTriggerContext context) {
+                                                                 AgentTriggerContext context,
+                                                                 List<ModulePartNode> moduleRoots) {
         Map<String, List<TextEdit>> byFile = new LinkedHashMap<>();
         byFile.put(filePath, edits);
         if (context.auxiliaryTypes().isEmpty()) {
             return byFile;
         }
-        Path typesBal = Path.of(filePath).resolveSibling(TYPES_BAL);
-        String source = NEW_LINE + String.join(TWO_NEW_LINES, context.auxiliaryTypes()) + NEW_LINE;
-        byFile.put(typesBal.toString(), new ArrayList<>(List.of(
-                new TextEdit(Utils.toRange(LinePosition.from(0, 0)), source))));
+        Optional<ModulePartNode> typesRoot = moduleRoots.stream()
+                .filter(root -> TYPES_BAL.equals(root.syntaxTree().filePath()))
+                .findFirst();
+        String imports = context.auxiliaryImports().values().stream()
+                .map(moduleId -> moduleId.split(":")[0].split("/"))
+                .filter(parts -> parts.length >= 2)
+                .filter(parts -> typesRoot.isEmpty() || !Utils.importExists(typesRoot.get(), parts[0], parts[1]))
+                .map(parts -> Utils.getImportStmt(parts[0], parts[1]))
+                .distinct()
+                .collect(Collectors.joining());
+        String types = NEW_LINE + String.join(TWO_NEW_LINES, context.auxiliaryTypes()) + NEW_LINE;
+        List<TextEdit> typesEdits = byFile.computeIfAbsent(
+                Path.of(filePath).resolveSibling(TYPES_BAL).toString(), file -> new ArrayList<>());
+        // Imports lead the file and the types follow its last declaration, so neither lands among the other.
+        LinePosition end = typesRoot.map(root -> root.lineRange().endLine()).orElse(LinePosition.from(0, 0));
+        if (!imports.isEmpty()) {
+            typesEdits.add(new TextEdit(Utils.toRange(LinePosition.from(0, 0)), imports));
+        }
+        typesEdits.add(new TextEdit(Utils.toRange(end), types));
         return byFile;
     }
 

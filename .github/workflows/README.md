@@ -14,11 +14,12 @@ workflow because the extension manifest owns the shared extension/LS version.
 |---|---|---|
 | `reusable-build.yml` | `workflow_call` only | Reusable build pipeline (ballerina-only) |
 | `devBuild.yml` | manual + `workflow_call` | Builds a custom branch as a timestamped pre-release VSIX. It creates workflow artifacts only: no GitHub release and no marketplace publication. `schedule.yml` reuses this workflow after stamping the nightly branch. |
-| `schedule.yml` | nightly cron + manual | Syncs the `builds/nightly` branch, runs the LS multi-branch pack/test/reliability/Windows-build matrix, calls `devBuild.yml`, and moves the `nightly` tag after every job passes. Manual runs can select a source branch and set `skipLSTests` to drop the LS Ubuntu test, Ubuntu reliability and Windows build jobs (e.g. to unblock a release; pack, Trivy and the extension build still gate the tag), and otherwise behave exactly like scheduled nightlies, including notifications. The VSIX remains a workflow artifact; no GitHub Release is created. See [Versioning](#versioning) and [The nightly branch](#the-nightly-branch). |
+| `schedule.yml` | nightly cron + manual | Syncs the `builds/nightly` branch, runs the LS multi-branch pack/test/reliability/Windows-build matrix, calls `devBuild.yml`, runs `codeql.yml` (report-only), and moves the `nightly` tag after every gating job passes. Manual runs can select a source branch and set `skipLSTests` to drop the LS Ubuntu test, Ubuntu reliability and Windows build jobs (e.g. to unblock a release; pack, Trivy and the extension build still gate the tag), and otherwise behave exactly like scheduled nightlies, including notifications. The VSIX remains a workflow artifact; no GitHub Release is created. See [Versioning](#versioning) and [The nightly branch](#the-nightly-branch). |
 | `e2e-scheduled.yml` | every 6h cron + manual | Runs the Playwright E2E suite on Linux and Windows against the nightly VSIX without rebuilding, and tracks flakiness over time. See [Scheduled E2E testing](#scheduled-e2e-testing). |
 | `pull-request.yml` | PRs + manual | Detects changes with `dorny/paths-filter`; if anything build-relevant changed, runs `reusable-build.yml` which builds the entire chain (LS via Gradle, then all TS packages and the extension VSIX via rush) in a single job. Windows LS tests run without coverage (`-PskipCoverage`). |
 | `release-pre-release.yml` | manual dispatch | Builds either a timestamped pre-release or the release version authored in the extension manifest. Its `githubRelease` input creates a GitHub Release with the VSIX and LS jar and publishes the matching `io.ballerina:ballerina-language-server` package. Real releases also perform the release branch/PR handling. |
 | `publish-vsix.yml` | manual dispatch | Publishes a built VSIX (passed by `workflowRunId`) to VSCode Marketplace + OpenVSX |
+| `codeql.yml` | manual + `workflow_call` | CodeQL static analysis of the TypeScript source (no build) and the Java language server source (compiled with Gradle). Results go to the repository's Security tab, and the run summary shows the number of open high and critical alerts. `schedule.yml` calls it on every nightly run for the branch the nightly is built from; it does not gate the nightly tag yet. |
 | `cache-cleanup.yml` | PR closed + manual | Generic — usable as-is |
 | `sync-main-with-releases.yml` | PR merged to a `*.*.x` line branch | Opens an auto-sync PR back to `main` |
 
@@ -332,9 +333,11 @@ land on the suite's last test with nothing left to run) AND at least one test wi
 `skipped` and no `skip`/`fixme` annotation (true for a test the cap left un-run, but also true
 for one skipped by a failed `beforeAll`/`beforeEach` hook). Requiring both rules out a suite that
 legitimately finished on its Nth failure and a hook failure that coincidentally also reaches the
-cap. Any of these marks the run failed, not just a test failure. Each NDJSON row also carries a
-`skipCause` (`'involuntary'`/`'intentional'`/`null`) using the same annotation check, so a
-history reader can tell a test that never ran due to the cap apart from one skipped on purpose,
+cap. Any of these exits 1, which fails `Report` on Linux; on Windows it only adds a warning. A test
+failure alone exits 3, which `Report` does not treat as a failure: the failing Linux `E2E` leg
+already fails the run and fires the notification.
+Each NDJSON row also carries a `skipCause` (`'involuntary'`/`'intentional'`/`null`) using the
+same annotation check, so a history reader can tell a test that never ran due to the cap apart from one skipped on purpose,
 even though both show `finalStatus: 'skipped'` — this is per-test detail the group-level
 truncation warning above doesn't carry.
 

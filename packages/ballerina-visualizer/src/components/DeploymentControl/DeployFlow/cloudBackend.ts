@@ -114,11 +114,12 @@ function toSourceCheck(check: CloudDeploySourceCheck): SourceCheck {
     };
 }
 
-// Every step but the read-only status runs in WSO2 Integrator, which owns WSO2 Cloud deploys; agents are prepared by Agent Manager's own code first.
+// Every step but the read-only status runs in WSO2 Integrator, which owns WSO2 Cloud deploys, preparing an agent too.
 export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
     const cloud = rpcClient.getPlatformRpcClient();
     const agentManager = rpcClient.getAgentManagerRpcClient();
-    const action = async (projectPath: string, name: CloudDeployAction, options?: { gitRemote?: string; message?: string }) =>
+    const action = async (projectPath: string, name: CloudDeployAction,
+        options?: { gitRemote?: string; message?: string; autoInstrumentation?: boolean }) =>
         ensure(await cloud.runCloudDeployAction({ projectPath, action: name, ...options }), "Couldn't reach Choreo Cloud.");
     return {
         getStatus: async (_target, projectPath) => toStatus(await cloud.getCloudDeployStatus({ projectPath })),
@@ -145,10 +146,8 @@ export function cloudBackend(rpcClient: BallerinaRpcClient): DeployBackend {
                 prepUnpushed: preparation?.unpushed,
             };
         },
-        async prepare(_target, projectPath, skip) {
-            const result = await agentManager.runAgentManagerAction({ projectPath, action: "prepare", autoInstrumentation: !skip.includes("tracing") });
-            ensure(result, "Couldn't prepare the project.");
-        },
+        // Choreo Cloud's own preparation: unlike Agent Manager's, it adds no openapi.yaml.
+        prepare: (_target, projectPath, skip) => action(projectPath, "prepare", { autoInstrumentation: !skip.includes("tracing") }),
         async commitAndPush(projectPath, message, ask) {
             if (ask) {
                 return action(projectPath, "commitAndPush", { message });

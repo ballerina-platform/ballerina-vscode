@@ -18,7 +18,7 @@
 
 import React, { useEffect } from "react";
 import { FormField } from "../Form/types";
-import { CheckBoxGroup, FormCheckBox } from "@wso2/ui-toolkit";
+import { CheckBoxGroup, ErrorBanner, FormCheckBox } from "@wso2/ui-toolkit";
 import { untouched, useFormContext } from "../../context";
 import styled from "@emotion/styled";
 import { FieldFactory } from "./FieldFactory";
@@ -60,7 +60,8 @@ interface TextEditorProps {
 export function CheckBoxEditor(props: TextEditorProps) {
     const { field } = props;
     const { form } = useFormContext();
-    const { register, control, setValue, watch } = form;
+    const { register, control, setValue, watch, clearErrors, formState: { errors } } = form;
+    const errorMsg = errors[field.key]?.message;
 
     useEffect(() => {
         // A value Copilot set while the box was not on screen stays.
@@ -83,6 +84,7 @@ export function CheckBoxEditor(props: TextEditorProps) {
 
     const handleChange = (e: any) => {
         const checked = e.target.value;
+        clearErrors(field.key);
         setValue(field.key, checked);
         field.onValueChange?.(checked);
     };
@@ -124,6 +126,7 @@ export function CheckBoxEditor(props: TextEditorProps) {
                             <FieldTypeChip types={field.types} />
                         </Label>
                         <Description>{field.documentation}</Description>
+                        {errorMsg && <ErrorBanner errorMsg={String(errorMsg)} />}
                     </LabelGroup>
                 </BoxGroup>
             </CheckBoxGroup>

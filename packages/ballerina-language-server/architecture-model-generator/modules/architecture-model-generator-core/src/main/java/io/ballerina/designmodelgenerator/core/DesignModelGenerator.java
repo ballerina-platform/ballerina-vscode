@@ -89,6 +89,8 @@ import static io.ballerina.modelgenerator.commons.CommonUtils.isPersistClient;
  */
 public class DesignModelGenerator {
 
+    private static final Set<String> NO_APPROVAL = Set.of("()", "NoApproval");
+
     private final SemanticModel semanticModel;
     private final Module defaultModule;
     private final Path rootPath;
@@ -729,8 +731,14 @@ public class DesignModelGenerator {
         return roles.isEmpty() ? null : roles;
     }
 
+    // workflow 0.10+ gates with an approvalPolicy, under any module prefix; earlier versions used requiresApproval.
     private static boolean isGated(MappingConstructorExpressionNode config) {
-        return config != null && "true".equals(getMappingRawField(config, "requiresApproval"));
+        if (config == null) {
+            return false;
+        }
+        String policy = getMappingRawField(config, "approvalPolicy");
+        return "true".equals(getMappingRawField(config, "requiresApproval"))
+                || policy != null && !NO_APPROVAL.contains(policy.strip().replaceFirst("^[\\w']+:", ""));
     }
 
     private static String referenceName(Node item) {

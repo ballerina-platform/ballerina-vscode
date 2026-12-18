@@ -49,6 +49,7 @@ import { v4 as uuidv4 } from "uuid";
 import { overrideChatEndpoint, updateChatSessionId } from "../../features/tryit/activator";
 import { getPortConflictMessage } from "../../features/tryit/utils";
 import { StateMachine } from "../../stateMachine";
+import { AgentChatContextAgent } from "../../views/agent-chat/activate";
 
 // Longer than the otel batch exporter's default 5s schedule delay.
 const TRACE_ARRIVAL_TIMEOUT_MS = 6000;
@@ -89,15 +90,9 @@ export class AgentChatRpcManager implements AgentChatAPI {
                 controller = new AbortController();
                 this.currentAbortController = controller;
 
-                const payload = { sessionId: extension.agentChatContext.chatSessionId, ...params };
-
                 requestSentAt = new Date();
                 showAgentChatRunStart(extension.agentChatContext.chatEp);
-                const response = await this.fetchTestData(
-                    extension.agentChatContext.chatEp,
-                    payload,
-                    controller.signal
-                );
+                const response = await this.postChatMessage(params, controller.signal);
                 if (response && response.pendingApproval) {
                     const pendingApproval: PendingApprovalInfo = response.pendingApproval;
 
@@ -328,9 +323,23 @@ export class AgentChatRpcManager implements AgentChatAPI {
         }
     }
 
-    private async withPortConflict(errorMessage: string, controller?: AbortController): Promise<string> {
+    // ballerinax/amp's chat service takes `session_id` and replies in `response`.
+    private async postChatMessage(params: ChatReqMessage, signal: AbortSignal): Promise<Record<string, any>> {
+        const { chatEp, chatSessionId } = extension.agentChatContext;
+        if (!this.activeAgent()?.agentManager) {
+            return this.fetchTestData(chatEp, { sessionId: chatSessionId, ...params }, signal);
+        }
+        const response = await this.fetchTestData(chatEp, { session_id: chatSessionId, ...params }, signal);
+        return { ...response, message: response?.response };
+    }
+
+    private activeAgent(): AgentChatContextAgent | undefined {
         const context = extension.agentChatContext;
-        const agent = context?.agents.find(a => a.name === context.activeAgentName);
+        return context?.agents?.find(a => a.name === context.activeAgentName);
+    }
+
+    private async withPortConflict(errorMessage: string, controller?: AbortController): Promise<string> {
+        const agent = this.activeAgent();
         if (!agent || controller?.signal.aborted) {
             return errorMessage;
         }

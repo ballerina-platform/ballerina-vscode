@@ -127,10 +127,14 @@ class DebugConfigProvider implements DebugConfigurationProvider {
             }
         }
 
-        // Check if config generation is required before starting the debug session
-        const shouldProceed = await prepareAndGenerateConfig(extension.ballerinaExtInstance, configs.script, false, StateMachine.context().isBI, false);
-        if (!shouldProceed) {
-            return undefined;
+        // Check if config generation is required before starting the debug session. A run that
+        // BI Run started after its own check skips it, or the missing-configurables dialog
+        // would be shown a second time (product-integrator#399).
+        if (!configs.configurablesChecked) {
+            const shouldProceed = await prepareAndGenerateConfig(extension.ballerinaExtInstance, configs.script, false, StateMachine.context().isBI, false);
+            if (!shouldProceed) {
+                return undefined;
+            }
         }
 
         // connect to Devant if applicable
@@ -435,7 +439,7 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
                             const runProjectDir = sessionScript && fs.existsSync(sessionScript) ? sessionScript : undefined;
                             const serviceWaitDir = runProjectDir ? getProjectWorkingDirectory(runProjectDir) : workspace.workspaceFolders![0].uri.fsPath;
                             // Trigger Try-It view when starting/restarting debug sessions in low-code mode
-                            waitForBallerinaService(serviceWaitDir).then(() => {
+                            waitForBallerinaService(serviceWaitDir, session).then(() => {
                                 commands.executeCommand(PALETTE_COMMANDS.TRY_IT, true, undefined, undefined, undefined, undefined, runProjectDir);
                             }).catch((error) => {
                                 debugLog(`Skipping Try-It suggestion: ${error}`);

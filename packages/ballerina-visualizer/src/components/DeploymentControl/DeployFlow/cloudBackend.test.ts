@@ -66,3 +66,23 @@ describe("cloudBackend run steps", () => {
         expect(await stepsOf({ name: "b", status: "Running", cloned: true })).toEqual(["register:done", "clone:done", "build:running", "deploy:pending"]);
     });
 });
+
+describe("cloudBackend prepare", () => {
+    // Skipping the tracing step is the only thing that turns tracing off; skipping nothing keeps it on.
+    it.each([
+        { skip: [], autoInstrumentation: true },
+        { skip: ["tracing"], autoInstrumentation: false },
+    ])("prepares through Choreo Cloud's own action, not Agent Manager's (skip $skip)", async ({ skip, autoInstrumentation }) => {
+        const runCloudDeployAction = jest.fn(async () => ({ success: true }));
+        const runAgentManagerAction = jest.fn();
+        const rpcClient = {
+            getPlatformRpcClient: () => ({ runCloudDeployAction }),
+            getAgentManagerRpcClient: () => ({ runAgentManagerAction }),
+        };
+
+        await cloudBackend(rpcClient as unknown as BallerinaRpcClient).prepare("cloudIntegration", "/project", skip);
+
+        expect(runCloudDeployAction).toHaveBeenCalledWith({ projectPath: "/project", action: "prepare", autoInstrumentation });
+        expect(runAgentManagerAction).not.toHaveBeenCalled();
+    });
+});

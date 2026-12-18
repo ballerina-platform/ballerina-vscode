@@ -1,5 +1,5 @@
 {
-  "description": "Durable agent declaration: mapping-form events and human tasks, gated activity, tool delegation, gated peer, run and sendData callers",
+  "description": "Durable agent declaration under a module prefix: mapping-form events and human tasks, approvalPolicy and requiresApproval activities, tool delegation, gated peer, run and sendData callers",
   "projectPath": "project_30",
   "output": {
     "designModel": {
@@ -23,7 +23,7 @@
           "dependentConnection": [],
           "kind": "Model Provider",
           "typeName": "Wso2ModelProvider",
-          "uuid": "eae80007-edba-31a3-4093-da38c8924b62",
+          "uuid": "4fa36233-f336-3cba-b71b-545c12cc8e3d",
           "enableFlowModel": true,
           "sortText": "agents.bal3"
         },
@@ -44,7 +44,7 @@
           "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png",
           "dependentFunctions": [],
           "dependentConnection": [
-            "eae80007-edba-31a3-4093-da38c8924b62"
+            "4fa36233-f336-3cba-b71b-545c12cc8e3d"
           ],
           "kind": "Agent",
           "role": "Stock desk",
@@ -54,7 +54,7 @@
             "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.16.0.png?wso2_icon"
           },
           "typeName": "Agent",
-          "uuid": "1dd03195-7bae-7038-f558-ed910d4ba4c4",
+          "uuid": "fe0b0752-7df6-e4c6-a648-757f18f4fd71",
           "enableFlowModel": false,
           "sortText": "agents.bal5"
         },
@@ -76,7 +76,7 @@
           "dependentFunctions": [],
           "dependentConnection": [],
           "kind": "Connection",
-          "uuid": "e9d16e58-2fb3-3e06-2ab6-5221db72badc",
+          "uuid": "d3fd0b43-a992-7469-c2ef-3bf6c1a96c25",
           "enableFlowModel": true,
           "sortText": "functions.bal4"
         }
@@ -91,12 +91,12 @@
               "offset": 0
             },
             "endLine": {
-              "line": 23,
+              "line": 27,
               "offset": 1
             }
           },
           "attachedServices": [
-            "ce749be6-389d-49c8-060b-b22f07a1d79a"
+            "d9e18348-57b7-2ab1-f487-4056cd8b6e7d"
           ],
           "kind": "ANON",
           "type": "http:Listener",
@@ -107,7 +107,7 @@
             }
           ],
           "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
-          "uuid": "99bf500a-5b3d-c689-8fd2-6588d43c38c4",
+          "uuid": "d641c74d-96dc-19d2-a8bd-e31f7f8fe571",
           "enableFlowModel": false,
           "sortText": "services.bal6"
         }
@@ -121,16 +121,16 @@
               "offset": 0
             },
             "endLine": {
-              "line": 23,
+              "line": 27,
               "offset": 1
             }
           },
           "attachedListeners": [
-            "99bf500a-5b3d-c689-8fd2-6588d43c38c4"
+            "d641c74d-96dc-19d2-a8bd-e31f7f8fe571"
           ],
           "connections": [],
           "workflows": [
-            "d57e39aa-850d-398e-5b68-8888637eef6d"
+            "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
           ],
           "functions": [],
           "remoteFunctions": [],
@@ -151,7 +151,7 @@
               },
               "connections": [],
               "workflows": [
-                "d57e39aa-850d-398e-5b68-8888637eef6d"
+                "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
               ],
               "workflowSendData": {},
               "invalidWorkflowSendData": [],
@@ -174,7 +174,7 @@
               "connections": [],
               "workflows": [],
               "workflowSendData": {
-                "d57e39aa-850d-398e-5b68-8888637eef6d": [
+                "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7": [
                   "chat"
                 ]
               },
@@ -198,7 +198,7 @@
               "connections": [],
               "workflows": [],
               "workflowSendData": {
-                "d57e39aa-850d-398e-5b68-8888637eef6d": [
+                "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7": [
                   "chat"
                 ]
               },
@@ -206,8 +206,8 @@
               "agentCalls": []
             },
             {
-              "accessor": "get",
-              "path": "conversations/[string id]/state",
+              "accessor": "post",
+              "path": "claims/[string claimId]",
               "location": {
                 "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_30/services.bal",
                 "startLine": {
@@ -216,6 +216,28 @@
                 },
                 "endLine": {
                   "line": 22,
+                  "offset": 5
+                }
+              },
+              "connections": [],
+              "workflows": [
+                "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
+              ],
+              "workflowSendData": {},
+              "invalidWorkflowSendData": [],
+              "agentCalls": []
+            },
+            {
+              "accessor": "get",
+              "path": "conversations/[string id]/state",
+              "location": {
+                "filePath": "/Users/danniles/Documents/Projects/WSO2/ballerina-vscode.worktrees/agent-chat-listener-port/packages/ballerina-language-server/architecture-model-generator/modules/architecture-model-generator-ls-extension/src/test/resources/get_design_model/source/project_20/services.bal",
+                "startLine": {
+                  "line": 24,
+                  "offset": 4
+                },
+                "endLine": {
+                  "line": 26,
                   "offset": 5
                 }
               },
@@ -229,7 +251,7 @@
           "absolutePath": "/agent ",
           "type": "http:Service",
           "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_http_2.18.0.png",
-          "uuid": "ce749be6-389d-49c8-060b-b22f07a1d79a",
+          "uuid": "d9e18348-57b7-2ab1-f487-4056cd8b6e7d",
           "enableFlowModel": true,
           "sortText": "services.bal6"
         }
@@ -250,7 +272,7 @@
           },
           "kind": "DURABLE_AGENT",
           "attachedServices": [
-            "ce749be6-389d-49c8-060b-b22f07a1d79a"
+            "d9e18348-57b7-2ab1-f487-4056cd8b6e7d"
           ],
           "attachedFunctions": [],
           "events": [
@@ -258,7 +280,7 @@
               "name": "chat",
               "type": "string",
               "attachedServices": [
-                "ce749be6-389d-49c8-060b-b22f07a1d79a"
+                "d9e18348-57b7-2ab1-f487-4056cd8b6e7d"
               ],
               "attachedFunctions": []
             }
@@ -285,13 +307,13 @@
             }
           ],
           "activities": [
-            "83c512fc-e8f3-f65c-dffd-69090c7ad32a",
-            "e85893ec-19af-053a-f38c-7040c3a24e9f",
-            "c188a78c-ce4c-2d55-fa28-2a982051924a",
-            "0a313105-9583-fa88-3315-6f57625c7afa"
+            "3a6f3e2f-e2d7-88fd-9a1c-e905a18215ab",
+            "71bfb982-5d52-b39a-bdd1-f6cbf732c8a8",
+            "67a18565-53c7-b1a1-85eb-91ea4e83ad6e",
+            "7dce61b9-7d9d-a2c3-363b-f3f3c569a99f"
           ],
           "connections": [
-            "eae80007-edba-31a3-4093-da38c8924b62"
+            "4fa36233-f336-3cba-b71b-545c12cc8e3d"
           ],
           "invalidSendDataServices": [],
           "invalidSendDataFunctions": [],
@@ -307,7 +329,7 @@
             },
             {
               "name": "notifyUser",
-              "requiresApproval": false
+              "requiresApproval": true
             },
             {
               "name": "executePayment",
@@ -323,7 +345,7 @@
           "peers": [
             {
               "name": "pay",
-              "agentUuid": "c52536d7-032f-7bf3-f8c7-2889711db02d",
+              "agentUuid": "28943211-2c23-c604-c126-4795e1a57f05",
               "requiresApproval": true,
               "userRoles": [
                 "FINANCE"
@@ -331,18 +353,18 @@
             }
           ],
           "delegatesTo": [
-            "1dd03195-7bae-7038-f558-ed910d4ba4c4",
-            "c52536d7-032f-7bf3-f8c7-2889711db02d"
+            "28943211-2c23-c604-c126-4795e1a57f05",
+            "fe0b0752-7df6-e4c6-a648-757f18f4fd71"
           ],
           "toolConnections": [
-            "e9d16e58-2fb3-3e06-2ab6-5221db72badc"
+            "d3fd0b43-a992-7469-c2ef-3bf6c1a96c25"
           ],
           "agentTools": {
             "askStock": [
-              "1dd03195-7bae-7038-f558-ed910d4ba4c4"
+              "fe0b0752-7df6-e4c6-a648-757f18f4fd71"
             ]
           },
-          "uuid": "d57e39aa-850d-398e-5b68-8888637eef6d",
+          "uuid": "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7",
           "enableFlowModel": true,
           "sortText": "agents.bal19"
         },
@@ -384,10 +406,10 @@
             }
           ],
           "activities": [
-            "c188a78c-ce4c-2d55-fa28-2a982051924a"
+            "3a6f3e2f-e2d7-88fd-9a1c-e905a18215ab"
           ],
           "connections": [
-            "eae80007-edba-31a3-4093-da38c8924b62"
+            "4fa36233-f336-3cba-b71b-545c12cc8e3d"
           ],
           "invalidSendDataServices": [],
           "invalidSendDataFunctions": [],
@@ -398,7 +420,7 @@
               "requiresApproval": false
             }
           ],
-          "uuid": "c52536d7-032f-7bf3-f8c7-2889711db02d",
+          "uuid": "28943211-2c23-c604-c126-4795e1a57f05",
           "enableFlowModel": true,
           "sortText": "agents.bal10"
         }
@@ -419,10 +441,10 @@
           },
           "connections": [],
           "attachedWorkflows": [
-            "d57e39aa-850d-398e-5b68-8888637eef6d",
-            "c52536d7-032f-7bf3-f8c7-2889711db02d"
+            "28943211-2c23-c604-c126-4795e1a57f05",
+            "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
           ],
-          "uuid": "c188a78c-ce4c-2d55-fa28-2a982051924a",
+          "uuid": "3a6f3e2f-e2d7-88fd-9a1c-e905a18215ab",
           "enableFlowModel": true,
           "sortText": "functions.bal23"
         },
@@ -440,12 +462,12 @@
             }
           },
           "connections": [
-            "e9d16e58-2fb3-3e06-2ab6-5221db72badc"
+            "d3fd0b43-a992-7469-c2ef-3bf6c1a96c25"
           ],
           "attachedWorkflows": [
-            "d57e39aa-850d-398e-5b68-8888637eef6d"
+            "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
           ],
-          "uuid": "83c512fc-e8f3-f65c-dffd-69090c7ad32a",
+          "uuid": "67a18565-53c7-b1a1-85eb-91ea4e83ad6e",
           "enableFlowModel": true,
           "sortText": "functions.bal17"
         },
@@ -464,9 +486,9 @@
           },
           "connections": [],
           "attachedWorkflows": [
-            "d57e39aa-850d-398e-5b68-8888637eef6d"
+            "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
           ],
-          "uuid": "e85893ec-19af-053a-f38c-7040c3a24e9f",
+          "uuid": "7dce61b9-7d9d-a2c3-363b-f3f3c569a99f",
           "enableFlowModel": true,
           "sortText": "functions.bal7"
         },
@@ -485,9 +507,9 @@
           },
           "connections": [],
           "attachedWorkflows": [
-            "d57e39aa-850d-398e-5b68-8888637eef6d"
+            "4fdd7525-35ac-fc47-0e15-9582a3bf8fb7"
           ],
-          "uuid": "0a313105-9583-fa88-3315-6f57625c7afa",
+          "uuid": "71bfb982-5d52-b39a-bdd1-f6cbf732c8a8",
           "enableFlowModel": true,
           "sortText": "functions.bal12"
         }

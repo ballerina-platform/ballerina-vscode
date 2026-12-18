@@ -124,6 +124,7 @@ const CONFIGURE_ENDPOINT_KEY = "configureEndpoint";
 const EXISTING_SERVICE_KEY = "existingService";
 const JOIN_EXISTING_BRANCH = 1;
 const BASE_PATH_KEY = "basePath";
+const AGENT_INPUT_TYPE_KEY = "agentInputType";
 
 interface HeaderInfo {
     title: string;
@@ -271,6 +272,15 @@ function PackagePullingStatus({ status, isLocalRepository, packageName, upgradeI
     }
 }
 
+// The slot right after a field: the form counts the fields it shows (not advanced, not hidden, not a view).
+function slotAfter(fields: FormField[], key: string): number {
+    const position = [...fields]
+        .sort((a, b) => (b.groupNo ?? 0) - (a.groupNo ?? 0))
+        .filter((field) => field.type !== "VIEW" && !field.advanced && !field.hidden)
+        .findIndex((field) => field.key === key);
+    return position < 0 ? Infinity : position + 1;
+}
+
 export function ServiceCreationView(props: ServiceCreationViewProps) {
 
     const { projectPath, orgName, packageName, moduleName, version, isLocalRepository,
@@ -414,7 +424,7 @@ export function ServiceCreationView(props: ServiceCreationViewProps) {
         }
     }, [model]);
 
-function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel): FunctionModel {
+function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel, inputType?: string): FunctionModel {
     let seeded = { ...shaped };
     if (seeded.name && !seeded.name.value) {
         seeded.name = { ...seeded.name, value: event ? `[string instanceId]/${event.name}` : "." };
@@ -430,7 +440,7 @@ function seedAgentEndpoint(shaped: FunctionModel, event?: AgentEventChannel): Fu
             enabled: true,
             httpParamType: "PAYLOAD",
             name: { ...payload.name, value: "payload" },
-            type: { ...payload.type, value: event?.request ?? "string" },
+            type: { ...payload.type, value: event?.request ?? inputType ?? "string" },
         }];
     }
     return event ? withEventResponse(seeded, event) : seeded;
@@ -474,17 +484,18 @@ function withEventResponse(seeded: FunctionModel, event: AgentEventChannel): Fun
     );
 
     useEffect(() => {
-        if (!collectEndpointShape || endpointModel) {
+        if (!collectEndpointShape || endpointModel || !model) {
             return;
         }
         rpcClient.getServiceDesignerRpcClient()
             .getHttpResourceModel({ type: "http", functionName: "resource" })
             .then((res) => {
                 if (isMountedRef.current && res?.function) {
-                    setEndpointModel(seedAgentEndpoint(res.function, agentEvent));
+                    setEndpointModel(seedAgentEndpoint(res.function, agentEvent,
+                        model?.properties?.[AGENT_INPUT_TYPE_KEY]?.value as string | undefined));
                 }
             });
-    }, [collectEndpointShape, endpointModel]);
+    }, [collectEndpointShape, endpointModel, model]);
 
     // The service the dropdown starts on. Picking the branch arrives before its dropdown has
     // registered a value, so without this the first event reports "joining nothing" and the
@@ -626,25 +637,24 @@ function withEventResponse(seeded: FunctionModel, event: AgentEventChannel): Fun
                         model={endpointModel}
                         onChange={setEndpointModel}
                         onError={setEndpointHasErrors}
+                        hideResponses={agentKind === "durable" && !agentEvent}
                     />,
                     index: 1
                 },
-                ...(agentEvent ? [] : [{ component: <PromptContinuation model={endpointModel} />, index: Infinity }])
+                ...(agentEvent ? [] : [{ component: <PromptContinuation model={endpointModel} />,
+                    index: slotAfter(visibleFormFields, INSTRUCTIONS_KEY) }])
             ]
             : undefined,
-        [collectEndpointShape, endpointModel, existingResources, agentEvent]
+        [collectEndpointShape, endpointModel, existingResources, agentEvent, agentKind, visibleFormFields]
     );
 
-    const addonSlots = useMemo(() => {
-        // The form counts the fields it shows (not advanced, not hidden, not a view), in this order.
-        const shown = [...visibleFormFields]
-            .sort((a, b) => (b.groupNo ?? 0) - (a.groupNo ?? 0))
-            .filter((field) => field.type !== "VIEW" && !field.advanced && !field.hidden);
-        return Object.entries(fieldAddons ?? {}).flatMap(([key, component]) => {
-            const position = shown.findIndex((field) => field.key === key);
-            return position < 0 ? [] : [{ component, index: position + 1 }];
-        });
-    }, [fieldAddons, visibleFormFields]);
+    const addonSlots = useMemo(
+        () => Object.entries(fieldAddons ?? {}).flatMap(([key, component]) => {
+            const index = slotAfter(visibleFormFields, key);
+            return index === Infinity ? [] : [{ component, index }];
+        }),
+        [fieldAddons, visibleFormFields]
+    );
 
     const injectedSlots = [...(endpointSlots ?? []), ...addonSlots];
 

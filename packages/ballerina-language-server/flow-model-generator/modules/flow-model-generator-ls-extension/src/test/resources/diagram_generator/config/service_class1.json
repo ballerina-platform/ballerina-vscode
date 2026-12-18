@@ -20,6 +20,7 @@
             "kind": "Resource",
             "label": "name1",
             "isServiceFunction": true,
+            "isClassFunction": true,
             "accessor": "get",
             "return": "string"
           }
