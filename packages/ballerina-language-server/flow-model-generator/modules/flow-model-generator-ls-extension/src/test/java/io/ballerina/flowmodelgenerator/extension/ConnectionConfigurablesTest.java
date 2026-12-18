@@ -241,6 +241,15 @@ public class ConnectionConfigurablesTest {
     }
 
     @Test
+    public void aCastWhoseNameTwoMembersShareIsLeftAsWrittenWhenASpreadFillsAField() {
+        // The spread gives `twinb:Config` its `tag`, so the written keys fit only `twina:Config`.
+        ConnectionConfigurables configurables = new ConnectionConfigurables("c", Map.of(), symbol -> false, true);
+        Assert.assertEquals(configurables.rewrite("{value: <twinb:Config>{...tagged, size: 1}}", "config", twins,
+                false), "{value: <twinb:Config>{...tagged, size: 1}}");
+        Assert.assertEquals(configurables.previews(), List.of());
+    }
+
+    @Test
     public void aPreviewShowsAConfigurableTheConnectionAlreadyUses() {
         // Editing a connection: a field that refers to a configurable shows its value, read from Config.toml, and
         // where it is declared, for renaming it; the reference stays as it is.
