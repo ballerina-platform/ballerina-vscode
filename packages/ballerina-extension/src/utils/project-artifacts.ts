@@ -16,6 +16,7 @@
  * under the License.
  */
 import * as vscode from "vscode";
+import * as fs from "fs";
 import { URI, Utils } from "vscode-uri";
 import { ARTIFACT_TYPE, Artifacts, ArtifactsNotification, BaseArtifact, DIRECTORY_MAP, EVENT_TYPE, IconDescriptor, isPathInside, isSamePath, MACHINE_VIEW, PROJECT_KIND, ProjectInfo, ProjectStructure, ProjectStructureArtifactResponse, ProjectStructureResponse, resolveBrandIcon, resolveKindDefaultIcon, SHARED_COMMANDS, toIconDescriptor } from "@wso2/ballerina-core";
 import { openView, StateMachine } from "../stateMachine";
@@ -419,7 +420,12 @@ async function getComponents(
 }
 
 async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: string, moduleName?: string) {
-    const targetFile = Utils.joinPath(URI.file(projectPath), artifact.location.fileName).fsPath;
+    let targetFile = Utils.joinPath(URI.file(projectPath), artifact.location.fileName).fsPath;
+    // The LS reports only the file name, so a file in the `generated` directory resolves like the LS's PathUtil does
+    const generatedFile = Utils.joinPath(URI.file(projectPath), "generated", artifact.location.fileName).fsPath;
+    if (!fs.existsSync(targetFile) && fs.existsSync(generatedFile)) {
+        targetFile = generatedFile;
+    }
     const entryValue: ProjectStructureArtifactResponse = {
         id: artifact.id,
         name: artifact.name,
