@@ -440,7 +440,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                                                 style={{
                                                     width: '100%'
                                                 }}
-                                                onChange={(e: any) => handleArrayItemChange(index, e.target.value)}
+                                                onInput={(e: any) => handleArrayItemChange(index, e.target.value)}
                                                 placeholder={getTomlPlaceholder(memberTypeName || '')}
                                             />
                                             {arrayValidationErrors[index] && (
@@ -455,7 +455,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                                                 style={{
                                                     width: '100%'
                                                 }}
-                                                onChange={(e: any) => handleArrayItemChange(index, e.target.value)}
+                                                onInput={(e: any) => handleArrayItemChange(index, e.target.value)}
                                                 placeholder={`Item ${index + 1}${memberTypeName ? ` (${memberTypeName})` : ''}`}
                                             />
                                             {arrayValidationErrors[index] && (
@@ -508,7 +508,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleNumericChange}
+                    onInput={handleNumericChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -525,7 +525,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleValueChange}
+                    onInput={handleValueChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -542,7 +542,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleValueChange}
+                    onInput={handleValueChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -577,7 +577,10 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     // request and reused for the generateValue (getRecordSource) call so the backend can resolve imports.
     const codedataRef = useRef<RecordSourceGenRequest["codedata"]>(undefined);
     const [isLoading, setIsLoading] = useState<boolean>(true);
-    const [isSaving, setIsSaving] = useState<boolean>(false);
+    // Values being generated. Only the latest one's result is used: a field changes on every keystroke, and an
+    // earlier request can answer after a later one.
+    const [generatingCount, setGeneratingCount] = useState<number>(0);
+    const latestGenerationRef = useRef<number>(0);
     const [error, setError] = useState<string>('');
     // Cleared once the editor is gone, e.g. remounted when the view discards its edits: a value still being
     // generated then belongs to nothing and must not come back as an edit.
@@ -743,9 +746,13 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         // Update the field value in the recordConfig
         field.value = newValue;
 
-        // Generate source code from the updated recordConfig
+        // Generate source code from the updated recordConfig. The fields stay enabled meanwhile: a field disabled
+        // under the user's click would drop its focus, and the next keystroke has to reach it. The view keeps Save
+        // off until the value is generated, so a stale one is never saved.
         if (recordConfig) {
-            setIsSaving(true);
+            const generation = ++latestGenerationRef.current;
+            const isLatest = () => mountedRef.current && generation === latestGenerationRef.current;
+            setGeneratingCount(count => count + 1);
             onGeneratingChange?.(true);
             try {
                 // The configurable's type (the type the generated value is assigned to) is sent
@@ -758,8 +765,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     ...(codedataRef.current ? { codedata: codedataRef.current } : {})
                 };
                 const response: RecordSourceGenResponse = await rpcClient.getBIDiagramRpcClient().getRecordSource(request);
-                console.log('>>> recordSourceResponse', response);
-                if (!mountedRef.current) {
+                if (!isLatest()) {
                     return;
                 }
                 if (response.recordValue !== undefined) {
@@ -785,9 +791,13 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 }
             } catch (err) {
                 console.error('Error generating record source:', err);
-                setGenerationError(RECORD_VALUE_GENERATION_ERROR);
+                if (isLatest()) {
+                    setGenerationError(RECORD_VALUE_GENERATION_ERROR);
+                }
             } finally {
-                setIsSaving(false);
+                if (mountedRef.current) {
+                    setGeneratingCount(count => count - 1);
+                }
                 onGeneratingChange?.(false);
             }
         }
@@ -819,7 +829,8 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         );
     }
 
-    const isDisabled = parentDisabled || isSaving;
+    const isDisabled = !!parentDisabled;
+    const isGenerating = generatingCount > 0;
 
     return (
         <EditorContainer style={{ position: 'relative', opacity: isDisabled ? 0.6 : 1 }}>
@@ -851,7 +862,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     {LEFT_INVALID_RECORD_FIELD_ERROR}
                 </ValidationErrorText>
             )}
-            {isDisabled && (
+            {(isDisabled || isGenerating) && (
                 <div style={{
                     display: 'flex',
                     alignItems: 'center',

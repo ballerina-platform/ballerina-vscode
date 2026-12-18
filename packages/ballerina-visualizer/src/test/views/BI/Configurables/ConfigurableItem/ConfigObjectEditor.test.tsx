@@ -37,10 +37,13 @@ jest.mock("@wso2/ballerina-rpc-client", () => {
     return { __esModule: true, useRpcContext: h.useRpcContext, Context: h.TestRpcContext };
 });
 
-// The webview toolkit is ESM-only; plain inputs stand in for it.
+// The webview toolkit is ESM-only; plain inputs stand in for it. Like vscode-text-field, a text field fires
+// onInput as it is typed in and onChange only once it loses focus.
 jest.mock("@vscode/webview-ui-toolkit/react", () => ({
     __esModule: true,
-    VSCodeTextField: ({ value, onChange }: any) => <input value={value} onChange={onChange} />,
+    VSCodeTextField: ({ value, onInput, onChange, disabled }: any) => (
+        <input value={value} disabled={disabled} onChange={e => onInput?.(e)} onBlur={e => onChange?.(e)} />
+    ),
     VSCodeButton: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     VSCodeCheckbox: ({ checked, onChange }: any) => <input type="checkbox" checked={checked} onChange={onChange} />,
 }));
@@ -212,6 +215,40 @@ describe("ConfigObjectEditor", () => {
         await mount(undefined, "{port: 8080}");
         expect((container.querySelector("input") as HTMLInputElement).value).toBe("8080");
         expect(isMarked()).toBe(true);
+    });
+
+    it("INVARIANT: hands a field's value on as it is typed, without it losing focus first", async () => {
+        // A value handed on only on blur kept Save off while the field was typed in, and the click on Save that
+        // blurred the field landed on a button the value being built had just turned off.
+        await type("8080");
+        expect(builds).toHaveLength(1);
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        expect(onChange).toHaveBeenLastCalledWith("{port:8080}");
+    });
+
+    it("INVARIANT: keeps every field enabled while a value is being built", async () => {
+        // A field disabled under the user's click dropped its focus, so it took a second click to type in it.
+        await type("8080");
+        expect(onGeneratingChange).toHaveBeenLastCalledWith(true);
+        expect((container.querySelector("input") as HTMLInputElement).disabled).toBe(false);
+    });
+
+    it("INVARIANT: hands on only the latest value, whichever build answers last", async () => {
+        await type("80");
+        await type("8080");
+        await act(async () => builds[1].resolve({ recordValue: "{port: 8080}" }));
+        await act(async () => builds[0].resolve({ recordValue: "{port: 80}" })); // the earlier keystroke's, late
+        expect(onChange.mock.calls).toEqual([["{port:8080}"]]);
+        expect(onGeneratingChange.mock.calls.map(([busy]) => busy)).toEqual([true, true, false, false]);
+    });
+
+    it("ignores an earlier build's failure once a later value is built", async () => {
+        await type("80");
+        await type("8080");
+        await act(async () => builds[1].resolve({ recordValue: "{port: 8080}" }));
+        await act(async () => builds[0].reject(new Error("late")));
+        expect(lastError()).toBe("");
+        expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
     });
 
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
