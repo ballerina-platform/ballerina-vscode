@@ -21,26 +21,21 @@ import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
 export const DEBUG_HIT_UNSAVED_EDITS_MESSAGE =
     "The diagram does not follow breakpoints while configurable values are unsaved. Save or discard them to follow the debug session.";
 
-// How long a "Debug Without Saving" choice waits for its session to start, e.g. while a package is picked.
-const DEBUG_WITHOUT_SAVING_CLAIM_MS = 60_000;
-// When the user last chose "Debug Without Saving", until the session it started claims it.
-let debugWithoutSavingChosenAt: number | undefined;
+/**
+ * The launch configuration field that marks a launch started through "Debug Without Saving". It travels with that
+ * launch, so no other session can take the choice, and a launch that never starts leaves nothing behind.
+ */
+export const DEBUG_WITHOUT_SAVING_FIELD = "debugWithoutSaving";
 // The sessions started through "Debug Without Saving".
 const sessionsWithoutSaving = new Set<string>();
 // The sessions already told why the diagram stays, so a session is told once, not at every breakpoint.
 const informedSessions = new Set<string>();
 
-/** Records that the user chose "Debug Without Saving": the next Ballerina debug session to start is that one. */
-export function markDebugWithoutSaving(now = Date.now()): void {
-    debugWithoutSavingChosenAt = now;
-}
-
-/** A Ballerina debug session is starting: it was started through "Debug Without Saving" if that was just chosen. */
-export function claimDebugWithoutSaving(sessionId: string, now = Date.now()): void {
-    if (debugWithoutSavingChosenAt !== undefined && now - debugWithoutSavingChosenAt <= DEBUG_WITHOUT_SAVING_CLAIM_MS) {
-        sessionsWithoutSaving.add(sessionId);
+/** A Ballerina debug session is starting: it was started through "Debug Without Saving" if its launch says so. */
+export function claimDebugWithoutSaving(session: { id: string; configuration: { [key: string]: unknown } }): void {
+    if (session.configuration?.[DEBUG_WITHOUT_SAVING_FIELD] === true) {
+        sessionsWithoutSaving.add(session.id);
     }
-    debugWithoutSavingChosenAt = undefined;
 }
 
 /** A debug session ended. */

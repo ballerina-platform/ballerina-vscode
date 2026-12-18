@@ -403,7 +403,7 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
         return {
             onWillStartSession() {
                 new BreakpointManager();
-                claimDebugWithoutSaving(session.id);
+                claimDebugWithoutSaving(session);
             },
 
             onWillStopSession() {

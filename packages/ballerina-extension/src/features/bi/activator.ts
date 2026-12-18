@@ -39,7 +39,6 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import path from "path";
 import { isICPSupported, isInDevant } from "../../utils";
 import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
-import { markDebugWithoutSaving } from "../debugger/debug-hit-unsaved-edits";
 import { isPositionEqual, isPositionWithinDeletedComponent } from "../../utils/history/util";
 import { startDebugging } from "../editor-support/activator";
 import {
@@ -112,11 +111,9 @@ export function activate(context: BallerinaExtension) {
             return;
         }
         // Still unsaved after the user was asked: they chose "Debug Without Saving".
-        if (unsavedChangesGuard.wouldAsk()) {
-            markDebugWithoutSaving();
-        }
+        const withoutSaving = unsavedChangesGuard.wouldAsk();
         commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
-        handleDebugCommandWithContext();
+        handleDebugCommandWithContext(withoutSaving);
     });
 
     commands.registerCommand(BI_COMMANDS.ADD_CONNECTIONS, async (item?: TreeItem) => {
@@ -398,7 +395,7 @@ async function handleCommandWithContext(
 }
 
 /** Handles the debug command based on current workspace context. */
-async function handleDebugCommandWithContext() {
+async function handleDebugCommandWithContext(withoutSaving: boolean) {
     TracerMachine.startServer();
     const { workspacePath, view, projectPath, projectInfo } = StateMachine.context();
     const isWebviewOpen = VisualizerWebview.currentPanel !== undefined;
@@ -408,13 +405,13 @@ async function handleDebugCommandWithContext() {
     const projectRoot = await findBallerinaPackageRoot(currentBallerinaFile);
 
     if (requiresPackageSelection(workspacePath, view, projectPath, isWebviewOpen, hasActiveTextEditor)) {
-        await handleDebugCommandWithPackageSelection(projectInfo);
+        await handleDebugCommandWithPackageSelection(projectInfo, withoutSaving);
         return;
     }
 
     if (needsProjectDiscovery(projectInfo, projectRoot, projectPath)) {
         try {
-            await handleDebugCommandWithProjectDiscovery();
+            await handleDebugCommandWithProjectDiscovery(withoutSaving);
         } catch {
             window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
         }
@@ -426,7 +423,7 @@ async function handleDebugCommandWithContext() {
         return;
     }
 
-    startDebugging(Uri.file(projectPath), false, true);
+    startDebugging(Uri.file(projectPath), false, true, false, withoutSaving);
 }
 
 /**
@@ -434,7 +431,7 @@ async function handleDebugCommandWithContext() {
  * @param projectInfo - The project info
  * @returns void
  */
-async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo) {
+async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo, withoutSaving: boolean) {
     const availablePackages = projectInfo?.children.map((child: ProjectInfo) => child.projectPath) ?? [];
 
     const selectedPackage = await selectPackageOrPrompt(availablePackages, "Select an integration to debug");
@@ -443,17 +440,17 @@ async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo) 
     }
 
     await StateMachine.updateProjectRootAndInfo(selectedPackage, projectInfo);
-    startDebugging(Uri.file(selectedPackage), false, true);
+    startDebugging(Uri.file(selectedPackage), false, true, false, withoutSaving);
 }
 
 /** Discovers project root from active file and starts debugging. */
-async function handleDebugCommandWithProjectDiscovery() {
+async function handleDebugCommandWithProjectDiscovery(withoutSaving: boolean) {
     const packageRoot = await getCurrentProjectRoot();
 
     if (packageRoot) {
         const projectInfo = await StateMachine.langClient().getProjectInfo({ projectPath: packageRoot });
         await StateMachine.updateProjectRootAndInfo(packageRoot, projectInfo);
-        startDebugging(Uri.file(packageRoot), false, true);
+        startDebugging(Uri.file(packageRoot), false, true, false, withoutSaving);
     } else {
         window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
     }

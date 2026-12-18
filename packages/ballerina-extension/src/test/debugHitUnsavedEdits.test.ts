@@ -24,9 +24,9 @@
 import { unsavedChangesGuard } from "../utils/unsaved-changes-guard";
 import {
     claimDebugWithoutSaving,
+    DEBUG_WITHOUT_SAVING_FIELD,
     forgetDebugSession,
     holdViewForUnsavedEdits,
-    markDebugWithoutSaving,
 } from "../features/debugger/debug-hit-unsaved-edits";
 
 describe("a breakpoint hit while the view holds unsaved edits", () => {
@@ -35,10 +35,7 @@ describe("a breakpoint hit while the view holds unsaved edits", () => {
     // Starts a session, through "Debug Without Saving" or not.
     const start = (withoutSaving: boolean) => {
         const id = `session-${++sessions}`;
-        if (withoutSaving) {
-            markDebugWithoutSaving();
-        }
-        claimDebugWithoutSaving(id);
+        claimDebugWithoutSaving({ id, configuration: withoutSaving ? { [DEBUG_WITHOUT_SAVING_FIELD]: true } : {} });
         return id;
     };
 
@@ -70,14 +67,13 @@ describe("a breakpoint hit while the view holds unsaved edits", () => {
         expect(holdViewForUnsavedEdits(start(false))).toEqual({ hold: false, inform: false });
     });
 
-    it("gives the choice to the next session only, and only while it is fresh", () => {
+    it("INVARIANT: gives the choice to the launch it was made for only, not to a session that starts meanwhile", () => {
         unsavedChangesGuard.setUnsavedChanges(true);
+        // e.g. an F5 session that starts while the chosen launch waits on a package pick, or after it was cancelled
+        const other = start(false);
         const chosen = start(true);
-        expect(holdViewForUnsavedEdits(start(false))).toEqual({ hold: false, inform: false }); // already claimed
-
-        markDebugWithoutSaving(0);
-        claimDebugWithoutSaving("late-session", 61_000); // the choice was a minute old
-        expect(holdViewForUnsavedEdits("late-session")).toEqual({ hold: false, inform: false });
+        expect(holdViewForUnsavedEdits(other)).toEqual({ hold: false, inform: false });
+        expect(holdViewForUnsavedEdits(chosen)).toEqual({ hold: true, inform: true });
 
         forgetDebugSession(chosen);
         expect(holdViewForUnsavedEdits(chosen)).toEqual({ hold: false, inform: false });

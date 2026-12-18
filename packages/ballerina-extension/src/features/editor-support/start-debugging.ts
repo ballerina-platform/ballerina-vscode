@@ -19,6 +19,7 @@
 import { debug, DebugConfiguration, DebugSession, Uri, workspace } from "vscode";
 import { randomUUID } from "crypto";
 import { constructDebugConfig } from "../debugger";
+import { DEBUG_WITHOUT_SAVING_FIELD } from "../debugger/debug-hit-unsaved-edits";
 
 // The launch configuration both functions start: a flag set here reaches every run.
 async function buildLaunchConfig(uri: Uri, testDebug: boolean, suggestTryit: boolean, noDebugMode: boolean): Promise<DebugConfiguration> {
@@ -28,8 +29,12 @@ async function buildLaunchConfig(uri: Uri, testDebug: boolean, suggestTryit: boo
     return debugConfig;
 }
 
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false): Promise<boolean> {
+/** @param withoutSaving the user chose "Debug Without Saving" for this launch */
+export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, withoutSaving: boolean = false): Promise<boolean> {
     const debugConfig = await buildLaunchConfig(uri, testDebug, suggestTryit, noDebugMode);
+    if (withoutSaving) {
+        debugConfig[DEBUG_WITHOUT_SAVING_FIELD] = true;
+    }
     return debug.startDebugging(workspace.getWorkspaceFolder(uri), debugConfig);
 }
 
