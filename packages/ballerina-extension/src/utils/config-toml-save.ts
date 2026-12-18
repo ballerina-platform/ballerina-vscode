@@ -44,7 +44,9 @@ export function tomlFilesWithUnsavedChanges(paths: string[]): Set<string> {
 export async function saveTomlFiles(paths: string[]): Promise<string[]> {
     const errors = new Set<string>();
     for (const { document } of tomlDocuments(paths)) {
-        if (document?.isDirty && !(await document.save())) {
+        // save() is also false when the buffer was saved in the meantime, e.g. by the visualizer, which saves
+        // every changed document not shown in an editor. Only a buffer still unsaved afterwards failed.
+        if (document?.isDirty && !(await document.save()) && document.isDirty) {
             errors.add(TOML_SAVE_FAILED_ERROR);
         }
     }

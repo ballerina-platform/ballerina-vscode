@@ -60,6 +60,27 @@ describe("saving Config.toml after a configurable update", () => {
         expect(await saveTomlFiles([CONFIG_TOML])).toEqual([TOML_SAVE_FAILED_ERROR]);
     });
 
+    it("INVARIANT: counts a buffer saved by someone else meanwhile as saved, though its own save() says false", async () => {
+        // The visualizer saves every changed document not shown in an editor, racing this save.
+        const document = openDocument(CONFIG_TOML, true, false);
+        document.save.mockImplementation(async () => { document.isDirty = false; return false; });
+        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([]);
+    });
+
+    it("INVARIANT: saves every update of a batch when another save of the buffer wins each time", async () => {
+        const document = openDocument(CONFIG_TOML, false);
+        document.save.mockImplementation(async () => { document.isDirty = false; return false; });
+        const deps = {
+            ensureSourceFile: jest.fn(),
+            requestUpdate: jest.fn(async (): Promise<{ textEdits: Record<string, unknown[]>; saveErrorMsg?: string }> =>
+                ({ textEdits: { [CONFIG_TOML]: [{}] } })),
+            applyEdits: jest.fn(async () => { document.isDirty = true; }),
+        };
+        const results = await updateConfigVariablesInTurn([1, 2, 3], update => updateConfigVariable(update, deps));
+        expect(results.map(r => r.saveErrorMsg)).toEqual([undefined, undefined, undefined]);
+        expect(deps.requestUpdate).toHaveBeenCalledTimes(3);
+    });
+
     it("lists the .toml files whose buffer holds unsaved changes", () => {
         openDocument(CONFIG_TOML, true);
         expect(tomlFilesWithUnsavedChanges([CONFIG_TOML, "/ws/sample/config.bal"]).size).toBe(1);
