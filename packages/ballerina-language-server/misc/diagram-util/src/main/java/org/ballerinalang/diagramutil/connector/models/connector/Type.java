@@ -87,9 +87,10 @@ public class Type {
 
     // Per thread, since concurrent requests convert types and each conversion clears the map when it ends.
     private static final ThreadLocal<Map<String, VisitedType>> visitedTypeMap = ThreadLocal.withInitial(HashMap::new);
-    // Each occurrence of a record is built afresh, so one shared at many depths multiplies: no response could carry it.
+    // An unshared build makes each occurrence afresh, so a record shared at many depths multiplies past any response.
     private static final int MAX_NODES = 200_000;
     private static final ThreadLocal<int[]> builtNodes = ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<Boolean> unshared = ThreadLocal.withInitial(() -> false);
 
     @Expose
     public String name;
@@ -157,7 +158,7 @@ public class Type {
     }
 
     private static void countNode() {
-        if (++builtNodes.get()[0] > MAX_NODES) {
+        if (unshared.get() && ++builtNodes.get()[0] > MAX_NODES) {
             throw new TooLargeException();
         }
     }
@@ -332,6 +333,19 @@ public class Type {
         return fromSemanticSymbol(symbol, semanticModel, null);
     }
 
+    /**
+     * Like {@link #fromSemanticSymbol(Symbol, SemanticModel, String)}, but every occurrence of a type gets its own
+     * nodes, so the caller can write values into them. Throws {@link TooLargeException} past {@link #MAX_NODES}.
+     */
+    public static Type fromSemanticSymbolUnshared(Symbol symbol, SemanticModel semanticModel, String packageName) {
+        unshared.set(true);
+        try {
+            return fromSemanticSymbol(symbol, semanticModel, packageName);
+        } finally {
+            unshared.set(false);
+        }
+    }
+
     public static Type fromSemanticSymbol(Symbol symbol, SemanticModel semanticModel, String packageName) {
         // The visited map only guards recursion within one traversal; callers mutate the nodes it holds.
         try {
@@ -350,15 +364,16 @@ public class Type {
             type = getEnumType(typeReferenceTypeSymbol, symbol, documentationMap, semanticModel, packageName);
         } else if (symbol instanceof RecordTypeSymbol recordTypeSymbol) {
             String typeName = String.valueOf(recordTypeSymbol.hashCode());
-            if (getVisitedType(typeName) != null) {
-                return getAlreadyVisitedType(symbol, typeName);
+            VisitedType visitedType = getVisitedType(typeName);
+            if (visitedType != null) {
+                return getAlreadyVisitedType(symbol, typeName, visitedType, false);
             } else {
                 if (typeName.contains("record {")) {
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
                 } else {
                     visitedTypeMap.get().put(typeName, new VisitedType());
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
-                    visitedTypeMap.get().remove(typeName);
+                    finishVisit(typeName, type);
                 }
             }
         } else if (symbol instanceof ArrayTypeSymbol arrayTypeSymbol) {
@@ -378,12 +393,13 @@ public class Type {
                     semanticModel, packageName));
         } else if (symbol instanceof UnionTypeSymbol unionSymbol) {
             String typeName = String.valueOf(unionSymbol.hashCode());
-            if (getVisitedType(typeName) != null) {
-                return getAlreadyVisitedType(symbol, typeName);
+            VisitedType visitedType = getVisitedType(typeName);
+            if (visitedType != null) {
+                return getAlreadyVisitedType(symbol, typeName, visitedType, true);
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getUnionType(unionSymbol, documentationMap, semanticModel, packageName);
-                visitedTypeMap.get().remove(typeName);
+                finishVisit(typeName, type);
             }
         } else if (symbol instanceof ErrorTypeSymbol errSymbol) {
             ErrorType errType = new ErrorType();
@@ -394,12 +410,13 @@ public class Type {
             type = errType;
         } else if (symbol instanceof IntersectionTypeSymbol intersectionTypeSymbol) {
             String typeName = String.valueOf(intersectionTypeSymbol.hashCode());
-            if (getVisitedType(typeName) != null) {
-                return getAlreadyVisitedType(symbol, typeName);
+            VisitedType visitedType = getVisitedType(typeName);
+            if (visitedType != null) {
+                return getAlreadyVisitedType(symbol, typeName, visitedType, false);
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getIntersectionType(intersectionTypeSymbol, documentationMap, semanticModel, packageName);
-                visitedTypeMap.get().remove(typeName);
+                finishVisit(typeName, type);
             }
         } else if (symbol instanceof StreamTypeSymbol streamTypeSymbol) {
             type = getStreamType(streamTypeSymbol, documentationMap, semanticModel, packageName);
@@ -460,11 +477,40 @@ public class Type {
         return type;
     }
 
-    // Reached again while still being built: a recursive reference, so a bare node stands in for it.
-    private static Type getAlreadyVisitedType(Symbol symbol, String typeName) {
-        Type type = new Type();
-        setTypeInfo(typeName, symbol, type);
-        return type;
+    private static void finishVisit(String typeName, Type type) {
+        if (unshared.get()) {
+            visitedTypeMap.get().remove(typeName);
+            return;
+        }
+        VisitedType visitedType = visitedTypeMap.get().get(typeName);
+        visitedType.setCompleted(true);
+        visitedType.setTypeNode(type);
+    }
+
+    // Not completed: a recursive reference reached while still being built, so a bare node stands in for it.
+    private static Type getAlreadyVisitedType(Symbol symbol, String typeName, VisitedType visitedType,
+                                              boolean getClone) {
+        if (!visitedType.isCompleted()) {
+            Type type = new Type();
+            setTypeInfo(typeName, symbol, type);
+            return type;
+        }
+        Type existingType = visitedType.getTypeNode();
+        if (getClone) {
+            if (existingType instanceof UnionType unionType) {
+                return new UnionType(unionType);
+            }
+            return new Type(existingType.getName(), existingType.getTypeName(), existingType.isOptional(),
+                    existingType.getTypeInfo(), existingType.isDefaultable(), existingType.getDefaultValue(),
+                    existingType.getDisplayAnnotation(), existingType.getDocumentation());
+        }
+        if (existingType instanceof RecordType recordType) {
+            return new RecordType(recordType);
+        }
+        if (existingType instanceof IntersectionType intersectionType) {
+            return new IntersectionType(intersectionType);
+        }
+        return existingType;
     }
 
     private static Type getIntersectionType(IntersectionTypeSymbol intersectionTypeSymbol,

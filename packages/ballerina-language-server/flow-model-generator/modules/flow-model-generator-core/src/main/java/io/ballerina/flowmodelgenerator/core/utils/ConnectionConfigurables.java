@@ -469,11 +469,12 @@ public class ConnectionConfigurables {
                 }
                 String fieldName = fieldKey(specificField);
                 RecordFieldSymbol fieldSymbol = record.fieldDescriptors().get(fieldName);
-                if (fieldSymbol != null) {
-                    ExpressionNode fieldValue = specificField.valueExpr().get();
-                    collect(uncast(fieldValue), castMember(fieldSymbol.typeDescriptor(), fieldValue), prefixes,
-                            suffix + fieldSuffix(fieldName), path.isEmpty() ? fieldName : path + "." + fieldName,
-                            replacements);
+                ExpressionNode fieldValue = specificField.valueExpr().get();
+                TypeSymbol fieldType = fieldSymbol == null ? null
+                        : castMember(fieldSymbol.typeDescriptor(), fieldValue);
+                if (fieldType != null) {
+                    collect(uncast(fieldValue), fieldType, prefixes, suffix + fieldSuffix(fieldName),
+                            path.isEmpty() ? fieldName : path + "." + fieldName, replacements);
                 }
             }));
         }
@@ -486,7 +487,8 @@ public class ConnectionConfigurables {
     }
 
     /**
-     * The type of a field's value: the member of the field's union that a cast names, else the field's own type.
+     * The type of a field's value: the member of the field's union that a cast names, else the field's own type, or
+     * null when several members share the cast's name and the value can't be configured safely.
      */
     private static TypeSymbol castMember(TypeSymbol type, ExpressionNode value) {
         if (!(value instanceof TypeCastExpressionNode cast) || cast.typeCastParam().type().isEmpty()
@@ -498,8 +500,11 @@ public class ConnectionConfigurables {
         List<TypeSymbol> named = union.memberTypeDescriptors().stream()
                 .filter(member -> member.getName().filter(name::equals).isPresent())
                 .toList();
-        // `a:Config|b:Config` share a name: the union stays, and recordOf picks neither member when both fit.
-        return named.size() == 1 ? named.getFirst() : type;
+        // `a:Config|b:Config` share a name: matching by fields could pick the member the cast does not name.
+        if (named.size() > 1) {
+            return null;
+        }
+        return named.isEmpty() ? type : named.getFirst();
     }
 
     /**
