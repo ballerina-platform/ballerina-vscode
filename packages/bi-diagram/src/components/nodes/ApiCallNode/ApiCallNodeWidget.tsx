@@ -42,6 +42,7 @@ import {
     NODE_TEXT_COLOR,
     NODE_WIDTH,
 } from "../../../resources/constants";
+import { EndpointLabel } from "../../EndpointLabel";
 import { Button, Icon, Item, Menu, MenuItem } from "@wso2/ui-toolkit";
 import { MoreVertIcon } from "../../../resources";
 import { FlowNode } from "../../../utils/types";
@@ -304,6 +305,8 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
     // A workflow run keeps the workflow it runs as its symbol — the property the form uses is
     // dropped when the statement is read back, so the symbol is where the name actually is.
     const runWorkflowTarget = isWorkflowRun ? model.node.codedata?.symbol : undefined;
+    const svgWidth = NODE_GAP_X + NODE_HEIGHT + LABEL_HEIGHT;
+    const svgHeight = NODE_HEIGHT + LABEL_HEIGHT;
     const endpointLabel =
         connectionValue ?? fallbackEndpointValue ?? workflowValue ?? childWorkflowTarget ?? runWorkflowTarget ?? "";
     // The workflow the side icon stands for: clicking it opens that workflow, the way clicking a
@@ -519,9 +522,9 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
             </NodeStyles.Box>
 
             <svg
-                width={NODE_GAP_X + NODE_HEIGHT + LABEL_HEIGHT}
-                height={NODE_HEIGHT + LABEL_HEIGHT}
-                viewBox="0 0 130 70"
+                width={svgWidth}
+                height={svgHeight}
+                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
                 onClick={isWorkflowTarget ? onWorkflowClick : onConnectionClick}
                 onMouseEnter={() => !readOnly && setIsCircleHovered(true)}
                 onMouseLeave={() => setIsCircleHovered(false)}
@@ -554,16 +557,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                     }}
                 />
                 )}
-                <text
-                    x="80"
-                    y="66"
-                    textAnchor="middle"
-                    fill={NODE_TEXT_COLOR}
-                    fontSize="14px"
-                    fontFamily="GilmerRegular"
-                >
-                    {endpointLabel.length > 16 ? `${endpointLabel.slice(0, 16)}...` : endpointLabel}
-                </text>
+                <EndpointLabel name={endpointLabel} centerX={80} baselineY={66} svgWidth={svgWidth} />
                 <foreignObject x="68" y="12" width="24" height="24" fill={NODE_TEXT_COLOR}>
                     {isWorkflowTarget ? (
                         <Icon name="bi-flowchart" sx={{ width: 24, height: 24, fontSize: 24 }} />
