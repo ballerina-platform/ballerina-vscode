@@ -23,11 +23,19 @@ import * as os from 'os';
  * Runs a command from the command palette. Unlike ExtendedPage.executePaletteCommand, which types without
  * waiting, it types only once the palette is open and presses Enter only once the command's row is listed:
  * keys sent before the palette opens are lost, and the palette then stays open and empty.
+ * A webview frame that is still loading can hold the focus and drop the shortcut; the palette then never opens.
+ * If it does not open within 3 seconds, it moves the focus out of the webview and presses the shortcut again.
  */
 export async function runPaletteCommand(page: Page, command: string): Promise<void> {
-    await page.keyboard.press(os.platform() === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P');
+    const shortcut = os.platform() === 'darwin' ? 'Meta+Shift+P' : 'Control+Shift+P';
     const input = page.locator('.quick-input-widget input').first();
-    await input.waitFor({ state: 'visible', timeout: 10000 });
+    await page.keyboard.press(shortcut);
+    const opened = await input.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+    if (!opened) {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press(shortcut);
+        await input.waitFor({ state: 'visible', timeout: 10000 });
+    }
     await input.fill(`>${command}`);
     await page.locator('.quick-input-widget .monaco-list-row', { hasText: command }).first()
         .waitFor({ state: 'visible', timeout: 10000 });
