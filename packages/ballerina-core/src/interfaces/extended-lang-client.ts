@@ -1087,6 +1087,20 @@ export type BIDeleteByComponentInfoResponse = {
     artifacts?: ProjectStructureArtifactResponse[];
 };
 
+export type BIVerifyComponentDeleteRequest = {
+    filePath: string;
+    component: ComponentInfo;
+};
+
+export type BIVerifyComponentDeleteResponse = {
+    /** True when nothing outside the component references it. */
+    canDelete: boolean;
+    /** Where the component is still referenced; deleting it leaves these undefined. */
+    usages?: LineRange[];
+    errorMsg?: string;
+    stacktrace?: string;
+};
+
 export interface BIAvailableNodesRequest {
     position: LinePosition;
     filePath: string;

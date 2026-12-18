@@ -30,6 +30,7 @@ import {
 import { Button, Item, MenuItem, Menu, Popover, ThemeColors } from "@wso2/ui-toolkit";
 import { ClockIcon, ListenIcon } from "../../../resources";
 import { useDiagramContext } from "../../DiagramContext";
+import { useDeleteConfirm } from "../../DeleteConfirm/useDeleteConfirm";
 import { CDListener } from "@wso2/ballerina-core";
 import { MoreVertIcon } from "../../../resources/icons/nodes/MoreVertIcon";
 import { useClickWithDragTolerance } from "../../../hooks/useClickWithDragTolerance";
@@ -159,9 +160,10 @@ const isTestListener = (model: ListenerNodeModel): boolean => {
 export function ListenerNodeWidget(props: ListenerNodeWidgetProps) {
     const { model, engine } = props;
     const [isHovered, setIsHovered] = React.useState(false);
-    const { onListenerSelect, onDeleteComponent, readonly } = useDiagramContext();
+    const { onListenerSelect, readonly } = useDiagramContext();
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
     const isMenuOpen = Boolean(menuAnchorEl);
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(model.node, model.node.symbol);
 
     const handleOnClick = () => {
         onListenerSelect(model.node as CDListener);
@@ -210,11 +212,16 @@ export function ListenerNodeWidget(props: ListenerNodeWidgetProps) {
         event.stopPropagation();
     };
 
+    const handleDelete = () => {
+        requestDelete(menuAnchorEl);
+        handleOnMenuClose();
+    };
+
     const menuItems: Item[] = [
         { id: "edit", label: "Edit", onClick: () => handleOnClick() },
 
         ...((!model.node.attachedServices || model.node.attachedServices.length === 0)
-            ? [{ id: "delete", label: "Delete", onClick: () => onDeleteComponent(model.node) }]
+            ? [{ id: "delete", label: "Delete", onClick: () => handleDelete() }]
             : [])
     ];
 
@@ -278,6 +285,7 @@ export function ListenerNodeWidget(props: ListenerNodeWidgetProps) {
                     ))}
                 </Menu>
             </Popover>
+            {deleteConfirm}
         </Node>
     );
 }
