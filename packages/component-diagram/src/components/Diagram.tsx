@@ -33,7 +33,8 @@ import {
     CDModel,
     CDService,
     CDResourceFunction,
-    CDWorkflow
+    CDWorkflow,
+    LineRange
 } from "@wso2/ballerina-core";
 
 export type GroupKey = "Query" | "Subscription" | "Mutation";
@@ -50,6 +51,8 @@ export interface DiagramProps {
     onWorkflowSelect?: (workflow: CDWorkflow) => void;
     onConnectionSelect: (connection: CDConnection) => void;
     onDeleteComponent: (component: CDListener | CDService | CDAutomation | CDConnection | CDWorkflow, nodeType?: string) => void;
+    /** Resolves to where a component is still referenced, so that Delete can warn first; empty when unused. */
+    verifyComponentDelete?: (component: CDListener | CDService | CDAutomation | CDConnection | CDWorkflow) => Promise<LineRange[]>;
     onCleanupTestServices?: () => void;
 }
 
@@ -79,6 +82,7 @@ export function Diagram(props: DiagramProps) {
         onWorkflowSelect,
         onConnectionSelect,
         onDeleteComponent,
+        verifyComponentDelete,
     } = props;
     const [diagramEngine] = useState<DiagramEngine>(generateEngine());
     const [diagramModel, setDiagramModel] = useState<DiagramModel | null>(null);
@@ -192,6 +196,7 @@ export function Diagram(props: DiagramProps) {
         onWorkflowSelect,
         onConnectionSelect,
         onDeleteComponent,
+        verifyComponentDelete,
         onToggleNodeExpansion: handleToggleNodeExpansion,
         onToggleGraphQLGroup: handleToggleGraphQLGroup,
     };

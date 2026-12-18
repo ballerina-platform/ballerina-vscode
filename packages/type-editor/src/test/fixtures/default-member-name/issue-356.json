@@ -1,0 +1,40 @@
+{
+  "issue": "wso2/product-integrator#356",
+  "description": "Field edits from the issue's video. Each add names a new field from the fields already there; each delete removes the field at that index. No two fields may ever share a name.",
+  "cases": [
+    {
+      "name": "delete fields from the middle and the start, then add two",
+      "start": ["name1", "name2"],
+      "steps": [
+        { "add": true },
+        { "delete": 1 },
+        { "delete": 0 },
+        { "add": true },
+        { "add": true }
+      ]
+    },
+    {
+      "name": "delete the first field, then add",
+      "start": ["name1", "name2", "name3"],
+      "steps": [
+        { "delete": 0 },
+        { "add": true }
+      ]
+    },
+    {
+      "name": "a field renamed to the next default name",
+      "start": ["name1", "name3"],
+      "steps": [
+        { "add": true },
+        { "add": true }
+      ]
+    },
+    {
+      "name": "a quoted field name",
+      "start": ["'name2"],
+      "steps": [
+        { "add": true }
+      ]
+    }
+  ]
+}

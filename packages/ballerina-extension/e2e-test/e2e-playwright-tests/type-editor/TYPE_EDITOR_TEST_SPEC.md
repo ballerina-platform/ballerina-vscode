@@ -78,7 +78,7 @@ The following test IDs should be added for better testability:
 10. `data-testid="field-type-picker-button"`
 11. `data-testid="field-required-toggle"`
 12. `data-testid="field-readonly-toggle"`
-13. `data-testid="delete-field-button"`
+13. `data-testid="delete-field-button"` (added as `delete-field-<index>`)
 14. `data-testid="edit-field-button"`
 15. `data-testid="allow-additional-fields-checkbox"`
 16. `data-testid="type-readonly-checkbox"`
@@ -733,6 +733,26 @@ The following test IDs should be added for better testability:
     - Verify the diagram visualization reflects the inline record field
 
 **Expected Result:** Inline record is successfully added to the type, source code uses inline record syntax, and the diagram is updated.
+
+---
+
+### 25. Default field names stay unique after deleting fields (Description: product-integrator#356)
+
+**Steps:**
+1. Navigate to Type Editor
+2. Click on the "Add Type" button, then "Create from scratch"
+3. Enter a record name (e.g., "FieldNames1"), Kind "Record"
+4. Click on the "Add Field" button three times
+5. Verify the field names are "name1", "name2", "name3"
+6. Delete the second field (`data-testid="delete-field-1"`), then the first (`delete-field-0`)
+7. Verify the only field left is "name3"
+8. Click on the "Add Field" button twice
+9. Verify the field names are "name3", "name4", "name5" (numbered after the highest name, no name repeats)
+10. Click on "Save" button
+11. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
+12. **Verify the source generated:** the record declares `name3`, `name4` and `name5`
+
+**Expected Result:** A new field never gets the name of a field that is still there, and the type saves without a compilation error.
 
 ---
 

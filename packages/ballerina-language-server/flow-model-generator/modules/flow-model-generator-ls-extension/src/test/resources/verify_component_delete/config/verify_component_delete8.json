@@ -1,0 +1,24 @@
+{
+  "description": "A connection declared inside a resource resolves to itself, not the service, and lists its later use",
+  "filePath": "verify_component_delete_project/local.bal",
+  "startLine": 4,
+  "startColumn": 8,
+  "endLine": 4,
+  "endColumn": 70,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "local.bal",
+        "startLine": {
+          "line": 5,
+          "offset": 15
+        },
+        "endLine": {
+          "line": 5,
+          "offset": 26
+        }
+      }
+    ]
+  }
+}

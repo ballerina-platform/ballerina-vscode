@@ -40,6 +40,7 @@ export const Title: React.FC<any> = styled.div`
 interface TypeDiagramProps {
     selectedTypeId?: string;
     addType?: boolean;
+    addTypeRequestId?: number;
     projectPath?: string;
 }
 
@@ -53,7 +54,7 @@ interface TypeEditorState {
 const MAX_TYPES_FOR_FULL_VIEW = 80;
 
 export function TypeDiagram(props: TypeDiagramProps) {
-    const { selectedTypeId, addType, projectPath } = props;
+    const { selectedTypeId, addType, addTypeRequestId, projectPath } = props;
     const { rpcClient } = useRpcContext();
     const commonRpcClient = rpcClient.getCommonRpcClient();
     const [visualizerLocation, setVisualizerLocation] = React.useState<VisualizerLocation>();
@@ -68,8 +69,8 @@ export function TypeDiagram(props: TypeDiagramProps) {
         editingType: undefined,
     });
 
-    const createNewType = (): Type => ({
-        name: "",
+    const createNewType = (name?: string): Type => ({
+        name: name || "",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -171,14 +172,43 @@ export function TypeDiagram(props: TypeDiagramProps) {
         }
     }, [selectedTypeId, typesModel]);
 
+    // Bumped for each fresh New Type form, so that a form already open as New Type remounts and drops its draft
+    const [newTypeFormId, setNewTypeFormId] = useState(0);
+
+    // Shows a fresh New Type form: replaces a type being edited or a New Type draft, and drops nested inline type forms.
+    const openNewTypeForm = () => {
+        setNewTypeFormId((prev) => prev + 1);
+        setTypeEditorState((prevState) => ({
+            ...prevState,
+            editingTypeId: undefined,
+            editingType: undefined,
+            isTypeCreatorOpen: true,
+        }));
+        setStack([{
+            isDirty: false,
+            type: undefined
+        }]);
+        setRefetchStates([false]);
+    };
+
+    // Request ids this view has acted on. Back can return to an earlier entry of this view with an older request id,
+    // and a re-render can carry the request already handled; neither should open the creator again.
+    const handledAddTypeRequestIds = useRef(new Set<number>());
+
+    // A request opens the New Type form, as the Add Type button does. Closing the creator leaves `addType` set, so a
+    // repeated request on this view only differs by its request id.
     useEffect(() => {
-        if (addType) {
-            setTypeEditorState((prevState) => ({
-                ...prevState,
-                isTypeCreatorOpen: true,
-            }));
+        if (!addType) {
+            return;
         }
-    }, [addType]);
+        if (addTypeRequestId !== undefined) {
+            if (handledAddTypeRequestIds.current.has(addTypeRequestId)) {
+                return;
+            }
+            handledAddTypeRequestIds.current.add(addTypeRequestId);
+        }
+        openNewTypeForm();
+    }, [addType, addTypeRequestId]);
 
     useEffect(() => {
         if (rpcClient) {
@@ -293,7 +323,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
             replaceTop(currentTop);
         }
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false,
             fieldIndex: fieldIndex
         });
@@ -358,12 +388,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
     };
 
     const addNewType = async () => {
-        setTypeEditorState((prevState) => ({
-            ...prevState,
-            editingTypeId: undefined,
-            editingType: undefined,
-            isTypeCreatorOpen: true,
-        }));
+        openNewTypeForm();
     };
 
     const handleOnGoToSource = (node: Type) => {
@@ -666,7 +691,7 @@ export function TypeDiagram(props: TypeDiagramProps) {
                     onClose={onTypeEditorClosed}
                 >
                     <FormTypeEditor
-                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? 'new-type'}
+                        key={typeEditorState.editingTypeId ?? typeEditorState.newTypeName ?? `new-type-${newTypeFormId}`}
                         type={findSelectedType(typeEditorState.editingTypeId)}
                         newType={typeEditorState.editingTypeId ? false : true}
                         onTypeChange={onTypeChange}

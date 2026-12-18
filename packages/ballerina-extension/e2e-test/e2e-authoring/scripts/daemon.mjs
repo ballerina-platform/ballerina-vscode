@@ -205,6 +205,8 @@ const ctx = vm.createContext({
   e2eRoot,
   dataFolder,
   newProjectPath,
+  // The folder VS Code opened: the optional workspace argument, or dataFolder.
+  workspacePath: requestedWorkspace,
 });
 
 function load(file) {

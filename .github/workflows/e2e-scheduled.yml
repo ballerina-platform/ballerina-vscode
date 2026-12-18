@@ -247,21 +247,27 @@ jobs:
           fi
           gate_status=0
           for platform in $platforms; do
-            if ! E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
+            status=0
+            E2E_OS="$platform" node .github/scripts/aggregate-e2e-results.js \
               "e2e-results/${platform}" "e2e-run-stats-${platform}.jsonl" \
-              | tee -a "$GITHUB_STEP_SUMMARY"; then
+              | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+            # 3 = tests failed, every report complete; the Linux E2E leg already gates that.
+            if [ "$status" -eq 3 ]; then
+              if [ "$platform" = "windows" ]; then
+                echo "::warning::Windows e2e tests failed (see the report above); recorded but not gating."
+              fi
+            elif [ "$status" -ne 0 ]; then
               # Mirrors the E2E job's continue-on-error: Windows results are summarised and
-              # persisted, but a Windows-only failure must not fail this job either, or the
+              # persisted, but incomplete Windows results must not fail this job either, or the
               # notification below would fire on a leg that is not a gate yet.
               if [ "$platform" = "windows" ]; then
                 # The script writes the stats file only when it read at least one test, so
-                # its absence separates "the suite ran and failed" from "the legs produced
+                # its presence separates "some results, but incomplete" from "the legs produced
                 # nothing" — the latter being the expected shape while Windows is new.
                 if [ -s "e2e-run-stats-${platform}.jsonl" ]; then
-                  # Deliberately not "contains failures": the script also exits 1 for an
-                  # unreadable report, a missing group and a maxFailures truncation, and
-                  # a partly-missing Windows platform is the expected shape for now.
-                  echo "::warning::Windows e2e aggregation reported problems (see the report above); recorded but not gating."
+                  # Incomplete means an unreadable report, a missing group or a maxFailures
+                  # truncation; a partly-missing Windows platform is the expected shape for now.
+                  echo "::warning::Windows e2e results are incomplete (see the report above); recorded but not gating."
                 else
                   echo "::warning::No Windows e2e results were produced (legs killed before uploading, or no artifacts); nothing recorded."
                 fi

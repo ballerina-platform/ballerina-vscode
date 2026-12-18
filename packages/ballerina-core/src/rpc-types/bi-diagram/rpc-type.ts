@@ -44,6 +44,8 @@ import {
     VisibleTypesResponse,
     BIDeleteByComponentInfoRequest,
     BIDeleteByComponentInfoResponse,
+    BIVerifyComponentDeleteRequest,
+    BIVerifyComponentDeleteResponse,
     ExpressionDiagnosticsRequest,
     ExpressionDiagnosticsResponse,
     BIGetEnclosedFunctionRequest,
@@ -172,6 +174,7 @@ export const getSourceCode: RequestType<BISourceCodeRequest, UpdatedArtifactsRes
 export const getConnectionConfigurables: RequestType<ConnectionConfigurablesRequest, ConnectionConfigurablesResponse> = { method: `${_preFix}/getConnectionConfigurables` };
 export const deleteFlowNode: RequestType<BISourceCodeRequest, UpdatedArtifactsResponse> = { method: `${_preFix}/deleteFlowNode` };
 export const deleteByComponentInfo: RequestType<BIDeleteByComponentInfoRequest, BIDeleteByComponentInfoResponse> = { method: `${_preFix}/deleteByComponentInfo` };
+export const verifyComponentDelete: RequestType<BIVerifyComponentDeleteRequest, BIVerifyComponentDeleteResponse> = { method: `${_preFix}/verifyComponentDelete` };
 export const getAvailableNodes: RequestType<BIAvailableNodesRequest, BIAvailableNodesResponse> = { method: `${_preFix}/getAvailableNodes` };
 export const getAvailableAgents: RequestType<BIAvailableNodesRequest, BIAvailableNodesResponse> = { method: `${_preFix}/getAvailableAgents` };
 export const getAvailableModelProviders: RequestType<BIAvailableNodesRequest, BIAvailableNodesResponse> = { method: `${_preFix}/getAvailableModelProviders` };

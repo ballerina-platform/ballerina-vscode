@@ -23,6 +23,7 @@ import { ConnectionNodeModel } from "./ConnectionNodeModel";
 import { NODE_BORDER_WIDTH, CON_NODE_WIDTH, CON_NODE_HEIGHT, NODE_BORDER_COLOR } from "../../../resources/constants";
 import { Button, Icon, Item, Menu, MenuItem, Popover, ThemeColors } from "@wso2/ui-toolkit";
 import { useDiagramContext } from "../../DiagramContext";
+import { useDeleteConfirm } from "../../DeleteConfirm/useDeleteConfirm";
 import { MoreVertIcon } from "../../../resources/icons/nodes/MoreVertIcon";
 import { ConnectorIcon } from "@wso2/bi-diagram";
 import { useClickWithDragTolerance } from "../../../hooks/useClickWithDragTolerance";
@@ -126,8 +127,9 @@ export function ConnectionNodeWidget(props: ConnectionNodeWidgetProps) {
     const [isHovered, setIsHovered] = React.useState(false);
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
     const isMenuOpen = Boolean(menuAnchorEl);
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(model.node, model.node.symbol, model.getType());
 
-    const { onConnectionSelect, onDeleteComponent, readonly } = useDiagramContext();
+    const { onConnectionSelect, readonly } = useDiagramContext();
     // TODO: fix this database icon hack with icon prop from node model
     const databaseNames = [
         "MySQL",
@@ -176,9 +178,14 @@ export function ConnectionNodeWidget(props: ConnectionNodeWidgetProps) {
         return "Connection";
     };
 
+    const handleDelete = () => {
+        requestDelete(menuAnchorEl);
+        handleOnMenuClose();
+    };
+
     const menuItems: Item[] = [
         { id: "edit", label: "Edit", onClick: () => handleOnClick() },
-        { id: "delete", label: "Delete", onClick: () => onDeleteComponent(model.node, model.getType()) },
+        { id: "delete", label: "Delete", onClick: () => handleDelete() },
     ];
 
     return (
@@ -235,6 +242,7 @@ export function ConnectionNodeWidget(props: ConnectionNodeWidgetProps) {
                 </Menu>
             </Popover>
             <PortWidget port={model.getPort("out")!} engine={engine} />
+            {deleteConfirm}
         </Node>
     );
 }

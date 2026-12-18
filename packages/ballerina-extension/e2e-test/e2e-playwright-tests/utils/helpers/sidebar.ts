@@ -19,6 +19,8 @@
 import { Page } from "@playwright/test";
 import { ExtendedPage } from "@wso2/playwright-vscode-tester";
 import { BI_SIDEBAR_VIEW_ID, wiActivitySelector } from "./constants";
+import { logStep } from "./progress";
+import { ProjectExplorer } from "../pages/ProjectExplorer";
 
 /**
  * Wait until BI extension sidebar tree container is available.
@@ -62,6 +64,24 @@ export async function waitForBISidebarTreeView(page: ExtendedPage, timeout: numb
     throw new Error(`BI sidebar tree view not found for id '${BI_SIDEBAR_VIEW_ID}'`);
 }
 
+
+/**
+ * Waits for the BI sidebar and the workspace tree on a cold start, when no prior suite has warmed
+ * up the extension and the language server is still indexing the workspace packages. Dismisses a
+ * stuck quick input and the parent git repository prompt first.
+ */
+export async function waitForWorkspaceTree(page: ExtendedPage, firstItem: string): Promise<void> {
+    logStep('Waiting for the BI sidebar and workspace tree (cold start)');
+    await page.page.keyboard.press('Escape').catch(() => undefined);
+    const gitPrompt = page.page.locator('.notification-toast-container', { hasText: 'git repository was found' });
+    if (await gitPrompt.isVisible({ timeout: 1000 }).catch(() => false)) {
+        await gitPrompt.getByRole('button', { name: 'Never' }).click().catch(() => undefined);
+    }
+    await waitForBISidebarTreeView(page, 60000);
+    const projectExplorer = new ProjectExplorer(page.page);
+    await projectExplorer.init().catch(() => undefined);
+    await page.page.locator(ProjectExplorer.treeItemSelector(firstItem)).first().waitFor({ timeout: 90000 });
+}
 /**
  * Hovers a project explorer row and clicks one of its inline actions, found by the start of the action's
  * title (its aria-label), so adding or reordering the row's actions cannot make it click another one.
