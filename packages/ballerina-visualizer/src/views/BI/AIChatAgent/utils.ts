@@ -1555,7 +1555,7 @@ export const resolveVariableValue = async (
 
 /**
  * Extracts variable names from an auth config string and resolves them.
- * Expected format: {token: "value"} or {token: variableName}
+ * Expected format: {token: "value"}, {token: string `value`} or {token: variableName}
  */
 export const resolveAuthConfig = async (
     authValue: string,
@@ -1570,8 +1570,8 @@ export const resolveAuthConfig = async (
     let resolvedAuth = authValue;
 
     // Find all variable references in the auth config
-    // Matches patterns like: token: variableName (without quotes)
-    const variablePattern = /(\w+):\s*([^",}\s]+)/g;
+    // Matches patterns like: token: variableName (without quotes), or the record editor's token: string `value`
+    const variablePattern = /(\w+):\s*(string\s*`[^`]*`|[^",}\s]+)/g;
     const matches = [...authValue.matchAll(variablePattern)];
 
     for (const match of matches) {

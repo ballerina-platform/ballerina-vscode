@@ -25,6 +25,7 @@ import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables.Configurable;
 import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.ParamUtils;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -75,6 +76,7 @@ public class ModelProviderBuilder extends CallBuilder {
 
     @Override
     public Map<Path, List<TextEdit>> toSource(SourceBuilder sourceBuilder) {
+        List<Configurable> configurables = useChosenConfigurables(sourceBuilder);
         sourceBuilder.token().keyword(SyntaxKind.FINAL_KEYWORD).stepOut().newVariable();
         sourceBuilder.checkUnlessUnchecked();
         if (sourceBuilder.flowNode.codedata().symbol().equals(GET_DEFAULT_MODEL_PROVIDER_FUNCTION_NAME)) {
@@ -86,6 +88,7 @@ public class ModelProviderBuilder extends CallBuilder {
                 Set.of(Property.VARIABLE_KEY, Property.TYPE_KEY, Property.SCOPE_KEY, Property.CHECK_ERROR_KEY));
         sourceBuilder.textEdit();
         sourceBuilder.acceptImport();
+        NewConnectionBuilder.declareConfigurables(sourceBuilder, configurables);
         return sourceBuilder.build();
     }
 

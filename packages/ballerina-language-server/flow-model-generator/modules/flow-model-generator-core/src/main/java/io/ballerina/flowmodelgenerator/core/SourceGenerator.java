@@ -25,7 +25,8 @@ import io.ballerina.flowmodelgenerator.core.model.FlowNode;
 import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
-import io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.CallBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.McpToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
 import io.ballerina.modelgenerator.commons.FormattedEdits;
 import org.ballerinalang.langserver.LSClientLogger;
@@ -36,10 +37,12 @@ import org.eclipse.lsp4j.TextEdit;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Generates source code from the flow model.
@@ -47,6 +50,11 @@ import java.util.Optional;
  * @since 1.0.0
  */
 public class SourceGenerator {
+
+    // The nodes besides an MCP toolkit whose form makes literals configurable: a connection, and the AI components.
+    private static final Set<NodeKind> CONFIGURABLE_CALL_KINDS = EnumSet.of(NodeKind.NEW_CONNECTION,
+            NodeKind.MODEL_PROVIDER, NodeKind.EMBEDDING_PROVIDER, NodeKind.VECTOR_STORE, NodeKind.KNOWLEDGE_BASE,
+            NodeKind.DATA_LOADER, NodeKind.CHUNKER, NodeKind.MEMORY, NodeKind.SHORT_TERM_MEMORY_STORE);
 
     private final Gson gson;
     private final WorkspaceManager workspaceManager;
@@ -71,11 +79,13 @@ public class SourceGenerator {
     public ConnectionConfigurables.PreviewResult previewConnectionConfigurables(JsonElement diagramNode,
                                                                                LSClientLogger lsClientLogger) {
         FlowNode flowNode = gson.fromJson(diagramNode, FlowNode.class);
-        if (flowNode.codedata() == null || flowNode.codedata().node() != NodeKind.NEW_CONNECTION) {
+        NodeKind kind = flowNode.codedata() == null ? null : flowNode.codedata().node();
+        if (kind != NodeKind.MCP_TOOL_KIT && !CONFIGURABLE_CALL_KINDS.contains(kind)) {
             throw new UserFacingException("Only a connection's values can be made configurable.");
         }
         SourceBuilder sourceBuilder = new SourceBuilder(flowNode, workspaceManager, filePath, lsClientLogger);
-        return new NewConnectionBuilder().previewConfigurables(sourceBuilder);
+        return kind == NodeKind.MCP_TOOL_KIT ? new McpToolKitBuilder().previewConfigurables(sourceBuilder)
+                : ((CallBuilder) NodeBuilder.getNodeFromKind(kind)).previewConfigurables(sourceBuilder);
     }
 
     /**

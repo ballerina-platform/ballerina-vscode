@@ -55,14 +55,10 @@ jest.mock("../../../views/BI/FlowDiagram/context/PanelOverlayContext", () => {
     return { PanelOverlayContext: React.createContext(undefined) };
 });
 
-jest.mock("../../../views/BI/Forms/ArtifactForm", () => ({
-    ArtifactForm: ({ onSubmit }: { onSubmit: (data: Record<string, unknown>) => void }) => (
-        <button onClick={() => onSubmit({})}>Save connection</button>
+jest.mock("../../../views/BI/Connection/ConnectionConfigView", () => ({
+    ConnectionConfigView: ({ selectedNode, onSubmit }: { selectedNode: FlowNode; onSubmit: (node: FlowNode) => void }) => (
+        <button onClick={() => onSubmit(selectedNode)}>Save connection</button>
     ),
-}));
-
-jest.mock("../../../components/ConnectionSelector/connectionFormFields", () => ({
-    convertConnectionConfig: () => [{ key: "variable", editable: true }],
 }));
 
 jest.mock("../../../components/ConnectionSelector/config", () => ({
@@ -73,13 +69,7 @@ jest.mock("../../../constants", () => ({
     CONNECTIONS_FILE: "connections.bal",
 }));
 
-jest.mock("../../../components/ConnectionSelector/useCreateNode", () => ({
-    useCreateNode: () => jest.fn(),
-}));
-
 jest.mock("../../../components/ConnectionSelector/utils", () => ({
-    updateFormFieldsWithData: jest.fn(),
-    updateNodeTemplateProperties: jest.fn(),
     updateNodeWithConnectionVariable: jest.fn(),
     updateNodeLineRange: jest.fn(),
 }));

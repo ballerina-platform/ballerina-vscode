@@ -45,6 +45,9 @@ import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.PropertyType;
 import io.ballerina.flowmodelgenerator.core.model.RecordSelectorType;
+import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables.Configurable;
 import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.ParamUtils;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -64,6 +67,7 @@ import org.ballerinalang.langserver.commons.workspace.WorkspaceDocumentException
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
 
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -667,4 +671,33 @@ public abstract class CallBuilder extends NodeBuilder {
         }
     }
 
+    /**
+     * Replaces the literals the node's form made configurable with configurables, and returns those to declare. An
+     * edit made without that form keeps the source as it is.
+     */
+    protected List<Configurable> useChosenConfigurables(SourceBuilder sourceBuilder) {
+        if (!NewConnectionBuilder.hasConfigurableChoices(sourceBuilder.flowNode) || sourceBuilder.isForDiagnostics()) {
+            return List.of();
+        }
+        return NewConnectionBuilder.useConfigurables(sourceBuilder, () -> initParameters(sourceBuilder));
+    }
+
+    /**
+     * The configurable each field of the node's arguments would get on save, as its form shows it.
+     */
+    public ConnectionConfigurables.PreviewResult previewConfigurables(SourceBuilder sourceBuilder) {
+        return NewConnectionBuilder.previewConfigurables(sourceBuilder, () -> initParameters(sourceBuilder));
+    }
+
+    private Collection<ParameterData> initParameters(SourceBuilder sourceBuilder) {
+        Codedata codedata = sourceBuilder.flowNode.codedata();
+        // Some components' forms send no symbol: they are built with the class's init.
+        String symbol = codedata.symbol() == null ? NewConnectionBuilder.INIT_SYMBOL : codedata.symbol();
+        return new FunctionDataBuilder().parentSymbolType(codedata.object()).name(symbol)
+                .moduleInfo(new ModuleInfo(codedata.org(), codedata.resolvePackageName(), codedata.module(),
+                        codedata.version()))
+                .functionResultKind(getFunctionResultKind()).userModuleInfo(moduleInfo)
+                .lsClientLogger(sourceBuilder.lsClientLogger).workspaceManager(sourceBuilder.workspaceManager)
+                .filePath(sourceBuilder.filePath).build().parameters().values();
+    }
 }

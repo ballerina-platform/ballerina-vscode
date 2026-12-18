@@ -20,7 +20,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 
-import { EditorConfig, FlowNode, getPrimaryInputType, LineRange, RecordTypeField, SubPanel, SubPanelView } from "@wso2/ballerina-core";
+import { CodeData, EditorConfig, FlowNode, getPrimaryInputType, LineRange, RecordTypeField, SubPanel, SubPanelView } from "@wso2/ballerina-core";
 import {
     FormValues,
     ExpressionFormField,
@@ -98,6 +98,8 @@ interface KnowledgeBaseFormProps {
     subPanelView?: SubPanelView;
     disableSaveButton?: boolean;
     navigateToPanel?: (panel: SidePanelView, connectionKind?: ConnectionKind) => void;
+    /** Creates a referenced node in place, for a host that has no side panel to navigate. */
+    onCreateNode?: (kind: string, onCreated: (variableName: string) => void, nodeCodeData?: CodeData) => void;
     footerActionButton?: boolean;
     onChange?: (fieldKey: string, value: any, allValues: FormValues) => void;
     injectedComponents?: { component: ReactNode; index: number }[];
@@ -120,7 +122,8 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         footerActionButton,
         onChange,
         injectedComponents,
-        renameLog
+        renameLog,
+        onCreateNode
     } = props;
 
     const { rpcClient } = useRpcContext();
@@ -213,10 +216,12 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                 field.type = "ACTION_EXPRESSION";
                 field.types = [{ fieldType: "ACTION_EXPRESSION", selected: true }, { fieldType: "EXPRESSION", selected: false }];
                 field.advanced = false;
-                field.actionCallback = () => {
-                    props.navigateToPanel?.(SidePanelView.CONNECTION_SELECT, getConnectionKind(originalName));
-                };
-                field.actionLabel = <><Codicon name="add" />{`Create New ${field?.label}`}</>;
+                if (props.navigateToPanel) {
+                    field.actionCallback = () => {
+                        props.navigateToPanel(SidePanelView.CONNECTION_SELECT, getConnectionKind(originalName));
+                    };
+                    field.actionLabel = <><Codicon name="add" />{`Create New ${field?.label}`}</>;
+                }
                 field.imports = node?.properties?.type?.imports;
                 field.codedata = { ...field.codedata, searchNodesKind: searchNodesKindMap[originalName] };
             }
@@ -327,6 +332,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                     onChange?.(fieldKey, value, allValues);
                                 }}
                                 injectedComponents={injectedComponents}
+                                onCreateNode={onCreateNode}
                             />
                         </S.FormWrapper>
                     )}
