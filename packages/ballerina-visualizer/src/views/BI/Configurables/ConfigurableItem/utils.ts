@@ -351,3 +351,47 @@ export const isRecordConfigType = (type: Property | undefined): boolean => {
 // can report an error and still send edits, which the extension applies, so errorMsg alone does not say.
 export const hasTextEdits = (response?: { textEdits?: Record<string, unknown[] | undefined> }): boolean =>
     Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+
+// No value: the language server writes nothing for it when Config.toml has none either.
+export const isEmptyConfigValue = (value: string) => value.trim() === '' || value.trim() === '""';
+
+/** What one value's save came to, from the response to its update. */
+export interface SaveOutcome {
+    /** The edit leaves the pending edits: written, or nothing to write. */
+    saved: boolean;
+    /** The value was written to Config.toml (in the editor, at least). */
+    written: boolean;
+    /** Why the save failed. */
+    error?: string;
+    /** A problem reported with a value written all the same, e.g. a syntax error elsewhere in Config.toml. */
+    warning?: string;
+}
+
+/**
+ * Classifies the response to one configurable value's update.
+ *
+ * Edits that reached the editor but not the disk (`saveErrorMsg`) leave the pending edits, as sending them again
+ * would apply them twice, but the save failed. A refused update, or one that wrote nothing without a reason (e.g.
+ * Config.toml could not be created), keeps its edit. Only clearing a value Config.toml never held legitimately
+ * writes nothing.
+ */
+export const classifySaveResponse = (
+    response: { textEdits?: Record<string, unknown[] | undefined>; errorMsg?: unknown; saveErrorMsg?: string } | undefined,
+    edit: { name: string; value: string }
+): SaveOutcome => {
+    const written = hasTextEdits(response);
+    const errorMsg = response?.errorMsg ? String(response.errorMsg) : undefined;
+    if (written && response?.saveErrorMsg) {
+        return { saved: true, written, error: response.saveErrorMsg, warning: errorMsg };
+    }
+    if (written) {
+        return { saved: true, written, warning: errorMsg };
+    }
+    if (errorMsg) {
+        return { saved: false, written, error: errorMsg };
+    }
+    if (!isEmptyConfigValue(edit.value)) {
+        return { saved: false, written, error: `Could not write ${edit.name} to Config.toml` };
+    }
+    return { saved: true, written };
+};

@@ -24,6 +24,7 @@
 jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
 
 import {
+    classifySaveResponse,
     fromTomlStringLiteral,
     hasTextEdits,
     isSingleLineTomlType,
@@ -167,6 +168,35 @@ describe("hasTextEdits", () => {
         expect(hasTextEdits({ textEdits: { "config.bal": [], "Config.toml": [{}] } })).toBe(true);
         for (const response of [undefined, {}, { textEdits: {} }, { textEdits: { "Config.toml": [] } }]) {
             expect({ response, wrote: hasTextEdits(response) }).toEqual({ response, wrote: false });
+        }
+    });
+});
+
+describe("classifySaveResponse", () => {
+    const EDITS = { textEdits: { "Config.toml": [{}] } };
+    const edit = { name: "apiKey", value: '"secret"' };
+
+    it("counts written edits as saved, with any error as a warning", () => {
+        expect(classifySaveResponse(EDITS, edit)).toEqual({ saved: true, written: true, warning: undefined });
+        expect(classifySaveResponse({ ...EDITS, errorMsg: "Config.toml contains syntax errors." }, edit))
+            .toEqual({ saved: true, written: true, warning: "Config.toml contains syntax errors." });
+    });
+
+    it("INVARIANT: fails, but never keeps to send again, edits that reached the editor but not the disk", () => {
+        expect(classifySaveResponse({ ...EDITS, saveErrorMsg: "not saved", errorMsg: "syntax" }, edit))
+            .toEqual({ saved: true, written: true, error: "not saved", warning: "syntax" });
+    });
+
+    it("keeps an edit the language server refused, or that wrote nothing without a reason", () => {
+        expect(classifySaveResponse({ errorMsg: "not valid" }, edit)).toEqual({ saved: false, written: false, error: "not valid" });
+        expect(classifySaveResponse({ textEdits: {} }, edit))
+            .toEqual({ saved: false, written: false, error: "Could not write apiKey to Config.toml" });
+        expect(classifySaveResponse(undefined, edit).saved).toBe(false);
+    });
+
+    it("counts clearing a value Config.toml never held as saved, though nothing is written", () => {
+        for (const value of ["", '""', "  "]) {
+            expect(classifySaveResponse({ textEdits: {} }, { name: "apiKey", value })).toEqual({ saved: true, written: false });
         }
     });
 });

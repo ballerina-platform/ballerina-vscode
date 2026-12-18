@@ -25,7 +25,7 @@ import { AddForm } from "../AddConfigurableVariables";
 import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
-import { hasTextEdits, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
+import { classifySaveResponse, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
@@ -135,9 +135,6 @@ const variableName = (variable: ConfigVariable) => String(variable?.properties?.
 
 // Shown when the values on screen could not be refreshed, e.g. after a save, so they may be out of date.
 const RELOAD_ERROR = 'Could not refresh the configurable variables. The values shown may be out of date.';
-
-// No value: the language server writes nothing for it when Config.toml has none either.
-const isEmptyConfigValue = (value: string) => value.trim() === '' || value.trim() === '""';
 
 const pendingEditKey = (category: string, module: string, name: string) => JSON.stringify([category, module, name]);
 
@@ -541,30 +538,18 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             // it stays pending, as does every edit when the request itself failed.
             results.forEach((response, index) => {
                 const { key, edit } = toSend[index];
-                const wrote = hasTextEdits(response);
-                if (wrote && response?.saveErrorMsg) {
-                    // In the editor but not on disk. Sending it again would apply it twice, so it leaves the
-                    // pending edits, but the save failed. The language server reads Config.toml from disk, so
-                    // the next edits, placed against a stale file, were not sent.
+                const outcome = classifySaveResponse(response, edit);
+                if (outcome.saved) {
                     savedKeys.push(key);
-                    errors.push(response.saveErrorMsg);
-                    if (response.errorMsg) {
-                        warnings.push(response.errorMsg);
-                    }
-                } else if (response?.errorMsg && !wrote) {
-                    errors.push(response.errorMsg);
-                } else if (!wrote && !isEmptyConfigValue(edit.value)) {
-                    // Nothing written and no reason given, e.g. Config.toml could not be created. Only clearing
-                    // a value Config.toml never held legitimately writes nothing.
-                    errors.push(`Could not write ${edit.name} to Config.toml`);
-                } else if (!wrote) {
-                    savedKeys.push(key);
-                } else {
-                    savedKeys.push(key);
+                }
+                if (outcome.written) {
                     writtenCount++;
-                    if (response?.errorMsg) {
-                        warnings.push(response.errorMsg);
-                    }
+                }
+                if (outcome.error) {
+                    errors.push(outcome.error);
+                }
+                if (outcome.warning) {
+                    warnings.push(outcome.warning);
                 }
             });
             // Reload before dropping the edits, so a saved box never flashes its old value.
