@@ -66,6 +66,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Represents an expression in the flow model.
@@ -893,7 +894,7 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
                                 .filter(pt -> !(pt.fieldType() == ValueType.REPEATABLE_LIST
                                         || pt.fieldType() == ValueType.REPEATABLE_MAP
                                         || pt.fieldType() == ValueType.SINGLE_SELECT))
-                                .collect(java.util.stream.Collectors.groupingBy(PropertyType::fieldType))
+                                .collect(Collectors.groupingBy(PropertyType::fieldType))
                                 .forEach((fieldType, groupedTypes) -> {
                                     if (groupedTypes.size() > 1) {
                                         // merge the ballerina types
@@ -1066,19 +1067,22 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
 
             Optional<TypeSymbol> paramType = semanticModel.typeOf(value);
 
-            // Collect candidate array type symbols
+            // Collect candidate array types, resolving aliases only for the kind check: the
+            // declared member is kept, as its signature is what the REPEATABLE_LIST type carries
             List<TypeSymbol> candidateArrayTypes = new ArrayList<>();
-            if (typeSymbol instanceof UnionTypeSymbol unionType) {
+            TypeSymbol rawType = CommonUtil.getRawType(typeSymbol);
+            if (rawType instanceof UnionTypeSymbol unionType) {
                 unionType.memberTypeDescriptors().stream()
-                        .filter(ArrayTypeSymbol.class::isInstance)
+                        .filter(member -> CommonUtil.getRawType(member).typeKind() == TypeDescKind.ARRAY)
                         .forEach(candidateArrayTypes::add);
-            } else if (typeSymbol instanceof ArrayTypeSymbol) {
+            } else if (rawType.typeKind() == TypeDescKind.ARRAY) {
                 candidateArrayTypes.add(typeSymbol);
             }
 
-            // Find the matching type symbol that is a subtype of the parameter type.
+            // Find the array member type that is a subtype of the inferred value type.
             // When the inferred type is unavailable or a compilation error, skip the subtype check
-            // and use the declared type directly.
+            // and consider all array members of the declared type.
+            List<TypeSymbol> matchingArrayTypes;
             if (paramType.isPresent()
                     && paramType.get().typeKind() != TypeDescKind.COMPILATION_ERROR) {
                 TypeSymbol actualParamType = paramType.get();
@@ -1089,16 +1093,22 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
                 if (matchingType == null) {
                     return;
                 }
+                matchingArrayTypes = List.of(matchingType);
             } else if (candidateArrayTypes.isEmpty()) {
                 return;
+            } else {
+                matchingArrayTypes = candidateArrayTypes;
             }
 
-            String ballerinaType = CommonUtils.getTypeSignature(typeSymbol, moduleInfo);
+            // REPEATABLE_LIST types carry the array member signature (e.g. `T[]` for `T[]?`)
+            Set<String> arrayTypeSignatures = matchingArrayTypes.stream()
+                    .map(arrayType -> CommonUtils.getTypeSignature(arrayType, moduleInfo))
+                    .collect(Collectors.toSet());
 
             // Find and update the matching property type
             builder.types.stream()
                     .filter(propType -> propType.fieldType().equals(ValueType.REPEATABLE_LIST)
-                                     && propType.ballerinaType().equals(ballerinaType))
+                                     && arrayTypeSignatures.contains(propType.ballerinaType()))
                     .findFirst()
                     .ifPresent(matchingPropType -> {
                         matchingPropType.selected(true);

@@ -1,0 +1,264 @@
+{
+  "source": "function4.bal",
+  "description": "Test a valid list for a union of array params selects the matching array member (int[])",
+  "flowNode": {
+    "id": "31",
+    "metadata": {
+      "label": "processMixedLists",
+      "description": ""
+    },
+    "codedata": {
+      "node": "FUNCTION_CALL",
+      "symbol": "processMixedLists",
+      "version": "0.1.0",
+      "isNew": true,
+      "lineRange": {
+        "startLine": {
+          "line": 3,
+          "offset": 16
+        },
+        "endLine": {
+          "line": 3,
+          "offset": 16
+        }
+      }
+    },
+    "returning": false,
+    "properties": {
+      "values": {
+        "metadata": {
+          "label": "Values"
+        },
+        "types": [
+          {
+            "fieldType": "REPEATABLE_LIST",
+            "ballerinaType": "string[]",
+            "template": {
+              "types": [
+                {
+                  "fieldType": "TEXT",
+                  "ballerinaType": "string",
+                  "selected": false
+                },
+                {
+                  "fieldType": "EXPRESSION",
+                  "ballerinaType": "string",
+                  "selected": false
+                }
+              ],
+              "optional": false,
+              "editable": false,
+              "advanced": false,
+              "hidden": false
+            },
+            "selected": true
+          },
+          {
+            "fieldType": "REPEATABLE_LIST",
+            "ballerinaType": "int[]",
+            "template": {
+              "types": [
+                {
+                  "fieldType": "NUMBER",
+                  "ballerinaType": "int",
+                  "selected": false
+                },
+                {
+                  "fieldType": "EXPRESSION",
+                  "ballerinaType": "int",
+                  "selected": false
+                }
+              ],
+              "optional": false,
+              "editable": false,
+              "advanced": false,
+              "hidden": false
+            },
+            "selected": false
+          },
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "string[]|int[]",
+            "selected": false
+          }
+        ],
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED",
+          "originalName": "values"
+        },
+        "modified": true,
+        "value": "[1, 2]"
+      }
+    },
+    "flags": 0
+  },
+  "output": {
+    "id": "35258",
+    "metadata": {
+      "label": "processMixedLists",
+      "description": ""
+    },
+    "codedata": {
+      "node": "FUNCTION_CALL",
+      "org": "$anon",
+      "module": ".",
+      "packageName": ".",
+      "symbol": "processMixedLists",
+      "version": "0.0.0",
+      "lineRange": {
+        "fileName": "function4.bal",
+        "startLine": {
+          "line": 3,
+          "offset": 16
+        },
+        "endLine": {
+          "line": 3,
+          "offset": 42
+        }
+      },
+      "sourceCode": "processMixedLists([1, 2]);"
+    },
+    "returning": false,
+    "properties": {
+      "view": {
+        "metadata": {
+          "label": "View",
+          "description": "Function definition location"
+        },
+        "types": [
+          {
+            "fieldType": "VIEW",
+            "selected": true
+          }
+        ],
+        "value": {
+          "fileName": "function4.bal",
+          "startLine": {
+            "line": 7,
+            "offset": 0
+          },
+          "endLine": {
+            "line": 8,
+            "offset": 1
+          }
+        },
+        "optional": false,
+        "editable": false,
+        "advanced": false,
+        "hidden": false
+      },
+      "values": {
+        "metadata": {
+          "label": "Values"
+        },
+        "types": [
+          {
+            "fieldType": "REPEATABLE_LIST",
+            "ballerinaType": "string[]",
+            "template": {
+              "types": [
+                {
+                  "fieldType": "TEXT",
+                  "ballerinaType": "string",
+                  "selected": false
+                },
+                {
+                  "fieldType": "EXPRESSION",
+                  "ballerinaType": "string",
+                  "selected": false
+                }
+              ],
+              "optional": false,
+              "editable": false,
+              "advanced": false,
+              "hidden": false
+            },
+            "selected": false
+          },
+          {
+            "fieldType": "REPEATABLE_LIST",
+            "ballerinaType": "int[]",
+            "template": {
+              "types": [
+                {
+                  "fieldType": "NUMBER",
+                  "ballerinaType": "int",
+                  "selected": false
+                },
+                {
+                  "fieldType": "EXPRESSION",
+                  "ballerinaType": "int",
+                  "selected": false
+                }
+              ],
+              "optional": false,
+              "editable": false,
+              "advanced": false,
+              "hidden": false
+            },
+            "selected": true
+          },
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "string[]|int[]",
+            "selected": false
+          }
+        ],
+        "value": [
+          {
+            "types": [
+              {
+                "fieldType": "NUMBER",
+                "ballerinaType": "int",
+                "selected": false
+              },
+              {
+                "fieldType": "EXPRESSION",
+                "ballerinaType": "int",
+                "selected": true
+              }
+            ],
+            "value": "1",
+            "optional": false,
+            "editable": false,
+            "advanced": false,
+            "hidden": false
+          },
+          {
+            "types": [
+              {
+                "fieldType": "NUMBER",
+                "ballerinaType": "int",
+                "selected": false
+              },
+              {
+                "fieldType": "EXPRESSION",
+                "ballerinaType": "int",
+                "selected": true
+              }
+            ],
+            "value": "2",
+            "optional": false,
+            "editable": false,
+            "advanced": false,
+            "hidden": false
+          }
+        ],
+        "placeholder": "[]",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED",
+          "originalName": "values"
+        }
+      }
+    },
+    "flags": 0
+  }
+}
