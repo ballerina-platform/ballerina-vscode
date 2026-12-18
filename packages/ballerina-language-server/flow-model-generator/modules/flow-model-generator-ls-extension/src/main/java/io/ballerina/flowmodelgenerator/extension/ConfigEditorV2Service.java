@@ -93,6 +93,8 @@ import io.ballerina.toml.semantic.ast.TomlTableArrayNode;
 import io.ballerina.toml.semantic.ast.TomlTableNode;
 import io.ballerina.toml.semantic.ast.TomlValueNode;
 import io.ballerina.toml.semantic.ast.TopLevelNode;
+import io.ballerina.toml.syntax.tree.TableArrayNode;
+import io.ballerina.toml.syntax.tree.TableNode;
 import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 import io.ballerina.tools.text.LinePosition;
 import io.ballerina.tools.text.LineRange;
@@ -112,6 +114,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1053,27 +1056,23 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 String sectionKey = moduleName.isEmpty() ? String.format("%s.%s", orgName, pkgName)
                         : String.format("%s.%s.%s", orgName, pkgName, moduleName);
 
-                Optional<Toml> moduleSection = existingConfigToml.getTable(sectionKey);
-                if (moduleSection.isPresent()) {
-                    // Section exists - find the last entry and add after it
-                    TomlTableNode moduleTableNode = moduleSection.get().rootNode();
-                    if (!moduleTableNode.entries().isEmpty()) {
-                        // Get the last entry in the section
-                        TomlNode lastEntry = moduleTableNode.entries().values().stream()
-                                .reduce((first, second) -> second)
-                                .orElse(null);
-
-                        if (lastEntry != null) {
-                            textEdits.add(insertAfterLine(configTomlPath,
-                                    lastEntry.location().lineRange().endLine().line(),
-                                    String.format("%s%n", keyValueContent)));
-                        }
-                    } else {
-                        // Section exists but is empty - add right after section header
-                        textEdits.add(insertAfterLine(configTomlPath,
-                                moduleTableNode.location().lineRange().endLine().line(),
-                                String.format("%s%n", keyValueContent)));
-                    }
+                // A section with no header of its own (only its records' tables have one) is added like a
+                // missing one: a key put after one of those tables would belong to that table.
+                Optional<TomlTableNode> moduleTableNode = existingConfigToml.getTable(sectionKey)
+                        .map(Toml::rootNode)
+                        .filter(table -> !table.generated());
+                if (moduleTableNode.isPresent()) {
+                    // The section's own keys: a record value written as its own [section.record] table is an
+                    // entry of the section too, but it follows the section's keys, after a header of its own.
+                    Optional<TomlNode> lastKey = moduleTableNode.get().entries().values().stream()
+                            .filter(entry -> !isStandaloneTable(entry))
+                            .map(TomlNode.class::cast)
+                            .max(Comparator.comparingInt(entry -> entry.location().lineRange().endLine().line()));
+                    // After the section's last key, else right after its header
+                    int line = lastKey.isPresent()
+                            ? lastKey.get().location().lineRange().endLine().line()
+                            : moduleTableNode.get().location().lineRange().startLine().line();
+                    textEdits.add(insertAfterLine(configTomlPath, line, String.format("%s%n", keyValueContent)));
                 } else {
                     // Section doesn't exist - append to end of file
                     TomlTableNode rootNode = existingConfigToml.rootNode();
@@ -1284,6 +1283,15 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             // Unreadable here, though parsed a moment ago: insert on the next line as before.
         }
         return new TextEdit(CommonUtils.toRange(LinePosition.from(line + 1, 0)), text);
+    }
+
+    /**
+     * Whether a section entry is a table with a header of its own ({@code [a.b.c]} or {@code [[a.b.c]]}), as
+     * opposed to a key of the section itself, such as {@code c = 1}, {@code c = {d = 1}} or {@code c.d = 1}.
+     */
+    private static boolean isStandaloneTable(TopLevelNode entry) {
+        io.ballerina.toml.syntax.tree.Node node = entry.externalTreeNode();
+        return node instanceof TableNode || node instanceof TableArrayNode;
     }
 
     private static void handleConfigTomlErrors(Toml configTomlValues, AbstractFlowModelResponse response) {
