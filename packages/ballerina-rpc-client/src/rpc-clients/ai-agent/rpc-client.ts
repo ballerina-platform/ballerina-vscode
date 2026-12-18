@@ -18,6 +18,25 @@
  * THIS FILE INCLUDES AUTO GENERATED CODE
  */
 import {
+    resolveAgentSkills,
+    inspectAgentSkillFolder,
+    importAgentSkill,
+    pickAgentSkillFolder,
+    openAgentSkill,
+    notifyAgentSkillRemoved,
+    AgentSkillRemovedRequest,
+    editAgentSkills,
+    EditAgentSkillsRequest,
+    EditAgentSkillsResponse,
+    AgentSkillWriteResponse,
+    ImportAgentSkillRequest,
+    InspectAgentSkillFolderRequest,
+    InspectAgentSkillFolderResponse,
+    OpenAgentSkillRequest,
+    PickAgentSkillFolderRequest,
+    PickAgentSkillFolderResponse,
+    ResolveAgentSkillsRequest,
+    ResolveAgentSkillsResponse,
     A2aCardFetchRequest,
     A2aCardFetchResponse,
     A2aToolKitUpdateRequest,
@@ -134,5 +153,33 @@ export class AiAgentRpcClient implements AIAgentAPI {
 
     updateMCPToolKit(params: McpToolUpdateRequest): Promise<void> {
         return this._messenger.sendRequest(updateMCPToolKit, HOST_EXTENSION, params);
+    }
+
+    resolveAgentSkills(params: ResolveAgentSkillsRequest): Promise<ResolveAgentSkillsResponse> {
+        return this._messenger.sendRequest(resolveAgentSkills, HOST_EXTENSION, params);
+    }
+
+    inspectAgentSkillFolder(params: InspectAgentSkillFolderRequest): Promise<InspectAgentSkillFolderResponse> {
+        return this._messenger.sendRequest(inspectAgentSkillFolder, HOST_EXTENSION, params);
+    }
+
+    importAgentSkill(params: ImportAgentSkillRequest): Promise<AgentSkillWriteResponse> {
+        return this._messenger.sendRequest(importAgentSkill, HOST_EXTENSION, params);
+    }
+
+    pickAgentSkillFolder(params: PickAgentSkillFolderRequest): Promise<PickAgentSkillFolderResponse> {
+        return this._messenger.sendRequest(pickAgentSkillFolder, HOST_EXTENSION, params);
+    }
+
+    openAgentSkill(params: OpenAgentSkillRequest): Promise<void> {
+        return this._messenger.sendRequest(openAgentSkill, HOST_EXTENSION, params);
+    }
+
+    editAgentSkills(params: EditAgentSkillsRequest): Promise<EditAgentSkillsResponse> {
+        return this._messenger.sendRequest(editAgentSkills, HOST_EXTENSION, params);
+    }
+
+    notifyAgentSkillRemoved(params: AgentSkillRemovedRequest): Promise<void> {
+        return this._messenger.sendRequest(notifyAgentSkillRemoved, HOST_EXTENSION, params);
     }
 }

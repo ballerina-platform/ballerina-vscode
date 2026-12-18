@@ -44,9 +44,21 @@ import {
     NodePosition,
     AIGetPackageVersionRequest,
     AIGetPackageVersionResponse,
-    DefaultProviderKind
+    DefaultProviderKind,
+    AgentSkillWriteResponse,
+    ImportAgentSkillRequest,
+    InspectAgentSkillFolderRequest,
+    InspectAgentSkillFolderResponse,
+    OpenAgentSkillRequest,
+    AgentSkillRemovedRequest,
+    EditAgentSkillsRequest,
+    EditAgentSkillsResponse,
+    PickAgentSkillFolderRequest,
+    PickAgentSkillFolderResponse,
+    ResolveAgentSkillsRequest,
+    ResolveAgentSkillsResponse,
 } from "@wso2/ballerina-core";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
 import vscode from "vscode";
 import { URI, Utils } from "vscode-uri";
@@ -60,6 +72,21 @@ import { mcpAccessToken } from "../../features/agent-manager/mcp";
 import { generateAgentSkills as generateAgentSkillsService } from "../../features/ai/service/agent-skills/agentSkills";
 import { fetchAgentCard } from "./a2a-remote-agent";
 import { addToolToList } from "./tool-list";
+import {
+    findPackage,
+    importAgentSkill,
+    inspectAgentSkillFolder,
+    openTarget,
+    packageBalSources,
+    packagedLeftover,
+    resolveAgentSkills,
+    skillFolderStillUsed,
+    waitForEntryRemoval,
+    skillPickerStartDir,
+} from "./agent-skills";
+
+const MOVE_TO_TRASH = "Move to Trash";
+const SHOW_IN_EXPLORER = "Show in Explorer";
 
 const FIX_MISSING_IMPORTS_TIMEOUT_MS = 20000;
 
@@ -352,5 +379,138 @@ export class AiAgentRpcManager implements AIAgentAPI {
 
     async configureDefaultModelProvider(kind: DefaultProviderKind): Promise<void> {
         await vscode.commands.executeCommand(CONFIGURE_DEFAULT_MODEL_COMMAND, kind);
+    }
+
+    // ---- Agent Skills (SKILL.md folders) ----
+
+    async resolveAgentSkills(params: ResolveAgentSkillsRequest): Promise<ResolveAgentSkillsResponse> {
+        try {
+            return resolveAgentSkills(params);
+        } catch (error) {
+            return { skills: [], error: (error as Error).message };
+        }
+    }
+
+    async inspectAgentSkillFolder(params: InspectAgentSkillFolderRequest): Promise<InspectAgentSkillFolderResponse> {
+        try {
+            return inspectAgentSkillFolder(params);
+        } catch (error) {
+            return { folders: [], error: (error as Error).message };
+        }
+    }
+
+    async importAgentSkill(params: ImportAgentSkillRequest): Promise<AgentSkillWriteResponse> {
+        try {
+            return importAgentSkill(params);
+        } catch (error) {
+            return { error: (error as Error).message };
+        }
+    }
+
+    async pickAgentSkillFolder(params: PickAgentSkillFolderRequest): Promise<PickAgentSkillFolderResponse> {
+        const pkg = findPackage(params.filePath);
+        const start = pkg && (params.startPath
+            ? path.resolve(pkg.packagePath, params.startPath)
+            : skillPickerStartDir(pkg, params.agentName));
+        const picked = await vscode.window.showOpenDialog({
+            title: params.title,
+            canSelectFiles: false,
+            canSelectFolders: true,
+            canSelectMany: false,
+            openLabel: "Select Folder",
+            defaultUri: start && existsSync(start) ? vscode.Uri.file(start) : undefined,
+        });
+        return { path: picked?.[0]?.fsPath };
+    }
+
+    /**
+     * Adds skill folders to an agent's skills list or removes one entry. The LS computes the edits from the syntax tree,
+     * so only the list changes and the comments in it stay; they are applied as one undo step.
+     */
+    async editAgentSkills(params: EditAgentSkillsRequest): Promise<EditAgentSkillsResponse> {
+        try {
+            const response = await StateMachine.langClient().editAgentSkills({
+                filePath: params.filePath,
+                agentName: params.agentName,
+                line: params.line,
+                add: params.add,
+                remove: params.remove && {
+                    kind: params.remove.kind, path: params.remove.path, source: params.remove.source,
+                },
+            });
+            if (response?.errorMsg) {
+                return { error: response.errorMsg };
+            }
+            if (!response?.textEdits) {
+                return { error: "The language server returned no edits for the agent's skills" };
+            }
+            const edits = Object.values(response.textEdits).flat();
+            if (edits.length > 0) {
+                await updateSourceCode({ textEdits: response.textEdits, description: params.description, preformatted: true });
+            }
+            return { agentRange: response.agentRange };
+        } catch (error) {
+            return { error: (error as Error).message };
+        }
+    }
+
+    /**
+     * After a skill entry is removed, says when its folder is still in resources/ (so still packaged) and offers to move
+     * it to the trash, unless code in the package still uses it. Returns at once; the notification waits on its own.
+     */
+    async notifyAgentSkillRemoved(params: AgentSkillRemovedRequest): Promise<void> {
+        const pkg = findPackage(params.filePath);
+        const dir = pkg && packagedLeftover(pkg, params.skill);
+        if (!pkg || !dir) {
+            return;
+        }
+        const openText = (file: string) => vscode.workspace.textDocuments
+            .find((doc) => doc.uri.scheme === "file" && path.resolve(doc.uri.fsPath) === path.resolve(file))?.getText();
+        const read = (file: string) => {
+            try {
+                return openText(file) ?? readFileSync(file, "utf8");
+            } catch {
+                return undefined;
+            }
+        };
+        const stillUsed = () => skillFolderStillUsed(pkg, dir, packageBalSources(pkg, read));
+        // The removal is sent before the file changes: until it lands, the entry would make the folder look used.
+        await waitForEntryRemoval(() => read(params.filePath), params.skill.source);
+        if (stillUsed()) {
+            return;
+        }
+        const relative = path.relative(pkg.packagePath, dir).split(path.sep).join("/");
+        void (async () => {
+            const choice = await vscode.window.showInformationMessage(
+                `Removed ${path.basename(dir)} from ${params.agentName}. Its folder, ${relative}, is still in resources/, ` +
+                "so it's still packaged with the integration. Move it to the trash if no agent needs it.",
+                MOVE_TO_TRASH, SHOW_IN_EXPLORER
+            );
+            if (choice === SHOW_IN_EXPLORER) {
+                await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(dir));
+            } else if (choice === MOVE_TO_TRASH) {
+                // The code may have changed while the notification was open.
+                if (stillUsed()) {
+                    vscode.window.showWarningMessage(`${relative} is used by the integration again, so it was kept.`);
+                    return;
+                }
+                try {
+                    await vscode.workspace.fs.delete(vscode.Uri.file(dir), { recursive: true, useTrash: true });
+                } catch (error) {
+                    vscode.window.showErrorMessage(`Couldn't move ${relative} to the trash: ${error instanceof Error ? error.message : String(error)}`);
+                }
+            }
+        })();
+    }
+
+    async openAgentSkill(params: OpenAgentSkillRequest): Promise<void> {
+        const target = openTarget(params.path, params.reveal);
+        if (target.open) {
+            await vscode.window.showTextDocument(vscode.Uri.file(target.open), { preview: false });
+        } else if (target.reveal) {
+            await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(target.reveal));
+        } else {
+            vscode.window.showWarningMessage(target.error);
+        }
     }
 }

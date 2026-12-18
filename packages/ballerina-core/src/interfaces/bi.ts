@@ -166,6 +166,30 @@ export type ToolData = {
     pending?: boolean;
 };
 
+/** How an agent's skill entry is written in code, as `ai:SkillKind` names it. */
+// EXPRESSION: an entry the designer can't classify or change, such as ...moreSkills or check loadSkills().
+export type AgentSkillKind = "PACKAGED_SKILL_SOURCE" | "LOCAL_SKILL_SOURCE" | "INLINE_SKILL" | "EXPRESSION";
+
+/**
+ * One entry of an agent's `skills` list (an Agent Skills folder with a SKILL.md, or an inline `ai:Skill`).
+ * Not to be confused with the skills of an A2A agent card.
+ */
+export type AgentSkillData = {
+    kind: AgentSkillKind;
+    // The resourcePath of a packaged source or the path of a local source, when written as a literal.
+    path?: string;
+    // The name of an inline skill, or the variable that holds the entry.
+    name?: string;
+    // The entry's source text, such as {resourcePath: "hr/agent/skills/leave"}; it identifies the entry when removed.
+    source?: string;
+    // Drawn before its save reaches the source; the canvas shows it dimmed and offers no actions on it.
+    pending?: boolean;
+    // The designer must not remove or rewrite this entry (a spread, a call, or any EXPRESSION); it is edited in code.
+    readOnly?: boolean;
+    // Set by the designer from the skill's files: why the agent can't load it (error), or may not get it (warning).
+    problem?: { severity: "error" | "warning"; message: string };
+};
+
 export type AgentToolTarget = {
     name: string;
     documentUri: string;
@@ -181,6 +205,11 @@ export type AgentNodeInfo = {
     description?: string;
     systemPrompt?: AgentData;
     tools?: ToolData[];
+    // Agent Skills: absent when the agent's ai module has no `skills` field.
+    skills?: AgentSkillData[];
+    // True when `skills` is set from something other than a list literal, such as skills = mySkills: the designer
+    // shows it and adds nothing, since adding would replace the user's expression.
+    skillsReadOnly?: boolean;
     modelProvider?: AgentModelProviderInfo;
     memory?: AgentMemoryInfo;
     usages?: AgentUsage[];

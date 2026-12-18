@@ -18,7 +18,7 @@
  * THIS FILE INCLUDES AUTO GENERATED CODE
  */
 import { AiModuleOrgRequest, AiModuleOrgResponse, AIGentToolsResponse, AIModelsRequest, AINodesRequest, AINodesResponse, AIToolsRequest, AIToolsResponse, AIModelsResponse, MemoryManagersResponse, MemoryManagersRequest, McpToolsRequest, McpToolsResponse, AIToolResponse, AIToolRequest, AIGetPackageVersionResponse, AIGetPackageVersionRequest, GenAgentDefinitionRequest } from "../../interfaces/extended-lang-client";
-import { A2aCardFetchRequest, A2aCardFetchResponse, A2aToolKitUpdateRequest, DefaultProviderKind, GenerateAgentSkillsRequest, GenerateAgentSkillsResponse, McpToolUpdateRequest } from "./interfaces";
+import { A2aCardFetchRequest, A2aCardFetchResponse, A2aToolKitUpdateRequest, DefaultProviderKind, GenerateAgentSkillsRequest, GenerateAgentSkillsResponse, McpToolUpdateRequest, ResolveAgentSkillsRequest, ResolveAgentSkillsResponse, InspectAgentSkillFolderRequest, InspectAgentSkillFolderResponse, ImportAgentSkillRequest, AgentSkillWriteResponse, OpenAgentSkillRequest, PickAgentSkillFolderRequest, PickAgentSkillFolderResponse, AgentSkillRemovedRequest, EditAgentSkillsRequest, EditAgentSkillsResponse } from "./interfaces";
 import { RequestType, NotificationType } from "vscode-messenger-common";
 
 const _preFix = "ai-agent";
@@ -38,3 +38,10 @@ export const configureDefaultModelProvider: NotificationType<DefaultProviderKind
 export const updateMCPToolKit: NotificationType<McpToolUpdateRequest> = { method: `${_preFix}/updateMCPToolKit` };
 export const updateA2aToolKit: RequestType<A2aToolKitUpdateRequest, void> = { method: `${_preFix}/updateA2aToolKit` };
 export const fetchA2aAgentCard: RequestType<A2aCardFetchRequest, A2aCardFetchResponse> = { method: `${_preFix}/fetchA2aAgentCard` };
+export const resolveAgentSkills: RequestType<ResolveAgentSkillsRequest, ResolveAgentSkillsResponse> = { method: `${_preFix}/resolveAgentSkills` };
+export const inspectAgentSkillFolder: RequestType<InspectAgentSkillFolderRequest, InspectAgentSkillFolderResponse> = { method: `${_preFix}/inspectAgentSkillFolder` };
+export const importAgentSkill: RequestType<ImportAgentSkillRequest, AgentSkillWriteResponse> = { method: `${_preFix}/importAgentSkill` };
+export const pickAgentSkillFolder: RequestType<PickAgentSkillFolderRequest, PickAgentSkillFolderResponse> = { method: `${_preFix}/pickAgentSkillFolder` };
+export const openAgentSkill: RequestType<OpenAgentSkillRequest, void> = { method: `${_preFix}/openAgentSkill` };
+export const editAgentSkills: RequestType<EditAgentSkillsRequest, EditAgentSkillsResponse> = { method: `${_preFix}/editAgentSkills` };
+export const notifyAgentSkillRemoved: RequestType<AgentSkillRemovedRequest, void> = { method: `${_preFix}/notifyAgentSkillRemoved` };

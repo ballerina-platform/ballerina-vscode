@@ -17,7 +17,7 @@
  */
 
 import { AiModuleOrgRequest, AiModuleOrgResponse, AIGentToolsResponse, AIModelsRequest, AINodesRequest, AINodesResponse, AIToolsRequest, AIToolsResponse, AIModelsResponse, MemoryManagersResponse, MemoryManagersRequest, McpToolsRequest, McpToolsResponse, AIToolResponse, AIToolRequest, AIGetPackageVersionResponse, AIGetPackageVersionRequest, GenAgentDefinitionRequest } from "../../interfaces/extended-lang-client";
-import { A2aCardFetchRequest, A2aCardFetchResponse, A2aToolKitUpdateRequest, DefaultProviderKind, GenerateAgentSkillsRequest, GenerateAgentSkillsResponse, McpToolUpdateRequest } from "./interfaces";
+import { A2aCardFetchRequest, A2aCardFetchResponse, A2aToolKitUpdateRequest, DefaultProviderKind, GenerateAgentSkillsRequest, GenerateAgentSkillsResponse, McpToolUpdateRequest, ResolveAgentSkillsRequest, ResolveAgentSkillsResponse, InspectAgentSkillFolderRequest, InspectAgentSkillFolderResponse, ImportAgentSkillRequest, AgentSkillWriteResponse, OpenAgentSkillRequest, PickAgentSkillFolderRequest, PickAgentSkillFolderResponse, AgentSkillRemovedRequest, EditAgentSkillsRequest, EditAgentSkillsResponse } from "./interfaces";
 
 export interface AIAgentAPI {
     getAiModuleOrg: (params: AiModuleOrgRequest) => Promise<AiModuleOrgResponse>;
@@ -36,4 +36,12 @@ export interface AIAgentAPI {
     updateMCPToolKit: (params: McpToolUpdateRequest) => Promise<void>;
     fetchA2aAgentCard: (params: A2aCardFetchRequest) => Promise<A2aCardFetchResponse>;
     updateA2aToolKit: (params: A2aToolKitUpdateRequest) => Promise<void>;
+    // Agent Skills (SKILL.md folders), not A2A card skills.
+    resolveAgentSkills: (params: ResolveAgentSkillsRequest) => Promise<ResolveAgentSkillsResponse>;
+    inspectAgentSkillFolder: (params: InspectAgentSkillFolderRequest) => Promise<InspectAgentSkillFolderResponse>;
+    importAgentSkill: (params: ImportAgentSkillRequest) => Promise<AgentSkillWriteResponse>;
+    pickAgentSkillFolder: (params: PickAgentSkillFolderRequest) => Promise<PickAgentSkillFolderResponse>;
+    openAgentSkill: (params: OpenAgentSkillRequest) => Promise<void>;
+    editAgentSkills: (params: EditAgentSkillsRequest) => Promise<EditAgentSkillsResponse>;
+    notifyAgentSkillRemoved: (params: AgentSkillRemovedRequest) => Promise<void>;
 }

@@ -19,6 +19,7 @@
 package io.ballerina.flowmodelgenerator.core.model.node;
 
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.flowmodelgenerator.core.AgentSkills;
 import io.ballerina.flowmodelgenerator.core.AiUtils;
 import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
@@ -77,7 +78,8 @@ public class AgentCallBuilder extends CallBuilder {
     public static final String DESCRIPTION = "Executes the agent for a given user query.";
 
     static final Set<String> AGENT_PARAMS_TO_HIDE =
-            Set.of(SYSTEM_PROMPT, TOOLS, MEMORY, MODEL, Property.TYPE_KEY, Property.VARIABLE_KEY);
+            Set.of(SYSTEM_PROMPT, TOOLS, MEMORY, MODEL, AgentSkills.FIELD_SKILLS, Property.TYPE_KEY,
+                    Property.VARIABLE_KEY);
     static final Set<String> AGENT_CALL_PARAMS_TO_SHOW = Set.of(QUERY, SESSION_ID, CONTEXT);
 
     private static final String STRING = "string";

@@ -61,6 +61,7 @@ jest.mock("../../../../components/RelativeLoader/styles", () => ({ LoaderContain
 jest.mock("../../../../views/BI/FlowDiagram/components/ErrorContainer", () => ({ ConnectorErrorView: (): null => null }));
 jest.mock("../../../../views/BI/FlowDiagram/NewActivityFromConnection", () => ({ NewActivityFromConnection: (): null => null }));
 jest.mock("../../../../views/BI/AIChatAgent/AddTool", () => ({ ADD_TOOL_TITLE: "Add Tool", addToolTitle: () => "" }));
+jest.mock("../../../../views/BI/AIChatAgent/AddSkill", () => ({ ADD_SKILL_TITLE: "Add Skill", addSkillTitle: () => "" }));
 jest.mock("../../../../views/BI/AIChatAgent/AgentEditorPanelContent", () => ({ AgentEditorPanelContent: (): null => null }));
 jest.mock("../../../../views/BI/AIChatAgent/useAgentEditorController", () => ({}));
 jest.mock("../../../../components/AgentManagerModels", () => ({ AgentManagerModelProviderSection: (): null => null }));

@@ -19,6 +19,7 @@
 package io.ballerina.flowmodelgenerator.core.model.node;
 
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.flowmodelgenerator.core.AgentSkills;
 import io.ballerina.flowmodelgenerator.core.AiUtils;
 import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
@@ -53,7 +54,7 @@ public class AgentBuilder extends CallBuilder {
     public static final String BALLERINA = "ballerina";
 
     public static final Set<String> CONFIG_PARAMS_TO_HIDE =
-            Set.of(AgentCallBuilder.SYSTEM_PROMPT, TOOLS, AgentCallBuilder.MEMORY);
+            Set.of(AgentCallBuilder.SYSTEM_PROMPT, TOOLS, AgentCallBuilder.MEMORY, AgentSkills.FIELD_SKILLS);
 
     @Override
     protected NodeKind getFunctionNodeKind() {

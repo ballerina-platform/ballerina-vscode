@@ -21,6 +21,8 @@ import { MutableRefObject, SyntheticEvent, useContext, useEffect, useRef, useSta
 import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import styled from "@emotion/styled";
+import { showSkillProblems, useSkillProblems } from "../AIChatAgent/agentSkillProblems";
+import { drawSkillEdits } from "../AIChatAgent/agentSkillsEdit";
 import { confirmTriggerRemoval, drawToolEdits, goToAgent, keepIf, removeQuotes, searchAiComponents, serializeAgentToolsEdit, settleEntry, startAddAgentTrigger, startAddDurableEventTrigger, startAgentChat, withUndoGroup } from "../AIChatAgent/utils";
 import { DIAGRAM_REFRESH_DEBOUNCE_MS } from "../diagramRefreshDebounce";
 import { MemoizedDiagram } from "@wso2/bi-diagram";
@@ -4301,6 +4303,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             EDIT_MCP: SidePanelView.EDIT_MCP_SERVER,
             ADD_A2A: SidePanelView.ADD_REMOTE_AGENT,
             EDIT_A2A: SidePanelView.EDIT_REMOTE_AGENT,
+            ADD_SKILL: SidePanelView.ADD_SKILL,
         };
         const view = agentEditor.view;
         if (view !== "NONE") {
@@ -4424,8 +4427,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     // visitor links the pair with a non-editable edge.
     const agentOnlyView = !!hideAgentConfiguration && !!flowModel?.nodes?.some(isDurableAgentBoxNode);
     const durableUsagesLoaded = useDurableAgentUsages(agentOnlyView, model, projectPath, setModel);
+    const skillProblems = useSkillProblems(flowModel, rpcClient);
     const shownModel = useMemo(
-        () => drawDurableEdits(drawToolEdits(agentOnlyView
+        () => showSkillProblems(drawDurableEdits(drawToolEdits(agentOnlyView
             ? withKnownDurableUsages({
                 ...flowModel,
                 nodes: [
@@ -4433,11 +4437,16 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     ...flowModel.nodes.filter(isDurableAgentBoxNode),
                 ],
             }, projectPath)
-            : flowModel, agentEditor.deletingTools, agentEditor.addingTools), durableEdits),
-        [flowModel, agentOnlyView, projectPath, agentEditor.deletingTools, agentEditor.addingTools, durableEdits]
+            : flowModel, agentEditor.deletingTools, agentEditor.addingTools), durableEdits), skillProblems),
+        [flowModel, agentOnlyView, projectPath, agentEditor.deletingTools, agentEditor.addingTools, durableEdits, skillProblems]
+    );
+    // Skill edits that the refetched model doesn't show yet, drawn at once since the refetch takes seconds.
+    const shownWithSkillEdits = useMemo(
+        () => drawSkillEdits(shownModel, agentEditor.removingSkills, agentEditor.addingSkills),
+        [shownModel, agentEditor.removingSkills, agentEditor.addingSkills]
     );
     // A new model object rebuilds the canvas and closes any open menu, so an unchanged agent box keeps the old object.
-    const displayModel = useStableFlow(shownModel, agentOnlyView);
+    const displayModel = useStableFlow(shownWithSkillEdits, agentOnlyView);
     displayModelRef.current = displayModel;
 
     const providerPart = showSidePanel && selectedConnectionKind === "MODEL_PROVIDER" ? MODEL_PROVIDER_PARTS[sidePanelView] : undefined;

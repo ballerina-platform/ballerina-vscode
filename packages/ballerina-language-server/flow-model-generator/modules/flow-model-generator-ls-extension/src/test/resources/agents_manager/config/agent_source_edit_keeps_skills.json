@@ -1,0 +1,307 @@
+{
+  "source": "agent_skills/agents.bal",
+  "description": "Editing an agent's system prompt writes its hidden skills back with every entry and comment",
+  "diagram": {
+    "id": "31",
+    "metadata": {
+      "label": "Agent",
+      "description": "Initialize an Agent.\n",
+      "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_ai_1.0.0.png",
+      "data": {
+        "paramsToHide": [
+          "model",
+          "tools",
+          "type"
+        ]
+      }
+    },
+    "codedata": {
+      "node": "AGENT",
+      "org": "ballerina",
+      "module": "ai",
+      "packageName": "ai",
+      "object": "Agent",
+      "symbol": "init",
+      "lineRange": {
+        "fileName": "agents.bal",
+        "startLine": {
+          "line": 2,
+          "offset": 0
+        },
+        "endLine": {
+          "line": 10,
+          "offset": 2
+        }
+      }
+    },
+    "returning": false,
+    "properties": {
+      "systemPrompt": {
+        "metadata": {
+          "label": "System Prompt",
+          "description": "The system prompt assigned to the agent"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "ai:SystemPrompt",
+        "placeholder": "{role: \"\", instructions: \"\"}",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "systemPrompt"
+        },
+        "typeMembers": [
+          {
+            "type": "SystemPrompt",
+            "packageInfo": "ballerina:ai:1.0.0",
+            "packageName": "ai",
+            "kind": "RECORD_TYPE",
+            "selected": false
+          }
+        ],
+        "value": "{role: \"HR assistant\", instructions: \"Answer leave questions\"}"
+      },
+      "model": {
+        "metadata": {
+          "label": "Model",
+          "description": "The model used by the agent"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "ai:ModelProvider",
+        "placeholder": "object {}",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "model"
+        },
+        "typeMembers": [
+          {
+            "type": "ModelProvider",
+            "packageInfo": "ballerina:ai:1.0.0",
+            "packageName": "ai",
+            "kind": "OBJECT_TYPE",
+            "selected": false
+          }
+        ],
+        "value": "aiOpenaiprovider"
+      },
+      "tools": {
+        "metadata": {
+          "label": "Tools",
+          "description": "The tools available for the agent"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "(ai:BaseToolKit|ai:ToolConfig|ai:FunctionTool)[]",
+        "placeholder": "[]",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "tools"
+        },
+        "typeMembers": [
+          {
+            "type": "BaseToolKit|ai",
+            "packageInfo": "",
+            "packageName": "",
+            "kind": "ARRAY_TYPE",
+            "selected": false
+          }
+        ],
+        "value": [
+          {
+            "value": "sum",
+            "optional": false,
+            "editable": false,
+            "advanced": false,
+            "hidden": false
+          },
+          {
+            "value": "average",
+            "optional": false,
+            "editable": false,
+            "advanced": false,
+            "hidden": false
+          }
+        ]
+      },
+      "maxIter": {
+        "metadata": {
+          "label": "Maximum Iterations",
+          "description": "The maximum number of iterations the agent performs to complete the task.\nBy default, it is set to the number of tools + 1."
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "\"INFER_TOOL_COUNT\"|int",
+        "placeholder": "\"INFER_TOOL_COUNT\"",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "maxIter"
+        },
+        "typeMembers": [
+          {
+            "type": "\"INFER_TOOL_COUNT\"",
+            "packageInfo": "",
+            "packageName": "",
+            "kind": "BASIC_TYPE",
+            "selected": false
+          },
+          {
+            "type": "int",
+            "packageInfo": "",
+            "packageName": "",
+            "kind": "BASIC_TYPE",
+            "selected": false
+          }
+        ],
+        "defaultValue": "\"INFER_TOOL_COUNT\""
+      },
+      "verbose": {
+        "metadata": {
+          "label": "Verbose",
+          "description": "Specifies whether verbose logging is enabled"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "boolean",
+        "placeholder": "false",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "verbose"
+        },
+        "typeMembers": [
+          {
+            "type": "boolean",
+            "packageInfo": "",
+            "packageName": "",
+            "kind": "BASIC_TYPE",
+            "selected": false
+          }
+        ],
+        "defaultValue": "false"
+      },
+      "memory": {
+        "metadata": {
+          "label": "Memory",
+          "description": "The memory used by the agent to store and manage conversation history"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "ai:Memory|()",
+        "placeholder": "()",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "memory"
+        },
+        "typeMembers": [
+          {
+            "type": "Memory",
+            "packageInfo": "ballerina:ai:1.0.0",
+            "packageName": "ai",
+            "kind": "OBJECT_TYPE",
+            "selected": false
+          },
+          {
+            "type": "()",
+            "packageInfo": "",
+            "packageName": "",
+            "kind": "BASIC_TYPE",
+            "selected": false
+          }
+        ],
+        "defaultValue": "()"
+      },
+      "skills": {
+        "metadata": {
+          "label": "Skills",
+          "description": "The skills available to the agent"
+        },
+        "valueType": "EXPRESSION",
+        "valueTypeConstraint": "(ai:SkillSource|ai:Skill)[]",
+        "placeholder": "[]",
+        "optional": true,
+        "editable": true,
+        "advanced": true,
+        "hidden": true,
+        "codedata": {
+          "kind": "INCLUDED_FIELD",
+          "originalName": "skills"
+        },
+        "typeMembers": [],
+        "value": "[\n        // HR policies, packaged with the agent\n        {resourcePath: \"hr/agent/skills/leave\"},\n        {path: \"./skills/onboarding\"}, // a local folder\n        ...sharedSkills\n    ]"
+      },
+      "type": {
+        "metadata": {
+          "label": "Variable Type",
+          "description": "Type of the variable"
+        },
+        "valueType": "TYPE",
+        "value": "ai:Agent",
+        "placeholder": "var",
+        "optional": false,
+        "editable": false,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {}
+      },
+      "variable": {
+        "metadata": {
+          "label": "Result",
+          "description": "Name of the result variable"
+        },
+        "valueType": "IDENTIFIER",
+        "value": "aiAgent",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      },
+      "checkError": {
+        "metadata": {
+          "label": "Check Error",
+          "description": "Trigger error flow"
+        },
+        "valueType": "FLAG",
+        "value": true,
+        "optional": false,
+        "editable": true,
+        "advanced": true,
+        "hidden": true
+      }
+    },
+    "flags": 0
+  },
+  "output": {
+    "agent_skills/agents.bal": [
+      {
+        "range": {
+          "start": {
+            "line": 2,
+            "character": 0
+          },
+          "end": {
+            "line": 10,
+            "character": 2
+          }
+        },
+        "newText": "final ai:Agent aiAgent = check new (\n    systemPrompt = {role: \"HR assistant\", instructions: \"Answer leave questions\"}, model = aiOpenaiprovider, tools = [sum, average], skills = [\n        // HR policies, packaged with the agent\n        {\n            resourcePath: \"hr/agent/skills/leave\"\n        },\n        {path: \"./skills/onboarding\"}, // a local folder\n        ...sharedSkills\n    ]\n);"
+      }
+    ]
+  }
+}

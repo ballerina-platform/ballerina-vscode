@@ -54,6 +54,8 @@ import { ComponentFormLoader } from "../../../components/ComponentFormLoader";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
 import { AgentEditorPanelContent, getAgentEditorPanelTitle } from "../AIChatAgent/AgentEditorPanelContent";
 import { AgentEditorView, useAgentEditorController, useStableFlow } from "../AIChatAgent/useAgentEditorController";
+import { showSkillProblems, useSkillProblems } from "../AIChatAgent/agentSkillProblems";
+import { drawSkillEdits } from "../AIChatAgent/agentSkillsEdit";
 import { confirmTriggerRemoval, drawToolEdits, goToAgent, goToAgentDefinitionFromInstance, resolveAgentDefinitionLocation, saveAgentDeclaration, serializeAgentToolsEdit, startAddAgentTrigger, startAgentChat, startEditAgentTrigger } from "../AIChatAgent/utils";
 import { buildAgentRenderNode, withAgentUsages } from "./agent";
 import {
@@ -1054,8 +1056,13 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
         syncToolEdits(model);
     }, [model, syncToolEdits]);
 
-    const { deletingTools, addingTools } = agentEditor;
-    const shownModel = useMemo(() => drawToolEdits(flowModel, deletingTools, addingTools), [flowModel, deletingTools, addingTools]);
+    const { deletingTools, addingTools, removingSkills, addingSkills } = agentEditor;
+    const skillProblems = useSkillProblems(flowModel, rpcClient);
+    const shownModel = useMemo(
+        () => drawSkillEdits(showSkillProblems(drawToolEdits(flowModel, deletingTools, addingTools), skillProblems),
+            removingSkills, addingSkills),
+        [flowModel, deletingTools, addingTools, skillProblems, removingSkills, addingSkills]
+    );
     const drawnModel = useStableFlow(shownModel);
     agentPanelRef.current = agentPanel;
     useEffect(() => {

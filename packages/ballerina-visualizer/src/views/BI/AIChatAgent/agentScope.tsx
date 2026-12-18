@@ -56,6 +56,7 @@ const PARTS: Record<AgentPart, string> = {
     USE_AGENT: "an agent tool for",
     ADD_A2A: "a new A2A agent for",
     EDIT_A2A: "an A2A agent of",
+    ADD_SKILL: "a new skill for",
     NESTED: "for",
     EVALUATION: "an evaluation of",
     TRIGGER: "a trigger for",

@@ -331,7 +331,9 @@ import {
     BIGetTypeShapeRequest,
     BIGetTypeShapeResponse,
     AIGetPackageVersionRequest,
-    AIGetPackageVersionResponse
+    AIGetPackageVersionResponse,
+    AIEditAgentSkillsRequest,
+    AIEditAgentSkillsResponse
 } from "@wso2/ballerina-core";
 import { BallerinaExtension } from "./index";
 import { emitMigrationToolState, emitMigrationToolLog, emitMigratedProject } from "../features/ai/migration/migrationEvents";
@@ -535,6 +537,7 @@ enum EXTENDED_APIS {
     BI_AI_GET_MCP_TOOLS = 'agentManager/getMcpTools',
     BI_AI_GEN_AGENT_DEFINITION = 'agentManager/genAgentDefinition',
     BI_AI_GET_PACKAGE_VERSION = 'agentManager/getPackageVersion',
+    BI_AI_EDIT_AGENT_SKILLS = 'agentManager/editAgentSkills',
     BI_GET_SEMANTIC_DIFF = 'copilotAgentService/getSemanticDiff',
     BI_ENSURE_AI_BASELINE = 'copilotAgentService/ensureAiBaseline',
     BI_PREWARM_DEPENDENCIES = 'copilotAgentService/prewarmDependencies',
@@ -1666,6 +1669,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
 
     async getPackageVersion(params: AIGetPackageVersionRequest): Promise<AIGetPackageVersionResponse> {
         return this.sendRequest<AIGetPackageVersionResponse>(EXTENDED_APIS.BI_AI_GET_PACKAGE_VERSION, params);
+    }
+
+    async editAgentSkills(params: AIEditAgentSkillsRequest): Promise<AIEditAgentSkillsResponse> {
+        return this.sendRequest<AIEditAgentSkillsResponse>(EXTENDED_APIS.BI_AI_EDIT_AGENT_SKILLS, params);
     }
 
     async search(params: BISearchRequest): Promise<BISearchResponse> {

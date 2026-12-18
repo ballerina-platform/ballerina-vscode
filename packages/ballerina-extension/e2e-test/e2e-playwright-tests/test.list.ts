@@ -55,6 +55,7 @@ import httpService from './api-integration/http-service.spec';
 import httpUpload from './api-integration/http-upload.spec';
 import aiChatService from './api-integration/ai-chat-service.spec';
 import agentToolApproval from './api-integration/agent-tool-approval.spec';
+import agentSkills from './api-integration/agent-skills.spec';
 import graphqlService from './api-integration/graphql-service.spec';
 import tcpService from './api-integration/tcp-service.spec';
 
@@ -195,6 +196,9 @@ test.describe('Ballerina E2E Group 2', { tag: '@group2' }, async () => {
 
     // <----Agent Tool Approval Function Test---->
     test.describe(agentToolApproval);
+
+    // <----Agent Skills Test---->
+    test.describe(agentSkills);
 
     // <----Integration as API Test---->
     // TODO: flaky - wso2/product-integrator#2389 ('graphql-add-mutation-btn' not visible

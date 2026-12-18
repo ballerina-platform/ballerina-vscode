@@ -1,0 +1,16 @@
+[package]
+org = "test_org"
+name = "skills_e2e"
+version = "0.1.0"
+distribution = "2201.14.2"
+title = "Skills E2E"
+
+[build-options]
+sticky = true
+
+# Agent Skills need ballerina/ai 1.19.0, taken from the local repository until it is published.
+[[dependency]]
+org = "ballerina"
+name = "ai"
+version = "1.19.0"
+repository = "local"
