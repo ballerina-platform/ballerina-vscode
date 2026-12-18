@@ -72,7 +72,7 @@ jobs:
           tag="v${version}"
 
           status=$("${CURL_API[@]}" -o tag-commit.json -w '%{http_code}' \
-            -H "Accept: application/vnd.github.v3+json" "${API}/commits/tags/${tag}")
+            -H "Accept: application/vnd.github.v3+json" "${API}/commits/refs/tags/${tag}")
           case "${status}" in
             200) ;;
             404|422)
@@ -87,11 +87,17 @@ jobs:
           esac
 
           # A rerun of the same release is fine: the tag points at this commit, or, for a
-          # release whose version commit the release action added, at that commit's child.
+          # real release whose version commit the release action added, at that commit's
+          # child. A pre-release always tags the dispatched commit, so only a real release
+          # may match on the parent; any other pre-release would be refused after its build.
           tagCommit=$(jq -r '.sha' tag-commit.json)
           tagParent=$(jq -r '.parents[0].sha // empty' tag-commit.json)
-          if [ "${tagCommit}" = "${SHA}" ] || [ "${tagParent}" = "${SHA}" ]; then
+          if [ "${tagCommit}" = "${SHA}" ]; then
             echo "${tag} already points at this commit; a rerun may reuse it."
+            exit 0
+          fi
+          if [ "${IS_PRE_RELEASE}" != "true" ] && [ "${tagParent}" = "${SHA}" ]; then
+            echo "${tag} points at the version commit of this commit's release; a rerun may reuse it."
             exit 0
           fi
           echo "::error::${tag} already points at ${tagCommit}, and this run would publish a build of ${SHA} under it." >&2

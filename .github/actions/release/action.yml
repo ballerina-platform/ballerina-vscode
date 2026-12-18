@@ -196,32 +196,46 @@ runs:
         # push succeeds then releases the branch commit instead, and is refused here even
         # though the early check in release-pre-release.yml let it through. Delete the
         # tag and its release, or tag the release branch, before running it again.
-        tagLookup=$(mktemp)
-        tagStatus=$("${CURL_API[@]}" -o "${tagLookup}" -w '%{http_code}' \
-          -H "Accept: application/vnd.github.v3+json" \
-          -H "Authorization:token ${GH_TOKEN}" \
-          "${API}/commits/tags/${TAG}") || tagStatus="request failed"
-        case "${tagStatus}" in
-          200)
-            tagCommit=$(jq -r '.sha // empty' "${tagLookup}")
-            if [ -z "${tagCommit}" ]; then
-              echo "::error::Could not resolve the commit of the existing tag ${TAG}; refusing to release under it." >&2
+        #
+        # commits/refs/tags resolves annotated and lightweight tags alike; commits/tags
+        # answers 422 for an annotated tag, which would read as "no tag yet".
+        # With "required", the tag must exist: the run is about to reuse its release.
+        check_tag() {
+          local required="${1:-}"
+          local lookup status tagCommit
+          lookup=$(mktemp)
+          status=$("${CURL_API[@]}" -o "${lookup}" -w '%{http_code}' \
+            -H "Accept: application/vnd.github.v3+json" \
+            -H "Authorization:token ${GH_TOKEN}" \
+            "${API}/commits/refs/tags/${TAG}") || status="request failed"
+          case "${status}" in
+            200)
+              tagCommit=$(jq -r '.sha // empty' "${lookup}")
+              if [ -z "${tagCommit}" ]; then
+                echo "::error::Could not resolve the commit of the existing tag ${TAG}; refusing to release under it." >&2
+                exit 1
+              fi
+              if [ "${tagCommit}" != "${TARGET_COMMIT}" ]; then
+                echo "::error::${TAG} already points at ${tagCommit}, but this run releases ${TARGET_COMMIT}." >&2
+                echo "::error::Refusing to publish under it. Give this branch its own version in packages/ballerina-extension/package.json." >&2
+                exit 1
+              fi
+              echo "::notice::${TAG} already exists and points at ${TARGET_COMMIT}; reusing it."
+              ;;
+            404|422)
+              if [ "${required}" = "required" ]; then
+                echo "::error::GitHub reports a release for ${TAG}, but the tag could not be resolved (HTTP ${status}); refusing to reuse it." >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Could not check whether ${TAG} exists (HTTP ${status}):" >&2
+              cat "${lookup}" >&2 || true
               exit 1
-            fi
-            if [ "${tagCommit}" != "${TARGET_COMMIT}" ]; then
-              echo "::error::${TAG} already points at ${tagCommit}, but this run releases ${TARGET_COMMIT}." >&2
-              echo "::error::Refusing to publish under it. Give this branch its own version in packages/ballerina-extension/package.json." >&2
-              exit 1
-            fi
-            echo "::notice::${TAG} already exists and points at ${TARGET_COMMIT}; reusing it."
-            ;;
-          404|422) ;;
-          *)
-            echo "::error::Could not check whether ${TAG} exists (HTTP ${tagStatus}):" >&2
-            cat "${tagLookup}" >&2 || true
-            exit 1
-            ;;
-        esac
+              ;;
+          esac
+        }
+        check_tag
 
         createResponse=$("${CURL_API[@]}" -X POST \
           -H "Accept: application/vnd.github.v3+json" \
@@ -253,7 +267,9 @@ runs:
             echo "${existingRelease}" >&2
             exit 1
           fi
-          # The tag check above has already confirmed it points at TARGET_COMMIT.
+          # Checked again: another run may have created the tag and its release after the
+          # check above found none, and its assets must not be replaced by this build.
+          check_tag required
           echo "::notice::Reusing existing release ${id} for ${TAG}."
         fi
 
