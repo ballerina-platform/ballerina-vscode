@@ -48,6 +48,7 @@ import { NodeMetadata } from "@wso2/ballerina-core";
 import { sanitizeAgentData, toolEntryMatchesTools } from "../agentNodeUtils";
 import { useAgentNodeController } from "../AgentWidget/useAgentNodeController";
 import { AgentReferenceRow } from "../AgentWidget/AgentReferenceRow";
+import { useCloseOnEscape } from "../../ViewportPopup";
 
 export namespace NodeStyles {
     export const Node = styled.div<{ readOnly: boolean }>`
@@ -319,6 +320,8 @@ export function AgentCallNodeWidget(props: AgentCallNodeWidgetProps) {
         setIsBoxHovered(false);
     };
 
+    useCloseOnEscape(isMenuOpen, handleOnMenuClose);
+
     const onAddBreakpoint = () => {
         addBreakpoint && addBreakpoint(model.node);
         setAnchorEl(null);
@@ -469,7 +472,7 @@ export function AgentCallNodeWidget(props: AgentCallNodeWidgetProps) {
                 <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                 <NodeStyles.Column>
                     <NodeStyles.Row readOnly={readOnly}>
-                        <NodeStyles.IconBox onClick={handleOnClick}>
+                        <NodeStyles.IconBox onClick={handleOnClick} aria-hidden="true">
                             <NodeIcon type={model.node.codedata.node} size={24} />
                             <NodeStyles.RunBadge>
                                 <Icon name="bi-play" iconSx={{ fontSize: "20px" }} sx={{ color: "var(--vscode-charts-green)", display: "flex", justifyContent: "center", alignItems: "center" }} />
@@ -504,6 +507,7 @@ export function AgentCallNodeWidget(props: AgentCallNodeWidgetProps) {
                                     ref={setMenuButtonElement}
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
+                                    aria-label="Node actions"
                                     onClick={handleOnMenuClick}
                                 >
                                     <MoreVertIcon />

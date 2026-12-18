@@ -145,18 +145,19 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
         return () => handle.deregister();
     }, [isNoteOpen, chipButtonElement, engine, menuButtonElement]);
 
+    const handleNoteClose = () => {
+        setNotePos(null);
+        setMenuPos(null);
+        onClose?.();
+    };
+
     // Close note popup on click-outside
     useEffect(() => {
         if (!isNoteOpen) return;
-        const handleClickOutside = () => {
-            setNotePos(null);
-            setMenuPos(null);
-            onClose?.();
-        };
-        const timer = setTimeout(() => document.addEventListener("mousedown", handleClickOutside), 0);
+        const timer = setTimeout(() => document.addEventListener("mousedown", handleNoteClose), 0);
         return () => {
             clearTimeout(timer);
-            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("mousedown", handleNoteClose);
         };
     }, [isNoteOpen]);
 
@@ -287,6 +288,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
                         backgroundColor: "var(--vscode-editorWidget-background, #1e1e1e)",
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
+                    onClose={handleNoteClose}
                 >
                     <NotePopoverContent>
                         <NoteTextColumn>
@@ -304,7 +306,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
                             </NoteText>
                         </NoteTextColumn>
                         {!readOnly && (
-                            <MenuButton appearance="icon" onClick={handleMenuOpen}>
+                            <MenuButton appearance="icon" aria-label="Note actions" onClick={handleMenuOpen}>
                                 <MoreVertIcon />
                             </MenuButton>
                         )}
@@ -323,6 +325,7 @@ export function NodeNoteChip({ commentNode, engine, onOpen, onClose }: NodeNoteC
                         borderRadius: 0,
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
+                    onClose={() => setMenuPos(null)}
                 >
                     <Menu>
                         {menuItems.map((item) => (

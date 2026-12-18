@@ -481,7 +481,7 @@ export function CallActivityNodeWidget(props: CallActivityNodeWidgetProps) {
                 )}
                 <S.TopPortWidget port={model.getPort("in")!} engine={engine} />
                 <S.Row>
-                    <S.NodeIcon onClick={handleOnClick}>
+                    <S.NodeIcon onClick={handleOnClick} aria-hidden="true">
                         <NodeIcon type={model.node.codedata.node} size={24} />
                     </S.NodeIcon>
                     <S.Row style={{ flex: 1, minWidth: 0, width: "auto" }}>
@@ -494,6 +494,7 @@ export function CallActivityNodeWidget(props: CallActivityNodeWidgetProps) {
                             {canViewActivityFunction && (
                                 <Tooltip content="View function flow">
                                     <S.MenuButton
+                                        aria-label="View function flow"
                                         buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                         appearance="icon"
                                         onClick={() => { if (!readOnly) viewActivityFunction(); }}
@@ -510,6 +511,7 @@ export function CallActivityNodeWidget(props: CallActivityNodeWidgetProps) {
                                 ref={setMenuButtonElement}
                                 buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                 appearance="icon"
+                                aria-label="Node actions"
                                 onClick={handleOnMenuClick}
                             >
                                 <MoreVertIcon />
@@ -525,6 +527,7 @@ export function CallActivityNodeWidget(props: CallActivityNodeWidgetProps) {
                                 borderRadius: 0,
                             }}
                             onMouseDown={(e) => e.stopPropagation()}
+                            onClose={() => setMenuPos(null)}
                         >
                             <Menu>
                                 <>

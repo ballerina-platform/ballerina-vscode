@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { CSSProperties, ReactNode, useLayoutEffect, useRef, useState } from "react";
+import React, { CSSProperties, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface PopupAnchor {
     top: number;
@@ -46,16 +46,47 @@ export function placePopup(anchor: PopupAnchor, popup: Size, viewport: Size): { 
     return { top, left };
 }
 
+// Open popups, most recent last: Escape closes only the top one (e.g. a menu opened inside a note)
+const openPopups: object[] = [];
+
+// While open, Escape calls onClose and gives focus back to the element that opened the popup
+// (e.g. the node's menu button), so a keyboard user is never stuck in it
+export function useCloseOnEscape(open: boolean, onClose?: () => void) {
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
+
+    useEffect(() => {
+        if (!open) return;
+        const popup = {};
+        openPopups.push(popup);
+        const opener = document.activeElement as HTMLElement | null;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || !onCloseRef.current || openPopups[openPopups.length - 1] !== popup) return;
+            onCloseRef.current();
+            opener?.focus();
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+            openPopups.splice(openPopups.indexOf(popup), 1);
+        };
+    }, [open]);
+}
+
 interface ViewportPopupProps {
     anchor: PopupAnchor;
     style?: CSSProperties;
     onMouseDown?: (event: React.MouseEvent<HTMLDivElement>) => void;
+    // Called when Escape is pressed
+    onClose?: () => void;
     children: ReactNode;
 }
 
-export function ViewportPopup({ anchor, style, onMouseDown, children }: ViewportPopupProps) {
+export function ViewportPopup({ anchor, style, onMouseDown, onClose, children }: ViewportPopupProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [pos, setPos] = useState({ top: anchor.bottom, left: anchor.left });
+
+    useCloseOnEscape(true, onClose);
 
     useLayoutEffect(() => {
         const el = ref.current;

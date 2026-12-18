@@ -40,6 +40,7 @@ import {
     SUBTITLE_MARGIN_TOP, TITLE_HEIGHT, TITLE_SUBTITLE_GAP, ROLE_ROW_GAP, ROLE_ROW_HEIGHT,
     ROLE_SUMMARY_MARGIN_BOTTOM, ROLE_SUMMARY_PADDING, getEvalPresentation,
 } from "./evalNodePresentation";
+import { useCloseOnEscape } from "../../ViewportPopup";
 
 const Node = styled.div<{ readOnly: boolean }>`
     display: flex;
@@ -261,6 +262,11 @@ export function EvalNodeWidget(props: EvalNodeWidgetProps) {
     const [aiColor, setAiColor] = useState(() => getAIColor());
     const isSelected = selectedNodeId === node.id;
     const isMenuOpen = Boolean(anchorEl);
+    const handleOnMenuClose = () => {
+        setAnchorEl(null);
+        setIsBoxHovered(false);
+    };
+    useCloseOnEscape(isMenuOpen, handleOnMenuClose);
     const hasBreakpoint = model.hasBreakpoint();
     const isActiveBreakpoint = model.isActiveBreakpoint();
     const handleThemeChange = () => setAiColor(getAIColor());
@@ -368,6 +374,7 @@ export function EvalNodeWidget(props: EvalNodeWidgetProps) {
                                 ref={setMenuButtonElement}
                                 buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                 appearance="icon"
+                                aria-label="Node actions"
                                 onClick={handleOnMenuClick}
                             >
                                 <MoreVertIcon />
@@ -377,7 +384,7 @@ export function EvalNodeWidget(props: EvalNodeWidgetProps) {
                     <Popover
                         open={isMenuOpen}
                         anchorEl={anchorEl}
-                        handleClose={() => { setAnchorEl(null); setIsBoxHovered(false); }}
+                        handleClose={handleOnMenuClose}
                         sx={{ padding: 0, borderRadius: 0 }}
                     >
                         <Menu>

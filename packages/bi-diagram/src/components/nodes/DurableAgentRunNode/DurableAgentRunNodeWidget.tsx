@@ -758,6 +758,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                 borderRadius: 0,
             }}
             onMouseDown={(e) => e.stopPropagation()}
+            onClose={() => setMenuPos(null)}
         >
             <Menu>
                 <>
@@ -852,7 +853,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     )}
                     <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                     <NodeStyles.Row readOnly={readOnly}>
-                        <NodeStyles.Icon onClick={handleOnClick}>
+                        <NodeStyles.Icon onClick={handleOnClick} aria-hidden="true">
                             <NodeIcon type={model.node.codedata.node} size={24} />
                         </NodeStyles.Icon>
                         <NodeStyles.Row readOnly={readOnly}>
@@ -868,6 +869,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                                     ref={setMenuButtonElement}
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
+                                    aria-label="Node actions"
                                     onClick={handleOnMenuClick}
                                 >
                                     <MoreVertIcon />
@@ -919,7 +921,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                     <NodeStyles.Column style={{ height: "auto", paddingBottom: "12px" }}>
                         <NodeStyles.Row readOnly={readOnly}>
-                            <NodeStyles.IconBox onClick={handleOnClick}>
+                            <NodeStyles.IconBox onClick={handleOnClick} aria-hidden="true">
                                 <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                                 <NodeStyles.RunBadge>
                                     <Icon name="bi-play" iconSx={{ fontSize: "20px" }} sx={{ color: "var(--vscode-charts-green)", display: "flex", justifyContent: "center", alignItems: "center" }} />
@@ -943,6 +945,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                                         ref={setMenuButtonElement}
                                         buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                         appearance="icon"
+                                        aria-label="Node actions"
                                         onClick={handleOnMenuClick}
                                     >
                                         <MoreVertIcon />
@@ -1104,7 +1107,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                 <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                 <NodeStyles.Column style={{ height: `${model.node.viewState?.ch}px` }}>
                     <NodeStyles.Row readOnly={readOnly}>
-                        <NodeStyles.Icon onClick={handleOnClick}>
+                        <NodeStyles.Icon onClick={handleOnClick} aria-hidden="true">
                             <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                         </NodeStyles.Icon>
                         <NodeStyles.Row readOnly={readOnly}>
@@ -1128,6 +1131,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                                     ref={setMenuButtonElement}
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
+                                    aria-label="Node actions"
                                     onClick={handleOnMenuClick}
                                 >
                                     <MoreVertIcon />

@@ -7,6 +7,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -21,6 +22,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -32,6 +34,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -91,6 +94,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -108,6 +112,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -124,6 +129,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -190,6 +196,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -207,6 +214,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -223,6 +231,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -289,6 +298,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -306,6 +316,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -322,6 +333,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -408,6 +420,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -425,6 +438,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-3"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -441,6 +455,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -507,6 +522,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -524,6 +540,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-4"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -540,6 +557,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -678,6 +696,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -695,6 +714,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                   class="css-9"
                   data-testid="link-add-button-7"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -711,6 +731,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -798,6 +819,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
               class="css-19"
             >
               <div
+                aria-hidden="true"
                 class="css-20"
               >
                 <div
@@ -886,6 +908,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
               class="css-19"
             >
               <div
+                aria-hidden="true"
                 class="css-20"
               >
                 <div
@@ -970,6 +993,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
               class="css-19"
             >
               <div
+                aria-hidden="true"
                 class="css-29"
               >
                 <div
@@ -1073,6 +1097,7 @@ exports[`bi-diagram — render + snapshot from a real captured flow model matche
               class="css-19"
             >
               <div
+                aria-hidden="true"
                 class="css-20"
               >
                 <div

@@ -278,7 +278,7 @@ export function IfNodeWidget(props: IfNodeWidgetProps) {
             onContextMenu={!readOnly ? handleOnContextMenu : undefined}
         >
             <NodeStyles.Row>
-                <NodeStyles.Column onClick={handleOnClick}>
+                <NodeStyles.Column onClick={handleOnClick} aria-hidden="true">
                     {hasBreakpoint && (
                         <div
                             style={{
@@ -368,6 +368,7 @@ export function IfNodeWidget(props: IfNodeWidgetProps) {
                     ref={setMenuButtonElement}
                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                     appearance="icon"
+                    aria-label="Node actions"
                     onClick={handleOnMenuClick}
                 >
                     <MoreVertIcon />
@@ -381,6 +382,7 @@ export function IfNodeWidget(props: IfNodeWidgetProps) {
                             borderRadius: 0,
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
+                        onClose={() => setMenuPos(null)}
                     >
                         <Menu>
                             <>
