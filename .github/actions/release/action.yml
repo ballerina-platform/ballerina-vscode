@@ -199,15 +199,23 @@ runs:
         #
         # commits/refs/tags resolves annotated and lightweight tags alike; commits/tags
         # answers 422 for an annotated tag, which would read as "no tag yet".
-        # With "required", the tag must exist: the run is about to reuse its release.
+        # With "required", the tag must exist: a release is already attached to it. A tag
+        # that POST /releases has just created can take a moment to resolve, so a missing
+        # tag is retried briefly before it counts as a failure.
         check_tag() {
           local required="${1:-}"
-          local lookup status tagCommit
+          local lookup status tagCommit attempt
           lookup=$(mktemp)
-          status=$("${CURL_API[@]}" -o "${lookup}" -w '%{http_code}' \
-            -H "Accept: application/vnd.github.v3+json" \
-            -H "Authorization:token ${GH_TOKEN}" \
-            "${API}/commits/refs/tags/${TAG}") || status="request failed"
+          for attempt in 1 2 3 4 5; do
+            status=$("${CURL_API[@]}" -o "${lookup}" -w '%{http_code}' \
+              -H "Accept: application/vnd.github.v3+json" \
+              -H "Authorization:token ${GH_TOKEN}" \
+              "${API}/commits/refs/tags/${TAG}") || status="request failed"
+            case "${required}:${status}" in
+              required:404|required:422) [ "${attempt}" -lt 5 ] && sleep 3 ;;
+              *) break ;;
+            esac
+          done
           case "${status}" in
             200)
               tagCommit=$(jq -r '.sha // empty' "${lookup}")
@@ -220,11 +228,11 @@ runs:
                 echo "::error::Refusing to publish under it. Give this branch its own version in packages/ballerina-extension/package.json." >&2
                 exit 1
               fi
-              echo "::notice::${TAG} already exists and points at ${TARGET_COMMIT}; reusing it."
+              echo "::notice::${TAG} points at ${TARGET_COMMIT}."
               ;;
             404|422)
               if [ "${required}" = "required" ]; then
-                echo "::error::GitHub reports a release for ${TAG}, but the tag could not be resolved (HTTP ${status}); refusing to reuse it." >&2
+                echo "::error::A release exists for ${TAG}, but the tag could not be resolved (HTTP ${status}); refusing to upload to it." >&2
                 exit 1
               fi
               ;;
@@ -267,11 +275,16 @@ runs:
             echo "${existingRelease}" >&2
             exit 1
           fi
-          # Checked again: another run may have created the tag and its release after the
-          # check above found none, and its assets must not be replaced by this build.
-          check_tag required
           echo "::notice::Reusing existing release ${id} for ${TAG}."
         fi
+
+        # Checked again, whether the release was created or reused, before any asset is
+        # touched. Between the first check and the POST, another run or a person may have
+        # created the tag: with its release, the POST fails with already_exists and this run
+        # would reuse it; without one, the POST succeeds, attaches this release to that tag
+        # and ignores target_commitish. Either way the tag must still point at
+        # TARGET_COMMIT. A refused run may leave an empty release behind, never wrong assets.
+        check_tag required
 
         existingAssets=$("${CURL_API[@]}" \
           -H "Accept: application/vnd.github.v3+json" \
