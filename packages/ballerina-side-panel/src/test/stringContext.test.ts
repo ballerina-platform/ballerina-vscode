@@ -19,7 +19,9 @@
 // L1: a helper-pane value inserted in Expression mode stays an expression wherever the cursor is.
 
 import {
+    CodeContext,
     composeHelperInsertion,
+    getCodeContextAt,
     getHelperInsertionWrap,
     getStringContextAt,
     NO_WRAP,
@@ -62,6 +64,33 @@ const at = (marked: string): [string, number] => [marked.replace("|", ""), marke
 describe("getStringContextAt", () => {
     it.each(CASES)("%j -> %s", (marked, expected) => {
         expect(getStringContextAt(...at(marked))).toBe(expected);
+    });
+});
+
+describe("getCodeContextAt", () => {
+    it.each(CASES)("INVARIANT: %j has the same context as getStringContextAt", (marked) => {
+        expect(getCodeContextAt(...at(marked)).context).toBe(getStringContextAt(...at(marked)));
+    });
+
+    const code = (enclosingBracket?: string, inComment = false): CodeContext =>
+        ({ context: "code", inComment, enclosingBracket });
+
+    it.each<[string, CodeContext]>([
+        ["|", code()],
+        ["{a: 1, |", code("{")],
+        ["foo(a, |", code("(")],
+        ["{a: [1, |", code("[")],
+        ["{a: foo(1), |", code("{")],
+        ["{a: (1 }, |", code()],
+        ["`x ${|", code("${")],
+        ["`x ${ {a: 1}, |", code("${")],
+        ["{a: \"(\", |", code("{")],
+        ["{a: `(`, |", code("{")],
+        ["{a: `\\`, |", code("{")],
+        ["x // {|", code(undefined, true)],
+        ["x // {\n|", code()],
+    ])("%j -> %j", (marked, expected) => {
+        expect(getCodeContextAt(...at(marked))).toEqual(expected);
     });
 });
 

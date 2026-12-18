@@ -17,7 +17,9 @@
  */
 
 import { debounce } from "lodash";
+import { completeItemPick, debounceCompletionRequests } from "../../../utils/completion-requests";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { createRequestGate } from "../../../utils/request-gate";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Category as PanelCategory } from "@wso2/ballerina-side-panel";
 import styled from "@emotion/styled";
@@ -130,6 +132,7 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     const showEditForm = useRef<boolean>(false);
 
     const prevCompletionFetchText = useRef<string>();
+    const completionsRequestGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const triggerCompletionOnNextRequest = useRef<boolean>(false);
@@ -623,18 +626,23 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
 
     /* expression editor related */
     const handleExpressionEditorCancel = () => {
+        // A completions request still waiting out its debounce is not needed either.
+        debouncedRetrieveCompletions.cancel();
+        completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
         triggerCompletionOnNextRequest.current = false;
     };
 
     const debouncedRetrieveCompletions = useCallback(
-        debounce(
+        debounceCompletionRequests(
             async (
                 value: string,
                 property: ExpressionProperty,
                 offset: number,
-                triggerCharacter?: string
+                triggerCharacter: string | undefined,
+                // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+                requestToken: number
             ) => {
                 let expressionCompletions: CompletionItem[] = [];
                 const { parentContent, currentContent } = value
@@ -683,7 +691,9 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                             convertedCompletions.push(convertBalCompletion(completion));
                         }
                     });
-                    setCompletions(convertedCompletions);
+                    if (completionsRequestGate.isCurrent(requestToken)) {
+                        setCompletions(convertedCompletions);
+                    }
 
                     if (triggerCharacter) {
                         expressionCompletions = convertedCompletions;
@@ -699,10 +709,16 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
                     }
                 }
 
-                prevCompletionFetchText.current = parentContent ?? "";
-                setFilteredCompletions(expressionCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    prevCompletionFetchText.current = parentContent ?? "";
+                    setFilteredCompletions(expressionCompletions);
+                }
             },
-            250
+            completionsRequestGate,
+            () => {
+                setFilteredCompletions([]);
+                setCompletions([]);
+            }
         ),
         [rpcClient, completions, filePath, selectedNode]
     );
@@ -714,7 +730,10 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             offset: number,
             triggerCharacter?: string
         ) => {
-            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter);
+            // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+            // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+            const requestToken = completionsRequestGate.begin();
+            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter, requestToken);
 
             if (triggerCharacter) {
                 await debouncedRetrieveCompletions.flush();
@@ -724,15 +743,23 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
     );
 
     const handleCompletionItemSelect = async (value: string, additionalTextEdits?: TextEdit[]) => {
-        if (additionalTextEdits?.[0]?.newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: filePath,
-                importStatement: additionalTextEdits[0].newText,
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-        }
-        debouncedRetrieveCompletions.cancel();
-        handleExpressionEditorCancel();
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0]?.newText) {
+                    return;
+                }
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: filePath,
+                    importStatement: additionalTextEdits[0].newText,
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                handleExpressionEditorCancel();
+            }
+        );
     };
 
     const handleGetExpressionTokens = async (
@@ -845,7 +872,10 @@ export function BIFocusFlowDiagram(props: BIFocusFlowDiagramProps) {
             filteredCompletions,
             projectPath,
             rpcClient,
-            debouncedRetrieveCompletions
+            // The token is taken when the pane queues the request, as for a typed edit: one taken when the
+            // debounce fires would still be current after a cancel and refill the cleared lists.
+            debouncedRetrieveCompletions: (value, property, offset, triggerCharacter) =>
+                debouncedRetrieveCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin())
         });
     }, [model, projectPath, completions, filteredCompletions, debouncedRetrieveCompletions, rpcClient, selectedNode]);
 

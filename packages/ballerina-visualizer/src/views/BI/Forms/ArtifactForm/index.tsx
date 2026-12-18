@@ -17,6 +17,7 @@
  */
 
 import { ReactNode, RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createRequestGate } from "../../../../utils/request-gate";
 import {
     EVENT_TYPE,
     LineRange,
@@ -73,6 +74,7 @@ import {
 } from "../../../../utils/bi";
 import { debounce } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { completeItemPick, debounceCompletionRequests } from "../../../../utils/completion-requests";
 import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
 import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../constants";
@@ -209,6 +211,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related state and ref variables */
     const prevCompletionFetchText = useRef<string>("");
+    const completionsRequestGate = useRef(createRequestGate()).current;
     const [completions, setCompletions] = useState<CompletionItem[]>([]);
     const [filteredCompletions, setFilteredCompletions] = useState<CompletionItem[]>([]);
     const typesCache = useRef<Map<string, CompletionItem[]>>(new Map());
@@ -538,6 +541,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
 
     /* Expression editor related functions */
     const handleExpressionEditorCancel = () => {
+        // A completions request still waiting out its debounce is not needed either.
+        debouncedRetrieveCompletions.cancel();
+        completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
         setFilteredTypes([]);
@@ -549,7 +555,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string
+            triggerCharacter: string | undefined,
+            // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+            requestToken: number
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -602,7 +610,9 @@ export function ArtifactForm(props: ArtifactFormProps) {
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
-                setCompletions(convertedCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    setCompletions(convertedCompletions);
+                }
 
                 if (triggerCharacter) {
                     expressionCompletions = convertedCompletions;
@@ -618,14 +628,22 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 }
             }
 
-            prevCompletionFetchText.current = parentContent ?? "";
-            setFilteredCompletions(expressionCompletions);
+            if (completionsRequestGate.isCurrent(requestToken)) {
+                prevCompletionFetchText.current = parentContent ?? "";
+                setFilteredCompletions(expressionCompletions);
+            }
             return expressionCompletions;
         },
         [rpcClient, completions, fileName, targetLineRange]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        () => debounceCompletionRequests(fetchCompletions, completionsRequestGate, () => {
+            setFilteredCompletions([]);
+            setCompletions([]);
+        }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(async (
         value: string,
@@ -633,7 +651,10 @@ export function ArtifactForm(props: ArtifactFormProps) {
         offset: number,
         triggerCharacter?: string
     ) => {
-        await debouncedRetrieveCompletions(value, property, offset, triggerCharacter);
+        // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+        // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+        const requestToken = completionsRequestGate.begin();
+        await debouncedRetrieveCompletions(value, property, offset, triggerCharacter, requestToken);
 
         if (triggerCharacter) {
             await debouncedRetrieveCompletions.flush();
@@ -654,7 +675,7 @@ export function ArtifactForm(props: ArtifactFormProps) {
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
-            return fetchCompletions(value, property, offset, triggerCharacter);
+            return fetchCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin());
         },
         [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions]
     );
@@ -728,23 +749,31 @@ export function ArtifactForm(props: ArtifactFormProps) {
         fieldKey: string,
         additionalTextEdits?: TextEdit[]
     ) => {
-        if (additionalTextEdits?.[0].newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: fileName,
-                importStatement: additionalTextEdits[0].newText
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-
-            if (response.prefix && response.moduleId) {
-                const importStatement = {
-                    [response.prefix]: response.moduleId
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0].newText) {
+                    return;
                 }
-                handleUpdateImports(fieldKey, importStatement);
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: fileName,
+                    importStatement: additionalTextEdits[0].newText
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+
+                if (response.prefix && response.moduleId) {
+                    const importStatement = {
+                        [response.prefix]: response.moduleId
+                    }
+                    handleUpdateImports(fieldKey, importStatement);
+                }
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                debouncedGetVisibleTypes.cancel();
+                handleExpressionEditorCancel();
             }
-        }
-        debouncedRetrieveCompletions.cancel();
-        debouncedGetVisibleTypes.cancel();
-        handleExpressionEditorCancel();
+        );
     };
 
     const handleExpressionEditorBlur = () => {

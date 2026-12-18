@@ -111,6 +111,7 @@ import { ConnectionConfigurationPopup } from "../../Connection/ConnectionConfigu
 import { createPortal } from "react-dom";
 import { cloneDeep, debounce, isEqual } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { completeItemPick, debounceCompletionRequests } from "../../../../utils/completion-requests";
 import {
     clearHiddenDependentValues,
     dependentKeys,
@@ -474,6 +475,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
     const typesCacheKeyRef = useRef<string | undefined>(undefined);
     // Only the latest type request publishes, so a slow one for an earlier field cannot replace a later one's types.
     const typesRequestGate = useRef(createRequestGate()).current;
+    const completionsRequestGate = useRef(createRequestGate()).current;
     const [filteredTypes, setFilteredTypes] = useState<CompletionItem[]>([]);
     const expressionOffsetRef = useRef<number>(0); // To track the expression offset on adding import statements
 
@@ -1429,10 +1431,12 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
 
     /* Expression editor related functions */
     const handleExpressionEditorCancel = () => {
-        // Drop a type request still waiting out its debounce too: it would otherwise take a fresh token when it
-        // fires and publish types for a field that has closed.
+        // Drop requests still waiting out their debounce too: a type request would otherwise take a fresh token
+        // when it fires and publish types for a field that has closed, and a completions request is not needed.
+        debouncedRetrieveCompletionsRef.current?.cancel();
         debouncedGetVisibleTypesRef.current?.cancel();
         typesRequestGate.invalidate();
+        completionsRequestGate.invalidate();
         setFilteredCompletions([]);
         setCompletions([]);
         setFilteredTypes([]);
@@ -1444,7 +1448,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             value: string,
             property: ExpressionProperty,
             offset: number,
-            triggerCharacter?: string
+            triggerCharacter: string | undefined,
+            // From completionsRequestGate.begin() when the request is asked for; only the latest one publishes.
+            requestToken: number
         ) => {
             let expressionCompletions: CompletionItem[] = [];
             const { parentContent, currentContent } = value
@@ -1492,7 +1498,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                         convertedCompletions.push(convertBalCompletion(completion));
                     }
                 });
-                setCompletions(convertedCompletions);
+                if (completionsRequestGate.isCurrent(requestToken)) {
+                    setCompletions(convertedCompletions);
+                }
 
                 if (triggerCharacter) {
                     expressionCompletions = convertedCompletions;
@@ -1508,14 +1516,22 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 }
             }
 
-            prevCompletionFetchText.current = parentContent ?? "";
-            setFilteredCompletions(expressionCompletions);
+            if (completionsRequestGate.isCurrent(requestToken)) {
+                prevCompletionFetchText.current = parentContent ?? "";
+                setFilteredCompletions(expressionCompletions);
+            }
             return expressionCompletions;
         },
         [rpcClient, fileName, targetLineRange, node]
     );
 
-    const debouncedRetrieveCompletions = useMemo(() => debounce(fetchCompletions, 250), [fetchCompletions]);
+    const debouncedRetrieveCompletions = useMemo(
+        () => debounceCompletionRequests(fetchCompletions, completionsRequestGate, () => {
+            setFilteredCompletions([]);
+            setCompletions([]);
+        }),
+        [fetchCompletions]
+    );
 
     const handleRetrieveCompletions = useCallback(
         async (
@@ -1524,7 +1540,10 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             offset: number,
             triggerCharacter?: string
         ) => {
-            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter);
+            // The token is taken when the edit asks, not when the request is sent: the debouncer holds
+            // `kafka:`'s request until `kaf`'s answer is in, which must then not publish over it.
+            const requestToken = completionsRequestGate.begin();
+            await debouncedRetrieveCompletions(value, property, offset, triggerCharacter, requestToken);
 
             if (triggerCharacter) {
                 await debouncedRetrieveCompletions.flush();
@@ -1547,7 +1566,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 return undefined;
             }
             debouncedRetrieveCompletions.cancel();
-            return fetchCompletions(value, property, offset, triggerCharacter);
+            return fetchCompletions(value, property, offset, triggerCharacter, completionsRequestGate.begin());
         },
         [handleRetrieveCompletions, debouncedRetrieveCompletions, fetchCompletions]
     );
@@ -1876,23 +1895,31 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         fieldKey: string,
         additionalTextEdits?: TextEdit[]
     ) => {
-        if (additionalTextEdits?.[0]?.newText) {
-            const response = await rpcClient.getBIDiagramRpcClient().updateImports({
-                filePath: fileName,
-                importStatement: additionalTextEdits[0].newText,
-            });
-            expressionOffsetRef.current += response.importStatementOffset;
-
-            if (response.prefix && response.moduleId) {
-                const importStatement = {
-                    [response.prefix]: response.moduleId
+        await completeItemPick(
+            completionsRequestGate,
+            async () => {
+                if (!additionalTextEdits?.[0]?.newText) {
+                    return;
                 }
-                handleUpdateImports(fieldKey, importStatement);
+                const response = await rpcClient.getBIDiagramRpcClient().updateImports({
+                    filePath: fileName,
+                    importStatement: additionalTextEdits[0].newText,
+                });
+                expressionOffsetRef.current += response.importStatementOffset;
+
+                if (response.prefix && response.moduleId) {
+                    const importStatement = {
+                        [response.prefix]: response.moduleId
+                    }
+                    handleUpdateImports(fieldKey, importStatement);
+                }
+            },
+            () => {
+                debouncedRetrieveCompletions.cancel();
+                debouncedGetVisibleTypes.cancel();
+                handleExpressionEditorCancel();
             }
-        }
-        debouncedRetrieveCompletions.cancel();
-        debouncedGetVisibleTypes.cancel();
-        handleExpressionEditorCancel();
+        );
     };
 
     const handleExpressionEditorBlur = () => {

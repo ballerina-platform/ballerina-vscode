@@ -21,6 +21,7 @@ import { INPUT_MODE_MAP, InputMode, TokenType, CompoundTokenSequence, TokenMetad
 import { getPrimaryInputType, getSecondaryInputType, InputType } from "@wso2/ballerina-core";
 import { FnSignatureDocumentation } from "@wso2/ui-toolkit";
 import { AVERAGE_HELPER_PANE_HEIGHT } from "./CodeUtils";
+import { getCodeContextAt } from "./stringContext";
 
 export const TOKEN_LINE_OFFSET_INDEX = 0;
 export const TOKEN_START_CHAR_OFFSET_INDEX = 1;
@@ -205,21 +206,80 @@ export const getWordBeforeCursorPosition = (textBeforeCursor: string): string =>
     return textBeforeCursor.endsWith(lastMatch) ? lastMatch : '';
 };
 
-export const filterCompletionsByPrefixAndType = (completions: CompletionItem[], prefix: string): CompletionItem[] => {
-    if (!prefix) {
-        return completions.filter(completion =>
-            completion.kind === 'field' || completion.kind === 'function'
-        ).sort((a, b) => {
-            if (a.kind === 'field' && b.kind === 'function') return -1;
-            if (a.kind === 'function' && b.kind === 'field') return 1;
-            return 0;
-        });
-    }
+const accessRank = (kind: string): number => {
+    if (kind === 'field') return 0;
+    if (kind === 'function' || kind === 'method') return 1;
+    return 2;
+};
 
-    return completions.filter(completion =>
-        (completion.kind === 'function' || completion.kind === 'variable' || completion.kind === 'field' || completion.kind === 'enum-member') &&
+// Kinds offered while typing a plain word, where the LS also returns keywords, types and snippets.
+const isPlainTypingKind = (kind: string): boolean =>
+    kind === 'function' || kind === 'variable' || kind === 'field' || kind === 'enum-member';
+
+/**
+ * Narrows the LS completions to the typed prefix.
+ *
+ * In a member context (after `.` or `module:`) the LS has already scoped the list to the
+ * accessible members, so every kind is kept (records, classes, unions, errors...), fields and
+ * methods first. While typing a plain word only values and functions are offered.
+ */
+export const filterCompletions = (
+    completions: CompletionItem[],
+    prefix: string,
+    isMemberContext: boolean
+): CompletionItem[] => {
+    const candidates = isMemberContext
+        ? completions
+        : completions.filter(completion => isPlainTypingKind(completion.kind));
+    if (!prefix) {
+        return [...candidates].sort((a, b) => accessRank(a.kind) - accessRank(b.kind));
+    }
+    return candidates.filter(completion =>
         completion.label.toLowerCase().startsWith(prefix.toLowerCase())
     );
+};
+
+// The text before a trailing `identifier:`, or undefined when `text` does not end in one.
+const textBeforeIdentifierColon = (text: string): string | undefined => {
+    const match = text.match(/([A-Za-z_]\w*):$/);
+    return match ? text.slice(0, text.length - match[1].length - 1) : undefined;
+};
+
+/**
+ * Where an identifier that follows `beforeIdentifier` sits: not in code (a string, template text
+ * or comment), as a mapping-constructor key (`{name` or `{a: 1, name`), or as a value.
+ */
+const identifierPosition = (beforeIdentifier: string): "none" | "key" | "value" => {
+    if (/[\w'.]$/.test(beforeIdentifier)) {
+        return "none";
+    }
+    const { context, inComment, enclosingBracket } = getCodeContextAt(beforeIdentifier, beforeIdentifier.length);
+    if (context !== "code" || inComment) {
+        return "none";
+    }
+    const precedingChar = beforeIdentifier.trimEnd().slice(-1);
+    const opensMappingField = precedingChar === "{" || precedingChar === ",";
+    return opensMappingField && enclosingBracket === "{" ? "key" : "value";
+};
+
+/**
+ * True when the text before the cursor ends in a module prefix such as `kafka:`, i.e. an
+ * identifier directly followed by `:` in code. A mapping-constructor key (`{name:` or
+ * `{a: 1, name:`) has the same shape, so an identifier that opens a mapping field is not a
+ * prefix, and neither is `word:` inside a string literal, template text or comment.
+ */
+export const endsWithModulePrefix = (textBeforeCursor: string): boolean => {
+    const beforeIdentifier = textBeforeIdentifierColon(textBeforeCursor);
+    if (beforeIdentifier === undefined) {
+        return false;
+    }
+    if (beforeIdentifier.endsWith(":")) {
+        // `{k:kafka:` is a key's value written without a space. Elsewhere `a:b:` is left out: in
+        // `c ? mod:name:` the last `:` belongs to the conditional, not to a module prefix.
+        const beforeKey = textBeforeIdentifierColon(beforeIdentifier);
+        return beforeKey !== undefined && identifierPosition(beforeKey) === "key";
+    }
+    return identifierPosition(beforeIdentifier) === "value";
 };
 
 const splitTopLevelFields = (body: string): Record<string, string> => {
