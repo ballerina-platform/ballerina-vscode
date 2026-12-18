@@ -19,7 +19,8 @@
           "data": {
             "kind": "Function",
             "label": "fn",
-            "isServiceFunction": true
+            "isServiceFunction": true,
+            "isClassFunction": true
           }
         },
         "codedata": {

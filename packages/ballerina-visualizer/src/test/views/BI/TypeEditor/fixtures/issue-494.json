@@ -1,0 +1,35 @@
+{
+  "description": "wso2/product-integrator#494: inline type forms opened from a field's \"Add Type: <name>\", as sequences of nesting requests. A request carries the name the field asked for, or none for a plain \"Create New Type\".",
+  "sequences": [
+    {
+      "name": "a type named in the field",
+      "requests": [{ "fieldIndex": 0, "typeName": "ShippingAddress" }]
+    },
+    {
+      "name": "a quoted identifier",
+      "requests": [{ "fieldIndex": 2, "typeName": "'Order" }]
+    },
+    {
+      "name": "no name asked for",
+      "requests": [{ "fieldIndex": 0 }]
+    },
+    {
+      "name": "an empty name, as the helper sends for text that is not a type name",
+      "requests": [{ "fieldIndex": 0, "typeName": "" }]
+    },
+    {
+      "name": "a type named from inside a nested form",
+      "requests": [
+        { "fieldIndex": 6, "typeName": "ShippingAddress" },
+        { "fieldIndex": 1, "typeName": "Country" }
+      ]
+    },
+    {
+      "name": "a named type nested under an unnamed one",
+      "requests": [
+        { "fieldIndex": 0 },
+        { "fieldIndex": 0, "typeName": "Country" }
+      ]
+    }
+  ]
+}

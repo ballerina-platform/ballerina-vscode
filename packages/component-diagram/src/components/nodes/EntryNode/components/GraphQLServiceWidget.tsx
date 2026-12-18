@@ -29,6 +29,7 @@ import { Item, Menu, MenuItem, Popover, Icon, Tooltip } from "@wso2/ui-toolkit";
 import { EntryNodeModel } from "../EntryNodeModel";
 import { DiagramEngine, PortWidget } from "@projectstorm/react-diagrams-core";
 import { useDiagramContext } from "../../../DiagramContext";
+import { useDeleteConfirm } from "../../../DeleteConfirm/useDeleteConfirm";
 import { GQLFuncListType, PREVIEW_COUNT, SHOW_ALL_THRESHOLD } from "../../../Diagram";
 import { CollapseButton, FunctionBoxWrapper, GroupContainer, GroupHeader, ViewAllButton, ViewAllButtonWrapper, Node, Box, ServiceBox, Header, Title, Description, IconWrapper, MenuButton, colors, GraphqlFieldRow, GraphqlFieldSignature, GraphqlFieldName, GraphqlFieldArgs, GraphqlFieldType, GraphqlDefinition, GRAPHQL_ROW_TOOLTIP_CONTAINER_SX } from "./styles";
 import { Codicon } from "@wso2/ui-toolkit/lib/components/Codicon/Codicon";
@@ -195,12 +196,12 @@ export function GraphQLServiceWidget({ model, engine }: BaseNodeWidgetProps) {
     const {
         graphQLGroupOpen,
         onServiceSelect,
-        onDeleteComponent,
         onToggleGraphQLGroup,
         readonly
     } = useDiagramContext();
 
     const isMenuOpen = Boolean(menuAnchorEl);
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(model.node, getNodeTitle(model));
 
     const handleOnClick = () => {
         onServiceSelect(model.node as CDService);
@@ -225,9 +226,14 @@ export function GraphQLServiceWidget({ model, engine }: BaseNodeWidgetProps) {
         event.stopPropagation();
     };
 
+    const handleDelete = () => {
+        requestDelete(menuAnchorEl);
+        handleOnMenuClose();
+    };
+
     const menuItems: Item[] = [
         { id: "edit", label: "Edit", onClick: () => handleOnClick() },
-        { id: "delete", label: "Delete", onClick: () => onDeleteComponent(model.node) },
+        { id: "delete", label: "Delete", onClick: () => handleDelete() },
     ];
 
     const serviceFunctions = useMemo(() => {
@@ -325,6 +331,7 @@ export function GraphQLServiceWidget({ model, engine }: BaseNodeWidgetProps) {
                 </Menu>
             </Popover>
             <PortWidget port={model.getPort("out")!} engine={engine} />
+            {deleteConfirm}
         </Node>
     );
 }

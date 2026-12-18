@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { addArtifact, BI_INTEGRATOR_LABEL, getWebview, initTest, logStep, page, verifyGeneratedSource, verifyRecordFields } from '../utils/helpers';
 import { Form } from '@wso2/playwright-vscode-tester';
 import { TypeEditorUtils } from './TypeEditorUtils';
@@ -275,6 +275,52 @@ export default function createTests() {
 
             logStep('Verifying generated record fields in types.bal');
             await verifyRecordFields('types.bal', generatedTypeName, ['name', 'age']);
+        });
+
+        /**
+         * Regression coverage for product-integrator#356. A new field used to be
+         * named `name<count + 1>`, so after deleting fields the default could
+         * repeat a field that was still there ([name3] -> name2 -> name3), and
+         * the type saved with a duplicate field ($CompilationError$). New fields
+         * are now numbered after the highest default name: [name3] -> name4, name5.
+         */
+        test('Default Field Names Stay Unique After Deleting Fields', async ({ }, testInfo) => {
+            const testAttempt = testInfo.retry + 1;
+            logStep(`Default field names after deleting fields — attempt ${testAttempt}`);
+
+            const artifactWebView = await getWebview(BI_INTEGRATOR_LABEL, page);
+            const typeUtils = new TypeEditorUtils(page.page, artifactWebView);
+
+            logStep('Opening the Add Type panel on the Create from scratch tab');
+            await typeUtils.clickAddType();
+            await typeUtils.openCreateFromScratchTab();
+            const recordName = `FieldNames${testAttempt}`;
+            const form = await typeUtils.createType(recordName, 'Record');
+
+            logStep('Adding three fields with their default names');
+            for (let i = 0; i < 3; i++) {
+                await typeUtils.addEmptyRecordField();
+            }
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name1', 'name2', 'name3']);
+
+            logStep('Deleting name2, then name1');
+            await typeUtils.deleteRecordField(1);
+            await typeUtils.deleteRecordField(0);
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name3']);
+
+            logStep('Adding two more fields — numbered after name3, never repeating it');
+            await typeUtils.addEmptyRecordField();
+            await typeUtils.addEmptyRecordField();
+            await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name3', 'name4', 'name5']);
+
+            logStep(`Saving ${recordName}`);
+            await typeUtils.saveAndWait(form);
+            await typeUtils.verifyTypeNodeExists(recordName);
+            await expect(artifactWebView.locator(`[data-testid="type-node-${recordName}"]`))
+                .not.toContainText('$CompilationError$');
+
+            logStep('Verifying generated record fields in types.bal');
+            await verifyRecordFields('types.bal', recordName, ['name3', 'name4', 'name5']);
         });
 
     });

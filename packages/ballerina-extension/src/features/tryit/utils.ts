@@ -270,21 +270,44 @@ export async function getPortConflictMessage(projectPath: string, port: number):
     return undefined;
 }
 
-export async function waitForBallerinaService(projectDir: string): Promise<void> {
-    const maxAttempts = 100; // Try for 10 seconds
-    const timeout = 100; // 100ms
+const SERVICE_START_TIMEOUT_MS = 120_000;
+// Each poll spawns `ps`, and a blocking `lsof` per matched process: poll often for the first ten
+// seconds, when most services come up, and less often after that.
+const SERVICE_FAST_POLL_MS = 100;
+const SERVICE_FAST_POLL_PERIOD_MS = 10_000;
+const SERVICE_SLOW_POLL_MS = 500;
 
-    let attempt = 0;
-    while (attempt < maxAttempts) {
-        const runningProcesses = await findRunningBallerinaProcesses(projectDir);
-        if (runningProcesses.length > 0) {
-            return;
+/**
+ * Waits until a Ballerina process for `projectDir` listens on a port. Building and starting an
+ * integration often takes longer than ten seconds, so the wait lasts as long as `session`, the run
+ * that starts the service: it gives up when that session ends, or after two minutes.
+ */
+export async function waitForBallerinaService(projectDir: string, session?: vscode.DebugSession): Promise<void> {
+    let sessionEnded = false;
+    const sessionListener = session && vscode.debug.onDidTerminateDebugSession(ended => {
+        if (ended.id === session.id) {
+            sessionEnded = true;
         }
+    });
 
-        await new Promise(resolve => setTimeout(resolve, timeout));
-        attempt++;
+    try {
+        const startedAt = Date.now();
+        const deadline = startedAt + SERVICE_START_TIMEOUT_MS;
+        while (Date.now() < deadline) {
+            const runningProcesses = await findRunningBallerinaProcesses(projectDir);
+            if (runningProcesses.length > 0) {
+                return;
+            }
+            if (sessionEnded) {
+                throw new Error('The run ended before the Ballerina service(s) started');
+            }
+            const interval = Date.now() - startedAt < SERVICE_FAST_POLL_PERIOD_MS ? SERVICE_FAST_POLL_MS : SERVICE_SLOW_POLL_MS;
+            await new Promise(resolve => setTimeout(resolve, interval));
+        }
+        throw new Error('Timed out waiting for Ballerina service(s) to start');
+    } finally {
+        sessionListener?.dispose();
     }
-    throw new Error('Timed out waiting for Ballerina service(s) to start');
 }
 
 /**

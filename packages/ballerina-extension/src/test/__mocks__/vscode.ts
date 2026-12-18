@@ -52,9 +52,13 @@ export const window = {
 export const debug = {
     // Tests spy on this to end a session.
     onDidTerminateDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+    // Tests spy on these to start sessions.
+    onDidStartDebugSession: (_listener: (session: unknown) => void) => ({ dispose() {} }),
+    startDebugging: (_folder: unknown, _config: unknown) => Promise.resolve(false),
 };
 
 export const workspace = {
+    getWorkspaceFolder: (_uri: unknown) => undefined,
     getConfiguration: () => ({
         // Real `get` falls back to the caller's default, and code that reads settings relies on it.
         get: (_section: string, defaultValue?: unknown) => defaultValue,

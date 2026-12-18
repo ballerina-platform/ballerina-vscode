@@ -99,6 +99,8 @@ import {
     opensListFromPalette,
     countSectionLeafNodes,
 } from "./utils";
+import { getSaveArtifactData } from "./artifactData";
+import { isDurableAgentNode } from "./flowRefresh";
 import { PanelOverlayProvider } from "./context/PanelOverlayContext";
 import { HeldViewContext } from "../../../Context";
 import { PanelOverlayRenderer } from "./PanelOverlayRenderer";
@@ -2864,7 +2866,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                     }
                     if (options?.closeSidePanel) {
                         selectedNodeRef.current = undefined;
-                        closeSidePanelAndFetchUpdatedFlowModel();
+                        closeSidePanelAndFetchUpdatedFlowModel(isDurableAgentNode(updatedNode));
                     }
                     shouldUpdateLineRangeRef.current = options?.isChangeFromHelperPane;
                     if (options?.isChangeFromHelperPane) {
@@ -2912,48 +2914,13 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
 
     function getArtifactData(editorConfig?: EditorConfig) {
-        const currentArtifactType = visualizerLocationRef.current?.artifactType;
-        if (
-            currentArtifactType === DIRECTORY_MAP.AGENT_DEFINITION ||
-            currentArtifactType === DIRECTORY_MAP.TYPE
-        ) {
-            return { artifactType: currentArtifactType };
-        }
-
-        // When editorConfig is absent, derive the artifact type from the EVENT_START node's metadata.
-        //   kind="Function" + label="main" → AUTOMATION
-        //   kind="Function" + @ai:AgentTool → AGENT_TOOL
-        //   kind="Function" + other label  → FUNCTION
-        //   isServiceFunction              → SERVICE
-        if (!editorConfig) {
-            const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
-            const parentData = eventStartNode?.metadata?.data as ParentMetadata;
-            if (parentData) {
-                const { kind, label, isServiceFunction } = parentData;
-                if (!isServiceFunction && kind === "Function") {
-                    if (label?.toLowerCase() === "main") {
-                        return { artifactType: DIRECTORY_MAP.AUTOMATION };
-                    }
-                    if (/@ai:AgentTool\b/.test(eventStartNode?.codedata?.sourceCode ?? "")) {
-                        return { artifactType: DIRECTORY_MAP.AGENT_TOOL };
-                    }
-                    return { artifactType: DIRECTORY_MAP.FUNCTION };
-                }
-                if (isServiceFunction) {
-                    return { artifactType: DIRECTORY_MAP.SERVICE };
-                }
-            }
-        } else {
-            if (editorConfig.artifactType) {
-                return { artifactType: editorConfig.artifactType };
-            }
-            if (
-                editorConfig.displayMode !== EditorDisplayMode.NONE &&
-                editorConfig.view === MACHINE_VIEW.DataMapper
-            ) {
-                return { artifactType: DIRECTORY_MAP.DATA_MAPPER };
-            }
-        }
+        const eventStartNode = model?.nodes?.find((node) => node.codedata.node === "EVENT_START");
+        return getSaveArtifactData(
+            visualizerLocationRef.current?.artifactType,
+            editorConfig,
+            eventStartNode?.metadata?.data as ParentMetadata | undefined,
+            eventStartNode?.codedata?.sourceCode
+        );
     }
 
     const handleOnDeleteNode = async (node: FlowNode) => {
@@ -2982,6 +2949,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
         // Stay locked until the flow without the node is on screen, so a quick next delete cannot hit a stale range.
         setShowProgressIndicator(true);
         getFlowModel();
+        if (isDurableAgentNode(node)) {
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+        }
     };
 
     const handleOnAddComment = (comment: string, target: LineRange) => {
@@ -3638,9 +3608,24 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             endLine: targetRef.current.endLine.line,
             endColumn: targetRef.current.endLine.offset,
         });
+        const acceptedText = suggestedText.current;
+        const isSuperseded = capturePanelNav();
         await applyModifications(rpcClient, modifications);
 
-        // clear diagram
+        // The write goes straight to the file with no artifact event to wait on, so the canvas keeps refreshing until
+        // the recompile lands.
+        if (isSuperseded()) {
+            // The user has moved on to another panel while the write was pending; refresh without closing it.
+            clearRefreshTimers();
+            debouncedGetFlowModel();
+            scheduleFlowModelRefreshes(1500, 4000, 8000);
+            // The accepted suggestion is written now; showing it again would let it be accepted twice. A newer
+            // suggestion for the panel the user moved to is left alone.
+            if (suggestedText.current === acceptedText) {
+                onDiscardSuggestions();
+            }
+            return;
+        }
         closeSidePanelAndFetchUpdatedFlowModel(true);
         onDiscardSuggestions();
     };

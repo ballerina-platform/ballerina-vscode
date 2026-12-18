@@ -305,7 +305,9 @@ export function ResourcePath(props: ResourcePathProps) {
 		const pathParamStr = `[${paramType} ${paramName}]`;
 
 		// Append to existing path
-		const value = !path.value || path.value === '' ? pathParamStr : `${path.value}/${pathParamStr}`;
+		const current = (path.value ?? '').trim();
+		// "." is the service root, so a first parameter replaces it rather than nesting under it.
+		const value = !current || current === '.' ? pathParamStr : `${current}/${pathParamStr}`;
 		setInputValue(value);
 		onChange(method, { ...path, value });
 

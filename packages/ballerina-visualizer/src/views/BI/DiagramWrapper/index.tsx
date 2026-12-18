@@ -38,6 +38,7 @@ import { ResourceForm } from "../ServiceDesigner/Forms/ResourceForm";
 import { AddServiceElementDropdown, DropdownOptionProps } from "../ServiceDesigner/components/AddServiceElementDropdown";
 import { getTryItAIDefaultPromptResource, getTryItDropdownOptions, TryItOptionValue, TryItQuickPickItem } from "../shared/tryIt";
 import { AgentEvaluationsPopup } from "../AgentEvaluations/AgentEvaluationsPopup";
+import { ManagementApiButton } from "./ManagementApiButton";
 
 const ActionButton = styled(Button)`
     display: flex;
@@ -678,7 +679,12 @@ export function DiagramWrapper(param: DiagramWrapperProps) {
         }
 
         if (isDurableAgentPage) {
-            return tracingButton;
+            return (
+                <>
+                    <ManagementApiButton projectPath={projectPath} compact={isNarrowViewport} />
+                    {tracingButton}
+                </>
+            );
         }
 
         if (isHttpResource()) {

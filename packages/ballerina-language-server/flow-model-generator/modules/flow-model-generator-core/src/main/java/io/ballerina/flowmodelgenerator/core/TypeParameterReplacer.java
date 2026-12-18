@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Utility class to replace generic lang type parameters with their super types.
@@ -32,6 +33,8 @@ import java.util.Set;
 public class TypeParameterReplacer {
 
     private static final Map<String, String> TYPE_PARAMETER_REPLACEMENTS = new HashMap<>();
+    // A map-constrained table cannot have a key constraint, so drop it once MapType is replaced.
+    private static final Pattern MAP_TABLE_KEY_CONSTRAINT;
 
     static {
         // lang.array type parameter replacements
@@ -66,6 +69,9 @@ public class TypeParameterReplacer {
         // lang.value type parameter replacements
         TYPE_PARAMETER_REPLACEMENTS.put("value:AnydataType", "anydata");
         TYPE_PARAMETER_REPLACEMENTS.put("value:Type", "(any|error)");
+
+        String mapTable = "table<" + TYPE_PARAMETER_REPLACEMENTS.get("table:MapType") + ">";
+        MAP_TABLE_KEY_CONSTRAINT = Pattern.compile("(" + Pattern.quote(mapTable) + ") key<[^<>]*>");
     }
 
     public static List<String> getSortedPlaceholderValues() {
@@ -93,6 +99,7 @@ public class TypeParameterReplacer {
         for (Map.Entry<String, String> entry : entries) {
             result = result.replace(entry.getKey(), entry.getValue());
         }
+        result = MAP_TABLE_KEY_CONSTRAINT.matcher(result).replaceAll("$1");
 
         return result;
     }

@@ -22,6 +22,7 @@ import { PortWidget } from "@projectstorm/react-diagrams-core";
 import { AI_CHAT_RESOURCE_NAME, AI_DECISION_RESOURCE_NAME, CDService, toDisplayPath } from "@wso2/ballerina-core";
 import { Item, Menu, MenuItem, Popover, Icon, ThemeColors } from "@wso2/ui-toolkit";
 import { useDiagramContext } from "../../../DiagramContext";
+import { useDeleteConfirm } from "../../../DeleteConfirm/useDeleteConfirm";
 import { MoreVertIcon } from "../../../../resources/icons/nodes/MoreVertIcon";
 import { NODE_BORDER_COLOR } from "../../../../resources/constants";
 import { BaseNodeWidgetProps, EntryNodeModel } from "../EntryNodeModel";
@@ -102,8 +103,9 @@ export function AIServiceWidget({ model, engine }: BaseNodeWidgetProps) {
     const [isHovered, setIsHovered] = useState(false);
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
 
-    const { onServiceSelect, onDeleteComponent, readonly } = useDiagramContext();
+    const { onServiceSelect, readonly } = useDiagramContext();
     const isMenuOpen = Boolean(menuAnchorEl);
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(model.node, getNodeTitle(model));
 
     const resourceFunctions = (model.node as CDService).resourceFunctions ?? [];
     const chatFunction = resourceFunctions.find(fn => fn.path === AI_CHAT_RESOURCE_NAME);
@@ -135,9 +137,14 @@ export function AIServiceWidget({ model, engine }: BaseNodeWidgetProps) {
         event.stopPropagation();
     };
 
+    const handleDelete = () => {
+        requestDelete(menuAnchorEl);
+        handleOnMenuClose();
+    };
+
     const menuItems: Item[] = [
         { id: "edit", label: "Edit", onClick: () => handleOnClick() },
-        { id: "delete", label: "Delete", onClick: () => onDeleteComponent(model.node) },
+        { id: "delete", label: "Delete", onClick: () => handleDelete() },
     ];
 
     const isTest = isTestService(model);
@@ -205,6 +212,7 @@ export function AIServiceWidget({ model, engine }: BaseNodeWidgetProps) {
             <PortWidget port={model.getPort("out")!} engine={engine} />
             {/* Every resource now has a visible row carrying its own inline PortWidget, so there is
                 no anonymous chat port here — registering the same port twice would conflict. */}
+            {deleteConfirm}
         </Node>
     );
 }

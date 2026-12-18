@@ -67,7 +67,7 @@ public class ConfigVariableBuilder extends NodeBuilder {
                 .orElse("");
         // Read directly: Save adds no imports for the documentation
         String documentation = sourceBuilder.flowNode.getProperty(Property.CONFIG_VAR_DOC_KEY)
-                .map(Property::toSourceCode)
+                .map(ConfigVariableUtil::documentationText)
                 .orElse("");
         String statement = ConfigVariableUtil.constructConfigStatement(type, variable.get().toSourceCode(),
                 defaultValue, documentation);

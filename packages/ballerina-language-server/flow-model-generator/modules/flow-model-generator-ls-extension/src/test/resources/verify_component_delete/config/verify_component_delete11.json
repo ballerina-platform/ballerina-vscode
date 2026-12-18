@@ -1,0 +1,24 @@
+{
+  "description": "A connection only a test uses is reported in use, since deleting it breaks bal test",
+  "filePath": "verify_component_delete_project/connections.bal",
+  "startLine": 6,
+  "startColumn": 0,
+  "endLine": 6,
+  "endColumn": 70,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "tests/connections_test.bal",
+        "startLine": {
+          "line": 4,
+          "offset": 21
+        },
+        "endLine": {
+          "line": 4,
+          "offset": 35
+        }
+      }
+    ]
+  }
+}
