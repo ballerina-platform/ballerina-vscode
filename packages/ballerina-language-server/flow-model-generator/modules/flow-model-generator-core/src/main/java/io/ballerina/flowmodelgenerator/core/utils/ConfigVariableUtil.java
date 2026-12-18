@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Utilities for configurable variables, shared by the configurable editor and the flow node diagnostics.
@@ -50,6 +51,7 @@ public final class ConfigVariableUtil {
     private static final String HASH_COMMENT_PREFIX = "# ";
     private static final String REQUIRED_VALUE = "?";
     private static final String VAR = "var";
+    private static final Pattern LEADING_BLANK_LINES = Pattern.compile("^(?:[ \\t]*\\R)+");
 
     private ConfigVariableUtil() {
     }
@@ -69,7 +71,9 @@ public final class ConfigVariableUtil {
         StringBuilder statement = new StringBuilder();
         // UI sends \n on every OS
         if (!documentation.isBlank()) {
-            Arrays.stream(documentation.strip().split("\\R")).forEach(docLine -> statement
+            // Only blank lines are dropped from the start, so an indented first line (a code block) keeps its indent
+            String docLines = LEADING_BLANK_LINES.matcher(documentation).replaceFirst("").stripTrailing();
+            Arrays.stream(docLines.split("\\R")).forEach(docLine -> statement
                     .append(docLine.isBlank() ? HASH_COMMENT_PREFIX.strip() : HASH_COMMENT_PREFIX + docLine)
                     .append(LS));
         }
@@ -80,6 +84,17 @@ public final class ConfigVariableUtil {
                 .append(defaultValue.isBlank() ? REQUIRED_VALUE : defaultValue)
                 .append(SyntaxKind.SEMICOLON_TOKEN.stringValue());
         return statement.toString();
+    }
+
+    /**
+     * Returns the documentation a configurable form holds, as typed. It is Markdown, not a Ballerina expression, so it
+     * must not go through {@link Property#toSourceCode()}: that unwraps a value shaped like {@code string `...`}.
+     *
+     * @param documentation the documentation property, or {@code null}
+     * @return the documentation, or empty
+     */
+    public static String documentationText(Property documentation) {
+        return documentation == null || documentation.value() == null ? "" : documentation.value().toString();
     }
 
     /**

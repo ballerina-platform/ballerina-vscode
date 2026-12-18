@@ -39,6 +39,8 @@ import {
     VisibleTypesResponse,
     BIDeleteByComponentInfoRequest,
     BIDeleteByComponentInfoResponse,
+    BIVerifyComponentDeleteRequest,
+    BIVerifyComponentDeleteResponse,
     ExpressionDiagnosticsRequest,
     ExpressionDiagnosticsResponse,
     BIGetEnclosedFunctionRequest,
@@ -157,6 +159,7 @@ export interface BIDiagramAPI {
     getConnectionConfigurables: (params: ConnectionConfigurablesRequest) => Promise<ConnectionConfigurablesResponse>;
     deleteFlowNode: (params: BISourceCodeRequest) => Promise<UpdatedArtifactsResponse>;
     deleteByComponentInfo: (params: BIDeleteByComponentInfoRequest) => Promise<BIDeleteByComponentInfoResponse>;
+    verifyComponentDelete: (params: BIVerifyComponentDeleteRequest) => Promise<BIVerifyComponentDeleteResponse>;
     getAvailableNodes: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;
     getAvailableAgents: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;
     getAvailableModelProviders: (params: BIAvailableNodesRequest) => Promise<BIAvailableNodesResponse>;

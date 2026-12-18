@@ -1,0 +1,24 @@
+{
+  "description": "A connection used from a function in another file lists that reference",
+  "filePath": "verify_component_delete_project/connections.bal",
+  "startLine": 2,
+  "startColumn": 0,
+  "endLine": 2,
+  "endColumn": 70,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "functions.bal",
+        "startLine": {
+          "line": 1,
+          "offset": 11
+        },
+        "endLine": {
+          "line": 1,
+          "offset": 24
+        }
+      }
+    ]
+  }
+}

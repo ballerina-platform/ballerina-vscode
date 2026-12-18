@@ -127,6 +127,8 @@ import {
     Reference,
     VisibleTypesResponse,
     BIDeleteByComponentInfoRequest,
+    BIVerifyComponentDeleteRequest,
+    BIVerifyComponentDeleteResponse,
     ExpressionDiagnosticsRequest,
     ExpressionDiagnosticsResponse,
     TriggerModelsRequest,
@@ -395,6 +397,7 @@ enum EXTENDED_APIS {
     BI_CONFIGURABLE_RENAME_EDITS = 'flowDesignService/getConfigurableRenameEdits',
     BI_DELETE_NODE = 'flowDesignService/deleteFlowNode',
     BI_DELETE_BY_COMPONENT_INFO = 'flowDesignService/deleteComponent',
+    BI_VERIFY_COMPONENT_DELETE = 'flowDesignService/verifyComponentDelete',
     BI_VERIFY_TYPE_DELETE = 'typesManager/verifyTypeDelete',
     BI_DELETE_TYPE = 'typesManager/deleteType',
     BI_AVAILABLE_NODES = 'flowDesignService/getAvailableNodes',
@@ -1314,6 +1317,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
 
     async deleteByComponentInfo(params: BIDeleteByComponentInfoRequest): Promise<BISourceCodeResponse> {
         return this.sendRequest<BISourceCodeResponse>(EXTENDED_APIS.BI_DELETE_BY_COMPONENT_INFO, params);
+    }
+
+    async verifyComponentDelete(params: BIVerifyComponentDeleteRequest): Promise<BIVerifyComponentDeleteResponse> {
+        return this.sendRequest<BIVerifyComponentDeleteResponse>(EXTENDED_APIS.BI_VERIFY_COMPONENT_DELETE, params);
     }
 
     async verifyTypeDelete(params: VerifyTypeDeleteRequest): Promise<VerifyTypeDeleteResponse> {

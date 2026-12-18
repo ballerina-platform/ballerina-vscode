@@ -1,0 +1,24 @@
+{
+  "description": "A function called from a resource lists the call",
+  "filePath": "verify_component_delete_project/functions.bal",
+  "startLine": 0,
+  "startColumn": 0,
+  "endLine": 2,
+  "endColumn": 1,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "main.bal",
+        "startLine": {
+          "line": 8,
+          "offset": 15
+        },
+        "endLine": {
+          "line": 8,
+          "offset": 27
+        }
+      }
+    ]
+  }
+}
