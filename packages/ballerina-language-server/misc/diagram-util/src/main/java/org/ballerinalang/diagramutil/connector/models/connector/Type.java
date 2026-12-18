@@ -84,7 +84,10 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class Type {
 
-    private static final Map<String, VisitedType> visitedTypeMap = new HashMap<>();
+    // Per thread and per outermost build: concurrent requests never see each other's entries, and the map is
+    // emptied when the build returns, so nothing carries over between calls or piles up on pooled threads.
+    private static final ThreadLocal<Map<String, VisitedType>> visitedTypeMap = ThreadLocal.withInitial(HashMap::new);
+    private static final ThreadLocal<int[]> buildDepth = ThreadLocal.withInitial(() -> new int[1]);
 
     @Expose
     public String name;
@@ -147,7 +150,7 @@ public class Type {
     }
 
     public static void clearVisitedTypeMap() {
-        visitedTypeMap.clear();
+        visitedTypeMap.get().clear();
     }
 
     public static Optional<Type> fromSyntaxNode(Node node, SemanticModel semanticModel) {
@@ -296,14 +299,14 @@ public class Type {
     }
 
     public static VisitedType getVisitedType(String typeName) {
-        if (visitedTypeMap.containsKey(typeName)) {
-            return visitedTypeMap.get(typeName);
+        if (visitedTypeMap.get().containsKey(typeName)) {
+            return visitedTypeMap.get().get(typeName);
         }
         return null;
     }
 
     public static void completeVisitedTypeEntry(String typeName, Type typeNode) {
-        VisitedType visitedType = visitedTypeMap.get(typeName);
+        VisitedType visitedType = visitedTypeMap.get().get(typeName);
         visitedType.setCompleted(true);
         visitedType.setTypeNode(typeNode);
     }
@@ -313,11 +316,19 @@ public class Type {
     }
 
     public static Type fromSemanticSymbol(Symbol symbol, SemanticModel semanticModel) {
-        return fromSemanticSymbol(symbol, new HashMap<>(), semanticModel, null);
+        return fromSemanticSymbol(symbol, semanticModel, null);
     }
 
     public static Type fromSemanticSymbol(Symbol symbol, SemanticModel semanticModel, String packageName) {
-        return fromSemanticSymbol(symbol, new HashMap<>(), semanticModel, packageName);
+        int[] depth = buildDepth.get();
+        depth[0]++;
+        try {
+            return fromSemanticSymbol(symbol, new HashMap<>(), semanticModel, packageName);
+        } finally {
+            if (--depth[0] == 0) {
+                visitedTypeMap.get().clear();
+            }
+        }
     }
 
 
@@ -335,7 +346,7 @@ public class Type {
                 if (typeName.contains("record {")) {
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
                 } else {
-                    visitedTypeMap.put(typeName, new VisitedType());
+                    visitedTypeMap.get().put(typeName, new VisitedType());
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
                     completeVisitedTypeEntry(typeName, type);
                 }
@@ -361,7 +372,7 @@ public class Type {
             if (visitedType != null) {
                 return getAlreadyVisitedType(symbol, typeName, visitedType, true);
             } else {
-                visitedTypeMap.put(typeName, new VisitedType());
+                visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getUnionType(unionSymbol, documentationMap, semanticModel, packageName);
                 completeVisitedTypeEntry(typeName, type);
             }
@@ -378,7 +389,7 @@ public class Type {
             if (visitedType != null) {
                 return getAlreadyVisitedType(symbol, typeName, visitedType, false);
             } else {
-                visitedTypeMap.put(typeName, new VisitedType());
+                visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getIntersectionType(intersectionTypeSymbol, documentationMap, semanticModel, packageName);
                 completeVisitedTypeEntry(typeName, type);
             }
@@ -518,9 +529,11 @@ public class Type {
                                       SemanticModel semanticModel, String packageName) {
         Type type;
         List<Type> fields = new ArrayList<>();
-        collectRecordDocumentation(recordTypeSymbol, semanticModel, documentationMap);
+        // Field docs are keyed by name, so they stay with this record: a field's type starts a scope of its own.
+        Map<String, String> recordDocs = new HashMap<>(documentationMap);
+        collectRecordDocumentation(recordTypeSymbol, semanticModel, recordDocs);
         recordTypeSymbol.fieldDescriptors().forEach((name, field) -> {
-            Type subType = fromSemanticSymbol(field.typeDescriptor(), documentationMap, semanticModel, packageName);
+            Type subType = fromSemanticSymbol(field.typeDescriptor(), new HashMap<>(), semanticModel, packageName);
             if (subType != null) {
                 String nameUsed = field.getName().orElse(name);
                 subType.setName(nameUsed);
@@ -540,12 +553,12 @@ public class Type {
                         reorderEnumMembersByDefaultValue(enumType, cleanedDefaultValue);
                     }
                 }
-                subType.setDocumentation(documentationMap.get(name));
+                subType.setDocumentation(recordDocs.get(name));
                 fields.add(subType);
             }
         });
         Type restType = recordTypeSymbol.restTypeDescriptor().isPresent() ?
-                fromSemanticSymbol(recordTypeSymbol.restTypeDescriptor().get(), documentationMap, semanticModel,
+                fromSemanticSymbol(recordTypeSymbol.restTypeDescriptor().get(), new HashMap<>(), semanticModel,
                         packageName) : null;
         type = new RecordType(fields, restType);
         return type;
@@ -591,7 +604,12 @@ public class Type {
                     });
             type = new EnumType(fields);
         } else {
-            type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), documentationMap, semanticModel,
+            // A referenced type is documented on its own definition, not by whatever refers to it.
+            Map<String, String> definitionDocs = new HashMap<>();
+            if (typeReferenceTypeSymbol.definition() instanceof TypeDefinitionSymbol definition) {
+                definition.documentation().ifPresent(doc -> definitionDocs.putAll(doc.parameterMap()));
+            }
+            type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), definitionDocs, semanticModel,
                     packageName);
         }
         setTypeInfo(typeReferenceTypeSymbol.getName().isPresent() ? typeReferenceTypeSymbol.getName().get()

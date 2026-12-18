@@ -1,0 +1,106 @@
+{
+  "filePath": "proj",
+  "description": "A value a non-record union member takes counts as complete, so the first candidate wins",
+  "typeMembers": [
+    {
+      "type": "Ledger",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    },
+    {
+      "type": "Notes",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{extra: {note: \"x\"}}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "members": [
+            {
+              "fields": [
+                {
+                  "name": "street",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "name": "city",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "name": "country",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "hasRestType": false,
+              "name": "Address",
+              "typeName": "record",
+              "optional": false,
+              "typeInfo": {
+                "name": "Address",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "value": "",
+              "selected": false
+            },
+            {
+              "paramType": {
+                "typeName": "string",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              "typeName": "map",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "name": "extra",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "{note: \"x\"}",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Ledger",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Ledger"
+  }
+}

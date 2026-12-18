@@ -20,12 +20,14 @@ package io.ballerina.flowmodelgenerator.core.type;
 
 import org.ballerinalang.diagramutil.connector.models.connector.Type;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ArrayType;
+import org.ballerinalang.diagramutil.connector.models.connector.types.ConstType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.EnumType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ErrorType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.InclusionType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.IntersectionType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.MapType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ObjectType;
+import org.ballerinalang.diagramutil.connector.models.connector.types.PrimitiveType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.RecordType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.StreamType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.TableType;
@@ -266,7 +268,7 @@ public final class IntersectionNormalizer {
      * Copies a node without copying its children. {@link Type#copy()} is deep for records, unions, arrays and
      * enums, which would discard the structure sharing this walk depends on.
      */
-    private static Type shallowCopy(Type node) {
+    static Type shallowCopy(Type node) {
         Type copy = switch (node) {
             case RecordType record -> new RecordType(record.fields, record.restType);
             case UnionType union -> new UnionType(union.members);
@@ -293,7 +295,9 @@ public final class IntersectionNormalizer {
             }
             case StreamType stream -> new StreamType(stream.leftTypeParam, stream.rightTypeParam);
             case TableType table -> new TableType(table.rowType, table.keys, table.constraintType);
-            // PrimitiveType and ConstType hold no state of their own, and the serializer writes fields, not classes.
+            // Kept for callers that dispatch on the class, such as the record value analyzer.
+            case PrimitiveType primitive -> new PrimitiveType(primitive.typeName);
+            case ConstType constType -> new ConstType(constType.name, constType.typeName);
             default -> new Type();
         };
         copyBaseFields(node, copy);

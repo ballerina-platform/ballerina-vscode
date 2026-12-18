@@ -147,7 +147,7 @@
               "typeName": "array",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The array of allowed headers by the service",
               "isRestType": false,
               "selected": false
             },
@@ -163,7 +163,7 @@
               "typeName": "array",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The array of allowed methods by the service",
               "isRestType": false,
               "selected": false
             },
@@ -179,7 +179,7 @@
               "typeName": "array",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The array of origins with which the response is shared by the service",
               "isRestType": false,
               "selected": false
             },
@@ -195,7 +195,7 @@
               "typeName": "array",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The allowlisted headers, which clients are allowed to access",
               "isRestType": false,
               "selected": false
             },
@@ -204,7 +204,7 @@
               "typeName": "boolean",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "Specifies whether credentials are required to access the service",
               "isRestType": false,
               "selected": false
             },
@@ -213,7 +213,7 @@
               "typeName": "decimal",
               "optional": false,
               "defaultable": true,
-              "documentation": "",
+              "documentation": "The maximum duration to cache the preflight from client side",
               "isRestType": false,
               "selected": false
             }
@@ -251,7 +251,7 @@
                       "version": "2.18.0"
                     },
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "File user store configurations for Basic Auth authentication",
                     "isRestType": false,
                     "selected": false
                   },
@@ -283,7 +283,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Scopes allowed for authorization",
                     "isRestType": false,
                     "selected": false
                   }
@@ -495,7 +495,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "The TrustStore file path",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -504,7 +504,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "The TrustStore password",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -535,7 +535,7 @@
                             "typeName": "union",
                             "optional": false,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                             "isRestType": false,
                             "selected": false
                           }
@@ -567,7 +567,7 @@
                       "version": "2.18.0"
                     },
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "LDAP user store configurations for Basic Auth authentication",
                     "isRestType": false,
                     "selected": false
                   },
@@ -599,7 +599,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Scopes allowed for authorization",
                     "isRestType": false,
                     "selected": false
                   }
@@ -627,7 +627,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": true,
-                        "documentation": "",
+                        "documentation": "The key used to fetch the scopes",
                         "isRestType": false,
                         "selected": false
                       },
@@ -744,7 +744,7 @@
                                     "typeName": "int",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "Maximum number of entries allowed in the cache",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -753,7 +753,7 @@
                                     "typeName": "float",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "The factor by which the entries will be evicted once the cache is full",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -777,7 +777,7 @@
                                       "version": "3.10.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "The policy which is used to evict entries once the cache is full",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -786,7 +786,7 @@
                                     "typeName": "decimal",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "The max-age in seconds which all the cache entries are valid. '-1' means, the entries are\nvalid forever. This will be overwritten by the `maxAge` property set when inserting item into\nthe cache",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -795,7 +795,7 @@
                                     "typeName": "decimal",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Interval (in seconds) of the timer task, which will clean up the cache",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -811,7 +811,7 @@
                                   "version": "3.10.1"
                                 },
                                 "defaultable": false,
-                                "documentation": "Configurations related to the cache, which are used to store parsed JWT information",
+                                "documentation": "",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -844,7 +844,7 @@
                                       "version": "2.15.2"
                                     },
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "The HTTP version of the client",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -855,7 +855,7 @@
                                         "typeName": "boolean",
                                         "optional": false,
                                         "defaultable": true,
-                                        "documentation": "",
+                                        "documentation": "Disable SSL validation",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -868,7 +868,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "The TrustStore file path",
                                                 "isRestType": false,
                                                 "selected": false
                                               },
@@ -877,7 +877,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "The TrustStore password",
                                                 "isRestType": false,
                                                 "selected": false
                                               }
@@ -908,7 +908,7 @@
                                         "typeName": "union",
                                         "optional": true,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -921,7 +921,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "The KeyStore file path",
                                                 "isRestType": false,
                                                 "selected": false
                                               },
@@ -930,7 +930,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "The KeyStore password",
                                                 "isRestType": false,
                                                 "selected": false
                                               }
@@ -956,7 +956,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "A file containing the certificate",
                                                 "isRestType": false,
                                                 "selected": false
                                               },
@@ -965,7 +965,7 @@
                                                 "typeName": "string",
                                                 "optional": false,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "A file containing the private key",
                                                 "isRestType": false,
                                                 "selected": false
                                               },
@@ -974,7 +974,7 @@
                                                 "typeName": "string",
                                                 "optional": true,
                                                 "defaultable": false,
-                                                "documentation": "",
+                                                "documentation": "Password of the private key (if encrypted)",
                                                 "isRestType": false,
                                                 "selected": false
                                               }
@@ -998,7 +998,7 @@
                                         "typeName": "union",
                                         "optional": true,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -1014,7 +1014,7 @@
                                       "version": "2.15.2"
                                     },
                                     "defaultable": false,
-                                    "documentation": "The SSL configurations for the LDAP client socket. This needs to be configured in order to communicate through LDAPs",
+                                    "documentation": "SSL/TLS-related configurations",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -1040,7 +1040,7 @@
                             "typeName": "record",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "JWKS configurations",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1089,7 +1089,7 @@
                                       "version": "2.13.0"
                                     },
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Specifies the cryptographic algorithm used for the public key. Must be one of the supported algorithms (RSA, MLKEM768, MLDSA65)",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1100,7 +1100,7 @@
                                         "typeName": "int",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Version number of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1109,7 +1109,7 @@
                                         "typeName": "int",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Serial number of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1118,7 +1118,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "Expected issuer, which is mapped to the `iss`",
+                                        "documentation": "Issuer name of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1127,7 +1127,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Subject name of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1142,7 +1142,7 @@
                                           "version": "2.8.3"
                                         },
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The start of the validity period of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1157,7 +1157,7 @@
                                           "version": "2.8.3"
                                         },
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The end of the validity period of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1173,7 +1173,7 @@
                                         "typeName": "array",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Raw signature bits of the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -1182,7 +1182,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The algorithm used to sign the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -1198,7 +1198,7 @@
                                       "version": "2.13.0"
                                     },
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Optional X.509 certificate associated with the public key",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -1222,7 +1222,7 @@
                             "typeName": "union",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Public certificate file path or a `crypto:PublicKey`",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1235,7 +1235,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "The TrustStore file path",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1244,7 +1244,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "The TrustStore password",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -1279,7 +1279,7 @@
                             "typeName": "record",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "JWT TrustStore configurations",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1288,7 +1288,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "HMAC secret configuration",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1315,7 +1315,7 @@
                             "typeName": "int",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "Maximum number of entries allowed in the cache",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1324,7 +1324,7 @@
                             "typeName": "float",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The factor by which the entries will be evicted once the cache is full",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1348,7 +1348,7 @@
                               "version": "3.10.1"
                             },
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The policy which is used to evict entries once the cache is full",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1357,7 +1357,7 @@
                             "typeName": "decimal",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The max-age in seconds which all the cache entries are valid. '-1' means, the entries are\nvalid forever. This will be overwritten by the `maxAge` property set when inserting item into\nthe cache",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1366,7 +1366,7 @@
                             "typeName": "decimal",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Interval (in seconds) of the timer task, which will clean up the cache",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1405,7 +1405,7 @@
                       "version": "2.18.0"
                     },
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "JWT validator configurations for JWT authentication",
                     "isRestType": false,
                     "selected": false
                   },
@@ -1437,7 +1437,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Scopes allowed for authorization",
                     "isRestType": false,
                     "selected": false
                   }
@@ -1465,7 +1465,7 @@
                         "typeName": "string",
                         "optional": false,
                         "defaultable": true,
-                        "documentation": "",
+                        "documentation": "The key used to fetch the scopes",
                         "isRestType": false,
                         "selected": false
                       },
@@ -1510,7 +1510,7 @@
                             "typeName": "int",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "Maximum number of entries allowed in the cache",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1519,7 +1519,7 @@
                             "typeName": "float",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The factor by which the entries will be evicted once the cache is full",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1543,7 +1543,7 @@
                               "version": "3.10.1"
                             },
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The policy which is used to evict entries once the cache is full",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1552,7 +1552,7 @@
                             "typeName": "decimal",
                             "optional": false,
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The max-age in seconds which all the cache entries are valid. '-1' means, the entries are\nvalid forever. This will be overwritten by the `maxAge` property set when inserting item into\nthe cache",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1561,7 +1561,7 @@
                             "typeName": "decimal",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Interval (in seconds) of the timer task, which will clean up the cache",
                             "isRestType": false,
                             "selected": false
                           }
@@ -1619,7 +1619,7 @@
                               "version": "2.15.1"
                             },
                             "defaultable": true,
-                            "documentation": "",
+                            "documentation": "The HTTP version of the client",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1635,7 +1635,7 @@
                             "typeName": "map",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The list of custom HTTP headers",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1644,7 +1644,7 @@
                             "typeName": "string",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "The list of custom HTTP payload parameters",
                             "isRestType": false,
                             "selected": false
                           },
@@ -1657,7 +1657,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Token URL of the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1666,7 +1666,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client ID of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1675,7 +1675,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client secret of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1707,7 +1707,7 @@
                                     "typeName": "union",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Scope(s) of the access request",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1716,7 +1716,7 @@
                                     "typeName": "decimal",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "Expiration time (in seconds) of the tokens if the introspection response does not contain an `exp` field",
+                                    "documentation": "Expiration time (in seconds) of the tokens if the token endpoint response does not contain an `expires_in` field",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1741,7 +1741,7 @@
                                     "typeName": "map",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "Map of the optional parameters used for the introspection endpoint",
+                                    "documentation": "Map of the optional parameters used for the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1772,7 +1772,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1786,7 +1786,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "HTTP client configurations, which call the introspection endpoint",
+                                    "documentation": "HTTP client configurations, which are used to call the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -1812,7 +1812,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Token URL of the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1821,7 +1821,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "Expected username, which is mapped to the `sub`",
+                                    "documentation": "Username for the password grant type",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1830,7 +1830,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Password for the password grant type",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1839,7 +1839,7 @@
                                     "typeName": "string",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client ID of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1848,7 +1848,7 @@
                                     "typeName": "string",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client secret of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1880,7 +1880,7 @@
                                     "typeName": "union",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Scope(s) of the access request",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -1893,7 +1893,7 @@
                                             "typeName": "string",
                                             "optional": false,
                                             "defaultable": false,
-                                            "documentation": "",
+                                            "documentation": "Refresh token URL of the token endpoint",
                                             "isRestType": false,
                                             "selected": false
                                           },
@@ -1925,7 +1925,7 @@
                                             "typeName": "union",
                                             "optional": true,
                                             "defaultable": false,
-                                            "documentation": "",
+                                            "documentation": "Scope(s) of the referesh token request",
                                             "isRestType": false,
                                             "selected": false
                                           },
@@ -1941,7 +1941,7 @@
                                             "typeName": "map",
                                             "optional": true,
                                             "defaultable": false,
-                                            "documentation": "Map of the optional parameters used for the introspection endpoint",
+                                            "documentation": "Map of the optional parameters used for the token endpoint",
                                             "isRestType": false,
                                             "selected": false
                                           },
@@ -1972,7 +1972,7 @@
                                               "version": "2.15.1"
                                             },
                                             "defaultable": true,
-                                            "documentation": "",
+                                            "documentation": "Bearer of the authentication credential, which is sent to the token endpoint",
                                             "isRestType": false,
                                             "selected": false
                                           },
@@ -1986,7 +1986,7 @@
                                               "version": "2.15.1"
                                             },
                                             "defaultable": true,
-                                            "documentation": "HTTP client configurations, which call the introspection endpoint",
+                                            "documentation": "HTTP client configuration, which is used to call the refresh token endpoint",
                                             "isRestType": false,
                                             "selected": false
                                           }
@@ -2017,7 +2017,7 @@
                                     "typeName": "union",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Configurations for refreshing the access token",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2026,7 +2026,7 @@
                                     "typeName": "decimal",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "Expiration time (in seconds) of the tokens if the introspection response does not contain an `exp` field",
+                                    "documentation": "Expiration time (in seconds) of the tokens if the token endpoint response does not contain an `expires_in` field",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2051,7 +2051,7 @@
                                     "typeName": "map",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "Map of the optional parameters used for the introspection endpoint",
+                                    "documentation": "Map of the optional parameters used for the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2082,7 +2082,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2096,7 +2096,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "HTTP client configurations, which call the introspection endpoint",
+                                    "documentation": "HTTP client configurations, which are used to call the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -2122,7 +2122,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Refresh token URL of the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2131,7 +2131,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Refresh token for the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2140,7 +2140,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client ID of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2149,7 +2149,7 @@
                                     "typeName": "string",
                                     "optional": false,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Client secret of the client authentication",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2181,7 +2181,7 @@
                                     "typeName": "union",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "",
+                                    "documentation": "Scope(s) of the access request",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2190,7 +2190,7 @@
                                     "typeName": "decimal",
                                     "optional": false,
                                     "defaultable": true,
-                                    "documentation": "Expiration time (in seconds) of the tokens if the introspection response does not contain an `exp` field",
+                                    "documentation": "Expiration time (in seconds) of the tokens if the token endpoint response does not contain an `expires_in` field",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2215,7 +2215,7 @@
                                     "typeName": "map",
                                     "optional": true,
                                     "defaultable": false,
-                                    "documentation": "Map of the optional parameters used for the introspection endpoint",
+                                    "documentation": "Map of the optional parameters used for the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2246,7 +2246,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "",
+                                    "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   },
@@ -2260,7 +2260,7 @@
                                       "version": "2.15.1"
                                     },
                                     "defaultable": true,
-                                    "documentation": "HTTP client configurations, which call the introspection endpoint",
+                                    "documentation": "HTTP client configurations, which are used to call the token endpoint",
                                     "isRestType": false,
                                     "selected": false
                                   }
@@ -2290,7 +2290,7 @@
                               "version": "2.15.1"
                             },
                             "defaultable": false,
-                            "documentation": "Service auth configurations",
+                            "documentation": "The client auth configurations",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2301,7 +2301,7 @@
                                 "typeName": "boolean",
                                 "optional": false,
                                 "defaultable": true,
-                                "documentation": "",
+                                "documentation": "Disable SSL validation",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -2314,7 +2314,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The TrustStore file path",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -2323,7 +2323,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The TrustStore password",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -2354,7 +2354,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Configurations associated with the `crypto:TrustStore` or single certificate file that the client trusts",
                                 "isRestType": false,
                                 "selected": false
                               },
@@ -2367,7 +2367,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The KeyStore file path",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -2376,7 +2376,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "The KeyStore password",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -2402,7 +2402,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "A file containing the certificate",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -2411,7 +2411,7 @@
                                         "typeName": "string",
                                         "optional": false,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "A file containing the private key",
                                         "isRestType": false,
                                         "selected": false
                                       },
@@ -2420,7 +2420,7 @@
                                         "typeName": "string",
                                         "optional": true,
                                         "defaultable": false,
-                                        "documentation": "",
+                                        "documentation": "Password of the private key (if encrypted)",
                                         "isRestType": false,
                                         "selected": false
                                       }
@@ -2444,7 +2444,7 @@
                                 "typeName": "union",
                                 "optional": true,
                                 "defaultable": false,
-                                "documentation": "",
+                                "documentation": "Configurations associated with the `crypto:KeyStore` or combination of certificate and private key of the client",
                                 "isRestType": false,
                                 "selected": false
                               }
@@ -2460,7 +2460,7 @@
                               "version": "2.15.1"
                             },
                             "defaultable": false,
-                            "documentation": "The SSL configurations for the LDAP client socket. This needs to be configured in order to communicate through LDAPs",
+                            "documentation": "SSL/TLS-related configurations",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2469,7 +2469,7 @@
                             "typeName": "decimal",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Maximum time(in seconds) to wait for a connection to be established. By default, uses the global\nconfiguration `globalConnectTimeout` which defaults to 15 seconds",
                             "isRestType": false,
                             "selected": false
                           },
@@ -2478,7 +2478,7 @@
                             "typeName": "decimal",
                             "optional": true,
                             "defaultable": false,
-                            "documentation": "",
+                            "documentation": "Maximum time(in seconds) to wait for a response before the request times out. By default, uses the global\nconfiguration `globalReqTimeout` which defaults to 30 seconds",
                             "isRestType": false,
                             "selected": false
                           }
@@ -2517,7 +2517,7 @@
                       "version": "2.18.0"
                     },
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "OAuth2 introspection server configurations for OAuth2 authentication",
                     "isRestType": false,
                     "selected": false
                   },
@@ -2549,7 +2549,7 @@
                     "typeName": "union",
                     "optional": true,
                     "defaultable": false,
-                    "documentation": "",
+                    "documentation": "Scopes allowed for authorization",
                     "isRestType": false,
                     "selected": false
                   }
