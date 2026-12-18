@@ -32,6 +32,8 @@ export async function runPaletteCommand(page: Page, command: string): Promise<vo
     await page.keyboard.press(shortcut);
     const opened = await input.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
     if (!opened) {
+        console.log(`Command palette did not open within 3s for "${command}", `
+            + 'blurring the focused element and pressing the shortcut again');
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press(shortcut);
         await input.waitFor({ state: 'visible', timeout: 10000 });
