@@ -22,7 +22,15 @@ import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
 import { FieldEditor } from '../FieldEditor';
-import { duplicateNameMessage, findDuplicateNames, isInlineRecord, nextAvailableName, withoutIndex } from '../TypeUtil';
+import {
+    duplicateNameErrorProps,
+    duplicateNameMessage,
+    findDuplicateNames,
+    indexAfterDelete,
+    isInlineRecord,
+    nextAvailableName,
+    withoutIndex
+} from '../TypeUtil';
 
 
 const Header = styled.div`
@@ -60,6 +68,9 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
     const [validationErrors, setValidationErrors] = useState<FieldValidationError[]>([{ identifier: false, type: false }]);
     // One entry per field, as each inline record reports on its own; one shared flag let a valid record clear another's error.
     const [nestedRecordErrors, setNestedRecordErrors] = useState<boolean[]>([]);
+    // The field being edited: the last one whose name took focus or that changed. Every field in a clash is outlined;
+    // the message is shown under this one, and on hover on the others, so the rows below do not move.
+    const [activeIndex, setActiveIndex] = useState<number | undefined>();
 
 
     const handleFieldValidation = (functionIndex: number, isIdentifier: boolean, hasError: boolean) => {
@@ -110,6 +121,16 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
         onValidationError?.(hasAnyError);
     }, [validationErrors, hasDuplicateFields, nestedRecordErrors, type.members, onValidationError]);
 
+    const fieldNameErrorProps = (index: number, member: Member) => {
+        const { errorMsg, errorHint } = duplicateNameErrorProps(
+            duplicateFieldIndexes.has(index)
+                ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record")
+                : undefined,
+            index === activeIndex
+        );
+        return { nameError: errorMsg, nameErrorHint: errorHint };
+    };
+
     const addMember = () => {
         const newMemberName = nextAvailableName(type.members.map((member) => member.name));
         const newMember: Member = {
@@ -129,6 +150,7 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
     const handleMemberChange = (index: number) => (member: Member) => {
         const newMembers = [...type.members];
         newMembers[index] = member;
+        setActiveIndex(index);
         onChange({ ...type, members: newMembers });
     }
 
@@ -137,6 +159,7 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
         // The rows after it move up; drop the deleted row's entries so its errors do not land on the row below.
         setValidationErrors(prev => withoutIndex(prev, index));
         setNestedRecordErrors(prev => withoutIndex(prev, index));
+        setActiveIndex(prev => indexAfterDelete(prev, index));
         onChange({ ...type, members: newMembers });
     }
 
@@ -162,9 +185,8 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
                         onValidationError={onValidationError}
                         onFieldValidation={(isIdentifier, hasError) => handleFieldValidation(index, isIdentifier, hasError)}
                         onRecordValidation={handleNestedRecordError(index)}
-                        nameError={duplicateFieldIndexes.has(index)
-                            ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record")
-                            : undefined}
+                        onNameFocus={() => setActiveIndex(index)}
+                        {...fieldNameErrorProps(index, member)}
                     />
                 </>
             ))}

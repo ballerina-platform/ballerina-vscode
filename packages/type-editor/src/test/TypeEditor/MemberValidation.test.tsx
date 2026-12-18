@@ -18,6 +18,7 @@
 
 // The editors report one validation state to the form, which disables Save while it is true. These tests check that
 // state, and the message on each row, for repeated names and after rows are deleted (wso2/product-integrator#3139).
+// Every row of a clash is outlined and shows the message on hover; the row being edited also shows it under it.
 
 import React, { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -41,7 +42,9 @@ jest.mock("../../TypeEditor/IdentifierField", () => {
         IdentifierField: (props: {
             value: string;
             errorMsg?: string;
+            errorHint?: string;
             onChange?: (value: string) => void;
+            onFocus?: () => void;
             onValidationError?: (e: boolean) => void;
         }) => {
             const report = mockReact.useRef(props.onValidationError).current;
@@ -53,8 +56,10 @@ jest.mock("../../TypeEditor/IdentifierField", () => {
                     "data-testid": "identifier-field",
                     value: props.value,
                     onChange: (event: { target: { value: string } }) => props.onChange?.(event.target.value),
+                    onFocus: () => props.onFocus?.(),
                 }),
                 props.errorMsg ? mockReact.createElement("span", { "data-testid": "name-error" }, props.errorMsg) : null,
+                props.errorHint ? mockReact.createElement("span", { "data-testid": "name-error-hint" }, props.errorHint) : null,
                 mockReact.createElement("button", {
                     "data-testid": `report-error-${props.value}`,
                     onClick: () => report?.(true),
@@ -64,20 +69,31 @@ jest.mock("../../TypeEditor/IdentifierField", () => {
     };
 });
 
-// A record field row: its name error, and buttons for its inline record reporting and for deleting it.
+// A record field row: its name and name error, and buttons for its inline record reporting and for deleting it.
 jest.mock("../../TypeEditor/FieldEditor", () => {
     const mockReact = jest.requireActual("react");
     return {
         FieldEditor: (props: {
             member: Member;
             nameError?: string;
+            nameErrorHint?: string;
+            onNameFocus?: () => void;
             onDelete: () => void;
             onRecordValidation: (e: boolean) => void;
         }) =>
             mockReact.createElement(
                 "div",
                 null,
+                mockReact.createElement("input", {
+                    "data-testid": "field-name",
+                    value: props.member.name,
+                    readOnly: true,
+                    onFocus: () => props.onNameFocus?.(),
+                }),
                 props.nameError ? mockReact.createElement("span", { "data-testid": "name-error" }, props.nameError) : null,
+                props.nameErrorHint
+                    ? mockReact.createElement("span", { "data-testid": "name-error-hint" }, props.nameErrorHint)
+                    : null,
                 mockReact.createElement("button", {
                     "data-testid": `nested-error-${props.member.name}`,
                     onClick: () => props.onRecordValidation(true),
@@ -151,7 +167,19 @@ const method = (kind: TypeFunctionModel["kind"], accessor: string, name: string)
 /** The state the editor reported last, which is what Save follows. */
 const lastReport = (onValidationError: jest.Mock): boolean => onValidationError.mock.calls.at(-1)?.[0];
 
+/** The messages shown under a field. */
 const nameErrors = () => screen.queryAllByTestId("name-error").map((node) => node.textContent);
+/** The messages of fields that are only outlined, shown on hover. */
+const nameErrorHints = () => screen.queryAllByTestId("name-error-hint").map((node) => node.textContent);
+
+/** The positions of the rows, found by their name inputs, that hold the given marker. */
+const rowsWith = (marker: string, nameTestId: string) => screen.getAllByTestId(nameTestId)
+    .map((input, index) => (input.parentElement?.querySelector(`[data-testid="${marker}"]`) ? index : -1))
+    .filter((index) => index >= 0);
+/** The rows showing the message under them. */
+const rowsWithError = (nameTestId = "identifier-field") => rowsWith("name-error", nameTestId);
+/** The rows outlined, with the message on hover. */
+const rowsWithHint = (nameTestId = "identifier-field") => rowsWith("name-error-hint", nameTestId);
 
 /** Holds the type the way the form does, so the editor's own changes (such as a delete) come back to it. */
 function Stateful(props: {
@@ -168,15 +196,41 @@ describe("EnumEditor", () => {
     const Enum = (p: { type: Type; onChange: (t: Type) => void; onValidationError: (e: boolean) => void }) =>
         <EnumEditor {...p} />;
 
-    it("flags both members that share a name and reports an error", () => {
+    it("outlines both members that share a name, with the message on hover, and reports an error", () => {
         const onValidationError = jest.fn();
         render(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Admin")] })}
             onChange={jest.fn()} onValidationError={onValidationError} />);
 
-        expect(nameErrors()).toEqual([
+        expect(nameErrors()).toEqual([]);
+        expect(nameErrorHints()).toEqual([
             "Member 'Admin' is already used in this enum.",
             "Member 'Admin' is already used in this enum.",
         ]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("shows the message under the member being edited, even when it is the first one", () => {
+        const onValidationError = jest.fn();
+        render(<Stateful editor={Enum} onValidationError={onValidationError}
+            initial={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Sales")] })} />);
+
+        fireEvent.change(screen.getAllByTestId("identifier-field")[0], { target: { value: "Sales" } });
+        expect(rowsWithError()).toEqual([0]);
+        expect(rowsWithHint()).toEqual([1]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("moves the message to the clashing member that takes focus", () => {
+        const onValidationError = jest.fn();
+        render(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Admin")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[0]);
+        expect(rowsWithError()).toEqual([0]);
+        expect(rowsWithHint()).toEqual([1]);
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[1]);
+        expect(rowsWithError()).toEqual([1]);
+        expect(rowsWithHint()).toEqual([0]);
         expect(lastReport(onValidationError)).toBe(true);
     });
 
@@ -188,6 +242,7 @@ describe("EnumEditor", () => {
             onChange={jest.fn()} onValidationError={onValidationError} />);
 
         expect(nameErrors()).toEqual([]);
+        expect(nameErrorHints()).toEqual([]);
         expect(lastReport(onValidationError)).toBe(false);
     });
 
@@ -208,15 +263,44 @@ describe("RecordEditor", () => {
     const Record = (p: { type: Type; onChange: (t: Type) => void; onValidationError: (e: boolean) => void }) =>
         <RecordEditor isAnonymous={false} {...p} />;
 
-    it("flags both fields that share a name and reports an error", () => {
+    it("outlines both fields that share a name, with the message on hover, and reports an error", () => {
         const onValidationError = jest.fn();
         render(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("name1"), field("'name1")] })}
             onChange={jest.fn()} onValidationError={onValidationError} />);
 
-        expect(nameErrors()).toEqual([
+        expect(nameErrors()).toEqual([]);
+        expect(nameErrorHints()).toEqual([
             "Field 'name1' is already used in this record.",
             "Field 'name1' is already used in this record.",
         ]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("shows the message under the focused field and outlines the other, keeping Save disabled", () => {
+        const onValidationError = jest.fn();
+        render(<RecordEditor isAnonymous={false} type={typeOf("RECORD", { members: [field("name1"), field("name1")] })}
+            onChange={jest.fn()} onValidationError={onValidationError} />);
+
+        fireEvent.focus(screen.getAllByTestId("field-name")[0]);
+        expect(rowsWithError("field-name")).toEqual([0]);
+        expect(rowsWithHint("field-name")).toEqual([1]);
+        // The message stays when the field loses focus, so the rows below do not move as the user clicks away.
+        fireEvent.blur(screen.getAllByTestId("field-name")[0]);
+        expect(rowsWithError("field-name")).toEqual([0]);
+        expect(lastReport(onValidationError)).toBe(true);
+    });
+
+    it("keeps the message on the focused field when a field above it is deleted", () => {
+        const onValidationError = jest.fn();
+        render(<Stateful editor={Record} onValidationError={onValidationError}
+            initial={typeOf("RECORD", { members: [field("x"), field("a"), field("a")] })} />);
+
+        fireEvent.focus(screen.getAllByTestId("field-name")[1]);
+        expect(rowsWithError("field-name")).toEqual([1]);
+
+        fireEvent.click(screen.getByTestId("delete-x"));
+        expect(rowsWithError("field-name")).toEqual([0]);
+        expect(rowsWithHint("field-name")).toEqual([1]);
         expect(lastReport(onValidationError)).toBe(true);
     });
 
@@ -258,33 +342,42 @@ describe("RecordEditor", () => {
 describe("ClassEditor", () => {
     const classOf = (functions: TypeFunctionModel[]) => typeOf("CLASS", { functions });
 
-    it("names a resource method by accessor and path, and flags only the methods that clash", () => {
+    it("names a resource method by accessor and path, and outlines only the methods that clash", () => {
         const onValidationError = jest.fn();
         render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={onValidationError}
             type={classOf([method("RESOURCE", "get", "users"), method("RESOURCE", "post", "users"), method("RESOURCE", "get", "users")])} />);
 
-        expect(nameErrors()).toEqual([
+        expect(rowsWithHint()).toEqual([0, 2]);
+        expect(nameErrorHints()).toEqual([
             "Resource method 'get users' is already used in this type.",
             "Resource method 'get users' is already used in this type.",
         ]);
         expect(lastReport(onValidationError)).toBe(true);
     });
 
-    it("names a remote and a plain method by their kind", () => {
+    it("names a remote and a plain method by their kind, under the method that takes focus", () => {
         render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
             type={classOf([method("REMOTE", "", "send"), method("FUNCTION", "", "send")])} />);
 
-        expect(nameErrors()).toEqual([
-            "Remote method 'send' is already used in this type.",
-            "Method 'send' is already used in this type.",
-        ]);
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[0]);
+        expect(nameErrors()).toEqual(["Remote method 'send' is already used in this type."]);
+        expect(nameErrorHints()).toEqual(["Method 'send' is already used in this type."]);
+    });
+
+    it("shows no message under a focused method outside the clash", () => {
+        render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
+            type={classOf([method("REMOTE", "", "send"), method("REMOTE", "", "receive"), method("REMOTE", "", "send")])} />);
+
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[1]);
+        expect(rowsWithError()).toEqual([]);
+        expect(rowsWithHint()).toEqual([0, 2]);
     });
 
     it("calls a clashing GraphQL field a field", () => {
         render(<ClassEditor isGraphql={true} onChange={jest.fn()} onValidationError={jest.fn()}
             type={classOf([method("RESOURCE", "get", "books"), method("RESOURCE", "get", "books")])} />);
 
-        expect(nameErrors()).toEqual([
+        expect(nameErrorHints()).toEqual([
             "Field 'books' is already used in this object.",
             "Field 'books' is already used in this object.",
         ]);
@@ -299,6 +392,7 @@ describe("ClassEditor", () => {
         rerender(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={onValidationError}
             type={classOf([method("REMOTE", "", "send"), method("REMOTE", "", "receive")])} />);
         expect(nameErrors()).toEqual([]);
+        expect(nameErrorHints()).toEqual([]);
         expect(lastReport(onValidationError)).toBe(false);
     });
 
