@@ -1315,6 +1315,18 @@ export type UpdateConfigVariablesBatchResponseV2 = {
     results: UpdateConfigVariableResponseV2[];
 };
 
+// Saves .toml files an update reached in the editor but could not save to disk. Nothing is sent to the language
+// server, so the update is not applied a second time.
+export interface SaveConfigTomlFilesRequest {
+    // As the update response's textEdits named them
+    paths: string[];
+}
+
+export type SaveConfigTomlFilesResponse = {
+    // Set when a file is still not saved
+    errorMsg?: string;
+};
+
 export interface DeleteConfigVariableRequestV2 {
     configFilePath: string;
     configVariable: FlowNode | FunctionNode;

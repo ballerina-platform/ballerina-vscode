@@ -133,6 +133,9 @@ import {
     UpdateConfigVariablesBatchRequestV2,
     UpdateConfigVariablesBatchResponseV2,
     UpdateConfigVariableResponseV2,
+    SaveConfigTomlFilesRequest,
+    SaveConfigTomlFilesResponse,
+    saveConfigTomlFiles,
     UpdateImportsRequest,
     UpdateImportsResponse,
     UpdateRecordConfigRequest,
@@ -389,6 +392,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     updateConfigVariablesV2Batch(params: UpdateConfigVariablesBatchRequestV2): Promise<UpdateConfigVariablesBatchResponseV2> {
         return this._messenger.sendRequest(updateConfigVariablesV2Batch, HOST_EXTENSION, params);
+    }
+
+    saveConfigTomlFiles(params: SaveConfigTomlFilesRequest): Promise<SaveConfigTomlFilesResponse> {
+        return this._messenger.sendRequest(saveConfigTomlFiles, HOST_EXTENSION, params);
     }
 
     deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {

@@ -312,6 +312,7 @@ describe("ViewConfigurableVariables save changes", () => {
     // it cannot load.
     let reloadError: string | undefined;
     let deleteConfigVariableV2: jest.Mock;
+    let saveConfigTomlFiles: jest.Mock;
 
     const mount = async () => {
         const client = {
@@ -330,6 +331,7 @@ describe("ViewConfigurableVariables save changes", () => {
                 updateConfigVariablesV2,
                 updateConfigVariablesV2Batch,
                 deleteConfigVariableV2,
+                saveConfigTomlFiles,
             }),
             onProjectContentUpdated: (handler: () => void) => { contentUpdated = handler; },
             OpenConfigTomlRequest: jest.fn(),
@@ -362,6 +364,7 @@ describe("ViewConfigurableVariables save changes", () => {
         failReload = false;
         reloadError = undefined;
         deleteConfigVariableV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/config.bal": [{ newText: "" }] } });
+        saveConfigTomlFiles = jest.fn().mockResolvedValue({});
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -630,6 +633,51 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(items.level.pendingValue).toBe('"DEBUG"');
         expect(saveLabel()).toBe("Save Changes");
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
+    it("INVARIANT: is not done with a value that reached the editor but not the disk: the next Save saves Config.toml, without sending the value again", async () => {
+        updateConfigVariablesV2.mockResolvedValueOnce({
+            saveErrorMsg: "Config.toml could not be saved.",
+            textEdits: { "/ws/sample/Config.toml": [{ newText: 'apiKey = "secret"' }] },
+        });
+        await edit("apiKey", '"secret"'); // the last, and only, edit
+        const answer = await askFromExtension("navigate");
+        let answered = false;
+        void answer().then(() => { answered = true; });
+        await click(button("Save"));
+        expect(items.apiKey.pendingValue).toBeUndefined(); // applied: it must not be sent again
+        expect(prompt()).not.toBeNull();
+
+        saveConfigTomlFiles.mockResolvedValueOnce({ errorMsg: "Config.toml could not be saved." });
+        await click(button("Save")); // still failing
+        expect(prompt()).not.toBeNull();
+        expect(answered).toBe(false);
+
+        await click(button("Save"));
+        await expect(answer()).resolves.toEqual({ proceed: true, hasUnsavedChanges: false });
+        expect(saveConfigTomlFiles).toHaveBeenCalledTimes(2);
+        expect(saveConfigTomlFiles).toHaveBeenLastCalledWith({ paths: ["/ws/sample/Config.toml"] });
+        expect(savedValues()).toHaveLength(1);
+    });
+
+    it("keeps asking before leaving while a saved value is not on disk, and keeps Save on for it", async () => {
+        updateConfigVariablesV2.mockResolvedValueOnce({
+            saveErrorMsg: "Config.toml could not be saved.",
+            textEdits: { "/ws/sample/Config.toml": [{ newText: 'apiKey = "secret"' }] },
+        });
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+        expect(items.apiKey.pendingValue).toBeUndefined();
+        expect(saveButton().disabled).toBe(false);
+
+        const answer = await askFromExtension("navigate");
+        expect(prompt()).not.toBeNull();
+        await click(button("Cancel"));
+        await expect(answer()).resolves.toEqual({ proceed: false, hasUnsavedChanges: true });
+
+        await click(saveButton());
+        expect(saveConfigTomlFiles).toHaveBeenCalledTimes(1);
+        expect(saveButton().disabled).toBe(true);
     });
 
     it("clears a failed save's error once a later save succeeds, in the Test environment too", async () => {

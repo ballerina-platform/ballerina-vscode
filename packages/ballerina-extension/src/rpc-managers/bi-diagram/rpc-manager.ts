@@ -152,6 +152,8 @@ import {
     UpdateConfigVariablesBatchRequestV2,
     UpdateConfigVariablesBatchResponseV2,
     UpdateConfigVariableResponseV2,
+    SaveConfigTomlFilesRequest,
+    SaveConfigTomlFilesResponse,
     UpdateImportsRequest,
     UpdateImportsResponse,
     UpdateRecordConfigRequest,
@@ -230,7 +232,7 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
-import { updateConfigVariable, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
+import { saveTomlFiles, updateConfigVariable, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
 import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
@@ -1196,6 +1198,12 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         } finally {
             releaseNotifications();
         }
+    }
+
+    // Saves the .toml files an update reached in the editor but not on disk; see SaveConfigTomlFilesRequest.
+    async saveConfigTomlFiles(params: SaveConfigTomlFilesRequest): Promise<SaveConfigTomlFilesResponse> {
+        const errors = await saveTomlFiles(params.paths ?? []);
+        return errors.length > 0 ? { errorMsg: errors.join("\n") } : {};
     }
 
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {

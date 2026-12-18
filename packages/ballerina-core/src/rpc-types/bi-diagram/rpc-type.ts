@@ -94,6 +94,8 @@ import {
     UpdateConfigVariableRequestV2,
     UpdateConfigVariablesBatchRequestV2,
     UpdateConfigVariablesBatchResponseV2,
+    SaveConfigTomlFilesRequest,
+    SaveConfigTomlFilesResponse,
     GetConfigVariableNodeTemplateRequest,
     UpdateConfigVariableResponseV2,
     DeleteConfigVariableResponseV2,
@@ -189,6 +191,7 @@ export const getDataMapperCompletions: RequestType<ExpressionCompletionsRequest,
 export const getConfigVariablesV2: RequestType<ConfigVariableRequest, ConfigVariableResponse> = { method: `${_preFix}/getConfigVariablesV2` };
 export const updateConfigVariablesV2: RequestType<UpdateConfigVariableRequestV2, UpdateConfigVariableResponseV2> = { method: `${_preFix}/updateConfigVariablesV2` };
 export const updateConfigVariablesV2Batch: RequestType<UpdateConfigVariablesBatchRequestV2, UpdateConfigVariablesBatchResponseV2> = { method: `${_preFix}/updateConfigVariablesV2Batch` };
+export const saveConfigTomlFiles: RequestType<SaveConfigTomlFilesRequest, SaveConfigTomlFilesResponse> = { method: `${_preFix}/saveConfigTomlFiles` };
 export const deleteConfigVariableV2: RequestType<DeleteConfigVariableRequestV2, DeleteConfigVariableResponseV2> = { method: `${_preFix}/deleteConfigVariableV2` };
 export const getConfigVariableNodeTemplate: RequestType<GetConfigVariableNodeTemplateRequest, BINodeTemplateResponse> = { method: `${_preFix}/getConfigVariableNodeTemplate` };
 export const getModuleNodes: RequestType<void, BIModuleNodesResponse> = { method: `${_preFix}/getModuleNodes` };

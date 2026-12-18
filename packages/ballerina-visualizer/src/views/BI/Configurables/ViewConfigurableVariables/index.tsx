@@ -216,6 +216,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     }, []);
 
     const hasPendingEdits = Object.keys(pendingEdits).length > 0;
+    // .toml files a save applied an edit to but could not write to disk. The edit is not pending any more, as sending
+    // it again would apply it twice, but it is not saved either: the next Save saves these files first.
+    const [unsavedTomlPaths, setUnsavedTomlPaths] = useState<string[]>([]);
+    const hasUnsavedToml = unsavedTomlPaths.length > 0;
     const pendingNavigationRef = useRef<PendingNavigation | null>(null);
     pendingNavigationRef.current = pendingNavigation;
     // Record editors whose fields are not what Save would write: an invalid field, or a value that failed to build.
@@ -227,7 +231,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const isBuildingValue = Object.keys(busyKeys).length > 0;
     // A value still being built is an edit on its way: leaving now would lose it, or stage it elsewhere. A kept record
     // error is an invalid input not staged yet: leaving or switching environment asks, so Discard can clear it.
-    const hasUnsavedWork = hasPendingEdits || isBuildingValue || Object.keys(recordErrors).length > 0;
+    const hasUnsavedWork = hasPendingEdits || hasUnsavedToml || isBuildingValue || Object.keys(recordErrors).length > 0;
     // The variables whose value Save cannot write yet, named on the disabled Save button.
     const invalidVariableNames = [...new Set([
         ...Object.values(pendingEdits).filter(edit => !!edit.error).map(edit => edit.name),
@@ -486,6 +490,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     const discardPendingEdits = () => {
         setPendingEdits({});
+        setUnsavedTomlPaths([]);
         // Errors kept from record editors that are gone go with the edits; the re-created editors start clean
         setRecordErrors({});
         setResetToken(token => token + 1);
@@ -495,8 +500,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Resolves to true when all of them were saved.
     const savePendingEdits = async (): Promise<boolean> => {
         const edits = Object.entries(pendingEdits);
-        if (edits.length === 0 || hasInvalidEdits || isBuildingValue) {
-            return edits.length === 0;
+        if ((edits.length === 0 && !hasUnsavedToml) || hasInvalidEdits || isBuildingValue) {
+            return edits.length === 0 && !hasUnsavedToml;
         }
         const activeVariables = isTestsContext ? testConfigVariables : configVariables;
         const valueKey = isTestsContext ? 'testConfigValue' : 'configValue';
@@ -512,6 +517,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setIsSaving(true);
         isSavingRef.current = true;
         try {
+            if (hasUnsavedToml) {
+                let tomlSaveError: string | undefined;
+                try {
+                    tomlSaveError = (await rpcClient.getBIDiagramRpcClient().saveConfigTomlFiles({ paths: unsavedTomlPaths }))?.errorMsg;
+                } catch (error) {
+                    console.error(">>> Error saving Config.toml", error);
+                    tomlSaveError = 'Failed to save Config.toml';
+                }
+                if (tomlSaveError) {
+                    // The next updates would be refused while the file holds unsaved changes: none is sent
+                    errors.push(tomlSaveError);
+                    return false;
+                }
+                setUnsavedTomlPaths([]);
+                writtenCount++;
+            }
             const toSend: { key: string; edit: PendingEdit; variable: ConfigVariable }[] = [];
             for (const [key, edit] of edits) {
                 const variable = activeVariables[edit.category]?.[edit.module]?.find(v => variableName(v) === edit.name);
@@ -547,6 +568,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             }
             // An update past the last result was not sent, after one that reached the editor but not the disk:
             // it stays pending, as does every edit when the request itself failed.
+            const notOnDisk: string[] = [];
             results.forEach((response, index) => {
                 const { key, edit } = toSend[index];
                 const outcome = classifySaveResponse(response, edit);
@@ -559,10 +581,16 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 if (outcome.error) {
                     errors.push(outcome.error);
                 }
+                if (outcome.written && response?.saveErrorMsg) {
+                    notOnDisk.push(...Object.keys(response.textEdits ?? {}).filter(path => path.endsWith('.toml')));
+                }
                 if (outcome.warning) {
                     warnings.push(outcome.warning);
                 }
             });
+            if (notOnDisk.length > 0) {
+                setUnsavedTomlPaths(prev => [...new Set([...prev, ...notOnDisk])]);
+            }
             // Reload before dropping the edits, so a saved box never flashes its old value.
             if (savedKeys.length > 0) {
                 await (isTestsContext ? getTestConfigVariables() : getConfigVariables());
@@ -1073,7 +1101,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                             data-testid="save-changes-btn"
                             appearance="primary"
                             onClick={() => { void savePendingEdits(); }}
-                            disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
+                            disabled={isSaving || (!hasPendingEdits && !hasUnsavedToml) || hasInvalidEdits || isBuildingValue}
                         >
                             {/* Laid out like the Edit Config.toml button beside it: icon, then text, straight in the button. */}
                             {isSaving
