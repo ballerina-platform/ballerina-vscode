@@ -530,6 +530,17 @@ describe("DialogFieldAssist", () => {
                 expect(removers.bearerToken).toHaveBeenCalledTimes(1);
             });
 
+            it("is named on the field's card when Undo can't remove it", async () => {
+                assistExpression = answers(creates("bearerToken", "{auth: {token: bearerToken}}"));
+                await askForPut(changes);
+                await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+                removers.bearerToken.mockRejectedValue(new Error("write failed"));
+                await act(async () => {
+                    fireEvent.click(screen.getByText("Undo"));
+                });
+                expect(await screen.findByText("Couldn't remove the configurable bearerToken.")).toBeTruthy();
+            });
+
             it("stays while the revised value still names it", async () => {
                 await askTwice(creates("bearerToken", "{auth: {token: bearerToken}}"), creates("crmToken", "{auth: {token: bearerToken}, apiKey: crmToken}"));
                 await screen.findByRole("group", { name: /Copilot change 1 of 1/ });

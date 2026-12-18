@@ -1,6 +1,6 @@
 {
   "filePath": "proj",
-  "description": "A literal picks the singleton holding it, never a member whose type name it spells; a list fitting two array members is kept as written",
+  "description": "A literal picks the singleton holding it, never a member whose type name it spells; a list for a union of two array members is kept as written, since no member is picked",
   "typeMembers": [
     {
       "type": "Shape",
