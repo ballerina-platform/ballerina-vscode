@@ -675,7 +675,9 @@ describe("ViewConfigurableVariables save changes", () => {
     it("keeps a record error when its variable is renamed", async () => {
         await edit("apiKey", '"secret"');
         await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
-        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [{ properties: { variable: { value: "token" } } }] } };
+        const type = { value: "Server", types: [{ typeMembers: [{ type: "Server", kind: "RECORD_TYPE" }] }] };
+        const token = { properties: { variable: { value: "token" }, type } };
+        served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [token] } };
         await act(async () => items.apiKey.onFormSubmit("token"));
 
         expect(items.token.recordError).toBe("A field has an invalid value.");
@@ -689,6 +691,24 @@ describe("ViewConfigurableVariables save changes", () => {
         await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
         await click(libraryRow("ballerina/log"));
         await edit("level", '"DEBUG"');
+        expect(saveButton().disabled).toBe(false);
+    });
+
+    it("drops a kept record error once its variable's type has no record editor, and keeps it while it has one", async () => {
+        const typed = (type: object): Fixture => ({ ...CONFIG_VARIABLES, [INTEGRATION]: { "": CONFIG_VARIABLES[INTEGRATION][""].map(v => ({
+            ...v, properties: { ...v.properties, type },
+        })) } } as Fixture);
+        const reload = () => act(async () => items.apiKey.onFormSubmit());
+        served = typed({ value: "Server", types: [{ typeMembers: [{ type: "Server", kind: "RECORD_TYPE" }] }] });
+        await reload();
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        await reload();
+        expect(items.apiKey.recordError).toBe("A field has an invalid value."); // still a record
+
+        served = typed({ value: "int" });
+        await reload();
+        await edit("apiKey", "5");
+        expect(items.apiKey.recordError).toBeUndefined();
         expect(saveButton().disabled).toBe(false);
     });
 

@@ -453,7 +453,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     }, [configVariables, testConfigVariables, isTestsContext]);
 
     // A kept record error belongs to a variable whose editor went away. Once the variable is gone too, e.g. deleted,
-    // no editor is left to clear it, so it is dropped rather than blocking Save.
+    // or its type no longer has a record editor, no editor is left to clear it, so it is dropped rather than
+    // blocking Save. A hidden row whose type still has one keeps it.
     useEffect(() => {
         const activeVariables = isTestsContext ? testConfigVariables : configVariables;
         if (!activeVariables) {
@@ -462,7 +463,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setRecordErrors(prev => {
             const goneKeys = Object.keys(prev).filter(key => {
                 const [category, module, name] = JSON.parse(key) as [string, string, string];
-                return !activeVariables[category]?.[module]?.some(v => variableName(v) === name);
+                const variable = activeVariables[category]?.[module]?.find(v => variableName(v) === name);
+                return !variable || !isRecordConfigType(variable.properties?.type);
             });
             if (goneKeys.length === 0) {
                 return prev;
