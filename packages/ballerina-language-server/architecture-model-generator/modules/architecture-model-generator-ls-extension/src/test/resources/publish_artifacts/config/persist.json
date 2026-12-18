@@ -23,7 +23,8 @@
           "name": "User",
           "scope": "Global",
           "visibility": "public",
-          "children": {}
+          "children": {},
+          "filePath": "modules/db/persist_types.bal"
         },
         "Post": {
           "id": "Post",
@@ -42,7 +43,8 @@
           "name": "Post",
           "scope": "Global",
           "visibility": "public",
-          "children": {}
+          "children": {},
+          "filePath": "modules/db/persist_types.bal"
         }
       }
     }

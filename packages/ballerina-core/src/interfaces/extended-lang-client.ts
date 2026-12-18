@@ -2468,6 +2468,9 @@ export interface BaseArtifact<T = any> {
             offset: number;
         };
     };
+    // Path of the declaring document relative to the project root, with "/" separators, for a document outside the
+    // root (e.g. "generated/foo.bal"); absent when the document is at the root and location.fileName names it
+    filePath?: string;
     type: DIRECTORY_MAP;
     name: string;
     module?: string;
