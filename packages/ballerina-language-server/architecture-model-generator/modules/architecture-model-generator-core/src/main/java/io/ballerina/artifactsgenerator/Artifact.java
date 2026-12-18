@@ -54,15 +54,11 @@ import java.util.Set;
  * @param triggerKind canonical integration kind for service/listener artifacts
  * @param children   map of child artifacts (id -> child)
  * @param metadata   metadata about the artifact
- * @param filePath   path of the artifact's document relative to the project root, using {@code /} as the separator
- *                   (for example {@code generated/foo.bal}); {@code null} when the document is at the project root,
- *                   where {@code location.fileName()} already names it
  * @since 1.0.0
  */
 public record Artifact(String id, LineRange location, String type, String name, String accessor,
                        String scope, String visibility, ArtifactIcon icon, String module,
-                       String triggerKind, Map<String, Artifact> children, Map<String, Object> metadata,
-                       String filePath) {
+                       String triggerKind, Map<String, Artifact> children, Map<String, Object> metadata) {
 
     private static final String CATEGORY_ENTRY_POINTS = "Entry Points";
     private static final String CATEGORY_RESOURCES = "Resources";
@@ -163,23 +159,7 @@ public record Artifact(String id, LineRange location, String type, String name, 
     }
 
     public static Artifact emptyArtifact(String id) {
-        return new Artifact(id, null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-    /**
-     * Returns this artifact, and its children, with the given project-relative file path.
-     *
-     * @param relativePath the document's path relative to the project root, or {@code null} to leave it unset
-     * @return the artifact with the file path set
-     */
-    public Artifact withFilePath(String relativePath) {
-        if (relativePath == null || relativePath.equals(filePath)) {
-            return this;
-        }
-        Map<String, Artifact> newChildren = new HashMap<>();
-        children.forEach((key, child) -> newChildren.put(key, child.withFilePath(relativePath)));
-        return new Artifact(id, location, type, name, accessor, scope, visibility, icon, module, triggerKind,
-                newChildren, metadata, relativePath);
+        return new Artifact(id, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public Artifact {
@@ -429,7 +409,7 @@ public record Artifact(String id, LineRange location, String type, String name, 
             return new Artifact(id, location, type == null ? null : type.name(), name, accessor, scope.getValue(),
                     visibility == null ? null : visibility.getValue(), icon,
                     module, type == Type.SERVICE || type == Type.LISTENER ? triggerKind : null,
-                    new HashMap<>(children), metadata == null ? null : new HashMap<>(metadata), null);
+                    new HashMap<>(children), metadata == null ? null : new HashMap<>(metadata));
         }
     }
 

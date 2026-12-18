@@ -23,14 +23,10 @@ import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.projects.Document;
-import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
 import io.ballerina.projects.Package;
 import io.ballerina.projects.Project;
-import io.ballerina.projects.util.ProjectConstants;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,8 +36,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 
 /**
  * Generator class responsible for creating artifacts from a Ballerina syntax tree. This class analyzes the module
@@ -117,13 +111,12 @@ public class ArtifactsGenerator {
         // One document at a time: each holds its cache lock only while it is regenerated, so no two locks are ever
         // held together and concurrent changes cannot deadlock on each other's documents.
         documents.stream().sorted().forEach(document -> links.syntaxTree(document).ifPresent(documentTree ->
-                addDocumentChanges(projectPath, documentTree, relativeFilePath(projectPath, document, module),
-                        semanticModel, links, generation, categoryMap)));
+                addDocumentChanges(projectPath, documentTree, semanticModel, links, generation, categoryMap)));
         return categoryMap;
     }
 
-    private static void addDocumentChanges(String projectPath, SyntaxTree syntaxTree, String relativeFilePath,
-                                           SemanticModel semanticModel, TcpConnectionLinks links, long generation,
+    private static void addDocumentChanges(String projectPath, SyntaxTree syntaxTree, SemanticModel semanticModel,
+                                           TcpConnectionLinks links, long generation,
                                            Map<String, Map<String, Map<String, Artifact>>> categoryMap) {
         // getArtifactIds takes the document's cache lock and only updateArtifactIds releases it, so the update runs
         // in a finally block. If generation fails, the cached ids are written back unchanged.
@@ -140,8 +133,7 @@ public class ArtifactsGenerator {
             cachedIdMap.forEach((category, ids) -> prevIdMap.put(category, new ArrayList<>(ids)));
             Map<String, List<String>> newIdMap = new HashMap<>();
 
-            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree, relativeFilePath,
-                    semanticModel, links);
+            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree, semanticModel, links);
             artifacts.forEach(artifact -> {
                 String category = Artifact.getCategory(artifact.type());
                 String artifactId = artifact.id();
@@ -178,8 +170,7 @@ public class ArtifactsGenerator {
             Map<String, List<String>> idMap = new HashMap<>();
             SyntaxTree syntaxTree = document.syntaxTree();
             String projectPath = project.sourceRoot().toAbsolutePath().toString();
-            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree,
-                    relativeFilePath(project, documentId), semanticModel, links);
+            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree, semanticModel, links);
             artifacts.forEach(artifact -> {
                 String category = Artifact.getCategory(artifact.type());
                 String artifactId = artifact.id();
@@ -222,8 +213,7 @@ public class ArtifactsGenerator {
             Map<String, Map<String, Map<String, Artifact>>> documentDeltas = new HashMap<>();
 
             String projectPath = project.sourceRoot().toAbsolutePath().toString();
-            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree,
-                    relativeFilePath(project, documentId), semanticModel, links);
+            List<Artifact> artifacts = collectArtifactsFromSyntaxTree(projectPath, syntaxTree, semanticModel, links);
             artifacts.forEach(artifact -> {
                 String category = Artifact.getCategory(artifact.type());
                 String artifactId = artifact.id();
@@ -259,7 +249,6 @@ public class ArtifactsGenerator {
     }
 
     private static List<Artifact> collectArtifactsFromSyntaxTree(String projectPath, SyntaxTree syntaxTree,
-                                                                 String relativeFilePath,
                                                                  SemanticModel semanticModel,
                                                                  TcpConnectionLinks links) {
         List<Artifact> artifacts = new ArrayList<>();
@@ -271,69 +260,8 @@ public class ArtifactsGenerator {
         rootNode.members().stream()
                 .map(member -> member.apply(moduleNodeTransformer))
                 .flatMap(Optional::stream)
-                .map(artifact -> artifact.withFilePath(relativeFilePath))
                 .forEach(artifacts::add);
         return artifacts;
-    }
-
-    /**
-     * Returns the path of a document relative to the project root, for a document that is not at the root.
-     * <p>
-     * The compiler reports a document by its file name alone, so a document in a subdirectory, such as
-     * {@code generated/foo.bal} in the default module, cannot be told apart from one at the root by its name.
-     *
-     * @param project    the project
-     * @param documentId the document
-     * @return the path relative to the project root with {@code /} separators, or {@code null} when the document is
-     * at the root or its path is not known
-     */
-    static String relativeFilePath(Project project, DocumentId documentId) {
-        return project.documentPath(documentId)
-                .map(documentPath -> relativeFilePath(project.sourceRoot(), documentPath))
-                .orElse(null);
-    }
-
-    /**
-     * Returns the path of a document, given by its file name, relative to the project root.
-     * <p>
-     * The document is looked up in the module when there is one. Without it, a file found only under the
-     * {@code generated} directory is taken to be there, as the language server resolves default-module locations.
-     *
-     * @param projectPath the project root
-     * @param fileName    the document's file name, as the compiler reports it
-     * @param module      the document's module, or null when it is not known
-     * @return the path relative to the project root with {@code /} separators, or {@code null} when the document is
-     * at the root or its path is not known
-     */
-    static String relativeFilePath(String projectPath, String fileName, Module module) {
-        if (module != null) {
-            for (DocumentId documentId : module.documentIds()) {
-                if (module.document(documentId).name().equals(fileName)) {
-                    return relativeFilePath(module.project(), documentId);
-                }
-            }
-        }
-        Path root = Path.of(projectPath);
-        Path generatedFile = root.resolve(ProjectConstants.GENERATED_MODULES_ROOT).resolve(fileName);
-        if (!Files.exists(root.resolve(fileName)) && Files.exists(generatedFile)) {
-            return relativeFilePath(root, generatedFile);
-        }
-        return null;
-    }
-
-    private static String relativeFilePath(Path sourceRoot, Path documentPath) {
-        Path root = sourceRoot.toAbsolutePath().normalize();
-        Path document = documentPath.toAbsolutePath().normalize();
-        if (!document.startsWith(root)) {
-            return null;
-        }
-        Path relativePath = root.relativize(document);
-        if (relativePath.getNameCount() <= 1) {
-            return null;
-        }
-        return StreamSupport.stream(relativePath.spliterator(), false)
-                .map(Path::toString)
-                .collect(Collectors.joining("/"));
     }
 
     // New helpers to remove duplicated logic
