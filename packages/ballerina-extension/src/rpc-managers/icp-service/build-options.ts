@@ -108,6 +108,9 @@ export function addICPBuildOptions(content: string): string {
         if (hasInlineBuildOptions(lines)) {
             throw new Error(`Ballerina.toml sets ${SECTION_NAME} inline. Move it to a [${SECTION_NAME}] table and try again.`);
         }
+        while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+            lines.pop();
+        }
         lines.push('', SECTION_HEADER, ...ICP_BUILD_OPTION_KEYS.map(key => `${key} = true`));
         return joinLines(lines, eol);
     }
