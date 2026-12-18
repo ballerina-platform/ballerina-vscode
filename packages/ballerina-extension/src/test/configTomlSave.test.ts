@@ -18,7 +18,7 @@
 
 /**
  * A configurable update writes Config.toml to disk, since runs and the next update read it from there. A buffer
- * that already held the user's own unsaved changes is left alone: saving it would write those changes too.
+ * that already holds unsaved changes is left alone: the update is refused instead of applied into it.
  */
 
 // The module jest maps `vscode` to, imported by path so the stubs tests reassign stay mutable.
@@ -50,32 +50,30 @@ describe("saving Config.toml after a configurable update", () => {
     });
 
     it("saves the buffer the update edited", async () => {
-        const before = tomlFilesWithUnsavedChanges([CONFIG_TOML]);
         const document = openDocument(CONFIG_TOML, true);
-        expect(await saveTomlFiles([CONFIG_TOML], before)).toEqual([]);
+        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([]);
         expect(document.save).toHaveBeenCalled();
     });
 
-    it("INVARIANT: leaves a buffer that held unsaved changes before the update, and says so", async () => {
-        const document = openDocument(CONFIG_TOML, true);
-        const before = tomlFilesWithUnsavedChanges([CONFIG_TOML]);
-        expect(await saveTomlFiles([CONFIG_TOML], before)).toEqual([TOML_UNSAVED_CHANGES_ERROR]);
-        expect(document.save).not.toHaveBeenCalled();
+    it("says when the buffer could not be saved", async () => {
+        openDocument(CONFIG_TOML, true, false);
+        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([TOML_SAVE_FAILED_ERROR]);
     });
 
-    it("says when the buffer could not be saved", async () => {
-        const before = tomlFilesWithUnsavedChanges([CONFIG_TOML]);
-        openDocument(CONFIG_TOML, true, false);
-        expect(await saveTomlFiles([CONFIG_TOML], before)).toEqual([TOML_SAVE_FAILED_ERROR]);
+    it("lists the .toml files whose buffer holds unsaved changes", () => {
+        openDocument(CONFIG_TOML, true);
+        expect(tomlFilesWithUnsavedChanges([CONFIG_TOML, "/ws/sample/config.bal"]).size).toBe(1);
+        openDocument(CONFIG_TOML, false);
+        expect(tomlFilesWithUnsavedChanges([CONFIG_TOML]).size).toBe(0);
     });
 
     it("leaves files that are not .toml, and buffers with nothing to save", async () => {
         const document = openDocument("/ws/sample/config.bal", true);
-        expect(await saveTomlFiles(["/ws/sample/config.bal"], new Set())).toEqual([]);
+        expect(await saveTomlFiles(["/ws/sample/config.bal"])).toEqual([]);
         expect(document.save).not.toHaveBeenCalled();
 
         const clean = openDocument(CONFIG_TOML, false);
-        expect(await saveTomlFiles([CONFIG_TOML], new Set())).toEqual([]);
+        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([]);
         expect(clean.save).not.toHaveBeenCalled();
     });
 });
@@ -119,9 +117,9 @@ describe("updateConfigVariable", () => {
     type Response = { textEdits?: Record<string, unknown[]>; errorMsg?: unknown; saveErrorMsg?: string };
     const EDITS = { [CONFIG_TOML]: [{ newText: 'apiKey = "secret"' }] };
 
-    // A clean Config.toml buffer that the applied edits make dirty, as the editor does.
-    const run = (requestUpdate: () => Promise<Response>, saves = true) => {
-        const document = openDocument(CONFIG_TOML, false, saves);
+    // A Config.toml buffer, clean unless said otherwise, that the applied edits make dirty, as the editor does.
+    const run = (requestUpdate: () => Promise<Response>, saves = true, dirty = false) => {
+        const document = openDocument(CONFIG_TOML, dirty, saves);
         const applyEdits = jest.fn(async () => { document.isDirty = true; });
         const result = updateConfigVariable<string, Response>("request", {
             ensureSourceFile: jest.fn(),
@@ -151,6 +149,13 @@ describe("updateConfigVariable", () => {
     it("reports edits that reached the editor but not the disk with saveErrorMsg, apart from errorMsg", async () => {
         const { result } = run(() => Promise.resolve({ textEdits: EDITS }), false);
         expect(await result).toEqual({ textEdits: EDITS, saveErrorMsg: TOML_SAVE_FAILED_ERROR });
+    });
+
+    it("INVARIANT: refuses, applying and saving nothing, while a Config.toml buffer it would edit has unsaved changes", async () => {
+        const { result, document, applyEdits } = run(() => Promise.resolve({ textEdits: EDITS }), true, true);
+        expect(await result).toEqual({ textEdits: {}, errorMsg: TOML_UNSAVED_CHANGES_ERROR });
+        expect(applyEdits).not.toHaveBeenCalled();
+        expect(document.save).not.toHaveBeenCalled();
     });
 
     it("applies nothing for an update the language server refused", async () => {

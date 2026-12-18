@@ -20,7 +20,7 @@ import { Uri, workspace } from "vscode";
 
 export const TOML_SAVE_FAILED_ERROR = "Config.toml could not be saved. Save it from the editor before running.";
 export const TOML_UNSAVED_CHANGES_ERROR =
-    "Config.toml had unsaved changes of its own, so it was not saved. Save it from the editor before running.";
+    "Config.toml has unsaved changes in the editor, so nothing was written to it. Save or revert it there, then save again.";
 
 const tomlDocuments = (paths: string[]) => paths
     .filter(path => path.endsWith(".toml"))
@@ -38,22 +38,13 @@ export function tomlFilesWithUnsavedChanges(paths: string[]): Set<string> {
  * Writes edited .toml files to disk. Their edits are applied to the open buffer only, but the language server
  * reads Config.toml from disk: the next update's line ranges, and a run, have to see this one.
  *
- * A file whose buffer already held unsaved changes before the edits were applied is left as it is: saving it
- * would also write the user's own changes, which they had not chosen to save.
- *
- * @param paths        the files the edits were applied to
- * @param dirtyBefore  the files whose buffer held unsaved changes before, from {@link tomlFilesWithUnsavedChanges}
+ * @param paths  the files the edits were applied to
  * @returns why a file was not saved, one message per reason; empty when every file was saved
  */
-export async function saveTomlFiles(paths: string[], dirtyBefore: Set<string>): Promise<string[]> {
+export async function saveTomlFiles(paths: string[]): Promise<string[]> {
     const errors = new Set<string>();
-    for (const { uri, document } of tomlDocuments(paths)) {
-        if (!document?.isDirty) {
-            continue;
-        }
-        if (dirtyBefore.has(uri)) {
-            errors.add(TOML_UNSAVED_CHANGES_ERROR);
-        } else if (!(await document.save())) {
+    for (const { document } of tomlDocuments(paths)) {
+        if (document?.isDirty && !(await document.save())) {
             errors.add(TOML_SAVE_FAILED_ERROR);
         }
     }
@@ -109,6 +100,11 @@ export interface ConfigVariableUpdateDeps<Request, Response extends ConfigVariab
  * The language server may report an error (e.g. a Config.toml syntax error) and still send edits; a refused update
  * sends none. Edits that reached the editor but not the disk come back with `saveErrorMsg`, apart from the language
  * server's own `errorMsg`.
+ *
+ * While a .toml file the edits are for holds unsaved changes in the editor, nothing is applied and the update is
+ * refused with {@link TOML_UNSAVED_CHANGES_ERROR}. The language server placed the edits against the file on disk,
+ * so in that buffer they could land in the wrong place, and saving it would also write changes the user had not
+ * chosen to save. The changes may be the user's own, or an earlier update's that could not be saved.
  */
 export async function updateConfigVariable<Request, Response extends ConfigVariableUpdateResponse>(request: Request, deps: ConfigVariableUpdateDeps<Request, Response>): Promise<Response> {
     try {
@@ -116,9 +112,11 @@ export async function updateConfigVariable<Request, Response extends ConfigVaria
         const response = await deps.requestUpdate(request);
         if (response?.textEdits) {
             const editedPaths = Object.keys(response.textEdits);
-            const dirtyBefore = tomlFilesWithUnsavedChanges(editedPaths);
+            if (tomlFilesWithUnsavedChanges(editedPaths).size > 0) {
+                return { textEdits: {}, errorMsg: TOML_UNSAVED_CHANGES_ERROR } as Response;
+            }
             await deps.applyEdits(response.textEdits);
-            const saveErrors = await saveTomlFiles(editedPaths, dirtyBefore);
+            const saveErrors = await saveTomlFiles(editedPaths);
             if (saveErrors.length > 0) {
                 return { ...response, saveErrorMsg: saveErrors.join("\n") };
             }
