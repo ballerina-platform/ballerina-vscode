@@ -55,16 +55,26 @@ export const looksLikeCredential = (text: string): boolean =>
 export const shouldWithhold = (value: string, sensitive: boolean): boolean => {
     const record = value.trim().startsWith("{");
     return looksLikeCredential(value) || (sensitive && [...value.matchAll(CODE_LITERAL)]
-        .some((match) => match[0].length > 2 && (!record || assignedToSecret(value, match.index))));
+        .some((match) => match[0].length > 2 && (!record || ownedBySecret(assignedName(value, match.index)))));
 };
 
-const CODE_LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g;
-// The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"` or `secret == "…"`.
-const ASSIGNED_NAME = /(\w[\w-]*)"?\s*(?:[:=]|[=!]=)\s*(?:\w+\s*)?$/;
+// A literal whose key can't be found may be a secret's, so a sensitive record withholds it.
+const ownedBySecret = (name: string | undefined): boolean => name === undefined || isSensitiveField(name);
 
-// Brackets, line breaks and comments between the name and its literal keep the name: `password: ("…")`.
-const assignedToSecret = (code: string, offset: number): boolean => isSensitiveField(ASSIGNED_NAME.exec(code
-    .slice(Math.max(0, offset - 200), offset).replace(/(?:\/\/[^\n]*\n\s*)+$/, " ").replace(/[(\s]+/g, " "))?.[1]);
+const CODE_LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g;
+// The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"`, `secret == "…"`
+// or `token: string:concat("…")`.
+const ASSIGNED_NAME = /(\w[\w-]*)"?\s*(?:[:=]|[=!]=)\s*(\w+(?::\w+)?)?\s*$/;
+
+// Brackets, commas, line breaks and comments between the name and its literal keep the name: `apiKeys: ["…"]`.
+const assignedName = (code: string, offset: number): string | undefined => {
+    const match = ASSIGNED_NAME.exec(code.slice(Math.max(0, offset - 200), offset)
+        .replace(/(?:\/\/[^\n]*\n\s*)+$/, " ").replace(/[([,\s]+/g, " "));
+    // `os:getEnv("…")` is given the name of the variable that holds the secret, not the secret.
+    return match?.[2] === "os:getEnv" ? match[2] : match?.[1];
+};
+
+const assignedToSecret = (code: string, offset: number): boolean => isSensitiveField(assignedName(code, offset));
 
 /** Source with every literal that looks like a credential, or is assigned to a name for a secret, replaced by `<redacted>`. */
 export function redactSecrets(code: string): string {

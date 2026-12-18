@@ -289,7 +289,14 @@ function DialogFieldAssistBody({ field, value, expressionEditor, errors, onApply
         reviewed.current = { before, created, requests };
         const undoneAll = async () => {
             requests.forEach((asked) => markTurnUndone(thread.current, asked));
-            await removeItems(created);
+            const failed: string[] = [];
+            for (const item of created) {
+                await item.remove().catch(() => failed.push(item.name));
+            }
+            if (failed.length) {
+                assist.fail(`Couldn't remove ${failed.length > 1 ? "the configurables" : "the configurable"} ${new Intl.ListFormat("en").format(failed)}.`);
+                host.open(`field:${key}`, field.label);
+            }
         };
         const note = reviewNote(proposal, before);
         const changes = await fieldChanges?.(before, proposal.expression).catch((): undefined => undefined);

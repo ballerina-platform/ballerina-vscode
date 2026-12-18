@@ -106,10 +106,14 @@ function useRecordModel(recordTypeField: RecordTypeField, value: string, loadRec
     const [record, setRecord] = useState<TypeField>();
     const [failed, setFailed] = useState(false);
     const loads = useRef(0);
+    // Both are made anew on each render of the form; a load reads the latest, and only a change of type reloads.
+    const latest = useRef({ recordTypeField, loadRecord });
+    latest.current = { recordTypeField, loadRecord };
+    const type = recordTypeField.recordTypeMembers.map((member) => `${member.packageInfo}:${member.type}`).join("|");
     useEffect(() => {
         const id = ++loads.current;
         const timer = setTimeout(async () => {
-            const next = await loadRecord(recordTypeField, value).catch((): undefined => undefined);
+            const next = await latest.current.loadRecord(latest.current.recordTypeField, value).catch((): undefined => undefined);
             // A later value superseded this one while it loaded.
             if (id === loads.current) {
                 setRecord(next);
@@ -117,7 +121,7 @@ function useRecordModel(recordTypeField: RecordTypeField, value: string, loadRec
             }
         }, record ? LOAD_DELAY_MS : 0);
         return () => clearTimeout(timer);
-    }, [value]);
+    }, [value, type]);
     return { record, failed };
 }
 

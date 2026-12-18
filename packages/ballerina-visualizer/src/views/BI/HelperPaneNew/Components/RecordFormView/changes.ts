@@ -18,7 +18,7 @@
 
 import type { TypeField } from "@wso2/ballerina-core";
 import { formatMethodName } from "@wso2/ballerina-side-panel";
-import { unionMemberName } from "../RecordConstructView/utils";
+import { cloneTypeField, unionMemberName } from "../RecordConstructView/utils";
 import { NIL_LABEL, PrimitiveTypeName, childPath, choiceValue, fieldKind, isNil, literalText, resolveUnion, sectionRecord, shownFields, typeLabel, valueMember } from "./model";
 
 /** Where a change to the record's own type shows: under the type picker, which no field path names. */
@@ -151,7 +151,7 @@ function restoreField(record: TypeField, before: TypeField, names: string[]): vo
     const earlier = fieldAt(before, names);
     const index = fields?.findIndex((field) => field.name === earlier?.name) ?? -1;
     if (index >= 0) {
-        fields[index] = structuredClone(earlier);
+        fields[index] = cloneTypeField(earlier);
     }
 }
 
