@@ -74,6 +74,7 @@ public final class LSExtensionTestUtil {
     private static final String GET_TYPE_FROM_EXPRESSION = "ballerinaSymbol/getTypeFromExpression";
     private static final String GET_TYPE_FROM_FN_DEFINITION = "ballerinaSymbol/getTypesFromFnDefinition";
     private static final String GET_NODE_DEFINITION_BY_POSITION = "ballerinaDocument/syntaxTreeNodeByPosition";
+    private static final String RESOLVE_MISSING_DEPENDENCIES = "ballerinaDocument/resolveMissingDependencies";
 
     private static final Gson GSON = new Gson();
 
@@ -108,6 +109,19 @@ public final class LSExtensionTestUtil {
         BallerinaSyntaxTreeRequest astRequest = new BallerinaSyntaxTreeRequest(
                 TestUtil.getTextDocumentIdentifier(filePath));
         CompletableFuture<?> result = serviceEndpoint.request(AST, astRequest);
+        return GSON.fromJson(getResult(result), BallerinaSyntaxTreeResponse.class);
+    }
+
+    /**
+     * Get the ballerinaDocument/resolveMissingDependencies response.
+     *
+     * @param path            Path of the project root or a Bal file
+     * @param serviceEndpoint Service Endpoint to Language Server
+     * @return {@link BallerinaSyntaxTreeResponse} Response
+     */
+    public static BallerinaSyntaxTreeResponse resolveMissingDependencies(String path, Endpoint serviceEndpoint) {
+        BallerinaSyntaxTreeRequest request = new BallerinaSyntaxTreeRequest(TestUtil.getTextDocumentIdentifier(path));
+        CompletableFuture<?> result = serviceEndpoint.request(RESOLVE_MISSING_DEPENDENCIES, request);
         return GSON.fromJson(getResult(result), BallerinaSyntaxTreeResponse.class);
     }
 

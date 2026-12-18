@@ -35,8 +35,10 @@ import org.ballerinalang.diagramutil.DiagramUtil;
 import org.ballerinalang.langserver.LSClientLogger;
 import org.ballerinalang.langserver.LSContextOperation;
 import org.ballerinalang.langserver.command.executors.PullModuleExecutor;
+import org.ballerinalang.langserver.common.constants.CommandConstants;
 import org.ballerinalang.langserver.common.utils.CommonUtil;
 import org.ballerinalang.langserver.common.utils.PathUtil;
+import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.BallerinaDefinitionContext;
 import org.ballerinalang.langserver.commons.DocumentServiceContext;
 import org.ballerinalang.langserver.commons.LanguageServerContext;
@@ -70,6 +72,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Implementation of Ballerina Document extension for Language Server.
@@ -83,6 +87,7 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
     protected static final String MINUTIAE = "WHITESPACE_MINUTIAE";
     private static final String RESOLVE_MODULE_FAILURE_MESSAGE =
             "An internal error occurred while resolving module dependencies.";
+    private static final long PULL_WAIT_TIMEOUT_MINUTES = 5;
 
     private WorkspaceManagerProxy workspaceManagerProxy;
     private LSClientLogger clientLogger;
@@ -511,6 +516,20 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                 return reply;
             }
             try {
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get(fileUri);
+                Project project = workspaceManager.loadProject(filePath.get());
+                BallerinaCompilerApi compilerApi = BallerinaCompilerApi.getInstance();
+                if (compilerApi.isWorkspaceProject(project)) {
+                    // The semantic model of a workspace root covers only its first member, so check every member
+                    if (hasUnresolvedModules(compilerApi.getWorkspaceProjectsInOrder(project))) {
+                        awaitPull(PullModuleExecutor.resolveModules(fileUri,
+                                serverContext.get(ExtendedLanguageClient.class), workspaceManager, serverContext),
+                                fileUri);
+                    }
+                    reply.setParseSuccess(true);
+                    return reply;
+                }
+
                 Optional<SemanticModel> semanticModel = this.workspaceManagerProxy.get().semanticModel(filePath.get());
                 if (semanticModel.isEmpty()) {
                     reply.setParseSuccess(false);
@@ -522,6 +541,7 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
                     return reply;
                 }
 
+                // Not awaited: callers such as listener creation subscribe to the post-pull update after this returns
                 PullModuleExecutor.resolveModules(fileUri, serverContext.get(ExtendedLanguageClient.class),
                         workspaceManagerProxy.get(fileUri), serverContext);
                 reply.setParseSuccess(true);
@@ -533,6 +553,40 @@ public class BallerinaDocumentService implements ExtendedLanguageServerService {
             }
             return reply;
         });
+    }
+
+    // Waits for the workspace pull so the startup step ends only after the members are refreshed, but not forever
+    private void awaitPull(CompletableFuture<Void> pull, String fileUri) throws InterruptedException {
+        try {
+            pull.get(PULL_WAIT_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (ExecutionException e) {
+            // The pull has already shown its own error to the user
+            this.clientLogger.logTrace("Module pull of " + fileUri + " failed: " + e.getCause());
+        } catch (TimeoutException e) {
+            // The pull keeps running and publishes a project update when it finishes
+            this.clientLogger.logWarning("Stopped waiting for the module pull of " + fileUri + " after "
+                    + PULL_WAIT_TIMEOUT_MINUTES + " minutes");
+        }
+    }
+
+    private boolean hasUnresolvedModules(List<Project> memberProjects) {
+        for (Project memberProject : memberProjects) {
+            try {
+                if (CommonUtil.hasUnresolvedModules(memberProject.currentPackage().getCompilation())) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // A missing dependency of a cached module fails the whole compilation instead of adding a diagnostic
+                String message = e.getMessage();
+                if (message != null && message.contains(CommandConstants.UNRESOLVED_MODULE)) {
+                    return true;
+                }
+                // Keep checking the other members, so one broken member doesn't hide another's missing modules
+                this.clientLogger.logWarning("Skipped the missing-module check for " + memberProject.sourceRoot()
+                        + ": " + message);
+            }
+        }
+        return false;
     }
 
     @JsonRequest
