@@ -76,8 +76,16 @@ public class TypeTest {
     public void aTypeThatExpandsPastTheCapIsRefused() throws IOException {
         SemanticModel semanticModel = semanticModel("TypeTest/BalProject3");
         Assert.assertThrows(Type.TooLargeException.class,
-                () -> Type.fromSemanticSymbol(typeSymbol(semanticModel, "L20")));
-        Assert.assertEquals(((RecordType) Type.fromSemanticSymbol(typeSymbol(semanticModel, "L1"))).fields.size(), 2);
+                () -> Type.fromSemanticSymbolUnshared(typeSymbol(semanticModel, "L20"), semanticModel, null));
+        Assert.assertEquals(((RecordType) Type.fromSemanticSymbolUnshared(typeSymbol(semanticModel, "L1"),
+                semanticModel, null)).fields.size(), 2);
+    }
+
+    @Test
+    public void aSharedBuildOfALargeTypeIsNotCapped() throws IOException {
+        // Connectors and symbol lookups reuse a finished type, so the same type stays small for them.
+        SemanticModel semanticModel = semanticModel("TypeTest/BalProject3");
+        Assert.assertEquals(((RecordType) Type.fromSemanticSymbol(typeSymbol(semanticModel, "L20"))).fields.size(), 2);
     }
 
     private static SemanticModel semanticModel(String sourcePath) throws IOException {
