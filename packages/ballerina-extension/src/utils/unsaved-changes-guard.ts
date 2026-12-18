@@ -50,7 +50,10 @@ export class UnsavedChangesGuard {
         this.hasUnsavedChanges = hasUnsavedChanges;
     }
 
-    /** The panel closed: its edits are gone, and a question it can no longer answer lets the action go ahead. */
+    /**
+     * The panel closed, or its app was rendered afresh: its edits are gone, and a question it can no longer answer
+     * lets the action go ahead.
+     */
     viewClosed(): void {
         this.hasUnsavedChanges = false;
         this.settlePending?.(true);

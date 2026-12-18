@@ -969,6 +969,9 @@ async function createVisualizerPanel(context: MachineContext): Promise<void> {
     const webviewReadyDisposable = RPCLayer._messenger.onNotification(webviewReady, () => {
         history = new History();
         undoRedoManager = new UndoRedoManager();
+        // The app was rendered afresh, e.g. into the same panel: it holds no edits, and a question asked of the
+        // one it replaced is never answered, which would otherwise hold back every later guarded action.
+        unsavedChangesGuard.viewClosed();
         const webview = VisualizerWebview.currentPanel?.getWebview();
         if (webview && (context.isBI || context.view === MACHINE_VIEW.BIWelcome)) {
             const biExtension = isInWI() || extensions.getExtension('wso2.ballerina-integrator');
