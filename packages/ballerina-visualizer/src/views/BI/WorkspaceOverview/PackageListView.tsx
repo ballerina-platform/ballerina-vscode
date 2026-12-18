@@ -45,6 +45,14 @@ const PackageCard = styled.div`
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.2s ease;
+    --event-integration-chip-color: var(--vscode-charts-orange);
+
+    /* charts.orange (#D18616) is the faintest chip on light themes; pulling it toward
+       the foreground brings it in line with the other chips. Dark and high-contrast
+       themes keep the plain token, whose contrast is already fine. */
+    body.vscode-light & {
+        --event-integration-chip-color: color-mix(in srgb, var(--vscode-charts-orange) 70%, var(--vscode-foreground));
+    }
 
     &:hover {
         background: var(--vscode-list-hoverBackground);
@@ -201,7 +209,7 @@ const getTypeColor = (type: SCOPE): string => {
     const colors: Record<SCOPE, string> = {
         [SCOPE.AUTOMATION]: 'var(--vscode-charts-blue)',
         [SCOPE.INTEGRATION_AS_API]: 'var(--vscode-charts-green)',
-        [SCOPE.EVENT_INTEGRATION]: 'var(--vscode-charts-orange)',
+        [SCOPE.EVENT_INTEGRATION]: 'var(--event-integration-chip-color)',
         [SCOPE.FILE_INTEGRATION]: 'var(--vscode-charts-purple)',
         [SCOPE.AI_AGENT]: 'var(--vscode-terminal-ansiBlue)',
         [SCOPE.MCP]: 'var(--vscode-terminal-ansiCyan)',
