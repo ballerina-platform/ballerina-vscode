@@ -24,6 +24,7 @@
 // The module jest maps `vscode` to, imported by path so the stubs tests reassign stay mutable.
 import { workspace } from "./__mocks__/vscode";
 import {
+    COMPETING_SAVE_WAIT_MS,
     saveTomlFiles,
     TOML_SAVE_FAILED_ERROR,
     TOML_UNSAVED_CHANGES_ERROR,
@@ -55,9 +56,28 @@ describe("saving Config.toml after a configurable update", () => {
         expect(document.save).toHaveBeenCalled();
     });
 
-    it("says when the buffer could not be saved", async () => {
-        openDocument(CONFIG_TOML, true, false);
-        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([TOML_SAVE_FAILED_ERROR]);
+    it("says when the buffer could not be saved, after giving any other save of it time to finish", async () => {
+        jest.useFakeTimers();
+        try {
+            const document = openDocument(CONFIG_TOML, true, false);
+            const saved = saveTomlFiles([CONFIG_TOML]);
+            await jest.advanceTimersByTimeAsync(COMPETING_SAVE_WAIT_MS);
+            expect(await saved).toEqual([TOML_SAVE_FAILED_ERROR]);
+            expect(document.save).toHaveBeenCalledTimes(2); // tried again once the wait was over
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it("INVARIANT: waits for a save of the buffer still in flight instead of reporting it unsaved", async () => {
+        // The visualizer's own save of the buffer is under way: this save() says false while it is still dirty.
+        const document = openDocument(CONFIG_TOML, true, false);
+        document.save.mockImplementationOnce(async () => {
+            setTimeout(() => { document.isDirty = false; }, 120);
+            return false;
+        });
+        expect(await saveTomlFiles([CONFIG_TOML])).toEqual([]);
+        expect(document.save).toHaveBeenCalledTimes(1);
     });
 
     it("INVARIANT: counts a buffer saved by someone else meanwhile as saved, though its own save() says false", async () => {

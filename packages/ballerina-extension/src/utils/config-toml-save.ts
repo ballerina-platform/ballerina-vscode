@@ -44,13 +44,31 @@ export function tomlFilesWithUnsavedChanges(paths: string[]): Set<string> {
 export async function saveTomlFiles(paths: string[]): Promise<string[]> {
     const errors = new Set<string>();
     for (const { document } of tomlDocuments(paths)) {
-        // save() is also false when the buffer was saved in the meantime, e.g. by the visualizer, which saves
-        // every changed document not shown in an editor. Only a buffer still unsaved afterwards failed.
-        if (document?.isDirty && !(await document.save()) && document.isDirty) {
+        if (document?.isDirty && !(await saveDocument(document))) {
             errors.add(TOML_SAVE_FAILED_ERROR);
         }
     }
     return [...errors];
+}
+
+/** How long a save another caller started on the same buffer is given to finish. */
+export const COMPETING_SAVE_WAIT_MS = 2000;
+const COMPETING_SAVE_POLL_MS = 50;
+
+/**
+ * Saves one buffer. save() is also false while another save of it is in flight, or once that save is done: the
+ * visualizer saves every changed document not shown in an editor, so it races this one on every update. That
+ * save is given time to finish, and the buffer is saved again if it still has not been; only a buffer still
+ * unsaved then has failed.
+ */
+async function saveDocument(document: { isDirty: boolean; save(): Thenable<boolean> }): Promise<boolean> {
+    if (await document.save()) {
+        return true;
+    }
+    for (let waited = 0; document.isDirty && waited < COMPETING_SAVE_WAIT_MS; waited += COMPETING_SAVE_POLL_MS) {
+        await new Promise(resolve => setTimeout(resolve, COMPETING_SAVE_POLL_MS));
+    }
+    return !document.isDirty || (await document.save()) || !document.isDirty;
 }
 
 /**
