@@ -424,6 +424,15 @@ const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
                 if (escape in simple) {
                     out += simple[escape];
                     pos += 2;
+                } else if (escape === 'u' && text[pos + 2] === '{') {
+                    // Ballerina's \u{1F600}
+                    const end = text.indexOf('}', pos + 3);
+                    const codePoint = end > pos + 3 ? parseInt(text.slice(pos + 3, end), 16) : NaN;
+                    if (Number.isNaN(codePoint)) {
+                        fail();
+                    }
+                    out += String.fromCodePoint(codePoint);
+                    pos = end + 1;
                 } else if (escape === 'u' || escape === 'U') {
                     const length = escape === 'u' ? 4 : 8;
                     out += String.fromCodePoint(parseInt(text.slice(pos + 2, pos + 2 + length), 16));
@@ -547,4 +556,36 @@ export const isSameRecordValue = (a: string, b: string): boolean => {
     const left = parseRecordLiteral(a);
     const right = parseRecordLiteral(b);
     return left !== undefined && right !== undefined && sameRecordLiteral(left, right);
+};
+
+/** A string as a Ballerina string literal, e.g. `say "hi"` as `"say \"hi\""`. */
+export const toBallerinaStringLiteral = (text: string): string => '"' + text
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f]/g, char => `\\u{${char.charCodeAt(0).toString(16)}}`) + '"';
+
+/**
+ * Reads a stored record value into the values its editor's fields hold. A string field holds a Ballerina string
+ * literal, at any depth: nested records included, as the record editor hands them on as they are. Array items
+ * are left as they are read, which is how the array editor holds them.
+ *
+ * @returns the field values by name, or undefined when the value is not one this reads
+ */
+export const toRecordFieldValues = (text: string): { [key: string]: unknown } | undefined => {
+    const toFieldValue = (value: RecordLiteral): unknown => {
+        if (typeof value === 'string') {
+            return toBallerinaStringLiteral(value);
+        }
+        if (Array.isArray(value) || typeof value !== 'object') {
+            return value;
+        }
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toFieldValue(item)]));
+    };
+    const value = parseRecordLiteral(text);
+    return value !== undefined && typeof value === 'object' && !Array.isArray(value)
+        ? toFieldValue(value) as { [key: string]: unknown }
+        : undefined;
 };

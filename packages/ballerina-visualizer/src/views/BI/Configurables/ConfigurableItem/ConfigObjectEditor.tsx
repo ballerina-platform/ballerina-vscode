@@ -23,7 +23,7 @@ import { GetRecordConfigRequest, Property, TypeField, RecordSourceGenRequest, Re
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Typography } from "@wso2/ui-toolkit";
 import { normalizeIntersections } from "../../HelperPaneNew/Components/RecordConstructView/utils/intersection";
-import { getTomlPlaceholder, validateTomlValue } from "./utils";
+import { getTomlPlaceholder, toRecordFieldValues, validateTomlValue } from "./utils";
 
 const EditorContainer = styled.div`
     width: 100%;
@@ -682,26 +682,14 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 }
                 setAllValuesTrue(configWithName);
 
-                // If there's an existing config value, parse it and merge with recordConfig
+                // If there's an existing config value, read it into the fields. Its strings stay string literals
+                // at every depth: a nested field handed on unquoted made the generated value invalid TOML.
                 if (configValue) {
-                    try {
-                        let parsedValue: any;
-                        if (typeof configValue === 'string') {
-                            // Attempt to fix JSON if it is JavaScript-style (unquoted keys)
-                            const fixedJson = configValue.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-                            parsedValue = JSON.parse(fixedJson);
-                            // Check if there are string values that are not wrapped in quotes
-                            Object.keys(parsedValue).forEach(key => {
-                                if (typeof parsedValue[key] === 'string' && !/^".*"$/.test(parsedValue[key])) {
-                                    parsedValue[key] = `"${parsedValue[key]}"`;
-                                }
-                            });
-                        } else {
-                            parsedValue = configValue;
-                        }
+                    const parsedValue = typeof configValue === 'string' ? toRecordFieldValues(configValue) : configValue;
+                    if (parsedValue) {
                         mergeValuesIntoConfig(configWithName, parsedValue);
-                    } catch (e) {
-                        console.error('Error parsing config value:', e);
+                    } else {
+                        console.error('Error parsing config value:', configValue);
                     }
                 }
 

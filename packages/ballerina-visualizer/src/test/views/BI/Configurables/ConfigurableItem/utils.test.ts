@@ -28,6 +28,8 @@ import {
     fromTomlStringLiteral,
     hasTextEdits,
     isSameRecordValue,
+    toBallerinaStringLiteral,
+    toRecordFieldValues,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -213,6 +215,10 @@ describe("isSameRecordValue", () => {
         ['{text = "a \\"quoted\\" word"}', '{text:"a \\"quoted\\" word"}'],
         ['{"type" = "x"}', "{'type:\"x\"}"],
         ['{port = 80, host = "h"}', '{host:"h",port:80}'],
+        // What the language server reads from Config.toml for the record editor
+        ['{name: "Bryan", address: {name1: "My address", name2: "Makandana,Kesbewa1"}}',
+            '{name:"Bryan",address:{name1:"My address",name2:"Makandana,Kesbewa1"}}'],
+        ['{emoji = "\\u{1F600}"}', '{emoji:"\\uD83D\\uDE00"}'],
     ];
 
     it("INVARIANT: matches a stored value and the editor's value for the same fields", () => {
@@ -235,5 +241,35 @@ describe("isSameRecordValue", () => {
         for (const [a, b] of DIFFERENT) {
             expect({ a, b, same: isSameRecordValue(a, b) }).toEqual({ a, b, same: false });
         }
+    });
+});
+
+describe("toRecordFieldValues", () => {
+    it("INVARIANT: gives every string field a string literal, nested records included", () => {
+        // A nested string handed on bare made the generated value {address:{name2:Makandana,Kesbewa1}}: invalid
+        // TOML once written, and never the same as the stored value, so a reverted field still left an edit.
+        expect(toRecordFieldValues('{name: "Bryan", id: 12, on: true, address: {name1: "My, address", name2: "x: y"}}'))
+            .toEqual({ name: '"Bryan"', id: 12, on: true, address: { name1: '"My, address"', name2: '"x: y"' } });
+    });
+
+    it("leaves array items as the array editor holds them", () => {
+        expect(toRecordFieldValues('{tags: ["a", "b"], ports: [1, 2]}')).toEqual({ tags: ["a", "b"], ports: [1, 2] });
+    });
+
+    it("reads a TOML table and a Ballerina mapping alike, and nothing it cannot read", () => {
+        expect(toRecordFieldValues('{name = "app"}')).toEqual({ name: '"app"' });
+        expect(toRecordFieldValues('{name: app}')).toBeUndefined();
+        expect(toRecordFieldValues('"app"')).toBeUndefined();
+    });
+});
+
+describe("toBallerinaStringLiteral", () => {
+    it("escapes what a Ballerina string literal cannot hold as is, and reads back to the same text", () => {
+        for (const text of ['plain', 'say "hi"', 'back\\slash', 'two\nlines\tand tab', 'bell\u0007']) {
+            const literal = toBallerinaStringLiteral(text);
+            expect({ text, same: isSameRecordValue(`{v: ${literal}}`, `{v = ${JSON.stringify(text)}}`) })
+                .toEqual({ text, same: true });
+        }
+        expect(toBallerinaStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
     });
 });

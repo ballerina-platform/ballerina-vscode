@@ -85,13 +85,19 @@ describe("ConfigObjectEditor", () => {
     // Settles the value being built, as the language server would.
     let build: { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
+    // The record's fields, as the language server describes them
+    let recordFields: unknown[];
+    // What each build was asked to build
+    let buildRequests: any[];
+
     const mount = async (keptError?: string, configValue = "") => {
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 getRecordConfig: () => Promise.resolve({
-                    recordConfig: { typeName: "record", fields: [{ name: "port", typeName: "int", selected: true }] },
+                    recordConfig: { typeName: "record", fields: recordFields },
                 }),
-                getRecordSource: () => new Promise((resolve, reject) => {
+                getRecordSource: (request: unknown) => new Promise((resolve, reject) => {
+                    buildRequests.push(request);
                     build = { resolve, reject };
                     builds.push(build);
                 }),
@@ -120,6 +126,8 @@ describe("ConfigObjectEditor", () => {
 
     beforeEach(async () => {
         onChange = jest.fn();
+        recordFields = [{ name: "port", typeName: "int", selected: true }];
+        buildRequests = [];
         onErrorChange = jest.fn();
         onGeneratingChange = jest.fn();
         builds = [];
@@ -249,6 +257,27 @@ describe("ConfigObjectEditor", () => {
         await act(async () => builds[0].reject(new Error("late")));
         expect(lastError()).toBe("");
         expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
+    });
+
+    it("INVARIANT: asks for the stored strings as string literals, those of nested records too", async () => {
+        // Bare nested strings came back as {address:{name1:My address}}, which broke Config.toml when saved.
+        act(() => root.unmount());
+        root = createRoot(container);
+        recordFields = [
+            { name: "port", typeName: "int", selected: true },
+            { name: "name", typeName: "string", selected: true },
+            {
+                name: "address", typeName: "record", selected: true,
+                fields: [{ name: "name1", typeName: "string", selected: true }, { name: "name2", typeName: "string", selected: true }],
+            },
+        ];
+        await mount(undefined, '{port: 80, name: "Bryan", address: {name1: "My address", name2: "Makandana,Kesbewa1"}}');
+        await type("8080");
+
+        const fields = buildRequests[0].type.fields;
+        const value = (name: string) => fields.find((f: any) => f.name === name);
+        expect(value("name").value).toBe('"Bryan"');
+        expect(value("address").fields.map((f: any) => f.value)).toEqual(['"My address"', '"Makandana,Kesbewa1"']);
     });
 
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
