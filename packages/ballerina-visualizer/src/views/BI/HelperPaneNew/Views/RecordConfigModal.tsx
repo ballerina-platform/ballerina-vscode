@@ -368,7 +368,8 @@ type CodeSyncResult = "synced" | "stale" | "invalid" | "timeout" | "failed";
 const DIAGNOSTICS_WAIT_MS = 5000;
 
 /** A field's own check is running, or found errors. */
-type FieldCheck = "pending" | "error";
+// A field's own check: running, or the errors it shows.
+type FieldCheck = "pending" | string[];
 
 type FieldExpressionEditorProps = {
     args: ExpressionEditorArgs;
@@ -408,6 +409,7 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
     // The editor is controlled; the form writes the model without redrawing on every keystroke.
     const [value, setValue] = useState<string>(args.value);
     const [errors, setErrors] = useState<string[]>([]);
+    const errorsRef = useRef<string[]>([]);
     // The value last sent for checking: an answer for any other is stale.
     const checkedRef = useRef<string | undefined>();
 
@@ -439,29 +441,34 @@ function FieldExpressionEditor(props: FieldExpressionEditorProps) {
     const check = (expression: string) => {
         checkedRef.current = expression;
         const getDiagnostics = expressionEditor.getExpressionFormDiagnostics;
+        const show = (messages: string[]) => {
+            errorsRef.current = messages;
+            setErrors(messages);
+            onCheck(args.id, messages.length ? messages : undefined);
+        };
         if (!getDiagnostics || !expression.trim()) {
-            setErrors([]);
-            onCheck(args.id);
+            show([]);
             return;
         }
         onCheck(args.id, "pending");
-        void getDiagnostics(true, expression, checkKey, fieldProperty(expression), ({ diagnostics }) => {
+        void getDiagnostics(true, expression, checkKey, fieldProperty(expression), ({ diagnostics, checkFailed }) => {
             if (checkedRef.current !== expression) {
                 return;
             }
-            const messages = (diagnostics ?? []).filter((diagnostic) => diagnostic.severity === 1).map((diagnostic) => diagnostic.message);
-            setErrors(messages);
-            onCheck(args.id, messages.length ? "error" : undefined);
+            // A check that failed says nothing about the value: the errors shown before stand.
+            show(checkFailed ? errorsRef.current
+                : (diagnostics ?? []).filter((diagnostic) => diagnostic.severity === 1).map((diagnostic) => diagnostic.message));
         });
     };
 
-    useEffect(() => {
-        check(args.value);
-        return () => {
-            checkedRef.current = undefined;
-            onCheck(args.id);
-        };
+    useEffect(() => () => {
+        checkedRef.current = undefined;
+        onCheck(args.id);
     }, []);
+    // Checked again once the project's own module is known: until then its types read as another module's.
+    useEffect(() => {
+        check(value);
+    }, [ownModule]);
 
     const handleChange = (updatedValue: string, cursorPosition: number) => {
         setValue(updatedValue);
@@ -517,7 +524,13 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [ownModule, setOwnModule] = useState<string>();
     useEffect(() => {
         rpcClient.getCommonRpcClient().getCurrentProjectTomlValues()
-            .then((toml) => setOwnModule(`${toml?.package?.org}/${toml?.package?.name}`));
+            .then((toml) => {
+                const { org, name } = toml?.package ?? {};
+                if (org && name) {
+                    setOwnModule(`${org}/${name}`);
+                }
+            })
+            .catch((error) => console.error("Failed to read the project's module", error));
     }, [rpcClient]);
     // Guards against a stale getRecordSource response overwriting a newer one
     const modelChangeRequestIdRef = useRef<number>(0);
@@ -540,11 +553,11 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const [localExpressionValue, setLocalExpressionValue] = useState<string>(currentValue);
     // Diagnostics state
     const [formDiagnostics, setFormDiagnostics] = useState<any[]>(field?.diagnostics || []);
-    // The form's fields whose own check is running or found errors, by path: while any is, they show the errors.
+    // The form's fields whose own check is running or found errors, by path.
     const fieldChecksRef = useRef(new Map<string, FieldCheck>());
     const [, setFieldCheckRevision] = useState(0);
     const handleFieldCheck = (id: string, state?: FieldCheck) => {
-        if (fieldChecksRef.current.get(id) === state) {
+        if (String(fieldChecksRef.current.get(id)) === String(state)) {
             return;
         }
         if (state) {
@@ -1647,6 +1660,12 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
         }
     };
 
+    // Each field shows its own errors; the record's add only those no field shows, once no field's check is running.
+    const fieldChecks = [...fieldChecksRef.current.values()];
+    const shownByFields = new Set(fieldChecks.flatMap((check) => check === "pending" ? [] : check));
+    const recordDiagnostics = fieldChecks.includes("pending") ? []
+        : formDiagnostics.filter((diagnostic: any) => !shownByFields.has(diagnostic.message));
+
     return (
         <>
             <HelperPane.Body sx={{ zIndex: 2001, padding: 0 }} >
@@ -1747,8 +1766,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                                             </SwitchToCodeButton>
                                         </NotAFormMessage>
                                     )}
-                                    {formDiagnostics.length > 0 && fieldChecksRef.current.size === 0 && (
-                                        <ErrorBanner errorMsg={formDiagnostics.map((d: any) => d.message).join(', ')} />
+                                    {recordDiagnostics.length > 0 && (
+                                        <ErrorBanner errorMsg={recordDiagnostics.map((d: any) => d.message).join(', ')} />
                                     )}
                                 </FormContainer>
                                 </PromptFieldEditorContext.Provider>

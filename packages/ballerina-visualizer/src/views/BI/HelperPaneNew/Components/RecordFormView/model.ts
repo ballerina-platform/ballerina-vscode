@@ -230,6 +230,33 @@ export function setChoiceValue(field: TypeField, name: string): void {
     field.value = "";
 }
 
+// Nil beside a named set of constants, as in `ProbeColor?`, follows its names as None (`()`).
+const keepsNilApart = (field: TypeField): boolean => valueMember(field) !== field && takesNil(field);
+
+/** The names a choice's dropdown offers, None last when nil is kept apart from them. */
+export function choiceNames(field: TypeField): string[] {
+    const names = choiceOptions(valueMember(field));
+    return keepsNilApart(field) ? [...names, "()"] : names;
+}
+
+/** The name a choice's dropdown shows: `()` for None kept apart, else the name picked. */
+export function pickedChoice(field: TypeField): string | undefined {
+    return keepsNilApart(field) && isNil(resolveUnion(field)) ? "()" : choiceValue(valueMember(field));
+}
+
+/** Picks a name of a choice, or None, in place of an expression the field held. */
+export function pickChoice(field: TypeField, name: string): void {
+    const choice = valueMember(field);
+    const apart = keepsNilApart(field);
+    if (apart) {
+        pickValueMember(field, name === "()");
+    }
+    if (!apart || name !== "()") {
+        setChoiceValue(choice, name);
+    }
+    field.value = "";
+}
+
 /** The type a field's chip shows: `string`, `ProxyConfig`, `string[]`, `HttpVersion`. */
 export function typeLabel(field: TypeField | undefined): string {
     if (!field) {
