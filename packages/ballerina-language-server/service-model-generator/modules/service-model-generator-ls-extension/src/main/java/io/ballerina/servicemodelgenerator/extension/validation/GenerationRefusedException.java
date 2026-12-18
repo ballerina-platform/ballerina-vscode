@@ -50,6 +50,17 @@ public class GenerationRefusedException extends RuntimeException {
         this(NO_FIELD, message);
     }
 
+    /**
+     * The same refusal, for a field nested under {@code parentPath}, such as a choice's form.
+     *
+     * @param parentPath the path of the field's parent
+     * @return the refusal, pointing at the nested field
+     */
+    public GenerationRefusedException under(String parentPath) {
+        return new GenerationRefusedException(propertyPath.isEmpty() ? NO_FIELD : parentPath + "." + propertyPath,
+                getMessage());
+    }
+
     public ValidationResult toValidationResult() {
         return new ValidationResult(propertyPath, RULE, getMessage(), ValidationSeverity.ERROR);
     }

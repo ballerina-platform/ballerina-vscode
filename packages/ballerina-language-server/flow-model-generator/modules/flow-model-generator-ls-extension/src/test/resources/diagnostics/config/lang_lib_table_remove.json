@@ -1,0 +1,39 @@
+{
+  "description": "A keyed table is accepted as the table argument of lang.table remove",
+  "filePath": "keyed_table.bal",
+  "context": {
+    "expression": "pets",
+    "startLine": {
+      "line": 7,
+      "offset": 0
+    },
+    "offset": 0,
+    "lineOffset": 0,
+    "codedata": {
+      "node": "FUNCTION_CALL",
+      "org": "ballerina",
+      "module": "lang.table",
+      "symbol": "remove"
+    },
+    "property": {
+      "metadata": {
+        "label": "T",
+        "description": "the table"
+      },
+      "types": [
+        {
+          "fieldType": "EXPRESSION",
+          "ballerinaType": "table<map<any|error>>",
+          "selected": true
+        }
+      ],
+      "value": "",
+      "placeholder": "table []",
+      "optional": false,
+      "editable": true,
+      "advanced": false,
+      "kind": "REQUIRED"
+    }
+  },
+  "diagnostics": []
+}

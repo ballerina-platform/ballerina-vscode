@@ -55,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.Stack;
 import java.util.StringJoiner;
+import java.util.regex.Pattern;
 
 import static io.ballerina.flowmodelgenerator.core.Constants.COLLECTION_TYPE_CONSTRAINT;
 import static io.ballerina.flowmodelgenerator.core.Constants.CONDITION_TYPE_CONSTRAINT;
@@ -67,6 +68,9 @@ import static io.ballerina.flowmodelgenerator.core.Constants.MATCH_TARGET_TYPE_C
  * @since 1.0.0
  */
 public class FormBuilder<T> extends FacetedBuilder<T> {
+
+    // The '#' of a documentation line and the one space after it
+    private static final Pattern DOC_LINE_PREFIX = Pattern.compile("^\\s*# ?");
 
     private Map<String, Property> nodeProperties;
     private final Stack<Map<String, Property>> nodePropertiesStack;
@@ -851,7 +855,8 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
                 .stepOut()
                 .value(concatDocLines(docNode))
                 .type()
-                    .fieldType(Property.ValueType.TEXT)
+                    // Markdown, not a Ballerina string: the TEXT editor would wrap it in a string template
+                    .fieldType(Property.ValueType.DOC_TEXT)
                     .selected(true)
                     .stepOut()
                 .optional(true)
@@ -872,8 +877,12 @@ public class FormBuilder<T> extends FacetedBuilder<T> {
             // Skip leading comments; documentElements() would drop parameter lines
             int leadingMinutiaeLength = docLineNode.textRange().startOffset()
                     - docLineNode.textRangeWithMinutiae().startOffset();
-            String docLine = docLineNode.toSourceCode().substring(leadingMinutiaeLength).trim();
-            docLineJoiner.add(docLine.replaceFirst("^# ?", ""));
+            String docLines = docLineNode.toSourceCode().substring(leadingMinutiaeLength).stripTrailing();
+            // A fenced code block is one node spanning several lines, each with its own '#'. Only the '#' and the
+            // one space after it are dropped, so the indentation within the block is kept.
+            for (String docLine : docLines.split("\\R")) {
+                docLineJoiner.add(DOC_LINE_PREFIX.matcher(docLine).replaceFirst("").stripTrailing());
+            }
         }
 
         return docLineJoiner.toString();

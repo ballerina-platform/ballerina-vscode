@@ -15,6 +15,12 @@
   await deleteItem.click({ force: true });
   console.log('clicked Delete in connector menu');
 
+  // Delete asks first. The confirm button reads "Checking..." until the usage check settles, then "Delete".
+  const confirmDelete = frame.locator('[data-testid="dm-save-popover-continue-btn"]', { hasText: 'Delete' });
+  await confirmDelete.waitFor({ state: 'visible', timeout: 30000 });
+  await confirmDelete.click();
+  console.log('confirmed the delete');
+
   await frame.locator(`[data-testid="${petstoreTestId}"]`).waitFor({ state: 'detached', timeout: 30000 });
   console.log('petstore connector node removed from the architecture diagram');
 

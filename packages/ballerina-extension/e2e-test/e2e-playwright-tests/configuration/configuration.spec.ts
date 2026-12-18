@@ -16,7 +16,7 @@
  * under the License.
  */
 import { expect, test } from '@playwright/test';
-import { addArtifact, BI_INTEGRATOR_LABEL, domClick, enableICP, initTest, page } from '../utils/helpers';
+import { addArtifact, BI_INTEGRATOR_LABEL, DEFAULT_PROJECT_NAME, domClick, enableICP, initTest, page } from '../utils/helpers';
 import { Form } from '@wso2/playwright-vscode-tester';
 import { ConfigEditor } from '../utils/pages';
 
@@ -30,9 +30,9 @@ export default function createTests() {
             await configEditor.init();
             const configurationWebView = configEditor.getWebView();
 
-            // Verify initial configuration view selects integration package
+            // Verify the view opens on the project's own package, named by its title
             const selectedPackage = await configEditor.getSelectedPackage();
-            expect(selectedPackage).toBe('Integration');
+            expect(selectedPackage).toBe(DEFAULT_PROJECT_NAME);
 
             // Verify Configurable Variables view
             await configEditor.verifyPageLoaded();

@@ -18,11 +18,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { parse } from '@iarna/toml';
+import type { WorkflowManagementResponse } from '@wso2/ballerina-core';
 import { window } from 'vscode';
 
 // The configurables live in `workflow.management.rest`, the module that owns the HTTP listener.
 const TABLE = 'ballerina.workflow.management.rest';
 const KEY = 'enableManagementApi';
+const BASIC_AUTH_KEY = 'enableBasicAuth';
+const DEFAULT_PORT = 8234;
 // An earlier toggle wrote these under `ballerina.workflow.management`, where none of them is a
 // configurable, so they are cleared from there whenever the toggle runs.
 const STALE_TABLE = 'ballerina.workflow.management';
@@ -30,18 +33,10 @@ const STALE_KEYS = [KEY, 'port', 'enableBasicAuth'];
 const RUNTIME_TABLE = 'ballerina.workflow';
 const MODE_KEY = 'mode';
 
-const ALREADY_TRUE = /=[ \t]*true[ \t]*(?:#[^\r\n]*)?\r?$/;
 // Captures around the value so a flip rewrites it alone, leaving any trailing comment.
 const VALUE = /^([ \t]*[\w.]+[ \t]*=[ \t]*)("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^#\r\n]*?)([ \t]*(?:#[^\r\n]*)?\r?)$/;
 
 const LOG = '[WorkflowManagement]';
-
-// The language server has already written the import into main.bal by the time this runs, so a
-// Config.toml this editor leaves alone is a half-applied change: say so rather than letting the
-// checkbox flip back with the reason in a console nobody is looking at.
-function reportUnchanged(reason: string, enabled: boolean): void {
-    reportManualEdit('Workflow management', reason, `${KEY} = ${enabled}`, TABLE);
-}
 
 function reportManualEdit(subject: string, reason: string, assignment: string, table: string): string {
     const message = `${subject}: ${reason}. Set ${assignment} under [${table}] in Config.toml by hand.`;
@@ -55,26 +50,49 @@ function reportManualEdit(subject: string, reason: string, assignment: string, t
  * comments, key order and formatting elsewhere are left byte for byte as the author wrote them.
  * Only `enableManagementApi` is written; every other setting keeps its module default.
  */
-export function enableWorkflowManagementConfig(projectPath: string): void {
-    const configPath = path.join(projectPath, 'Config.toml');
-    const content = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf-8') : '';
-    const updated = withManagementApi(content, true);
-    if (updated !== content) {
-        fs.writeFileSync(configPath, updated, 'utf-8');
-    }
+export function enableWorkflowManagementConfig(projectPath: string): string | undefined {
+    return writeRestKey(projectPath, KEY, true, true);
 }
 
-/** Removes `enableManagementApi`, and the table too once nothing else is left in it. */
-export function disableWorkflowManagementConfig(projectPath: string): void {
+/** Removes `enableManagementApi` and `enableBasicAuth`, and the table too once nothing else is left in it. */
+export function disableWorkflowManagementConfig(projectPath: string): string | undefined {
+    const basicAuth = writeRestKey(projectPath, BASIC_AUTH_KEY, undefined, true);
+    return writeRestKey(projectPath, KEY, undefined, false) ?? basicAuth;
+}
+
+/** Local access turns basic auth off (`enableBasicAuth = false`); turning it off restores the module default. */
+export function setWorkflowManagementLocalAccess(projectPath: string, localAccess: boolean): string | undefined {
+    return writeRestKey(projectPath, BASIC_AUTH_KEY, localAccess ? false : undefined, !localAccess);
+}
+
+export function readWorkflowManagementAuth(
+    projectPath: string
+): Required<Pick<WorkflowManagementResponse, 'localAccess' | 'authUnconfigured' | 'otherAuth' | 'port'>> {
     const configPath = path.join(projectPath, 'Config.toml');
-    if (!fs.existsSync(configPath)) {
-        return;
+    const toml = (fs.existsSync(configPath) && parseToml(fs.readFileSync(configPath, 'utf-8'))) || {};
+    const rest = toml.ballerina?.workflow?.management?.rest ?? {};
+    const basicAuth = rest[BASIC_AUTH_KEY] !== false;
+    const otherAuth = [rest.enableJwtAuth, rest.enableOAuth, rest.enableApiKey].includes(true);
+    const users = toml.ballerina?.auth?.users;
+    return {
+        localAccess: !basicAuth && !otherAuth,
+        authUnconfigured: basicAuth && !otherAuth && !(Array.isArray(users) && users.length > 0),
+        otherAuth,
+        port: typeof rest.port === 'number' ? rest.port : DEFAULT_PORT,
+    };
+}
+
+// `value` undefined removes the key; `manualValue` is what the warning asks the author to set when the edit is refused.
+// Returns that warning when the file was left alone.
+function writeRestKey(projectPath: string, key: string, value: boolean | undefined, manualValue: boolean
+): string | undefined {
+    const configPath = path.join(projectPath, 'Config.toml');
+    const content = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf-8') : '';
+    const edit = withRestKey(content, key, value, `${key} = ${manualValue}`);
+    if (edit.content !== content) {
+        fs.writeFileSync(configPath, edit.content, 'utf-8');
     }
-    const content = fs.readFileSync(configPath, 'utf-8');
-    const updated = withManagementApi(content, false);
-    if (updated !== content) {
-        fs.writeFileSync(configPath, updated, 'utf-8');
-    }
+    return edit.refused;
 }
 
 // Writes `mode` under `[ballerina.workflow]`; returns the user-facing message when the file was left alone.
@@ -121,38 +139,39 @@ type Toml = Record<string, any>;
  * original with exactly this change applied — a key line that sat inside a multiline string, a
  * table written as dotted keys — is thrown away, and the file is left for the author.
  */
-function withManagementApi(original: string, enabled: boolean): string {
+function withRestKey(original: string, key: string, value: boolean | undefined, assignment: string
+): { content: string; refused?: string } {
+    const refuse = (reason: string) =>
+        ({ content: original, refused: reportManualEdit('Workflow management', reason, assignment, TABLE) });
     const before = parseToml(original);
     if (before === undefined) {
-        reportUnchanged('Config.toml could not be parsed, so it was left unchanged', enabled);
-        return original;
+        return refuse('Config.toml could not be parsed, so it was left unchanged');
     }
 
     const content = dropStaleKeys(original);
     const table = findTable(content, TABLE);
-    const key = table && keyLine(KEY).exec(table.body);
+    const line = table && keyLine(key).exec(table.body);
     let updated: string;
-    if (!key) {
-        updated = enabled ? appendKey(content, table, TABLE, `${KEY} = true`) : content;
+    if (!line && value === undefined && setsKey(before, key)) {
+        return refuse(`Config.toml sets ${key} in a form this editor does not rewrite`);
+    }
+    if (!line) {
+        updated = value === undefined ? content : appendKey(content, table, TABLE, `${key} = ${value}`);
     } else {
-        const start = table.bodyStart + key.index;
-        const end = start + key[0].length;
-        if (enabled) {
-            updated = ALREADY_TRUE.test(key[0])
-                ? content
-                : content.slice(0, start) + key[0].replace(VALUE, '$1true$3') + content.slice(end);
-        } else {
-            updated = dropTableIfEmpty(content.slice(0, start) + content.slice(Math.min(end + 1, content.length)), TABLE);
-        }
+        const start = table.bodyStart + line.index;
+        const end = start + line[0].length;
+        updated = value === undefined
+            ? dropTableIfEmpty(content.slice(0, start) + content.slice(Math.min(end + 1, content.length)), TABLE)
+            : content.slice(0, start) + line[0].replace(VALUE, `$1${value}$3`) + content.slice(end);
     }
 
     if (updated === original) {
-        return original;
+        return { content: original };
     }
     const after = parseToml(updated);
     let expected: boolean;
     try {
-        expected = after !== undefined && isExpectedChange(before, after, enabled);
+        expected = after !== undefined && isExpectedChange(before, after, key, value);
     } catch (error) {
         // The verifier is a safety net; a value it cannot compare must leave the file alone rather
         // than take the whole toggle down with it.
@@ -160,10 +179,9 @@ function withManagementApi(original: string, enabled: boolean): string {
         expected = false;
     }
     if (!expected) {
-        reportUnchanged(`Config.toml declares ${TABLE} in a form this editor does not rewrite`, enabled);
-        return original;
+        return refuse(`Config.toml declares ${TABLE} in a form this editor does not rewrite`);
     }
-    return updated;
+    return { content: updated };
 }
 
 function parseToml(content: string): Toml | undefined {
@@ -174,32 +192,26 @@ function parseToml(content: string): Toml | undefined {
     }
 }
 
-// True when `after` is `before` with the stale keys gone and `enableManagementApi` set (or
-// removed) under the REST table, and nothing else different.
-function isExpectedChange(before: Toml, after: Toml, enabled: boolean): boolean {
+// A key the parser sees but the line edit cannot find, such as a quoted key.
+function setsKey(toml: Toml, key: string): boolean {
+    return toml.ballerina?.workflow?.management?.rest?.[key] !== undefined;
+}
+
+// True when `after` is `before` with the stale keys gone and `key` set (or removed) under the
+// REST table, and nothing else different.
+function isExpectedChange(before: Toml, after: Toml, key: string, value: boolean | undefined): boolean {
     // structuredClone, not a JSON round trip: TOML carries dates, and integers outside the safe
     // range arrive as BigInt — JSON turns the first into a string and throws on the second.
     const expected = structuredClone(before);
-    const management = expected.ballerina?.workflow?.management;
-    if (management) {
-        for (const stale of STALE_KEYS) {
-            delete management[stale];
-        }
-        if (enabled) {
-            management.rest = { ...(management.rest ?? {}), [KEY]: true };
-        } else if (management.rest) {
-            delete management.rest[KEY];
-            if (Object.keys(management.rest).length === 0) {
-                delete management.rest;
-            }
-        }
-        if (Object.keys(management).length === 0) {
-            delete expected.ballerina.workflow.management;
-        }
-    } else if (enabled) {
-        expected.ballerina = expected.ballerina ?? {};
-        expected.ballerina.workflow = expected.ballerina.workflow ?? {};
-        expected.ballerina.workflow.management = { rest: { [KEY]: true } };
+    const management = ((expected.ballerina ??= {}).workflow ??= {}).management ??= {};
+    for (const stale of STALE_KEYS) {
+        delete management[stale];
+    }
+    const rest = management.rest ??= {};
+    if (value === undefined) {
+        delete rest[key];
+    } else {
+        rest[key] = value;
     }
     return sameValue(pruneEmpty(expected), pruneEmpty(after));
 }

@@ -120,15 +120,22 @@ export interface AgentEndpointFieldsProps {
     onChange: React.Dispatch<React.SetStateAction<FunctionModel>>;
     onError: (hasErrors: boolean) => void;
     existingResources?: ProjectStructureArtifactResponse[];
+    // A durable agent's start endpoint replies as its Respond With field says, so it has no Responses to edit.
+    hideResponses?: boolean;
 }
 
 export function AgentEndpointFields(props: AgentEndpointFieldsProps) {
-    const { model, onChange, onError, existingResources } = props;
+    const { model, onChange, onError, existingResources, hideResponses } = props;
 
     const update = (patch: Partial<FunctionModel>) => onChange((current) => ({ ...current, ...patch }));
 
+    // Only a new method resets the responses to its defaults; a path edit keeps the ones already set.
     const onPathChange = (method: PropertyModel, path: PropertyModel) =>
-        onChange((current) => ({ ...applyMethod({ ...current, name: path }, method.value ?? ""), accessor: method }));
+        onChange((current) => {
+            const moved = { ...current, name: path };
+            const sameMethod = (method.value ?? "").toUpperCase() === (current.accessor?.value ?? "").toUpperCase();
+            return sameMethod ? moved : { ...applyMethod(moved, method.value ?? ""), accessor: method };
+        });
 
     const acceptsPayload = Boolean(model.accessor?.value) && model.accessor.value.toUpperCase() !== "GET";
 
@@ -151,12 +158,16 @@ export function AgentEndpointFields(props: AgentEndpointFieldsProps) {
                 showPayload={acceptsPayload}
                 pathName={model.name?.value}
             />
-            <Typography sx={{ marginBlockEnd: 10 }} variant="h4">Responses</Typography>
-            <ResourceResponse
-                method={(model.accessor?.value ?? "POST").toUpperCase() as HTTP_METHOD}
-                response={model.returnType}
-                onChange={(returnType: ReturnTypeModel) => update({ returnType })}
-            />
+            {!hideResponses && (
+                <>
+                    <Typography sx={{ marginBlockEnd: 10 }} variant="h4">Responses</Typography>
+                    <ResourceResponse
+                        method={(model.accessor?.value ?? "POST").toUpperCase() as HTTP_METHOD}
+                        response={model.returnType}
+                        onChange={(returnType: ReturnTypeModel) => update({ returnType })}
+                    />
+                </>
+            )}
         </Fields>
     );
 }

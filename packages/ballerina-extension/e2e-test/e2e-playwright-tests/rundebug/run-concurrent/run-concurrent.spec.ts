@@ -18,7 +18,7 @@
 import { test } from '@playwright/test';
 import * as path from 'path';
 import { initTest, logStep, page, stopAllRunningIntegrations, toggleNotifications } from '../../utils/helpers';
-import { waitForBISidebarTreeView } from '../../utils/helpers/sidebar';
+import { waitForWorkspaceTree } from '../../utils/helpers/sidebar';
 import { ProjectExplorer } from '../../utils/pages';
 
 const RUN_BUTTON_SELECTOR = 'ul.actions-container[role="toolbar"] li.action-item a[role="button"][aria-label="Run Integration"]';
@@ -29,28 +29,6 @@ const RESTART_PROMPT_TEXT = 'This integration is already running';
 const WORKSPACE_TEMPLATE = path.join(__dirname, '..', '..', 'data', 'concurrent_run_workspace');
 const ALPHA = 'alpha_runner';
 const BETA = 'beta_runner';
-
-// Waits for the BI sidebar and the workspace tree on a cold start, when no
-// prior suite has warmed up the extension and the language server is still
-// indexing the workspace packages.
-async function waitForWorkspaceTree(firstItem: string) {
-    logStep('Waiting for the BI sidebar and workspace tree (cold start)');
-    // Dismiss any stuck quick input and the parent-git-repository prompt,
-    // then switch to the WSO2 Integrator activity (the file explorer is
-    // focused initially) and wait for the LS to index the workspace.
-    await page.page.keyboard.press('Escape').catch(() => undefined);
-    const gitPrompt = page.page.locator('.notification-toast-container', { hasText: 'git repository was found' });
-    if (await gitPrompt.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await gitPrompt.getByRole('button', { name: 'Never' }).click().catch(() => undefined);
-    }
-    await waitForBISidebarTreeView(page, 60000);
-    const projectExplorer = new ProjectExplorer(page.page);
-    await projectExplorer.init().catch(() => undefined);
-    await page.page
-        .locator(ProjectExplorer.treeItemSelector(firstItem))
-        .first()
-        .waitFor({ timeout: 90000 });
-}
 
 // Opens an integration's own overview so the Run button targets THAT
 // integration. Selecting the tree node only highlights it — the focused
@@ -145,7 +123,7 @@ export default function createTests() {
             // Prompts (if any) are notifications; make sure DND is off so they render.
             await toggleNotifications(false);
 
-            await waitForWorkspaceTree(ALPHA);
+            await waitForWorkspaceTree(page, ALPHA);
             await openIntegration(ALPHA);
             await clickRunButton(ALPHA);
             logStep('Waiting for alpha_runner output');

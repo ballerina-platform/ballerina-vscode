@@ -25,8 +25,9 @@ module.exports = {
     // roots covers all of src so coverage lists source files no test loads, at 0%.
     // testMatch keeps test discovery to src/test.
     roots: ['<rootDir>/src'],
-    // Integration (L3) tests run in their own job/config — they spawn a real LS.
-    testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/test/integration/'],
+    // Integration (L3) tests run in their own job/config — they spawn a real LS. Bundle smoke
+    // tests need the built dist/extension.js and run under jest.bundle.config.js.
+    testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/test/integration/', '<rootDir>/src/test/bundle/'],
     transform: {
         '^.+\\.ts$': ['ts-jest', {
             isolatedModules: true,

@@ -311,7 +311,7 @@ export async function restartIntegration(targetPath: string): Promise<void> {
         await stopRun(sessionRun);
         TracerMachine.startServer(targetPath);
         // Direct re-launch skips the BI run flow's Try-It suggestion.
-        await startDebugging(Uri.file(targetPath), false, false, wasNoDebug);
+        await startDebugging(Uri.file(targetPath), { noDebug: wasNoDebug });
         return;
     }
     for (const run of runs) {

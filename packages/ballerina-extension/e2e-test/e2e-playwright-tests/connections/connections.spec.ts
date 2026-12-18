@@ -423,6 +423,11 @@ export default function createTests() {
             await deleteItem.waitFor({ state: 'visible', timeout: 10000 });
             await deleteItem.click({ force: true });
 
+            // Delete asks first. The confirm button reads "Checking..." until the usage check settles, then "Delete".
+            const confirmDelete = artifactWebView.locator('[data-testid="dm-save-popover-continue-btn"]', { hasText: 'Delete' });
+            await confirmDelete.waitFor({ state: 'visible', timeout: 30000 });
+            await confirmDelete.click();
+
             await petstoreNode.waitFor({ state: 'detached', timeout: 30000 });
             const httpNode = artifactWebView.locator(`[data-testid="connection-node-${CONNECTION_NAME}"]`);
             await httpNode.waitFor({ state: 'visible', timeout: 15000 });

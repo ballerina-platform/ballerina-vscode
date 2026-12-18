@@ -683,6 +683,10 @@ export interface WorkflowManagementRequest {
     projectPath: string;
 }
 
+export interface WorkflowManagementLocalAccessRequest extends WorkflowManagementRequest {
+    localAccess: boolean;
+}
+
 // `mode` under `[ballerina.workflow]` in Config.toml; the module default is LOCAL.
 export type WorkflowRuntimeMode = "LOCAL" | "IN_MEMORY" | "SELF_HOSTED" | "CLOUD";
 
@@ -698,6 +702,15 @@ export interface WorkflowManagementResponse {
     enabled?: boolean;
     // Syntax-level signal that this is a workflow integration; stable while artifacts are still resolving.
     workflowImported?: boolean;
+    // From Config.toml: basic auth turned off for local testing.
+    localAccess?: boolean;
+    // Basic auth is on and no user is configured, so every API call gets 401.
+    authUnconfigured?: boolean;
+    // JWT, OAuth or API key authentication is on, so turning basic auth off does not open the API.
+    otherAuth?: boolean;
+    // The change was not fully applied; the rest of the response is still the current state.
+    warning?: string;
+    port?: number;
     errorMsg?: string;
     stacktrace?: string;
 }
@@ -1074,6 +1087,20 @@ export type BIDeleteByComponentInfoResponse = {
     artifacts?: ProjectStructureArtifactResponse[];
 };
 
+export type BIVerifyComponentDeleteRequest = {
+    filePath: string;
+    component: ComponentInfo;
+};
+
+export type BIVerifyComponentDeleteResponse = {
+    /** True when nothing outside the component references it. */
+    canDelete: boolean;
+    /** Where the component is still referenced; deleting it leaves these undefined. */
+    usages?: LineRange[];
+    errorMsg?: string;
+    stacktrace?: string;
+};
+
 export interface BIAvailableNodesRequest {
     position: LinePosition;
     filePath: string;
@@ -1211,6 +1238,12 @@ export type BISearchResponse = {
     categories: Category[];
     /** Absent with older language servers; consumers retain legacy pagination in that case. */
     functionPagination?: FunctionSearchPagination;
+    /**
+     * Set when the search failed in the language server. `categories` is then absent, even though it is
+     * typed as required, so a consumer that reads this response must check it before use.
+     */
+    errorMsg?: string;
+    stacktrace?: string;
 }
 
 export interface WorkflowDataRequest {
@@ -2009,6 +2042,8 @@ export interface TypeFunctionModel {
     isGraphqlId?: boolean;
     /** GraphQL type of the exposed field in SDL notation (e.g. `[Book!]!`); only set in the GraphQL type model. */
     graphqlType?: string;
+    /** Whether the field's resolver can return an error, which its SDL type cannot show; only set when true. */
+    graphqlReturnsError?: boolean;
     properties?: { [key: string]: any };
     codedata?: CodeData;
 }

@@ -31,7 +31,7 @@ import {
 } from '@wso2/ballerina-side-panel';
 import { TypeField } from './TypeField';
 import { IdentifierField } from './IdentifierField';
-import { isGraphQLScalarType, typeToSource } from './TypeUtil';
+import { isGraphQLScalarType, nextAvailableName, typeToSource } from './TypeUtil';
 
 namespace S {
     export const Container = styled.div`
@@ -233,9 +233,8 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     };
 
     const addFunction = () => {
-        const functionCount = type.functions?.length || 0;
         const newFunction: TypeFunctionModel = {
-            name: `name${functionCount + 1}`,
+            name: nextAvailableName((type.functions ?? []).map((fn) => fn.name)),
             kind: "RESOURCE",
             accessor: "get",
             qualifiers: [],

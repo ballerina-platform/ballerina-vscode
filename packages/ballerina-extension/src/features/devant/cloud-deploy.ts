@@ -30,7 +30,7 @@ import { configs, reconcileAgentConfigs, usedConfigs } from "../agent-manager/bi
 import { agentManagerCloudConsoleUrl, onCloudAgentManager } from "../agent-manager/auth";
 import { api as agentManagerApi, consoleOrgUrl, envVariables } from "../agent-manager/client";
 import { changesOutside, comesAfter, isExposed, LOCAL_ONLY_FILES, localOnlyNotes, preparationState, pushBlocker, readFacts } from "../agent-manager/github";
-import { commitAndPush, hasAmpImport, readPreparation } from "../agent-manager/flows";
+import { commitAndPush, hasAmpImport, prepareProject, readPreparation } from "../agent-manager/flows";
 import { ensureMcpEndpoint } from "../agent-manager/mcp-publish";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import { StateMachine } from "../../stateMachine";
@@ -139,9 +139,13 @@ export async function syncCloudAgentConfigs(projectPath: string): Promise<void> 
     }
 }
 
-// Only an agent gets the Prepare step: its API definition, Git ignore rules and tracing import.
+// Only an agent gets the Prepare step: its Git ignore rules and tracing import. Unlike an agent created in Agent Manager,
+// it needs no openapi.yaml: Choreo Cloud creates the agent with a schema path its build fills in from the spec the
+// Ballerina build exports.
 async function agentPreparation(projectPath: string): Promise<CloudDeployStatus["preparation"]> {
-    return hasAgents(await projectOf(projectPath)) ? preparationState(projectPath, await readPreparation(projectPath)) : undefined;
+    return hasAgents(await projectOf(projectPath))
+        ? preparationState(projectPath, await readPreparation(projectPath, undefined, false))
+        : undefined;
 }
 
 export async function getCloudDeployStatus(projectPath: string, preparation = false): Promise<CloudDeployStatus> {
@@ -487,6 +491,8 @@ const ACTIONS: Record<CloudDeployAction, Action> = {
             ensureMcpEndpoint(projectPath);
         }
     },
+    // As agentPreparation: the Git ignore rules and tracing import, without openapi.yaml.
+    prepare: (projectPath, request) => prepareProject(projectPath, request?.autoInstrumentation ?? true, false),
     refresh: () => vscode.commands.executeCommand(WICommandIds.RefreshDirectoryContext),
     syncAgentConfigs: syncCloudAgentConfigs,
     commitAndPush: (projectPath, request) => askCommitAndPush(projectPath, request?.message),

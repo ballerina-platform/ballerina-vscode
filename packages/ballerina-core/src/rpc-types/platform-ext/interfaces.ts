@@ -274,7 +274,7 @@ export interface CloudDeployRequest {
 
 export type CloudDeploySourceAction = "sourceControl" | "pushChanges" | "grantAccess" | "authorize" | "manageCredentials";
 export type CloudDeployAction = "signIn" | "signOut" | "openInConsole" | "openBuildLogs" | "openTryIt" | "openProjectInConsole" | "deployBuild" | "rebuild" | "prepareMcpEndpoint"
-    | "refresh" | "syncAgentConfigs" | "commitAndPush" | CloudDeploySourceAction;
+    | "prepare" | "refresh" | "syncAgentConfigs" | "commitAndPush" | CloudDeploySourceAction;
 
 export interface CloudDeployActionRequest {
     projectPath: string;
@@ -283,6 +283,8 @@ export interface CloudDeployActionRequest {
     gitRemote?: string;
     /** For `commitAndPush`: the commit message the input box opens with. */
     message?: string;
+    /** For `prepare`: whether to add the tracing import; false records that the user opted out. */
+    autoInstrumentation?: boolean;
 }
 
 export interface CloudDeployResponse {
