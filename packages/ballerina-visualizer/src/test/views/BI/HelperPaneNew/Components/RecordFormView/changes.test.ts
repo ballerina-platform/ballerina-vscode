@@ -32,6 +32,7 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
 jest.mock("@wso2/ui-toolkit", () => ({ __esModule: true }));
 
 import { RECORD_TYPE, recordChanges, restoreFields, typeTitle } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/changes";
+import { declaredType, normalizeNil } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 
 const text = (name: string, value?: string, selected = value !== undefined): TypeField =>
     ({ name, typeName: "string", value: value === undefined ? "" : JSON.stringify(value), selected, optional: true } as TypeField);
@@ -191,6 +192,15 @@ describe("restoreFields", () => {
         const now = record("Config", [record("auth", [text("username", "u"), text("token", "t")])]);
         restoreFields(now, before, [["auth", "username"]]);
         expect(now.fields[0].selected).toBe(true);
+    });
+
+    it("puts back an optional nilable field still checked as nilable", () => {
+        const count = (value: string) => normalizeNil({
+            ...union("count", [{ typeName: "int", selected: true } as TypeField, { typeName: "()" } as TypeField]), optional: true, value,
+        });
+        const now = record("Config", [count("5")]);
+        restoreFields(now, record("Config", [count("")]), [["count"]]);
+        expect(declaredType(now.fields[0], {})).toBe("int|()");
     });
 
     it("leaves alone a path either record lacks", () => {

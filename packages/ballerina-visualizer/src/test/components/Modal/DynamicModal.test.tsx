@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com) All Rights Reserved.
  *
  * WSO2 LLC. licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
@@ -90,6 +90,7 @@ describe("DynamicModal", () => {
         expect(editor).not.toHaveBeenCalled();
         escape(container.querySelector("[data-testid='Create Type-body']")!);
         expect(plain).not.toHaveBeenCalled();
+        expect(editor).not.toHaveBeenCalled();
     });
 
     it("minimizes only the editor dialog on top", () => {
@@ -97,7 +98,7 @@ describe("DynamicModal", () => {
         const inner = jest.fn();
         act(() => root.render(dialog("Config", outer)));
         act(() => root.render(dialog("Config", outer, true, dialog("Auth", inner))));
-        escape(container.querySelector("[data-testid='Auth-body']")!);
+        escape();
         expect(inner).toHaveBeenCalledWith(false);
         expect(outer).not.toHaveBeenCalled();
     });

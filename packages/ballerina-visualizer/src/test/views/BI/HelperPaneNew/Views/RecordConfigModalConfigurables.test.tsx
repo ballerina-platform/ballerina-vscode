@@ -158,6 +158,10 @@ jest.mock("../../../../../components/Skeletons", () => ({
  * answers, when the test says so, unless every request is answered straight away.
  */
 let DIAGNOSTICS: FormDiagnostics["diagnostics"] = [];
+/** The record's own diagnostics, when they differ from its fields'. */
+let RECORD_DIAGNOSTICS: FormDiagnostics["diagnostics"] | undefined;
+/** Whether the checks fail, as the forms report a language server call that failed. */
+let checksFail = false;
 let answerEveryDiagnosticsRequest = true;
 let lastDiagnosticsRequest: (() => void) | undefined;
 /** The property each check last sent, by key. */
@@ -175,7 +179,8 @@ let mockFormContext: { updateImports: (key: string, imports: Record<string, stri
 const getExpressionFormDiagnostics: FormExpressionEditorProps["getExpressionFormDiagnostics"] =
     async (_show, _expression, key, property, setDiagnosticsInfo) => {
         checkedProperties[key] = property;
-        lastDiagnosticsRequest = () => setDiagnosticsInfo({ key, diagnostics: DIAGNOSTICS });
+        lastDiagnosticsRequest = () => setDiagnosticsInfo(checksFail ? { key, diagnostics: [], checkFailed: true }
+            : { key, diagnostics: key === "expression" ? RECORD_DIAGNOSTICS ?? DIAGNOSTICS : DIAGNOSTICS });
         if (answerEveryDiagnosticsRequest) {
             lastDiagnosticsRequest();
         }
@@ -327,6 +332,8 @@ describe.each([
         sent = {};
         onChange = jest.fn();
         DIAGNOSTICS = [];
+        RECORD_DIAGNOSTICS = undefined;
+        checksFail = false;
         answerEveryDiagnosticsRequest = true;
         lastDiagnosticsRequest = undefined;
         checkedProperties = {};
@@ -843,6 +850,34 @@ describe.each([
         expect(container.textContent).toContain("missing double quote");
         act(() => button("Fix").click());
         expect(mockAssistFix).toHaveBeenCalledWith(["baseUrl: missing double quote"]);
+    });
+
+    const typeInto = async (path: string, value: string) => {
+        const input = fieldInput(path);
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => { jest.advanceTimersByTime(500); });
+        await flush();
+    };
+    const error = (message: string) => ({ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, severity: 1, message });
+
+    it("keeps a field's errors when its check fails, rather than read the value as valid", async () => {
+        DIAGNOSTICS = [error("missing double quote")];
+        await typeInto("baseUrl", "https://");
+        expect(container.textContent).toContain("missing double quote");
+        checksFail = true;
+        await typeInto("baseUrl", "https://x");
+        expect(container.textContent).toContain("missing double quote");
+    });
+
+    it("shows the record's diagnostics that no field shows, beside a field's own error", async () => {
+        DIAGNOSTICS = [error("missing double quote")];
+        RECORD_DIAGNOSTICS = [error("missing double quote"), error("missing required field 'clientId'")];
+        await typeInto("baseUrl", "https://");
+        expect(container.textContent).toContain("missing required field 'clientId'");
+        expect(container.textContent?.split("missing double quote").length).toBe(2);
     });
 
     it("asks before renaming, and changes nothing when the user cancels", () => {

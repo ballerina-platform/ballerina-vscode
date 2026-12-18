@@ -181,4 +181,21 @@ describe("record summary card", () => {
         expect(screen.getByTestId("record-summary-connection").textContent).toContain("new");
         expect(screen.getByTestId("record-summary-connection").textContent).not.toContain("old");
     });
+
+    it("reads the value again when the field's type changes", async () => {
+        const loadRecord = jest.fn()
+            .mockResolvedValueOnce(leaf("A", "record", { fields: [leaf("host", "string", { value: "\"a\"" })] }))
+            .mockResolvedValueOnce(leaf("B", "record", { fields: [leaf("url", "string", { value: "\"b\"" })] }));
+        const { rerender } = renderCard("{}", loadRecord);
+        await settle();
+        const other = { ...recordTypeField, recordTypeMembers: [{ type: "OtherParameters" }] } as unknown as RecordTypeField;
+        rerender(
+            <RecordSummary fieldKey="connection" recordTypeField={other} value="{}" loadRecord={loadRecord} onOpen={jest.fn()}>
+                <span>code</span>
+            </RecordSummary>
+        );
+        await settle();
+        expect(loadRecord).toHaveBeenLastCalledWith(other, "{}");
+        expect(screen.getByTestId("record-summary-connection").textContent).toContain("URL");
+    });
 });
