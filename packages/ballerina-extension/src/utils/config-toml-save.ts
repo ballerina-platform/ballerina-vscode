@@ -59,3 +59,27 @@ export async function saveTomlFiles(paths: string[], dirtyBefore: Set<string>): 
     }
     return [...errors];
 }
+
+/**
+ * Sends configurable value updates one after another, each once the last one has finished, since the language
+ * server places an update against Config.toml as it is on disk. It stops after an update whose edits reached the
+ * editor but not the disk (`saveErrorMsg`): the next one would be placed against a stale file.
+ *
+ * @param updates  the updates, in the order to send them
+ * @param update   sends one update and resolves with its response; it never rejects
+ * @returns one response per update sent, in order; an update past the last response was not sent
+ */
+export async function updateConfigVariablesInTurn<Update, Response extends { saveErrorMsg?: string }>(
+    updates: Update[],
+    update: (params: Update) => Promise<Response>
+): Promise<Response[]> {
+    const results: Response[] = [];
+    for (const params of updates) {
+        const result = await update(params);
+        results.push(result);
+        if (result?.saveErrorMsg) {
+            break;
+        }
+    }
+    return results;
+}

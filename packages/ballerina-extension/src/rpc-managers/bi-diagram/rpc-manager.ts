@@ -149,6 +149,8 @@ import {
     SourceEditResponse,
     TextEdit,
     UpdateConfigVariableRequestV2,
+    UpdateConfigVariablesBatchRequestV2,
+    UpdateConfigVariablesBatchResponseV2,
     UpdateConfigVariableResponseV2,
     UpdateImportsRequest,
     UpdateImportsResponse,
@@ -200,7 +202,7 @@ import {
 import { DebugProtocol } from "vscode-debugprotocol";
 import { selectIntegrationType as pickIntegrationType } from "../../features/devant/integration-type";
 import { extension } from "../../BalExtensionContext";
-import { notifyCurrentWebview } from "../../RPCLayer";
+import { notifyCurrentWebview, suppressWebviewNotifications } from "../../RPCLayer";
 import { getOldBackendUrl } from "../../features/ai/utils";
 import { fetchWithAuth } from "../../features/ai/utils/ai-client";
 import { getCurrentBIProject } from "../../features/config-generator/configGenerator";
@@ -228,7 +230,7 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
-import { saveTomlFiles, tomlFilesWithUnsavedChanges } from "../../utils/config-toml-save";
+import { saveTomlFiles, tomlFilesWithUnsavedChanges, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
 import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
@@ -1193,6 +1195,18 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         } catch (error) {
             console.error(">>> Error updating config variable", error);
             return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
+    // Writes the Configurable Variables view's edits as one save. The view reloads once when it resolves, so the
+    // notification each write would send, and the reload each would cause, are held back until then.
+    async updateConfigVariablesV2Batch(params: UpdateConfigVariablesBatchRequestV2): Promise<UpdateConfigVariablesBatchResponseV2> {
+        const releaseNotifications = suppressWebviewNotifications();
+        try {
+            const results = await updateConfigVariablesInTurn(params.updates ?? [], update => this.updateConfigVariablesV2(update));
+            return { results };
+        } finally {
+            releaseNotifications();
         }
     }
 

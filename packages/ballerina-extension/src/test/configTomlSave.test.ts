@@ -28,6 +28,7 @@ import {
     TOML_SAVE_FAILED_ERROR,
     TOML_UNSAVED_CHANGES_ERROR,
     tomlFilesWithUnsavedChanges,
+    updateConfigVariablesInTurn,
 } from "../utils/config-toml-save";
 
 const CONFIG_TOML = "/ws/sample/Config.toml";
@@ -75,5 +76,38 @@ describe("saving Config.toml after a configurable update", () => {
         const clean = openDocument(CONFIG_TOML, false);
         expect(await saveTomlFiles([CONFIG_TOML], new Set())).toEqual([]);
         expect(clean.save).not.toHaveBeenCalled();
+    });
+});
+
+// The view saves its edits in one request; the language server takes one update at a time against Config.toml
+// as it is on disk, so they are sent in turn, and none after one that reached the editor but not the disk.
+describe("updateConfigVariablesInTurn", () => {
+    it("sends each update once the last one has finished, in order, and answers each", async () => {
+        let running = 0;
+        const sent: string[] = [];
+        const results = await updateConfigVariablesInTurn(["a", "b", "c"], async (name): Promise<{ written: string; saveErrorMsg?: string }> => {
+            expect(running).toBe(0);
+            running++;
+            await Promise.resolve();
+            sent.push(name);
+            running--;
+            return { written: name };
+        });
+        expect(sent).toEqual(["a", "b", "c"]);
+        expect(results).toEqual([{ written: "a" }, { written: "b" }, { written: "c" }]);
+    });
+
+    it("INVARIANT: sends nothing after an update that reached the editor but not the disk", async () => {
+        const update = jest.fn(async (name: string): Promise<{ saveErrorMsg?: string }> =>
+            name === "b" ? { saveErrorMsg: TOML_SAVE_FAILED_ERROR } : {});
+        const results = await updateConfigVariablesInTurn(["a", "b", "c"], update);
+        expect(update.mock.calls.map(([name]) => name)).toEqual(["a", "b"]);
+        expect(results).toEqual([{}, { saveErrorMsg: TOML_SAVE_FAILED_ERROR }]);
+    });
+
+    it("keeps going past an update the language server refused, as nothing of it reached the editor", async () => {
+        const update = jest.fn(async (name: string): Promise<{ errorMsg?: string; saveErrorMsg?: string }> =>
+            name === "a" ? { errorMsg: "not valid" } : {});
+        expect(await updateConfigVariablesInTurn(["a", "b"], update)).toHaveLength(2);
     });
 });

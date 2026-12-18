@@ -1303,6 +1303,18 @@ export type UpdateConfigVariableResponseV2 = {
     saveErrorMsg?: string;
 };
 
+// Several value updates written as one save. The language server takes one variable per request and reads
+// Config.toml from disk, so the extension sends them in order, each once the last one is on disk.
+export interface UpdateConfigVariablesBatchRequestV2 {
+    updates: UpdateConfigVariableRequestV2[];
+}
+
+export type UpdateConfigVariablesBatchResponseV2 = {
+    // One per update sent, in order. It stops after an update that reached the editor but not the disk, as the
+    // next would be placed against a stale file: an update past the last result was not sent.
+    results: UpdateConfigVariableResponseV2[];
+};
+
 export interface DeleteConfigVariableRequestV2 {
     configFilePath: string;
     configVariable: FlowNode | FunctionNode;

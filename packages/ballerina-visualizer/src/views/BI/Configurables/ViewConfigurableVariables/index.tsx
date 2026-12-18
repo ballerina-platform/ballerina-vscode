@@ -18,7 +18,7 @@
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import styled from "@emotion/styled";
-import { ConfigVariable, ConfirmUnsavedChangesResponse, isSamePath, UnsavedChangesAction } from "@wso2/ballerina-core";
+import { ConfigVariable, ConfirmUnsavedChangesResponse, isSamePath, UnsavedChangesAction, UpdateConfigVariableResponseV2 } from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Button, Codicon, Dropdown, ErrorBanner, Icon, SplitView, TextField, Tooltip, TreeView, TreeViewItem, Typography, View, ViewContent } from "@wso2/ui-toolkit";
 import { AddForm } from "../AddConfigurableVariables";
@@ -180,6 +180,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // Edits are kept here, not in each item, so they survive a search hiding the item or a module switch.
     const [pendingEdits, setPendingEdits] = useState<Record<string, PendingEdit>>({});
     const [isSaving, setIsSaving] = useState<boolean>(false);
+    // For the content-updated handler, registered once: a save reloads the view itself once it is done.
+    const isSavingRef = useRef<boolean>(false);
     // Bumped on discard so record editors reload the stored value they had replaced with the edit.
     const [resetToken, setResetToken] = useState<number>(0);
     // The navigation waiting on the unsaved-changes prompt.
@@ -216,8 +218,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         }
     }, []);
 
-    const pendingEditCount = Object.keys(pendingEdits).length;
-    const hasPendingEdits = pendingEditCount > 0;
+    const hasPendingEdits = Object.keys(pendingEdits).length > 0;
     const pendingNavigationRef = useRef<PendingNavigation | null>(null);
     pendingNavigationRef.current = pendingNavigation;
     // Record editors whose fields are not what Save would write: an invalid field, or a value that failed to build.
@@ -261,6 +262,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
 
     useEffect(() => {
         rpcClient.onProjectContentUpdated(() => {
+            if (isSavingRef.current) {
+                return;
+            }
             if (isTestsContextRef.current) {
                 getTestConfigVariables();
             } else {
@@ -479,7 +483,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setResetToken(token => token + 1);
     };
 
-    // Writes every pending edit to Config.toml, one at a time since each call rewrites the file.
+    // Writes every pending edit to Config.toml as one save: one request, after which the view reloads once.
     // Resolves to true when all of them were saved.
     const savePendingEdits = async (): Promise<boolean> => {
         const edits = Object.entries(pendingEdits);
@@ -498,60 +502,72 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setErrorMessage('');
         setSaveError('');
         setIsSaving(true);
+        isSavingRef.current = true;
         try {
+            const toSend: { key: string; edit: PendingEdit; variable: ConfigVariable }[] = [];
             for (const [key, edit] of edits) {
                 const variable = activeVariables[edit.category]?.[edit.module]?.find(v => variableName(v) === edit.name);
-                if (!variable) {
+                if (variable) {
+                    toSend.push({ key, edit, variable });
+                } else {
                     // Deleted or renamed meanwhile: there is nothing left to write the value to.
                     savedKeys.push(key);
-                    continue;
-                }
-                try {
-                    const response = await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
-                        configFilePath: props.fileName,
-                        configVariable: {
-                            ...variable,
-                            properties: {
-                                ...variable.properties,
-                                [valueKey]: { ...variable.properties[valueKey], value: edit.value, modified: true }
-                            }
-                        },
-                        packageName: edit.category,
-                        moduleName: edit.module,
-                    });
-                    // The language server can report an error and still send the edits, which the extension applies.
-                    const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
-                    if (wrote && response?.saveErrorMsg) {
-                        // In the editor but not on disk. Sending it again would apply it twice, so it leaves the
-                        // pending edits, but the save failed. The language server reads Config.toml from disk, so
-                        // the next edits would be placed against a stale file: they wait.
-                        savedKeys.push(key);
-                        errors.push(response.saveErrorMsg);
-                        if (response.errorMsg) {
-                            warnings.push(response.errorMsg);
-                        }
-                        break;
-                    }
-                    if (response?.errorMsg && !wrote) {
-                        errors.push(response.errorMsg);
-                    } else if (!wrote && !isEmptyConfigValue(edit.value)) {
-                        // Nothing written and no reason given, e.g. Config.toml could not be created. Only clearing
-                        // a value Config.toml never held legitimately writes nothing.
-                        errors.push(`Could not write ${edit.name} to Config.toml`);
-                    } else if (!wrote) {
-                        savedKeys.push(key);
-                    } else {
-                        savedKeys.push(key);
-                        writtenCount++;
-                        if (response?.errorMsg) {
-                            warnings.push(response.errorMsg);
-                        }
-                    }
-                } catch (error) {
-                    console.error(">>> Error saving config variable", error);
-                    errors.push(`Failed to save ${edit.name}`);
                 }
             }
+            let results: UpdateConfigVariableResponseV2[] = [];
+            if (toSend.length > 0) {
+                try {
+                    const response = await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2Batch({
+                        updates: toSend.map(({ edit, variable }) => ({
+                            configFilePath: props.fileName,
+                            configVariable: {
+                                ...variable,
+                                properties: {
+                                    ...variable.properties,
+                                    [valueKey]: { ...variable.properties[valueKey], value: edit.value, modified: true }
+                                }
+                            },
+                            packageName: edit.category,
+                            moduleName: edit.module,
+                        })),
+                    });
+                    results = response?.results ?? [];
+                } catch (error) {
+                    console.error(">>> Error saving config variables", error);
+                    errors.push('Failed to save the changes');
+                }
+            }
+            // An update past the last result was not sent, after one that reached the editor but not the disk:
+            // it stays pending, as does every edit when the request itself failed.
+            results.forEach((response, index) => {
+                const { key, edit } = toSend[index];
+                // The language server can report an error and still send the edits, which the extension applies.
+                const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+                if (wrote && response?.saveErrorMsg) {
+                    // In the editor but not on disk. Sending it again would apply it twice, so it leaves the
+                    // pending edits, but the save failed. The language server reads Config.toml from disk, so
+                    // the next edits, placed against a stale file, were not sent.
+                    savedKeys.push(key);
+                    errors.push(response.saveErrorMsg);
+                    if (response.errorMsg) {
+                        warnings.push(response.errorMsg);
+                    }
+                } else if (response?.errorMsg && !wrote) {
+                    errors.push(response.errorMsg);
+                } else if (!wrote && !isEmptyConfigValue(edit.value)) {
+                    // Nothing written and no reason given, e.g. Config.toml could not be created. Only clearing
+                    // a value Config.toml never held legitimately writes nothing.
+                    errors.push(`Could not write ${edit.name} to Config.toml`);
+                } else if (!wrote) {
+                    savedKeys.push(key);
+                } else {
+                    savedKeys.push(key);
+                    writtenCount++;
+                    if (response?.errorMsg) {
+                        warnings.push(response.errorMsg);
+                    }
+                }
+            });
             // Reload before dropping the edits, so a saved box never flashes its old value.
             if (savedKeys.length > 0) {
                 await (isTestsContext ? getTestConfigVariables() : getConfigVariables());
@@ -571,6 +587,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 showSavedConfirmation();
             }
             setIsSaving(false);
+            isSavingRef.current = false;
         }
         return errors.length === 0;
     };
@@ -1050,7 +1067,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                             ? <Typography variant="progress">Saving...</Typography>
                             : justSaved
                                 ? <><Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />Saved</>
-                                : <><Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />Save Changes{pendingEditCount > 0 ? ` (${pendingEditCount})` : ''}</>}
+                                : <><Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />Save Changes</>}
                     </Button>
                     {/* Announces the result to screen readers, which do not see the label change. */}
                     <span

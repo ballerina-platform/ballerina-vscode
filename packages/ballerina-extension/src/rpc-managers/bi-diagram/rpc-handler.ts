@@ -169,7 +169,10 @@ import {
     SignatureHelpRequest,
     updateClassField,
     UpdateConfigVariableRequestV2,
+    UpdateConfigVariablesBatchRequestV2,
+    UpdateConfigVariablesBatchResponseV2,
     updateConfigVariablesV2,
+    updateConfigVariablesV2Batch,
     updateImports,
     UpdateImportsRequest,
     updateRecordConfig,
@@ -225,6 +228,7 @@ export function registerBiDiagramRpcHandlers(messenger: Messenger) {
     messenger.onRequest(getDataMapperCompletions, (args: ExpressionCompletionsRequest) => rpcManger.getDataMapperCompletions(args));
     messenger.onRequest(getConfigVariablesV2, (args: ConfigVariableRequest) => rpcManger.getConfigVariablesV2(args));
     messenger.onRequest(updateConfigVariablesV2, (args: UpdateConfigVariableRequestV2) => rpcManger.updateConfigVariablesV2(args));
+    messenger.onRequest(updateConfigVariablesV2Batch, (args: UpdateConfigVariablesBatchRequestV2) => rpcManger.updateConfigVariablesV2Batch(args));
     messenger.onRequest(deleteConfigVariableV2, (args: DeleteConfigVariableRequestV2) => rpcManger.deleteConfigVariableV2(args));
     messenger.onRequest(getConfigVariableNodeTemplate, (args: GetConfigVariableNodeTemplateRequest) => rpcManger.getConfigVariableNodeTemplate(args));
     messenger.onRequest(openConfigToml, (args: OpenConfigTomlRequest) => rpcManger.openConfigToml(args));

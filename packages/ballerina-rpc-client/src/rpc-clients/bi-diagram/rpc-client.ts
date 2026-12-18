@@ -130,6 +130,8 @@ import {
     SignatureHelpResponse,
     SourceEditResponse,
     UpdateConfigVariableRequestV2,
+    UpdateConfigVariablesBatchRequestV2,
+    UpdateConfigVariablesBatchResponseV2,
     UpdateConfigVariableResponseV2,
     UpdateImportsRequest,
     UpdateImportsResponse,
@@ -241,6 +243,7 @@ import {
     searchNodes,
     updateClassField,
     updateConfigVariablesV2,
+    updateConfigVariablesV2Batch,
     updateImports,
     updateRecordConfig,
     updateServiceClass,
@@ -382,6 +385,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     updateConfigVariablesV2(params: UpdateConfigVariableRequestV2): Promise<UpdateConfigVariableResponseV2> {
         return this._messenger.sendRequest(updateConfigVariablesV2, HOST_EXTENSION, params);
+    }
+
+    updateConfigVariablesV2Batch(params: UpdateConfigVariablesBatchRequestV2): Promise<UpdateConfigVariablesBatchResponseV2> {
+        return this._messenger.sendRequest(updateConfigVariablesV2Batch, HOST_EXTENSION, params);
     }
 
     deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {

@@ -298,6 +298,12 @@ describe("ViewConfigurableVariables save changes", () => {
     let container: HTMLDivElement;
     let root: Root;
     let updateConfigVariablesV2: jest.Mock;
+    // The one request a save sends. Like the extension, it sends each update in turn and stops after one that
+    // reached the editor but not the disk; each update is answered by updateConfigVariablesV2.
+    let updateConfigVariablesV2Batch: jest.Mock;
+    // The extension's content-updated notification, and the number of reloads the view asked for.
+    let contentUpdated: () => void;
+    let reloads: number;
     // What the language server returns; a test changes it to stand for an edit made elsewhere.
     let served: Fixture;
     // Makes the next reloads fail.
@@ -309,12 +315,17 @@ describe("ViewConfigurableVariables save changes", () => {
             ...rpcClient,
             getBIDiagramRpcClient: () => ({
                 ...rpcClient.getBIDiagramRpcClient(),
-                getConfigVariablesV2: () => failReload
-                    ? Promise.reject(new Error("reload failed"))
-                    : Promise.resolve({ configVariables: served }),
+                getConfigVariablesV2: () => {
+                    reloads++;
+                    return failReload
+                        ? Promise.reject(new Error("reload failed"))
+                        : Promise.resolve({ configVariables: served });
+                },
                 updateConfigVariablesV2,
+                updateConfigVariablesV2Batch,
                 deleteConfigVariableV2,
             }),
+            onProjectContentUpdated: (handler: () => void) => { contentUpdated = handler; },
             OpenConfigTomlRequest: jest.fn(),
         };
         await act(async () => {
@@ -329,6 +340,18 @@ describe("ViewConfigurableVariables save changes", () => {
 
     beforeEach(async () => {
         updateConfigVariablesV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } });
+        updateConfigVariablesV2Batch = jest.fn(async ({ updates }: { updates: unknown[] }) => {
+            const results: { saveErrorMsg?: string }[] = [];
+            for (const update of updates) {
+                const result = await updateConfigVariablesV2(update);
+                results.push(result);
+                if (result?.saveErrorMsg) {
+                    break;
+                }
+            }
+            return { results };
+        });
+        reloads = 0;
         served = CONFIG_VARIABLES;
         failReload = false;
         deleteConfigVariableV2 = jest.fn().mockResolvedValue({ textEdits: { "/ws/sample/config.bal": [{ newText: "" }] } });
@@ -394,6 +417,43 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(true);
     });
 
+    it("saves every edit, across modules, in one request and reloads once after it", async () => {
+        // Each write tells the view the project changed, as the extension does when it does not hold that back.
+        updateConfigVariablesV2.mockImplementation(async () => {
+            contentUpdated();
+            return { textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } };
+        });
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        await edit("level", '"DEBUG"');
+        const reloadsBefore = reloads;
+        await click(saveButton());
+
+        expect(updateConfigVariablesV2Batch).toHaveBeenCalledTimes(1);
+        expect(updateConfigVariablesV2Batch.mock.calls[0][0].updates
+            .map((update: any) => update.configVariable.properties.configValue.value)).toEqual(['"secret"', '"DEBUG"']);
+        expect(reloads - reloadsBefore).toBe(1);
+        expect(items.level.pendingValue).toBeUndefined();
+        expect(saveLabel()).toBe("Saved");
+    });
+
+    it("never shows how many edits are pending on the button", async () => {
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        await edit("level", '"DEBUG"');
+        expect(saveLabel()).toBe("Save Changes");
+    });
+
+    it("keeps every edit, and says so, when the save request itself fails", async () => {
+        updateConfigVariablesV2Batch.mockRejectedValue(new Error("connection lost"));
+        await edit("apiKey", '"secret"');
+        await click(saveButton());
+
+        expect(items.apiKey.pendingValue).toBe('"secret"');
+        expect(saveButton().disabled).toBe(false);
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
     it("confirms a save on the button for a moment, then goes back to Save Changes", async () => {
         jest.useFakeTimers();
         try {
@@ -415,7 +475,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await edit("apiKey", '"secret"');
         await click(saveButton());
         await edit("apiKey", '"other"');
-        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes");
         expect(saveButton().disabled).toBe(false);
     });
 
@@ -423,7 +483,7 @@ describe("ViewConfigurableVariables save changes", () => {
         updateConfigVariablesV2.mockResolvedValue({ errorMsg: "Config.toml is not valid" });
         await edit("apiKey", '"secret"');
         await click(saveButton());
-        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes");
     });
 
     it("keeps an edit when its variable is renamed, and saves it under the new name", async () => {
@@ -454,7 +514,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await click(saveButton());
 
         expect(items.apiKey.pendingValue).toBe('"secret"');
-        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes");
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
@@ -545,7 +605,7 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(prompt()).not.toBeNull(); // the navigation waits
         expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]); // sent once, and alone
         expect(items.level.pendingValue).toBe('"DEBUG"');
-        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes");
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
@@ -699,7 +759,7 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveLabel()).toBe("Save Changes");
         expect(saveButton().querySelector("[data-codicon='save']")).not.toBeNull();
         await edit("apiKey", '"secret"');
-        expect(saveLabel()).toBe("Save Changes (1)");
+        expect(saveLabel()).toBe("Save Changes");
     });
 
     it("keeps an edit across a module switch, without asking, and saves it from any module", async () => {
