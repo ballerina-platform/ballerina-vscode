@@ -1103,7 +1103,7 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
                         // Build value list from list elements
                         List<Property> valueList = new ArrayList<>();
                         for (Node elementNode : elements) {
-                            String elementValue = elementNode.toSourceCode().trim();
+                            String elementValue = sourceWithoutMinutiae(elementNode);
 
                             Builder<Object> templateBuilder = createPropertyBuilderFrom(template);
                             selectElementType(templateBuilder, elementNode, semanticModel);
@@ -1117,6 +1117,14 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
 
                         builder.value(valueList);
                     });
+        }
+
+        // The comments and whitespace around a node belong to it, and a line comment kept in an entry would swallow
+        // the rest of the line once the list is written back as `[a, b]`.
+        private static String sourceWithoutMinutiae(Node node) {
+            String source = node.toSourceCode();
+            int start = node.textRange().startOffset() - node.textRangeWithMinutiae().startOffset();
+            return source.substring(start, start + node.textRange().length());
         }
 
         public void handleRestArguments(Builder<?> builder, List<Node> values, SemanticModel semanticModel,

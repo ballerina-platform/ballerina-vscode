@@ -18,6 +18,8 @@
 
 package io.ballerina.flowmodelgenerator.extension.agentsmanager;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelGeneratorRequest;
@@ -33,6 +35,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -122,6 +125,26 @@ public class FlowNodeGeneratorTest extends AbstractLSTest {
     @Override
     protected String getResourceDir() {
         return "agents_manager";
+    }
+
+    @Test
+    public void testToolEntriesHaveNoComments() throws IOException {
+        String source = "agent_tools_comments/agents.bal";
+        FlowModelGeneratorRequest request = new FlowModelGeneratorRequest(getSourcePath(source),
+                LinePosition.from(20, 0), LinePosition.from(22, 1));
+        JsonObject flowModel = getResponseAndCloseFile(request, source).getAsJsonObject("flowModel");
+
+        List<String> entries = new ArrayList<>();
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject properties = connection.getAsJsonObject().getAsJsonObject("properties");
+            if (properties == null || !properties.has("tools")) {
+                continue;
+            }
+            if (properties.getAsJsonObject("tools").get("value") instanceof JsonArray list) {
+                list.forEach(entry -> entries.add(entry.getAsJsonObject().get("value").getAsString()));
+            }
+        }
+        Assert.assertEquals(entries, List.of("greet", "shout"));
     }
 
     @Override
