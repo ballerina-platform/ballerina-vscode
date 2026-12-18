@@ -38,7 +38,6 @@ import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
 import io.ballerina.compiler.syntax.tree.NewExpressionNode;
 import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NodeFactory;
-import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.ParenthesizedArgList;
 import io.ballerina.compiler.syntax.tree.PositionalArgumentNode;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
@@ -56,11 +55,8 @@ import io.ballerina.servicemodelgenerator.extension.model.Listener;
 import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.PropertyTypeMemberInfo;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
-import io.ballerina.tools.diagnostics.Location;
-import io.ballerina.tools.text.TextRange;
 import org.eclipse.lsp4j.TextEdit;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -300,28 +296,10 @@ public class FTPListenerUtil {
             return null;
         }
 
-        // Find the ListenerDeclarationNode from the symbol's location
-        Location location = listenerSymbol.get().getLocation().get();
         try {
-            Path path = project.sourceRoot().resolve(location.lineRange().fileName());
-            DocumentId documentId = project.documentId(path);
-            Document document = project.currentPackage().getDefaultModule().document(documentId);
-            if (document == null) {
-                return null;
-            }
-
-            ModulePartNode modulePartNode = document.syntaxTree().rootNode();
-            TextRange range = TextRange.from(location.textRange().startOffset(), location.textRange().length());
-            NonTerminalNode foundNode = modulePartNode.findNode(range);
-            while (foundNode != null && !(foundNode instanceof ListenerDeclarationNode)) {
-                foundNode = foundNode.parent();
-            }
-            if (foundNode == null) {
-                return null;
-            }
-
-            ListenerDeclarationNode listenerNode = (ListenerDeclarationNode) foundNode;
-            return extractConfigFromListenerDeclaration(listenerNode);
+            return ListenerUtil.findListenerDeclaration(listenerSymbol.get(), project)
+                    .map(FTPListenerUtil::extractConfigFromListenerDeclaration)
+                    .orElse(null);
         } catch (RuntimeException e) {
             return null;
         }
