@@ -861,7 +861,7 @@ describe.each([
         await act(async () => { jest.advanceTimersByTime(500); });
         await flush();
     };
-    const error = (message: string) => ({ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, severity: 1, message });
+    const error = (message: string) => ({ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, severity: 1 as const, message });
 
     it("keeps a field's errors when its check fails, rather than read the value as valid", async () => {
         DIAGNOSTICS = [error("missing double quote")];
