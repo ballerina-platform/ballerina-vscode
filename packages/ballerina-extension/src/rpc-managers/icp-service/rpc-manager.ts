@@ -33,6 +33,7 @@ import { ensureICPServerRunning, isICPServerRunning, getICPUrl } from "../../fea
 import { isICPSupported } from "../../utils/config";
 import { detectEol, EolSequence, restoreEol } from "../../features/ai/utils/eol-utils";
 import { addICPBuildOptions, removeICPBuildOptions } from "./build-options";
+import { applyTextEdits } from "../../features/ai/agent/utils";
 import {
     ballerinaTomlPathOf,
     configTomlPathOf,
@@ -57,28 +58,10 @@ function getIntegrationName(projectPath: string): string {
     return projectInfo?.title || projectInfo?.name || path.basename(projectPath);
 }
 
-// Not updateSourceCode: it waits for an artifact change, and an import-only edit makes none, so it
-// timed out and aborted the toggle before the Ballerina.toml and Config.toml writes.
+// Not a workspace edit: the visualizer saves edited documents too, and the racing save failed the toggle.
 async function applyImportEdits(textEdits: { [key: string]: TextEdit[] }): Promise<void> {
-    const workspaceEdit = new vscode.WorkspaceEdit();
     for (const [filePath, edits] of Object.entries(textEdits)) {
-        const uri = vscode.Uri.file(filePath);
-        if (!fs.existsSync(filePath)) {
-            workspaceEdit.createFile(uri, { ignoreIfExists: true });
-        }
-        for (const edit of edits) {
-            const { start, end } = edit.range;
-            workspaceEdit.replace(uri, new vscode.Range(start.line, start.character, end.line, end.character), edit.newText);
-        }
-    }
-    if (!await vscode.workspace.applyEdit(workspaceEdit)) {
-        throw new Error('Failed to update the ICP imports');
-    }
-    for (const filePath of Object.keys(textEdits)) {
-        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-        if (document.isDirty && !await document.save()) {
-            throw new Error(`Failed to save the ICP imports in ${filePath}`);
-        }
+        fs.writeFileSync(filePath, await applyTextEdits(filePath, edits), 'utf-8');
     }
 }
 
