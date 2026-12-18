@@ -351,6 +351,7 @@ export function WhileNodeWidget(props: WhileNodeWidgetProps) {
             <NodeStyles.Row>
                 <NodeStyles.Column>
                     <NodeStyles.Box
+                        aria-label={model.node.metadata.label || model.node.codedata.node}
                         onClick={isEditable ? handleOnClick : undefined}
                         onMouseEnter={() => setIsHovered(true)}
                         onMouseLeave={() => setIsHovered(false)}
@@ -393,6 +394,7 @@ export function WhileNodeWidget(props: WhileNodeWidgetProps) {
                                     ref={setMenuButtonElement}
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
+                                    aria-label="Node actions"
                                     onClick={handleOnMenuClick}
                                     sx={{
                                         opacity: isHovered || isMenuOpen ? 1 : 0,
@@ -421,6 +423,7 @@ export function WhileNodeWidget(props: WhileNodeWidgetProps) {
                             borderRadius: 0,
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
+                        onClose={() => setMenuPos(null)}
                     >
                         <Menu>
                             <>

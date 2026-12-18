@@ -103,14 +103,14 @@ export function Controls(props: ControlsProps) {
 
     return (
         <Container embedded={embedded}>
-            <Button onClick={handleZoomToFit}>
+            <Button onClick={handleZoomToFit} role="button" aria-label="Zoom to fit">
                 <Icon name="bi-fit-screen" sx={{ width: 16, height: 16, fontSize: 16 }} />
             </Button>
             <GroupContainer>
-                <Button onClick={() => onZoom(true)}>
+                <Button onClick={() => onZoom(true)} role="button" aria-label="Zoom in">
                     <Icon name="bi-plus" sx={{ width: 16, height: 16, fontSize: 16 }} />
                 </Button>
-                <Button onClick={() => onZoom(false)}>
+                <Button onClick={() => onZoom(false)} role="button" aria-label="Zoom out">
                     <Icon name="bi-minus" sx={{ width: 16, height: 16, fontSize: 16 }} />
                 </Button>
             </GroupContainer>

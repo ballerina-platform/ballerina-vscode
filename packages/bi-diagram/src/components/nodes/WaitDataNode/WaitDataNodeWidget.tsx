@@ -567,6 +567,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
                                 ref={setMenuButtonElement}
                                 buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                 appearance="icon"
+                                aria-label="Node actions"
                                 onClick={handleOnMenuClick}
                             >
                                 <MoreVertIcon />
@@ -587,6 +588,7 @@ export function WaitDataNodeWidget(props: WaitDataNodeWidgetProps) {
                         borderRadius: 0,
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
+                    onClose={() => setMenuPos(null)}
                 >
                     <Menu>
                         <>
