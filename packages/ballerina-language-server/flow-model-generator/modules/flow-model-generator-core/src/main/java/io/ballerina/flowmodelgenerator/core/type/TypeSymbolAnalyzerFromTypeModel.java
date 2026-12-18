@@ -20,24 +20,31 @@ package io.ballerina.flowmodelgenerator.core.type;
 
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.api.symbols.Symbol;
+import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
+import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
 import org.ballerinalang.diagramutil.connector.models.connector.Type;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ArrayType;
+import org.ballerinalang.diagramutil.connector.models.connector.types.EnumType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.IntersectionType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.RecordType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.UnionType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Analyzes the record value and updates the type configuration.
@@ -49,19 +56,20 @@ public class TypeSymbolAnalyzerFromTypeModel {
     public static Type analyze(Symbol typeSymbol, String expr, SemanticModel semanticModel) {
         // Rest of your existing type processing logic
         ExpressionNode expressionNode = NodeParser.parseExpression(expr);
+        String castMember = castMemberName(expressionNode);
         // Unwrap to handle cast record types
         if (expressionNode instanceof TypeCastExpressionNode typeCast) {
             expressionNode = typeCast.expression();
         }
         // Collapse `readonly & T` before the walk below: it descends into records, unions and arrays only, so an
         // intersection-typed field would keep neither the values nor the selection parsed out of the expression.
-        Type type = IntersectionNormalizer.normalize(Type.fromSemanticSymbol(typeSymbol, semanticModel));
+        Type type = IntersectionNormalizer.normalize(Type.fromSemanticSymbolUnshared(typeSymbol, semanticModel, null));
 
         if (expressionNode instanceof MappingConstructorExpressionNode mapping) {
             if (type instanceof RecordType recordType) {
                 TypeSymbolAnalyzerFromTypeModel.updateTypeConfig(recordType, mapping);
             } else if (type instanceof UnionType unionType) {
-                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping);
+                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping, castMember);
             } else if (type instanceof IntersectionType intersectionType) {
                 TypeSymbolAnalyzerFromTypeModel.updateIntersectionTypeConfig(intersectionType, mapping);
             }
@@ -70,6 +78,27 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
 
         return type;
+    }
+
+    /** The members to read a value as, the one a `<T>{...}` cast names first: another may fit the value too. */
+    public static <M> List<M> castMemberFirst(String expr, List<M> members, Function<M, String> typeName) {
+        M target = castTarget(castMemberName(NodeParser.parseExpression(expr)), members, typeName);
+        return members.stream().sorted(Comparator.comparing(member -> member != target)).toList();
+    }
+
+    /** The member a cast names: by its full name, else by a local name no other member has, as `a:T|b:T` do. */
+    private static <M> M castTarget(String castMember, List<M> members, Function<M, String> typeName) {
+        if (castMember == null) {
+            return null;
+        }
+        M exact = onlyMember(members, member -> castMember.equals(typeName.apply(member)));
+        return exact != null ? exact
+                : onlyMember(members, member -> localName(castMember).equals(localName(typeName.apply(member))));
+    }
+
+    private static <M> M onlyMember(List<M> members, Predicate<M> matches) {
+        List<M> matching = members.stream().filter(matches).toList();
+        return matching.size() == 1 ? matching.getFirst() : null;
     }
 
     private static void updateIntersectionTypeConfig(IntersectionType intersectionType,
@@ -96,10 +125,12 @@ public class TypeSymbolAnalyzerFromTypeModel {
     }
 
     private static void updateUnionTypeConfig(UnionType unionType,
-                                             MappingConstructorExpressionNode mappingConstructor) {
+                                             MappingConstructorExpressionNode mappingConstructor,
+                                             String castMember) {
         List<Type> selectedTypes = new ArrayList<>();
+        Type target = castTarget(castMember, unionType.members, TypeSymbolAnalyzerFromTypeModel::prefixedName);
         for (Type type : unionType.members) {
-            if (type instanceof RecordType recordType) {
+            if (type instanceof RecordType recordType && (target == null || type == target)) {
                 updateTypeConfig(recordType, mappingConstructor);
             }
             if (type.selected) {
@@ -139,30 +170,8 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 break;
             }
 
-            ExpressionNode expr;
             if (specificFieldNode.valueExpr().isPresent()) {
-                expr = specificFieldNode.valueExpr().get();
-                if (expr instanceof MappingConstructorExpressionNode mapping) {
-                    if (matchingType instanceof RecordType rt) {
-                        updateTypeConfig(rt, mapping);
-                    } else if (matchingType instanceof UnionType ut) {
-                        updateUnionTypeConfig(ut, mapping);
-                    }
-                } else if (expr instanceof ListConstructorExpressionNode listExpr
-                        && matchingType instanceof ArrayType arrayType) {
-                    updateArrayTypeConfig(arrayType, listExpr);
-                } else {
-                    if (matchingType instanceof UnionType ut) {
-                        for (Type memberType : ut.members) {
-                            if (memberType.typeName.equals(sanitizeValue(expr.toSourceCode()))) {
-                                memberType.selected = true;
-                                break;
-                            }
-                        }
-                    }
-                    matchingType.value = expr.toSourceCode();
-                    matchingType.selected = true;
-                }
+                updateFieldValue(matchingType, specificFieldNode.valueExpr().get());
                 requiredFields.remove(fieldName);
             } else {
                 matchingType.value = fieldName;
@@ -177,6 +186,92 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
     }
 
+    private static void updateFieldValue(Type field, ExpressionNode value) {
+        // The record source writes `<T>{...}` for a union member whose fields another member shares; T names it.
+        String castMember = castMemberName(value);
+        ExpressionNode expr = castMember == null ? value : ((TypeCastExpressionNode) value).expression();
+        if (expr instanceof MappingConstructorExpressionNode mapping) {
+            if (field instanceof RecordType rt) {
+                updateTypeConfig(rt, mapping);
+            } else if (field instanceof UnionType ut) {
+                updateUnionTypeConfig(ut, mapping, castMember);
+            }
+        } else if (expr instanceof ListConstructorExpressionNode listExpr && listType(field) instanceof ArrayType at) {
+            updateArrayTypeConfig(at, listExpr);
+            field.selected = true;
+        } else {
+            selectMember(field, expr);
+        }
+        // Whatever the model can't hold field by field (a map, json, extra keys, a recursive record) is kept as is.
+        if (!field.selected) {
+            field.value = value.toSourceCode();
+            field.selected = true;
+        }
+    }
+
+    // The array a list fills: the field itself, or the one array member of a union such as `string|string[]`.
+    private static Type listType(Type field) {
+        if (!(field instanceof UnionType ut)) {
+            return field;
+        }
+        List<Type> arrays = ut.members.stream().filter(ArrayType.class::isInstance).toList();
+        return arrays.size() == 1 ? arrays.getFirst() : null;
+    }
+
+    // The member a value names (a constant, an enum member) or, for a literal, the member of its type.
+    private static boolean selectMember(Type field, ExpressionNode expr) {
+        String source = expr.toSourceCode().trim();
+        String literalType = literalType(expr);
+        List<Type> members = field instanceof UnionType ut ? ut.members
+                : field instanceof EnumType et ? et.members : List.of();
+        // A name (`HIGH`, `mod:HIGH`, `()`) picks the member it names.
+        Predicate<Type> named = m -> literalType.isEmpty()
+                && (source.equals(m.typeName) || localName(source).equals(m.name));
+        // A singleton holds one value, as source (`"int"` is a string, not `int`); a member that is itself a set of
+        // constants, such as `Color` in `Color|int`, is picked by its constant.
+        var member = members.stream().filter(m -> named.test(m) || (m.defaultValue != null
+                        ? source.equals(m.defaultValue) : literalType.equals(m.typeName) || selectMember(m, expr)))
+                .findFirst();
+        member.ifPresent(m -> m.selected = true);
+        return member.isPresent();
+    }
+
+    private static String literalType(ExpressionNode expr) {
+        return switch (expr.kind()) {
+            case STRING_LITERAL, STRING_TEMPLATE_EXPRESSION -> "string";
+            case BOOLEAN_LITERAL -> "boolean";
+            case NUMERIC_LITERAL -> numericType(((BasicLiteralNode) expr).literalToken());
+            default -> "";
+        };
+    }
+
+    private static String numericType(Token literal) {
+        boolean floating = literal.kind() == SyntaxKind.DECIMAL_FLOATING_POINT_LITERAL_TOKEN
+                || literal.kind() == SyntaxKind.HEX_FLOATING_POINT_LITERAL_TOKEN;
+        return !floating ? "int" : literal.text().matches(".*[dD]") ? "decimal" : "float";
+    }
+
+    private static String castMemberName(ExpressionNode value) {
+        if (!(value instanceof TypeCastExpressionNode cast)
+                || !(cast.expression() instanceof MappingConstructorExpressionNode)) {
+            return null;
+        }
+        return cast.typeCastParam().type().map(type -> type.toSourceCode().trim()).orElse(null);
+    }
+
+    // A record member as a cast names it: the default import prefix is the module name's last part.
+    private static String prefixedName(Type type) {
+        if (!(type instanceof RecordType)) {
+            return null;
+        }
+        String module = type.typeInfo == null ? null : type.typeInfo.moduleName;
+        return module == null ? type.name : module.substring(module.lastIndexOf('.') + 1) + ":" + type.name;
+    }
+
+    private static String localName(String typeName) {
+        return typeName == null ? null : typeName.substring(typeName.lastIndexOf(':') + 1);
+    }
+
     private static void updateArrayTypeConfig(ArrayType arrayType,
                                               ListConstructorExpressionNode listExpr) {
         // `memberType` is intersection-free by construction: `analyze` normalizes before this walk. That matters
@@ -184,15 +279,8 @@ public class TypeSymbolAnalyzerFromTypeModel {
         arrayType.elements = new ArrayList<>();
         for (var memberExpr : listExpr.expressions()) {
             Type element = arrayType.memberType.copy();
-            if (memberExpr instanceof MappingConstructorExpressionNode mapping) {
-                if (element instanceof RecordType rt) {
-                    updateTypeConfig(rt, mapping);
-                } else if (element instanceof UnionType ut) {
-                    updateUnionTypeConfig(ut, mapping);
-                }
-            } else if (memberExpr instanceof ListConstructorExpressionNode nestedList
-                    && element instanceof ArrayType nestedArray) {
-                updateArrayTypeConfig(nestedArray, nestedList);
+            if (memberExpr instanceof ExpressionNode expr) {
+                updateFieldValue(element, expr);
             } else {
                 element.value = memberExpr.toSourceCode().trim();
                 element.selected = true;
@@ -212,9 +300,5 @@ public class TypeSymbolAnalyzerFromTypeModel {
         } else if (type instanceof ArrayType at) {
             at.elements = null;
         }
-    }
-
-    private static String sanitizeValue(String value) {
-        return value.replace("\"", "").trim();
     }
 }

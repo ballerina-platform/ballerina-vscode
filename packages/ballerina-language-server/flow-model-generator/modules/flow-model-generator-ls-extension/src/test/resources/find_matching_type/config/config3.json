@@ -206,16 +206,20 @@
                 {
                   "members": [
                     {
+                      "name": "AUTH_HEADER_BEARER",
                       "typeName": "AUTH_HEADER_BEARER",
                       "optional": false,
                       "defaultable": false,
+                      "defaultValue": "\"AUTH_HEADER_BEARER\"",
                       "isRestType": false,
                       "selected": false
                     },
                     {
+                      "name": "POST_BODY_BEARER",
                       "typeName": "POST_BODY_BEARER",
                       "optional": false,
                       "defaultable": false,
+                      "defaultValue": "\"POST_BODY_BEARER\"",
                       "isRestType": false,
                       "selected": false
                     }
@@ -239,16 +243,20 @@
                     {
                       "members": [
                         {
+                          "name": "HTTP_1_1",
                           "typeName": "HTTP_1_1",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"HTTP_1_1\"",
                           "isRestType": false,
                           "selected": false
                         },
                         {
+                          "name": "HTTP_2",
                           "typeName": "HTTP_2",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"HTTP_2\"",
                           "isRestType": false,
                           "selected": false
                         }
@@ -392,16 +400,20 @@
                             {
                               "members": [
                                 {
+                                  "name": "AUTH_HEADER_BEARER",
                                   "typeName": "AUTH_HEADER_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 },
                                 {
+                                  "name": "POST_BODY_BEARER",
                                   "typeName": "POST_BODY_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"POST_BODY_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 }
@@ -573,16 +585,20 @@
                             {
                               "members": [
                                 {
+                                  "name": "AUTH_HEADER_BEARER",
                                   "typeName": "AUTH_HEADER_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 },
                                 {
+                                  "name": "POST_BODY_BEARER",
                                   "typeName": "POST_BODY_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"POST_BODY_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 }
@@ -737,16 +753,20 @@
                             {
                               "members": [
                                 {
+                                  "name": "AUTH_HEADER_BEARER",
                                   "typeName": "AUTH_HEADER_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"AUTH_HEADER_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 },
                                 {
+                                  "name": "POST_BODY_BEARER",
                                   "typeName": "POST_BODY_BEARER",
                                   "optional": false,
                                   "defaultable": false,
+                                  "defaultValue": "\"POST_BODY_BEARER\"",
                                   "isRestType": false,
                                   "selected": false
                                 }
@@ -1032,6 +1052,7 @@
               "typeName": "INFER_REFRESH_CONFIG",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"INFER_REFRESH_CONFIG\"",
               "isRestType": false,
               "selected": false
             }
@@ -1081,16 +1102,20 @@
         {
           "members": [
             {
+              "name": "POST_BODY_BEARER",
               "typeName": "POST_BODY_BEARER",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"POST_BODY_BEARER\"",
               "isRestType": false,
               "selected": false
             },
             {
+              "name": "AUTH_HEADER_BEARER",
               "typeName": "AUTH_HEADER_BEARER",
               "optional": false,
               "defaultable": false,
+              "defaultValue": "\"AUTH_HEADER_BEARER\"",
               "isRestType": false,
               "selected": false
             }
@@ -1114,16 +1139,20 @@
             {
               "members": [
                 {
+                  "name": "HTTP_1_1",
                   "typeName": "HTTP_1_1",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"HTTP_1_1\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "HTTP_2",
                   "typeName": "HTTP_2",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"HTTP_2\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -1267,16 +1296,20 @@
                     {
                       "members": [
                         {
+                          "name": "AUTH_HEADER_BEARER",
                           "typeName": "AUTH_HEADER_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"AUTH_HEADER_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         },
                         {
+                          "name": "POST_BODY_BEARER",
                           "typeName": "POST_BODY_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"POST_BODY_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         }
@@ -1404,7 +1437,141 @@
                       "selected": false
                     },
                     {
+                      "members": [
+                        {
+                          "fields": [
+                            {
+                              "name": "refreshUrl",
+                              "typeName": "string",
+                              "optional": false,
+                              "defaultable": false,
+                              "documentation": "",
+                              "isRestType": false,
+                              "selected": false
+                            },
+                            {
+                              "members": [
+                                {
+                                  "typeName": "string",
+                                  "optional": false,
+                                  "defaultable": false,
+                                  "isRestType": false,
+                                  "selected": false
+                                },
+                                {
+                                  "memberType": {
+                                    "typeName": "string",
+                                    "optional": false,
+                                    "defaultable": false,
+                                    "isRestType": false,
+                                    "selected": false
+                                  },
+                                  "typeName": "array",
+                                  "optional": false,
+                                  "defaultable": false,
+                                  "isRestType": false,
+                                  "selected": false
+                                }
+                              ],
+                              "name": "scopes",
+                              "typeName": "union",
+                              "optional": true,
+                              "defaultable": false,
+                              "documentation": "Scope(s) of the access request",
+                              "isRestType": false,
+                              "selected": false
+                            },
+                            {
+                              "paramType": {
+                                "typeName": "string",
+                                "optional": false,
+                                "defaultable": false,
+                                "isRestType": false,
+                                "selected": false
+                              },
+                              "name": "optionalParams",
+                              "typeName": "map",
+                              "optional": true,
+                              "defaultable": false,
+                              "documentation": "Map of the optional parameters used for the token endpoint",
+                              "isRestType": false,
+                              "selected": false
+                            },
+                            {
+                              "members": [
+                                {
+                                  "name": "AUTH_HEADER_BEARER",
+                                  "typeName": "AUTH_HEADER_BEARER",
+                                  "optional": false,
+                                  "defaultable": false,
+                                  "defaultValue": "\"AUTH_HEADER_BEARER\"",
+                                  "isRestType": false,
+                                  "selected": false
+                                },
+                                {
+                                  "name": "POST_BODY_BEARER",
+                                  "typeName": "POST_BODY_BEARER",
+                                  "optional": false,
+                                  "defaultable": false,
+                                  "defaultValue": "\"POST_BODY_BEARER\"",
+                                  "isRestType": false,
+                                  "selected": false
+                                }
+                              ],
+                              "name": "credentialBearer",
+                              "typeName": "enum",
+                              "optional": false,
+                              "typeInfo": {
+                                "name": "CredentialBearer",
+                                "orgName": "ballerina",
+                                "moduleName": "oauth2",
+                                "version": "2.15.1"
+                              },
+                              "defaultable": true,
+                              "documentation": "Bearer of the authentication credentials, which is sent to the token endpoint",
+                              "isRestType": false,
+                              "selected": false
+                            },
+                            {
+                              "name": "clientConfig",
+                              "optional": false,
+                              "typeInfo": {
+                                "name": "ClientConfiguration",
+                                "orgName": "ballerina",
+                                "moduleName": "oauth2",
+                                "version": "2.15.1"
+                              },
+                              "defaultable": true,
+                              "documentation": "HTTP client configurations, which are used to call the token endpoint",
+                              "isRestType": false,
+                              "selected": false
+                            }
+                          ],
+                          "hasRestType": false,
+                          "name": "RefreshConfig",
+                          "typeName": "record",
+                          "optional": false,
+                          "typeInfo": {
+                            "name": "RefreshConfig",
+                            "orgName": "ballerina",
+                            "moduleName": "oauth2",
+                            "version": "2.15.1"
+                          },
+                          "defaultable": false,
+                          "isRestType": false,
+                          "selected": false
+                        },
+                        {
+                          "typeName": "INFER_REFRESH_CONFIG",
+                          "optional": false,
+                          "defaultable": false,
+                          "defaultValue": "\"INFER_REFRESH_CONFIG\"",
+                          "isRestType": false,
+                          "selected": false
+                        }
+                      ],
                       "name": "refreshConfig",
+                      "typeName": "union",
                       "optional": true,
                       "defaultable": false,
                       "documentation": "Configurations for refreshing the access token",
@@ -1448,16 +1615,20 @@
                     {
                       "members": [
                         {
+                          "name": "AUTH_HEADER_BEARER",
                           "typeName": "AUTH_HEADER_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"AUTH_HEADER_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         },
                         {
+                          "name": "POST_BODY_BEARER",
                           "typeName": "POST_BODY_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"POST_BODY_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         }
@@ -1612,16 +1783,20 @@
                     {
                       "members": [
                         {
+                          "name": "AUTH_HEADER_BEARER",
                           "typeName": "AUTH_HEADER_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"AUTH_HEADER_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         },
                         {
+                          "name": "POST_BODY_BEARER",
                           "typeName": "POST_BODY_BEARER",
                           "optional": false,
                           "defaultable": false,
+                          "defaultValue": "\"POST_BODY_BEARER\"",
                           "isRestType": false,
                           "selected": false
                         }

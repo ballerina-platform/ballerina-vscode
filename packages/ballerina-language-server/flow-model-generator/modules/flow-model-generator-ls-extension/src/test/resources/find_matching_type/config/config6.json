@@ -113,16 +113,20 @@
             {
               "members": [
                 {
+                  "name": "REQUIRE",
                   "typeName": "REQUIRE",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"REQUIRE\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "OPTIONAL",
                   "typeName": "OPTIONAL",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"OPTIONAL\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -209,23 +213,29 @@
             {
               "members": [
                 {
+                  "name": "DTLS",
                   "typeName": "DTLS",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"DTLS\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "TLS",
                   "typeName": "TLS",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"TLS\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "SSL",
                   "typeName": "SSL",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"SSL\"",
                   "isRestType": false,
                   "selected": false
                 }
@@ -275,16 +285,20 @@
             {
               "members": [
                 {
+                  "name": "OCSP_STAPLING",
                   "typeName": "OCSP_STAPLING",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"OCSP_STAPLING\"",
                   "isRestType": false,
                   "selected": false
                 },
                 {
+                  "name": "OCSP_CRL",
                   "typeName": "OCSP_CRL",
                   "optional": false,
                   "defaultable": false,
+                  "defaultValue": "\"OCSP_CRL\"",
                   "isRestType": false,
                   "selected": false
                 }

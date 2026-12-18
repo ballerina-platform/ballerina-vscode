@@ -16,23 +16,29 @@
       {
         "members": [
           {
+            "name": "FINANCE",
             "typeName": "FINANCE",
             "optional": false,
             "defaultable": false,
+            "defaultValue": "\"FINANCE\"",
             "isRestType": false,
             "selected": false
           },
           {
+            "name": "IT",
             "typeName": "IT",
             "optional": false,
             "defaultable": false,
+            "defaultValue": "\"IT\"",
             "isRestType": false,
             "selected": false
           },
           {
+            "name": "HR",
             "typeName": "HR",
             "optional": false,
             "defaultable": false,
+            "defaultValue": "\"HR\"",
             "isRestType": false,
             "selected": false
           }

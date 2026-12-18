@@ -480,10 +480,10 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                     throw new IllegalArgumentException(
                             String.format("Type '%s' is not a record", request.typeConstraint()));
                 }
-                Type type = Type.fromSemanticSymbol(typeSymbol.get(), semanticModel.get(), packageName);
+                Type type = Type.fromSemanticSymbolUnshared(typeSymbol.get(), semanticModel.get(), packageName);
                 serializeRecordConfig(type, response);
-            } catch (OutOfMemoryError oom) {
-                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, oom));
+            } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
+                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
             } catch (Throwable e) {
                 response.setError(e);
             }
@@ -546,12 +546,23 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                 }
                 Type type = TypeSymbolAnalyzerFromTypeModel.analyze(typeSymbol.get(), request.expr(), semanticModel);
                 serializeRecordConfig(type, response);
+            } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
+                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
             } catch (Throwable e) {
                 response.setError(e);
             }
             semanticModelCache.clear();
             return response;
         });
+    }
+
+    // A member as a cast names it: the default import prefix is the module name's last part, as in `twinb:Config`.
+    private static String prefixedType(PropertyTypeMemberInfo member) {
+        String[] packageInfo = member.packageInfo() == null ? new String[0] : member.packageInfo().split(":");
+        if (packageInfo.length < 3 || member.type().contains(":")) {
+            return member.type();
+        }
+        return packageInfo[1].substring(packageInfo[1].lastIndexOf('.') + 1) + ":" + member.type();
     }
 
     /**
@@ -567,7 +578,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
             RecordConfigResponse response = new RecordConfigResponse();
             try {
                 String expression = request.expr();
-                for (PropertyTypeMemberInfo memberInfo : request.typeMembers()) {
+                for (PropertyTypeMemberInfo memberInfo : TypeSymbolAnalyzerFromTypeModel.castMemberFirst(expression,
+                        request.typeMembers(), TypesManagerService::prefixedType)) {
                     try {
                         FindTypeRequest.TypePackageInfo info = FindTypeRequest.TypePackageInfo
                                 .from(memberInfo.packageInfo(), memberInfo.packageName());
@@ -585,8 +597,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                             response.setTypeName(memberInfo.type());
                             break;
                         }
-                    } catch (OutOfMemoryError oom) {
-                        response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, oom));
+                    } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
+                        response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
                         return response;
                     } catch (Throwable ignored) {
                     }
