@@ -24,9 +24,16 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+
+// The barrel pulls in an ESM-only websocket transport; nothing from it is needed here.
+jest.mock("@wso2/ballerina-core", () => ({}));
+jest.mock("../stateMachine", () => ({ StateMachine: { context: () => ({}) } }));
+jest.mock("../rpc-managers/ai-panel/utils", () => ({ addToIntegration: jest.fn() }));
+
+import type { TextEdit } from "@wso2/ballerina-core";
+import { applyTextEdits } from "../features/ai/agent/utils";
 import { addICPBuildOptions } from "../rpc-managers/icp-service/build-options";
 import {
-    applyEdits,
     buildAddImportsTextEdits,
     buildRemoveImportsTextEdits,
     checkCanToggleICP,
@@ -47,6 +54,8 @@ afterEach(() => { fs.rmSync(projectDir, { recursive: true, force: true }); });
 function write(name: string, content: string): void {
     fs.writeFileSync(path.join(projectDir, name), content);
 }
+
+const applyToMainBal = (edits: TextEdit[]) => applyTextEdits(path.join(projectDir, "main.bal"), edits);
 
 const nothingUnsaved = () => false;
 
@@ -144,29 +153,29 @@ describe("buildAddImportsTextEdits", () => {
         expect(edit.range.start).toEqual({ line: 2, character: 0 });
     });
 
-    it("puts the imports on lines of their own when the last import ends the file", () => {
+    it("puts the imports on lines of their own when the last import ends the file", async () => {
         const mainBal = "import ballerina/http;";
         write("main.bal", mainBal);
         const edits = buildAddImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")];
-        expect(applyEdits(mainBal, edits)).toBe(`import ballerina/http;\n${ICP_IMPORTS.join("\n")}`);
+        expect(await applyToMainBal(edits)).toBe(`import ballerina/http;\n${ICP_IMPORTS.join("\n")}`);
     });
 
     // Imports must precede every other declaration, so they cannot go after source sharing the line.
     it.each([
         ["with a newline after it", "import ballerina/http; function f() {}\n"],
         ["at the end of the file", "import ballerina/http; function f() {}"],
-    ])("puts the imports before source on the last import's line %s", (_label, mainBal) => {
+    ])("puts the imports before source on the last import's line %s", async (_label, mainBal) => {
         write("main.bal", mainBal);
         const edits = buildAddImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")];
-        expect(applyEdits(mainBal, edits))
+        expect(await applyToMainBal(edits))
             .toBe(mainBal.replace("import ballerina/http;", `import ballerina/http;\n${ICP_IMPORTS.join("\n")}\n`));
     });
 
-    it("writes the imports with the CRLF line endings of main.bal", () => {
+    it("writes the imports with the CRLF line endings of main.bal", async () => {
         const mainBal = MAIN_BAL.replace(/\n/g, "\r\n");
         write("main.bal", mainBal);
         const edits = buildAddImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")];
-        expect(applyEdits(mainBal, edits))
+        expect(await applyToMainBal(edits))
             .toBe(`import ballerina/http;\r\n${ICP_IMPORTS.join("\r\n")}\r\n\r\nlistener http:Listener l = new (9090);\r\n`);
     });
 
@@ -199,10 +208,10 @@ describe("buildRemoveImportsTextEdits", () => {
         ["the last line with no newline", `import ballerina/http;\n${BRIDGE}`, `import ballerina/http;\n`],
         ["a CRLF main.bal", `import ballerina/http; ${BRIDGE}\r\n${METRICS}\r\n${BODY.replace(/\n/g, "\r\n")}`,
             `import ballerina/http;\r\n${BODY.replace(/\n/g, "\r\n")}`],
-    ])("removes only the ICP imports from %s", (_label, mainBal, expected) => {
+    ])("removes only the ICP imports from %s", async (_label, mainBal, expected) => {
         write("main.bal", mainBal);
         const edits = buildRemoveImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")];
-        expect(applyEdits(mainBal, edits)).toBe(expected);
+        expect(await applyToMainBal(edits)).toBe(expected);
     });
 
     it("removes nothing when there is no ICP import", () => {
@@ -210,12 +219,12 @@ describe("buildRemoveImportsTextEdits", () => {
         expect(buildRemoveImportsTextEdits(projectDir)).toEqual({});
     });
 
-    it("round-trips: enabling then disabling leaves main.bal as it was", () => {
+    it("round-trips: enabling then disabling leaves main.bal as it was", async () => {
         const mainBal = `import ballerina/http; import ballerina/io;\n${BODY}`;
         write("main.bal", mainBal);
-        const enabled = applyEdits(mainBal, buildAddImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")]);
+        const enabled = await applyToMainBal(buildAddImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")]);
         write("main.bal", enabled);
         const edits = buildRemoveImportsTextEdits(projectDir)[path.join(projectDir, "main.bal")];
-        expect(applyEdits(enabled, edits)).toBe(mainBal);
+        expect(await applyToMainBal(edits)).toBe(mainBal);
     });
 });

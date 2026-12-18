@@ -228,7 +228,7 @@ export async function applyTextEdits(filePath: string, textEdits: TextEdit[]): P
     const offsetEdits = textEdits.map((edit, index) => ({
         start: positionToOffset(content, edit.range.start.line, edit.range.start.character),
         end: positionToOffset(content, edit.range.end.line, edit.range.end.character),
-        newText: edit.newText,
+        newText: normalizeToLf(edit.newText),
         index
     })).sort((a, b) => b.start - a.start || b.index - a.index); // Reverse order by start position
 

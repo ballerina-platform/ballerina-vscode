@@ -33,8 +33,8 @@ import { ensureICPServerRunning, isICPServerRunning, getICPUrl } from "../../fea
 import { isICPSupported } from "../../utils/config";
 import { detectEol, EolSequence, restoreEol } from "../../features/ai/utils/eol-utils";
 import { addICPBuildOptions, removeICPBuildOptions } from "./build-options";
+import { applyTextEdits } from "../../features/ai/agent/utils";
 import {
-    applyEdits,
     ballerinaTomlPathOf,
     configTomlPathOf,
     buildAddImportsTextEdits,
@@ -59,10 +59,9 @@ function getIntegrationName(projectPath: string): string {
 }
 
 // Not a workspace edit: the visualizer saves edited documents too, and the racing save failed the toggle.
-function applyImportEdits(textEdits: { [key: string]: TextEdit[] }): void {
+async function applyImportEdits(textEdits: { [key: string]: TextEdit[] }): Promise<void> {
     for (const [filePath, edits] of Object.entries(textEdits)) {
-        const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
-        fs.writeFileSync(filePath, applyEdits(content, edits), 'utf-8');
+        fs.writeFileSync(filePath, await applyTextEdits(filePath, edits), 'utf-8');
     }
 }
 
@@ -156,7 +155,7 @@ export class ICPServiceRpcManager implements ICPServiceAPI {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
         try {
             checkCanToggleICP(projectPath, isUnsaved, true);
-            applyImportEdits(buildAddImportsTextEdits(projectPath));
+            await applyImportEdits(buildAddImportsTextEdits(projectPath));
             updateBallerinaToml(projectPath, addICPBuildOptions);
             await addICPConfigToml(projectPath);
             return { enabled: isICPEnabledOnDisk(projectPath) };
@@ -175,7 +174,7 @@ export class ICPServiceRpcManager implements ICPServiceAPI {
         const projectPath: string = params.projectPath || StateMachine.context().projectPath;
         try {
             checkCanToggleICP(projectPath, isUnsaved, false);
-            applyImportEdits(buildRemoveImportsTextEdits(projectPath));
+            await applyImportEdits(buildRemoveImportsTextEdits(projectPath));
             updateBallerinaToml(projectPath, removeICPBuildOptions);
             removeICPConfigToml(projectPath);
             return { enabled: isICPEnabledOnDisk(projectPath) };
