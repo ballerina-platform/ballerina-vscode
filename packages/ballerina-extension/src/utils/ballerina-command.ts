@@ -50,8 +50,10 @@ export function commandLineForShell(commandLine: string, shellPath: string): str
  * The program and arguments of the task that runs an integration. A task given one command line
  * passes it to its shell unchanged, so a quoted program path fails in PowerShell. Given the program
  * and arguments separately, VS Code quotes the program for the task's shell and adds PowerShell's
- * call operator itself. VS Code's own quoting skips a path with an apostrophe before its first space,
- * such as `/tmp/O'Brien/Ballerina Home/bin/bal`, so `quoteCommand` says when to ask for double quotes.
+ * call operator itself. VS Code quotes a path with a space in single quotes, which survive
+ * `powershell.exe -Command` where double quotes are stripped. Its quoting skips a path with an
+ * apostrophe, such as `/tmp/O'Brien/Ballerina Home/bin/bal`, so `quoteCommand` asks for double
+ * quotes for a path with both a space and an apostrophe, and only then.
  * An unanswered parameter prompt leaves `undefined` in `programArgs` and launch.json can hold numbers,
  * so arguments are dropped when missing and passed as strings otherwise, as the old joined command did.
  */
@@ -69,7 +71,7 @@ export function ballerinaRunTaskCommand(
         args.push('--experimental');
     }
     const command = ballerinaCmd.replace(/^"(.*)"$/, '$1');
-    return { command, quoteCommand: /\s/.test(command), args };
+    return { command, quoteCommand: /\s/.test(command) && command.includes("'"), args };
 }
 
 /**

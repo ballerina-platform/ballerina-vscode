@@ -120,12 +120,10 @@ describe("ballerinaRunTaskCommand", () => {
             .toEqual(["run", "--", "a", "8080", "true"]);
     });
 
-    it("asks for the command to be quoted exactly when its path has a space", () => {
-        for (const program of ["C:\\Program Files\\Ballerina\\bin\\bal.bat", "/tmp/O'Brien/Ballerina Home/bin/bal"]) {
-            expect(ballerinaRunTaskCommand(`"${program}"`, undefined, false).quoteCommand).toBe(true);
-        }
-        for (const program of ["bal.bat", "/usr/bin/bal", "bal"]) {
-            expect(ballerinaRunTaskCommand(program, undefined, false).quoteCommand).toBe(false);
+    it("leaves quoting to VS Code unless the path has both a space and an apostrophe", () => {
+        expect(ballerinaRunTaskCommand(`"/tmp/O'Brien/Ballerina Home/bin/bal"`, undefined, false).quoteCommand).toBe(true);
+        for (const program of ["C:\\Program Files\\Ballerina\\bin\\bal.bat", "/tmp/O'Brien/bin/bal", "bal.bat", "/usr/bin/bal", "bal"]) {
+            expect(ballerinaRunTaskCommand(`"${program}"`, undefined, false).quoteCommand).toBe(false);
         }
     });
 });
