@@ -27,6 +27,7 @@ import {
     classifySaveResponse,
     fromTomlStringLiteral,
     hasTextEdits,
+    isSameRecordValue,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -197,6 +198,42 @@ describe("classifySaveResponse", () => {
     it("counts clearing a value Config.toml never held as saved, though nothing is written", () => {
         for (const value of ["", '""', "  "]) {
             expect(classifySaveResponse({ textEdits: {} }, { name: "apiKey", value })).toEqual({ saved: true, written: false });
+        }
+    });
+});
+
+describe("isSameRecordValue", () => {
+    // What Config.toml holds, and what the record editor generates for the same fields
+    const PAIRS: [string, string][] = [
+        ['{name = "app"}', '{name:"app"}'],
+        ['{name = "var3 name", id = 122, age = 11, address = {name1 = "name1", name2 = "name2"}}',
+            '{name:"var3 name",id:122,age:11,address:{name1:"name1",name2:"name2"}}'],
+        ['{rate = 1.5, on = true, tags = ["a", "b"]}', '{rate:1.5f,on:true,tags:["a","b"]}'],
+        ['{amount = 10.25}', '{amount:10.25d}'],
+        ['{text = "a \\"quoted\\" word"}', '{text:"a \\"quoted\\" word"}'],
+        ['{"type" = "x"}', "{'type:\"x\"}"],
+        ['{port = 80, host = "h"}', '{host:"h",port:80}'],
+    ];
+
+    it("INVARIANT: matches a stored value and the editor's value for the same fields", () => {
+        for (const [stored, generated] of PAIRS) {
+            expect({ stored, generated, same: isSameRecordValue(stored, generated) })
+                .toEqual({ stored, generated, same: true });
+        }
+    });
+
+    it("INVARIANT: tells apart values that differ in any field, and never matches what it cannot read", () => {
+        const DIFFERENT: [string, string][] = [
+            ['{name = "app"}', '{name:"apps"}'],
+            ['{name = "app"}', '{name:"app",id:1}'],
+            ['{id = 1}', '{id:"1"}'],
+            ['{tags = ["a", "b"]}', '{tags:["b","a"]}'],
+            ['{address = {name1 = "a"}}', '{address:{name1:"b"}}'],
+            ['{name = "app"', '{name:"app"}'],
+            ['{name = app}', '{name:"app"}'],
+        ];
+        for (const [a, b] of DIFFERENT) {
+            expect({ a, b, same: isSameRecordValue(a, b) }).toEqual({ a, b, same: false });
         }
     });
 });

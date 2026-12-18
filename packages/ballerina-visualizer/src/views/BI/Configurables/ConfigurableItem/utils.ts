@@ -395,3 +395,156 @@ export const classifySaveResponse = (
     }
     return { saved: true, written };
 };
+
+type RecordLiteral = string | number | boolean | RecordLiteral[] | { [key: string]: RecordLiteral };
+
+/**
+ * Reads a record value written either as a TOML inline table (`{name = "app", port = 80}`, what Config.toml
+ * holds) or as a Ballerina mapping (`{name:"app",port:80}`, what the record editor generates).
+ *
+ * @returns the value, or undefined when it is not one this reads
+ */
+const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
+    let pos = 0;
+    const skipSpace = () => {
+        while (pos < text.length && /\s/.test(text[pos])) {
+            pos++;
+        }
+    };
+    const fail = (): never => {
+        throw new Error(`Unexpected input at ${pos}`);
+    };
+    const readString = (): string => {
+        const quote = text[pos++];
+        let out = '';
+        while (pos < text.length && text[pos] !== quote) {
+            if (quote === '"' && text[pos] === '\\') {
+                const escape = text[pos + 1];
+                const simple: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
+                if (escape in simple) {
+                    out += simple[escape];
+                    pos += 2;
+                } else if (escape === 'u' || escape === 'U') {
+                    const length = escape === 'u' ? 4 : 8;
+                    out += String.fromCodePoint(parseInt(text.slice(pos + 2, pos + 2 + length), 16));
+                    pos += 2 + length;
+                } else {
+                    fail();
+                }
+            } else {
+                out += text[pos++];
+            }
+        }
+        if (text[pos] !== quote) {
+            fail();
+        }
+        pos++;
+        return out;
+    };
+    const readKey = (): string => {
+        skipSpace();
+        // A TOML literal key closes with ' ('type' = 1); a Ballerina quoted field name only opens with it ('type: 1)
+        const isLiteralKey = text[pos] === "'" && /^'[^'=:]*'/.test(text.slice(pos));
+        if (text[pos] === '"' || isLiteralKey) {
+            return readString();
+        }
+        if (text[pos] === "'") {
+            pos++;
+        }
+        const start = pos;
+        while (pos < text.length && /[A-Za-z0-9_\-]/.test(text[pos])) {
+            pos++;
+        }
+        return pos > start ? text.slice(start, pos) : fail();
+    };
+    const readValue = (): RecordLiteral => {
+        skipSpace();
+        const char = text[pos];
+        if (char === '{') {
+            pos++;
+            const record: { [key: string]: RecordLiteral } = {};
+            skipSpace();
+            while (text[pos] !== '}') {
+                const key = readKey();
+                skipSpace();
+                if (text[pos] !== '=' && text[pos] !== ':') {
+                    fail();
+                }
+                pos++;
+                record[key] = readValue();
+                skipSpace();
+                if (text[pos] === ',') {
+                    pos++;
+                    skipSpace();
+                } else if (text[pos] !== '}') {
+                    fail();
+                }
+            }
+            pos++;
+            return record;
+        }
+        if (char === '[') {
+            pos++;
+            const list: RecordLiteral[] = [];
+            skipSpace();
+            while (text[pos] !== ']') {
+                list.push(readValue());
+                skipSpace();
+                if (text[pos] === ',') {
+                    pos++;
+                    skipSpace();
+                } else if (text[pos] !== ']') {
+                    fail();
+                }
+            }
+            pos++;
+            return list;
+        }
+        if (char === '"' || char === "'") {
+            return readString();
+        }
+        const start = pos;
+        while (pos < text.length && !/[\s,}\]]/.test(text[pos])) {
+            pos++;
+        }
+        const word = text.slice(start, pos);
+        if (word === 'true' || word === 'false') {
+            return word === 'true';
+        }
+        // A Ballerina float or decimal can carry an f or d suffix; TOML allows _ between digits
+        const number = Number(word.replace(/[dDfF]$/, '').replace(/_/g, ''));
+        return word !== '' && !Number.isNaN(number) ? number : fail();
+    };
+    try {
+        const value = readValue();
+        skipSpace();
+        return pos === text.length ? value : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+const sameRecordLiteral = (a: RecordLiteral, b: RecordLiteral): boolean => {
+    if (typeof a !== 'object' || typeof b !== 'object') {
+        return a === b;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameRecordLiteral(item, b[i]));
+    }
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => key in b && sameRecordLiteral(a[key], b[key]));
+};
+
+/**
+ * Whether two record values are the same value, whichever way each is written: the record editor generates a
+ * Ballerina mapping, while Config.toml holds a TOML inline table. A value either side cannot read counts as
+ * different, so an edit is never dropped on a guess.
+ */
+export const isSameRecordValue = (a: string, b: string): boolean => {
+    if (a === b) {
+        return true;
+    }
+    const left = parseRecordLiteral(a);
+    const right = parseRecordLiteral(b);
+    return left !== undefined && right !== undefined && sameRecordLiteral(left, right);
+};

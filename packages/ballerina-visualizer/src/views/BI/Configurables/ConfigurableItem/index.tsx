@@ -28,6 +28,7 @@ import {
     getConfigurableErrorMessages,
     getTomlPlaceholder,
     isRecordConfigType,
+    isSameRecordValue,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -209,11 +210,13 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
     };
 
     // The record editor checks its own fields and only reports values it could generate.
+    // The editor writes a Ballerina mapping and Config.toml holds a TOML table, so the two are compared as values:
+    // putting the fields back the way they are stored leaves nothing to save.
     const handleRecordValueChange = (value: string) => {
-        if (value === currentValue) {
+        if (isSameRecordValue(value, currentValue)) {
             return;
         }
-        onValueChange(variable, value === storedValue ? undefined : value, '', false);
+        onValueChange(variable, storedValue !== '' && isSameRecordValue(value, storedValue) ? undefined : value, '', false);
     };
 
     const handleFormClose = () => {

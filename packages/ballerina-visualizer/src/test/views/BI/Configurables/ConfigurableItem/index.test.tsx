@@ -53,11 +53,13 @@ jest.mock("../../../../../views/BI/Configurables/EditConfigurableVariables", () 
 }));
 // The record editor records the value it is given and counts the times it is mounted.
 let recordEditorValue: unknown;
+let recordEditorOnChange: (value: string) => void;
 let recordEditorMounts = 0;
 jest.mock("../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor", () => ({
     __esModule: true,
     default: (props: any): null => {
         recordEditorValue = props.configValue;
+        recordEditorOnChange = props.onChange;
         require("react").useEffect(() => { recordEditorMounts++; }, []);
         return null;
     },
@@ -212,6 +214,23 @@ describe("ConfigurableItem value box", () => {
 
         await render({ variable: record, isTestsContext: true, pendingValue: '{name = "edited"}' });
         expect(recordEditorValue).toBe('{name = "edited"}');
+    });
+
+    it("INVARIANT: drops a record edit once its fields are put back the way Config.toml holds them", async () => {
+        const recordType = { types: [{ typeMembers: [{ type: "Profile", kind: "RECORD_TYPE" }] }], value: "Profile" };
+        const record = {
+            properties: { ...variable.properties, type: recordType, configValue: { value: '{name = "app", id = 1}' } },
+        };
+        await render({ variable: record, pendingValue: '{name:"edited",id:1}' });
+        await act(async () => recordEditorOnChange('{name:"app",id:1}'));
+        expect(onValueChange).toHaveBeenLastCalledWith(expect.anything(), undefined, "", false);
+
+        onValueChange.mockClear();
+        await render({ variable: record });
+        await act(async () => recordEditorOnChange('{name:"app",id:1}')); // the stored value, as the editor writes it
+        expect(onValueChange).not.toHaveBeenCalled();
+        await act(async () => recordEditorOnChange('{name:"other",id:1}'));
+        expect(onValueChange).toHaveBeenLastCalledWith(expect.anything(), '{name:"other",id:1}', "", false);
     });
 
     it("gives the record editor a fresh start when the environment changes, as it reads its value only once", async () => {
