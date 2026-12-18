@@ -83,3 +83,49 @@ export async function updateConfigVariablesInTurn<Update, Response extends { sav
     }
     return results;
 }
+
+/** The parts of a configurable update's response that {@link updateConfigVariable} reads or sets. */
+export interface ConfigVariableUpdateResponse {
+    textEdits?: Record<string, unknown[]>;
+    errorMsg?: unknown;
+    saveErrorMsg?: string;
+}
+
+/** What {@link updateConfigVariable} needs from the extension, passed in so it can run without one. */
+export interface ConfigVariableUpdateDeps<Request, Response extends ConfigVariableUpdateResponse> {
+    /** Creates the .bal file the variable lives in when it does not exist yet. */
+    ensureSourceFile: (request: Request) => void;
+    /** Asks the language server for the update's edits. */
+    requestUpdate: (request: Request) => Promise<Response>;
+    /** Applies the edits to the editor buffers (source files and .toml files alike). */
+    applyEdits: (textEdits: NonNullable<Response["textEdits"]>) => Promise<unknown>;
+}
+
+/**
+ * Updates one configurable variable: the language server's edits are applied and the edited .toml files saved
+ * (see {@link saveTomlFiles}). It always settles, with `errorMsg` on failure: the Configurable Variables view waits
+ * on it before it re-enables Save Changes, so a call that never returned would leave the whole view disabled.
+ *
+ * The language server may report an error (e.g. a Config.toml syntax error) and still send edits; a refused update
+ * sends none. Edits that reached the editor but not the disk come back with `saveErrorMsg`, apart from the language
+ * server's own `errorMsg`.
+ */
+export async function updateConfigVariable<Request, Response extends ConfigVariableUpdateResponse>(request: Request, deps: ConfigVariableUpdateDeps<Request, Response>): Promise<Response> {
+    try {
+        deps.ensureSourceFile(request);
+        const response = await deps.requestUpdate(request);
+        if (response?.textEdits) {
+            const editedPaths = Object.keys(response.textEdits);
+            const dirtyBefore = tomlFilesWithUnsavedChanges(editedPaths);
+            await deps.applyEdits(response.textEdits);
+            const saveErrors = await saveTomlFiles(editedPaths, dirtyBefore);
+            if (saveErrors.length > 0) {
+                return { ...response, saveErrorMsg: saveErrors.join("\n") };
+            }
+        }
+        return response;
+    } catch (error) {
+        console.error(">>> Error updating config variable", error);
+        return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) } as Response;
+    }
+}

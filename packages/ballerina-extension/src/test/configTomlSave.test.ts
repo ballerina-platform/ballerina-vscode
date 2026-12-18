@@ -28,6 +28,7 @@ import {
     TOML_SAVE_FAILED_ERROR,
     TOML_UNSAVED_CHANGES_ERROR,
     tomlFilesWithUnsavedChanges,
+    updateConfigVariable,
     updateConfigVariablesInTurn,
 } from "../utils/config-toml-save";
 
@@ -109,5 +110,52 @@ describe("updateConfigVariablesInTurn", () => {
         const update = jest.fn(async (name: string): Promise<{ errorMsg?: string; saveErrorMsg?: string }> =>
             name === "a" ? { errorMsg: "not valid" } : {});
         expect(await updateConfigVariablesInTurn(["a", "b"], update)).toHaveLength(2);
+    });
+});
+
+// One configurable update: the language server's edits are applied and Config.toml saved. It always settles, as the
+// view keeps Save Changes disabled until it does.
+describe("updateConfigVariable", () => {
+    type Response = { textEdits?: Record<string, unknown[]>; errorMsg?: unknown; saveErrorMsg?: string };
+    const EDITS = { [CONFIG_TOML]: [{ newText: 'apiKey = "secret"' }] };
+
+    // A clean Config.toml buffer that the applied edits make dirty, as the editor does.
+    const run = (requestUpdate: () => Promise<Response>, saves = true) => {
+        const document = openDocument(CONFIG_TOML, false, saves);
+        const applyEdits = jest.fn(async () => { document.isDirty = true; });
+        const result = updateConfigVariable<string, Response>("request", {
+            ensureSourceFile: jest.fn(),
+            requestUpdate,
+            applyEdits,
+        });
+        return { result, document, applyEdits };
+    };
+
+    afterEach(() => {
+        workspace.textDocuments = [];
+    });
+
+    it("settles with the error when the language server throws, applying nothing", async () => {
+        const { result, applyEdits } = run(() => Promise.reject(new Error("LS is not ready")));
+        expect(await result).toEqual({ textEdits: {}, errorMsg: "LS is not ready" });
+        expect(applyEdits).not.toHaveBeenCalled();
+    });
+
+    it("applies and saves edits sent with an error, keeping the error", async () => {
+        const { result, document, applyEdits } = run(() => Promise.resolve({ textEdits: EDITS, errorMsg: "Config.toml contains syntax errors." }));
+        expect(await result).toEqual({ textEdits: EDITS, errorMsg: "Config.toml contains syntax errors." });
+        expect(applyEdits).toHaveBeenCalledWith(EDITS);
+        expect(document.save).toHaveBeenCalled();
+    });
+
+    it("reports edits that reached the editor but not the disk with saveErrorMsg, apart from errorMsg", async () => {
+        const { result } = run(() => Promise.resolve({ textEdits: EDITS }), false);
+        expect(await result).toEqual({ textEdits: EDITS, saveErrorMsg: TOML_SAVE_FAILED_ERROR });
+    });
+
+    it("applies nothing for an update the language server refused", async () => {
+        const { result, applyEdits } = run(() => Promise.resolve({ errorMsg: "not valid" }));
+        expect(await result).toEqual({ errorMsg: "not valid" });
+        expect(applyEdits).not.toHaveBeenCalled();
     });
 });

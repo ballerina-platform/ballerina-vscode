@@ -230,7 +230,7 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
-import { saveTomlFiles, tomlFilesWithUnsavedChanges, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
+import { updateConfigVariable, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
 import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
@@ -1170,33 +1170,19 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         }) as ConfigVariableResponse;
     }
 
-    // Always settles, with errorMsg on failure: the Configurable Variables view waits on it before it
-    // re-enables Save Changes, so a call that never returned would leave the whole view disabled.
+    // Always settles, with errorMsg on failure; see updateConfigVariable.
     async updateConfigVariablesV2(params: UpdateConfigVariableRequestV2): Promise<UpdateConfigVariableResponseV2> {
-        try {
-            if (!fs.existsSync(params.configFilePath)) {
-                // Create config.bal if it doesn't exist
-                writeBallerinaFileDidOpen(params.configFilePath, "\n");
-            }
-            const response = await StateMachine.langClient().updateConfigVariablesV2(params) as UpdateConfigVariableResponseV2;
-            // The LS may report an error (e.g. a Config.toml syntax error)
-            // and still send edits; a refused update sends none.
-            if (response?.textEdits) {
-                const editedPaths = Object.keys(response.textEdits);
-                const dirtyBefore = tomlFilesWithUnsavedChanges(editedPaths);
-                await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
-                const saveErrors = await saveTomlFiles(editedPaths, dirtyBefore);
-                if (saveErrors.length > 0) {
-                    // Applied in the editor all the same, so it is reported with the edits, not instead of them,
-                    // and apart from the language server's own errorMsg: the value is not on disk.
-                    return { ...response, saveErrorMsg: saveErrors.join("\n") };
+        return updateConfigVariable(params, {
+            ensureSourceFile: (request) => {
+                if (!fs.existsSync(request.configFilePath)) {
+                    // Create config.bal if it doesn't exist
+                    writeBallerinaFileDidOpen(request.configFilePath, "\n");
                 }
-            }
-            return response;
-        } catch (error) {
-            console.error(">>> Error updating config variable", error);
-            return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
-        }
+            },
+            requestUpdate: async (request) =>
+                await StateMachine.langClient().updateConfigVariablesV2(request) as UpdateConfigVariableResponseV2,
+            applyEdits: (textEdits) => updateSourceCode({ textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' }),
+        });
     }
 
     // Writes the Configurable Variables view's edits as one save. The view reloads once when it resolves, so the
