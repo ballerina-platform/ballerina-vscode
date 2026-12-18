@@ -565,10 +565,14 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             if (errors.length > 0) {
                 setErrorMessage([...errors, ...warnings].join('\n'));
                 setSaveError(errors.join('\n'));
-            } else if (warnings.length > 0) {
-                setErrorMessage(warnings.join('\n'));
-            } else if (writtenCount > 0) {
-                showSavedConfirmation();
+            } else {
+                // A value written with a warning is saved all the same; the warning shows beside the confirmation.
+                if (warnings.length > 0) {
+                    setErrorMessage(warnings.join('\n'));
+                }
+                if (writtenCount > 0) {
+                    showSavedConfirmation();
+                }
             }
             setIsSaving(false);
             isSavingRef.current = false;

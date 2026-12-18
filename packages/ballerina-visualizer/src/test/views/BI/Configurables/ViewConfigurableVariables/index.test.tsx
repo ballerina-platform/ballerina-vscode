@@ -587,7 +587,7 @@ describe("ViewConfigurableVariables save changes", () => {
         await click(saveButton());
 
         expect(items.apiKey.pendingValue).toBeUndefined();
-        expect(saveLabel()).toBe("Save Changes"); // written, but no Saved over the warning
+        expect(saveLabel()).toBe("Saved"); // written, so saved, with the warning beside it
         expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
     });
 
