@@ -225,8 +225,17 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // from a discarded editor and one from its replacement, and only the last to finish frees the variable.
     const [busyKeys, setBusyKeys] = useState<Record<string, number>>({});
     const isBuildingValue = Object.keys(busyKeys).length > 0;
-    // A value still being built is an edit on its way: leaving now would lose it, or stage it elsewhere.
-    const hasUnsavedWork = hasPendingEdits || isBuildingValue;
+    // A value still being built is an edit on its way: leaving now would lose it, or stage it elsewhere. A kept record
+    // error is an invalid input not staged yet: leaving or switching environment asks, so Discard can clear it.
+    const hasUnsavedWork = hasPendingEdits || isBuildingValue || Object.keys(recordErrors).length > 0;
+    // The variables whose value Save cannot write yet, named on the disabled Save button.
+    const invalidVariableNames = [...new Set([
+        ...Object.values(pendingEdits).filter(edit => !!edit.error).map(edit => edit.name),
+        ...Object.keys(recordErrors).map(key => (JSON.parse(key) as [string, string, string])[2]),
+    ])];
+    const saveBlockedReason = invalidVariableNames.length > 0
+        ? `Save is off until these values are valid: ${invalidVariableNames.join(', ')}`
+        : undefined;
     // The latest value, for the handler the extension calls, which is registered once.
     const hasUnsavedWorkRef = useRef<boolean>(false);
     hasUnsavedWorkRef.current = hasUnsavedWork;
@@ -1044,21 +1053,24 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                             sx={{ width: 120 }}
                         />
                     )}
-                    {/* In the title bar, so no search or module selection can hide it; it saves the edits of every module. */}
-                    <Button
-                        id="save-changes-btn"
-                        data-testid="save-changes-btn"
-                        appearance="primary"
-                        onClick={() => { void savePendingEdits(); }}
-                        disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
-                    >
-                        {/* Laid out like the Edit Config.toml button beside it: icon, then text, straight in the button. */}
-                        {isSaving
-                            ? <Typography variant="progress">Saving...</Typography>
-                            : justSaved
-                                ? <><Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />Saved</>
-                                : <><Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />Save Changes</>}
-                    </Button>
+                    {/* In the title bar, so no search or module selection can hide it; it saves the edits of every module.
+                        The reason it is off is on a wrapper, as a disabled button may not show its own tooltip. */}
+                    <span title={saveBlockedReason} data-testid="save-changes-reason">
+                        <Button
+                            id="save-changes-btn"
+                            data-testid="save-changes-btn"
+                            appearance="primary"
+                            onClick={() => { void savePendingEdits(); }}
+                            disabled={isSaving || !hasPendingEdits || hasInvalidEdits || isBuildingValue}
+                        >
+                            {/* Laid out like the Edit Config.toml button beside it: icon, then text, straight in the button. */}
+                            {isSaving
+                                ? <Typography variant="progress">Saving...</Typography>
+                                : justSaved
+                                    ? <><Codicon name="check" sx={SAVE_BUTTON_ICON_SX} />Saved</>
+                                    : <><Codicon name="save" sx={SAVE_BUTTON_ICON_SX} />Save Changes</>}
+                        </Button>
+                    </span>
                     {/* Announces the result to screen readers, which do not see the label change. */}
                     <span
                         role="status"

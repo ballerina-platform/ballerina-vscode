@@ -712,6 +712,29 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(false);
     });
 
+    it("asks before leaving or switching environment while a record error is kept, and Discard clears it", async () => {
+        // An invalid record field stages nothing, so there is no pending edit, only the kept error.
+        await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
+
+        await toTests();
+        expect(prompt()).not.toBeNull();
+        await click(button("Discard"));
+        expect(items.apiKey.recordError).toBeUndefined();
+        expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: false });
+    });
+
+    it("names the variables a disabled Save is waiting on", async () => {
+        const reason = () => container.querySelector("[data-testid='save-changes-reason']").getAttribute("title");
+        expect(reason()).toBeNull();
+
+        await edit("apiKey", "abc", "Enter a valid value for int.");
+        await click(libraryRow("ballerina/log"));
+        await act(async () => items.level.onRecordErrorChange(items.level.variable, "A field has an invalid value."));
+        expect(saveButton().disabled).toBe(true);
+        expect(reason()).toBe("Save is off until these values are valid: apiKey, level");
+    });
+
     it("asks before switching environment while a record value is still being built", async () => {
         await act(async () => items.apiKey.onBusyChange(items.apiKey.variable, true));
         expect(setUnsavedChanges).toHaveBeenLastCalledWith({ hasUnsavedChanges: true });
