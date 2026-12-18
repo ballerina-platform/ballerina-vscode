@@ -23,6 +23,7 @@
 // the project explorer (wso2/product-integrator#3164).
 
 import React from "react";
+import type { ConfigProperties, ListenerModel, ServiceModel } from "@wso2/ballerina-core";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 
@@ -72,7 +73,7 @@ const rpcClient = {
     getBIDiagramRpcClient: () => ({ getEndOfFile: async () => ({ line: 10, offset: 0 }) }),
 };
 
-const property = (key: string, value: string) => ({
+const property = (key: string, value: string): ConfigProperties => ({
     [key]: {
         metadata: { label: key, description: "" },
         value,
@@ -84,8 +85,32 @@ const property = (key: string, value: string) => ({
     },
 });
 
-const serviceModel = (path: string) => ({ properties: property("basePath", path) }) as any;
-const listenerModel = (port: string) => ({ properties: property("port", port) }) as any;
+// What the language server sends for a model, besides its properties
+const artifact = {
+    id: 0,
+    moduleName: "http",
+    orgName: "ballerina",
+    version: "2.0.0",
+    packageName: "http",
+    listenerProtocol: "http",
+    icon: "",
+};
+
+const serviceModel = (path: string): ServiceModel => ({
+    ...artifact,
+    name: "HTTP Service",
+    type: "http",
+    properties: property("basePath", path),
+});
+
+const listenerModel = (port: string): ListenerModel => ({
+    ...artifact,
+    name: "httpListener",
+    type: "http",
+    displayName: "HTTP Listener",
+    documentation: "",
+    properties: property("port", port),
+});
 
 const flush = async () => {
     for (let i = 0; i < 5; i++) {
