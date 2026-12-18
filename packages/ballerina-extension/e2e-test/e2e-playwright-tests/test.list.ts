@@ -44,6 +44,7 @@ import automation from './automation/automation.spec';
 import automationRun from './rundebug/run/automation-run.spec';
 import runConflict from './rundebug/run-conflict/run-conflict.spec';
 import runConcurrent from './rundebug/run-concurrent/run-concurrent.spec';
+import runFromIntegrationRoot from './rundebug/run/run-from-integration-root.spec';
 import automationDebug from './rundebug/debug/automation-debug.spec';
 import expressionEditor from './expression-editor/expression-editor.spec';
 import expressionEditorAdvanced from './expression-editor/expression-editor-advanced.spec';
@@ -97,6 +98,8 @@ import durableAgentForms from './workflow/durable-agent-forms.spec';
 import automationFlowNodes from './diagram/flow-nodes.spec';
 
 import httpTryItExisting from './tryit/http-try-it-existing.spec';
+import httpTryItSlowStart from './tryit/http-try-it-slow-start.spec';
+import tryItConcurrentRuns from './tryit/try-it-concurrent-runs.spec';
 
 import testExplorer from './test-explorer/test-explorer.spec';
 
@@ -164,6 +167,9 @@ test.describe('Ballerina E2E Group 1', { tag: '@group1' }, async () => {
     // <----Concurrent Run Test---->
     test.describe(runConcurrent);
 
+    // <----Run From Integration Root Test---->
+    test.describe(runFromIntegrationRoot);
+
     // <----Integration as API Test---->
     test.describe(httpService);
     test.describe(httpUpload);
@@ -220,6 +226,8 @@ test.describe('Ballerina E2E Group 3', { tag: '@group3' }, async () => {
     // <----Integration as API Test---->
     test.describe(tcpService);
     test.describe(httpTryItExisting);
+    test.describe(httpTryItSlowStart);
+    test.describe(tryItConcurrentRuns);
 
     // <----Event Integration Test---->
     test.describe(mqttIntegration);

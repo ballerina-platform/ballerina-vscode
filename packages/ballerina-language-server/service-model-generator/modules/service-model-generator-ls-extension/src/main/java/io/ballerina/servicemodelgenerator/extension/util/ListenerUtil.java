@@ -47,6 +47,7 @@ import io.ballerina.modelgenerator.commons.ParameterData;
 import io.ballerina.modelgenerator.commons.ServiceDatabaseManager;
 import io.ballerina.projects.Document;
 import io.ballerina.projects.DocumentId;
+import io.ballerina.projects.Module;
 import io.ballerina.projects.Project;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.Listener;
@@ -62,7 +63,6 @@ import io.ballerina.tools.text.LinePosition;
 import io.ballerina.tools.text.LineRange;
 import io.ballerina.tools.text.TextRange;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -138,9 +138,7 @@ public class ListenerUtil {
             if (isHttp) {
                 if (variableSymbol.getLocation().isPresent()) {
                     Location location = variableSymbol.getLocation().get();
-                    Path path = project.sourceRoot().resolve(location.lineRange().fileName());
-                    DocumentId documentId = project.documentId(path);
-                    Document document = project.currentPackage().getDefaultModule().document(documentId);
+                    Document document = findDefaultModuleDocument(project, location.lineRange().fileName());
                     if (!isHttpDefaultListenerDefined && document != null) {
                         ModulePartNode node = document.syntaxTree().rootNode();
                         TextRange range = TextRange.from(location.textRange().startOffset(),
@@ -173,6 +171,18 @@ public class ListenerUtil {
         return listeners;
     }
 
+    // Matches by name, since a document in the generated directory is not at sourceRoot/<fileName>
+    private static Document findDefaultModuleDocument(Project project, String fileName) {
+        Module defaultModule = project.currentPackage().getDefaultModule();
+        for (DocumentId documentId : defaultModule.documentIds()) {
+            Document document = defaultModule.document(documentId);
+            if (document.name().equals(fileName)) {
+                return document;
+            }
+        }
+        return null;
+    }
+
     public static Optional<String> getHttpDefaultListenerNameRef(SemanticModel semanticModel, Project project) {
         for (Symbol moduleSymbol : semanticModel.moduleSymbols()) {
             if (!(moduleSymbol instanceof VariableSymbol variableSymbol)
@@ -187,9 +197,7 @@ public class ListenerUtil {
             String listenerName = variableSymbol.getName().get().trim();
             if (variableSymbol.getLocation().isPresent()) {
                 Location location = variableSymbol.getLocation().get();
-                Path path = project.sourceRoot().resolve(location.lineRange().fileName());
-                DocumentId documentId = project.documentId(path);
-                Document document = project.currentPackage().getDefaultModule().document(documentId);
+                Document document = findDefaultModuleDocument(project, location.lineRange().fileName());
                 if (document != null) {
                     ModulePartNode node = document.syntaxTree().rootNode();
                     TextRange range = TextRange.from(location.textRange().startOffset(),

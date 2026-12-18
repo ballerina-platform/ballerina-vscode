@@ -42,6 +42,8 @@ interface FieldEditorProps {
     onDelete: () => void;
     isGraphql?: boolean;
     index: number;
+    /** Set by the record when another field has the same name. */
+    nameError?: string;
 }
 
 const ButtonDeactivated = styled.div<{}>`
@@ -87,7 +89,7 @@ const CheckBoxGroup = styled.div`
 `;
 
 export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
-    const { member, onChange, onDelete, type, onValidationError, onFieldValidation, onRecordValidation, isGraphql, index } = props;
+    const { member, onChange, onDelete, type, onValidationError, onFieldValidation, onRecordValidation, isGraphql, index, nameError } = props;
     const [panelOpened, setPanelOpened] = useState<boolean>(false);
     const recordEditorRef = useRef<{ addMember: () => void }>(null);
     const currentImports = useRef<Imports | undefined>();
@@ -199,6 +201,7 @@ export const FieldEditor: React.FC<FieldEditorProps> = (props) => {
                         rootType={type}
                         isGraphql={isGraphql}
                         onValidationError={(hasError) => onFieldValidation(true, hasError)}
+                        errorMsg={nameError}
                         endAdornment={<SyntaxToggles items={[optionalFieldToggle]} />}
                     />
                 </div>

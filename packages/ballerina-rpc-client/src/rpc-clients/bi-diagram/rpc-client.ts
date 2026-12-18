@@ -37,6 +37,8 @@ import {
     BIAvailableNodesResponse,
     BIDeleteByComponentInfoRequest,
     BIDeleteByComponentInfoResponse,
+    BIVerifyComponentDeleteRequest,
+    BIVerifyComponentDeleteResponse,
     BIDesignModelRequest,
     BIDesignModelResponse,
     BIDiagramAPI,
@@ -170,6 +172,7 @@ import {
     createGraphqlClassType,
     createProject,
     deleteByComponentInfo,
+    verifyComponentDelete,
     deleteConfigVariableV2,
     deleteFlowNode,
     deleteOpenApiGeneratedModules,
@@ -284,6 +287,10 @@ export class BiDiagramRpcClient implements BIDiagramAPI {
 
     deleteByComponentInfo(params: BIDeleteByComponentInfoRequest): Promise<BIDeleteByComponentInfoResponse> {
         return this._messenger.sendRequest(deleteByComponentInfo, HOST_EXTENSION, params);
+    }
+
+    verifyComponentDelete(params: BIVerifyComponentDeleteRequest): Promise<BIVerifyComponentDeleteResponse> {
+        return this._messenger.sendRequest(verifyComponentDelete, HOST_EXTENSION, params);
     }
 
     getAvailableNodes(params: BIAvailableNodesRequest): Promise<BIAvailableNodesResponse> {

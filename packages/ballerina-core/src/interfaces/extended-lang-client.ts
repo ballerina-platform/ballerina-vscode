@@ -1028,6 +1028,20 @@ export type BIDeleteByComponentInfoResponse = {
     };
 };
 
+export type BIVerifyComponentDeleteRequest = {
+    filePath: string;
+    component: ComponentInfo;
+};
+
+export type BIVerifyComponentDeleteResponse = {
+    /** True when nothing outside the component references it. */
+    canDelete: boolean;
+    /** Where the component is still referenced; deleting it leaves these undefined. */
+    usages?: LineRange[];
+    errorMsg?: string;
+    stacktrace?: string;
+};
+
 export interface BIAvailableNodesRequest {
     position: LinePosition;
     filePath: string;
@@ -1131,6 +1145,12 @@ export type BISearchResponse = {
     categories: Category[];
     /** Absent with older language servers; consumers retain legacy pagination in that case. */
     functionPagination?: FunctionSearchPagination;
+    /**
+     * Set when the search failed in the language server. `categories` is then absent, even though it is
+     * typed as required, so a consumer that reads this response must check it before use.
+     */
+    errorMsg?: string;
+    stacktrace?: string;
 }
 
 export interface WorkflowDataRequest {

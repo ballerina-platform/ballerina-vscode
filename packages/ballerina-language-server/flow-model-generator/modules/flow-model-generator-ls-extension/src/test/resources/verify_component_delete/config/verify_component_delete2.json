@@ -1,0 +1,12 @@
+{
+  "description": "A connection nothing references can be deleted without a warning",
+  "filePath": "verify_component_delete_project/connections.bal",
+  "startLine": 4,
+  "startColumn": 0,
+  "endLine": 4,
+  "endColumn": 69,
+  "output": {
+    "canDelete": true,
+    "usages": []
+  }
+}

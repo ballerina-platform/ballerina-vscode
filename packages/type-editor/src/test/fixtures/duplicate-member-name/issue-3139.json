@@ -1,0 +1,36 @@
+{
+  "issue": "wso2/product-integrator#3139",
+  "description": "Names a type's members end up with after an edit. Each case lists the positions that clash: two names clash when Ballerina reads them as one identifier, so a quoted or escaped name clashes with its plain form.",
+  "cases": [
+    {
+      "name": "the second field renamed to the first one's name",
+      "names": ["name1", "name1"],
+      "clashes": [0, 1]
+    },
+    {
+      "name": "a quoted name and its plain form",
+      "names": ["name1", "'name1"],
+      "clashes": [0, 1]
+    },
+    {
+      "name": "an escaped name and its plain form",
+      "names": ["issue\\-number", "issue-number"],
+      "clashes": [0, 1]
+    },
+    {
+      "name": "a later field renamed to an earlier one's name",
+      "names": ["name1", "name2", "name1"],
+      "clashes": [0, 2]
+    },
+    {
+      "name": "names that differ only in case",
+      "names": ["id", "Id"],
+      "clashes": []
+    },
+    {
+      "name": "two fields left without a name",
+      "names": ["", ""],
+      "clashes": []
+    }
+  ]
+}

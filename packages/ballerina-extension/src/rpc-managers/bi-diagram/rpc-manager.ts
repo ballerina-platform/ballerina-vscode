@@ -162,6 +162,8 @@ import {
     UpdateTypesRequest,
     UpdateTypesResponse,
     UpdatedArtifactsResponse,
+    BIVerifyComponentDeleteRequest,
+    BIVerifyComponentDeleteResponse,
     VerifyTypeDeleteRequest,
     VerifyTypeDeleteResponse,
     VisibleTypesRequest,
@@ -1767,6 +1769,11 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
 
 
         return performDelete();
+    }
+
+    async verifyComponentDelete(params: BIVerifyComponentDeleteRequest): Promise<BIVerifyComponentDeleteResponse> {
+        // The design model already reports absolute file paths, which the language server takes as they are.
+        return StateMachine.langClient().verifyComponentDelete(params);
     }
 
     async getFormDiagnostics(params: FormDiagnosticsRequest): Promise<FormDiagnosticsResponse> {

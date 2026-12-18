@@ -1,0 +1,26 @@
+{
+  "sourceRoot": "workspace",
+  "result": {
+    "errorDiagnosticMap": {
+      "workspace/pkgB/main.bal": [
+        {
+          "range": {
+            "start": {
+              "line": 1,
+              "character": 12
+            },
+            "end": {
+              "line": 1,
+              "character": 19
+            }
+          },
+          "severity": "Error",
+          "code": {
+            "left": "BCE2066"
+          },
+          "message": "incompatible types: expected 'int', found 'string'"
+        }
+      ]
+    }
+  }
+}

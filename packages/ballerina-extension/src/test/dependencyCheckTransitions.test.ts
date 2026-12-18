@@ -23,11 +23,14 @@
 jest.mock('@wso2/ballerina-core', () => jest.requireActual('@wso2/ballerina-core/lib/utils/path-utils'));
 
 import { createMachine, interpret } from 'xstate';
+import type { ProjectDiagnosticsResponse } from '@wso2/ballerina-core';
 import {
     DependencyCheckContext,
     DependencyCheckResult,
     createDependencyCheckTransitions,
+    getMissingDependencyRoot,
     getVisualizerCheckRoot,
+    hasMissingModules,
     needsDependencyCheck,
 } from '../features/project/dependency-check-transitions';
 
@@ -128,5 +131,47 @@ describe('check root', () => {
         expect(needsDependencyCheck({ projectPath: PROJECT })).toBe(true);
         expect(needsDependencyCheck({ workspacePath: '/work' })).toBe(true);
         expect(needsDependencyCheck({})).toBe(false);
+    });
+});
+
+describe('startup build root', () => {
+    it('is the package, else the workspace, so the workspace overview still resolves every member', () => {
+        expect(getMissingDependencyRoot({ workspacePath: '/work', projectPath: PROJECT })).toBe(PROJECT);
+        expect(getMissingDependencyRoot({ workspacePath: '/work' })).toBe('/work');
+        expect(getMissingDependencyRoot({})).toBeUndefined();
+    });
+});
+
+describe('missing modules in the project diagnostics', () => {
+    const MISSING = "cannot resolve module 'ballerinax/kafka as kafka'";
+
+    function diagnostic(message: string) {
+        return { message, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } };
+    }
+
+    // The LS sends errorDiagnosticMap as a plain object keyed by file URI, not as the Map the type declares
+    function response(files: Record<string, string[]>, errorMsg?: string): ProjectDiagnosticsResponse {
+        const errorDiagnosticMap = Object.fromEntries(
+            Object.entries(files).map(([uri, messages]) => [uri, messages.map(diagnostic)])
+        ) as unknown as ProjectDiagnosticsResponse['errorDiagnosticMap'];
+        return { errorDiagnosticMap, errorMsg };
+    }
+
+    const cases: { name: string; diagnostics: ProjectDiagnosticsResponse; missing: boolean }[] = [
+        { name: 'an empty response', diagnostics: {}, missing: false },
+        { name: 'no files', diagnostics: response({}), missing: false },
+        { name: 'only unrelated errors', diagnostics: response({ 'a.bal': ['undefined symbol \'x\''] }), missing: false },
+        { name: 'a missing module in the first file', diagnostics: response({ 'a.bal': [MISSING] }), missing: true },
+        {
+            name: 'a missing module in a later file of a later member',
+            diagnostics: response({ 'pkgA/a.bal': ['undefined symbol \'x\''], 'pkgB/b.bal': ['unused variable', MISSING] }),
+            missing: true
+        },
+        { name: 'a compilation failure for a missing module', diagnostics: { errorMsg: `failed: ${MISSING}` }, missing: true },
+        { name: 'an unrelated compilation failure', diagnostics: { errorMsg: 'java.lang.NullPointerException' }, missing: false },
+    ];
+
+    it.each(cases)('$name -> $missing', ({ diagnostics, missing }) => {
+        expect(hasMissingModules(diagnostics)).toBe(missing);
     });
 });

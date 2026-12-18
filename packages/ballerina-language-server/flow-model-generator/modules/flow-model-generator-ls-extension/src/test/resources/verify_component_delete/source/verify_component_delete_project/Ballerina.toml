@@ -1,0 +1,7 @@
+[package]
+org = "verify_delete_tests"
+name = "verify_component_delete_project"
+version = "0.1.0"
+
+[build-options]
+observabilityIncluded = false

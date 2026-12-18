@@ -21,20 +21,34 @@ import { randomUUID } from "crypto";
 import { constructDebugConfig } from "../debugger";
 import { DEBUG_WITHOUT_SAVING_FIELD } from "../debugger/debug-hit-unsaved-edits";
 
+export interface StartDebuggingOptions {
+    // Debug the package's tests instead of running the package.
+    testDebug?: boolean;
+    // Offer Try It once the run's services are up.
+    suggestTryit?: boolean;
+    // Run without the debugger.
+    noDebug?: boolean;
+    // The caller has already checked the configurables, so starting the session does not
+    // check (and ask about missing values) a second time.
+    configurablesChecked?: boolean;
+    // The user chose "Debug Without Saving" for this launch.
+    withoutSaving?: boolean;
+}
+
 // The launch configuration both functions start: a flag set here reaches every run.
-async function buildLaunchConfig(uri: Uri, testDebug: boolean, suggestTryit: boolean, noDebugMode: boolean): Promise<DebugConfiguration> {
-    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, testDebug);
-    debugConfig.suggestTryit = suggestTryit;
-    debugConfig.noDebug = noDebugMode;
+async function buildLaunchConfig(uri: Uri, options: StartDebuggingOptions): Promise<DebugConfiguration> {
+    const debugConfig: DebugConfiguration = await constructDebugConfig(uri, options.testDebug ?? false);
+    debugConfig.suggestTryit = options.suggestTryit ?? false;
+    debugConfig.noDebug = options.noDebug ?? false;
+    debugConfig.configurablesChecked = options.configurablesChecked ?? false;
+    if (options.withoutSaving) {
+        debugConfig[DEBUG_WITHOUT_SAVING_FIELD] = true;
+    }
     return debugConfig;
 }
 
-/** @param withoutSaving the user chose "Debug Without Saving" for this launch */
-export async function startDebugging(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false, withoutSaving: boolean = false): Promise<boolean> {
-    const debugConfig = await buildLaunchConfig(uri, testDebug, suggestTryit, noDebugMode);
-    if (withoutSaving) {
-        debugConfig[DEBUG_WITHOUT_SAVING_FIELD] = true;
-    }
+export async function startDebugging(uri: Uri, options: StartDebuggingOptions = {}): Promise<boolean> {
+    const debugConfig = await buildLaunchConfig(uri, options);
     return debug.startDebugging(workspace.getWorkspaceFolder(uri), debugConfig);
 }
 
@@ -43,8 +57,8 @@ export async function startDebugging(uri: Uri, testDebug: boolean = false, sugge
  * started. `debug.activeDebugSession` is not enough: a new session only takes focus when no
  * other session has it. A marker in the launch configuration identifies the session instead.
  */
-export async function startDebuggingSession(uri: Uri, testDebug: boolean = false, suggestTryit: boolean = false, noDebugMode: boolean = false): Promise<DebugSession | undefined> {
-    const debugConfig = await buildLaunchConfig(uri, testDebug, suggestTryit, noDebugMode);
+export async function startDebuggingSession(uri: Uri, options: StartDebuggingOptions = {}): Promise<DebugSession | undefined> {
+    const debugConfig = await buildLaunchConfig(uri, options);
     const launchId = randomUUID();
     debugConfig.launchId = launchId;
 

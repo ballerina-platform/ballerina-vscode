@@ -552,8 +552,7 @@ export default function createTests() {
             await page.page.keyboard.type('string', { delay: 40 });
             await page.page.waitForTimeout(800);
             await page.page.keyboard.press('Escape');
-            const cms = frame.locator('.cm-content');
-            await cms.nth((await cms.count()) - 2).click({ force: true });
+            await frame.getByTestId('ex-editor-defaultValue').last().locator('.cm-content').click({ force: true });
             await page.page.keyboard.type('"Anne"', { delay: 40 });
             await page.page.waitForTimeout(800);
             await page.page.keyboard.press('Escape');

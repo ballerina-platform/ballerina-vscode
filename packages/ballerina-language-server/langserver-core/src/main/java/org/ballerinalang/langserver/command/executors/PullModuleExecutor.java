@@ -22,6 +22,7 @@ import io.ballerina.projects.DependencyManifest;
 import io.ballerina.projects.JvmTarget;
 import io.ballerina.projects.Module;
 import io.ballerina.projects.Package;
+import io.ballerina.projects.PackageCompilation;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.ResolvedPackageDependency;
 import io.ballerina.projects.Settings;
@@ -74,6 +75,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
@@ -299,21 +301,7 @@ public class PullModuleExecutor implements LSCommandExecutor {
                     languageClient.notifyProgress(new ProgressParams(Either.forLeft(taskId),
                             Either.forLeft(workDoneProgressReport)));
 
-                    Optional<List<String>> missingModules = workspaceManager
-                            .waitAndGetPackageCompilation(filePath)
-                            .map(compilation -> compilation.diagnosticResult().diagnostics().stream()
-                                    .filter(diagnostic -> DiagnosticErrorCode.MODULE_NOT_FOUND.diagnosticId()
-                                            .equals(diagnostic.diagnosticInfo().code()))
-                                    // HACK: Ignore diagnostics for ballerinax/.config modules as they are
-                                    // internal config modules that should not be pulled from central
-                                    // https://github.com/ballerina-platform/ballerina-lang/issues/44519
-                                    .filter(diagnostic -> !diagnostic.message()
-                                            .contains("ballerinax/.config"))
-                                    .map(PullModuleCodeAction::getMissingModuleNameFromDiagnostic)
-                                    .filter(Optional::isPresent)
-                                    .map(Optional::get)
-                                    .toList()
-                            );
+                    Optional<List<String>> missingModules = getMissingModules(workspaceManager, filePath);
                     if (missingModules.isEmpty()) {
                         throw new UserErrorException("Failed to pull modules!");
                     }
@@ -385,6 +373,35 @@ public class PullModuleExecutor implements LSCommandExecutor {
                     languageClient.notifyProgress(new ProgressParams(Either.forLeft(taskId),
                             Either.forLeft(endNotification)));
                 });
+    }
+
+    private static Optional<List<String>> getMissingModules(WorkspaceManager workspaceManager, Path filePath) {
+        Optional<PackageCompilation> compilation = workspaceManager.waitAndGetPackageCompilation(filePath);
+        Optional<Project> project = workspaceManager.project(filePath);
+        BallerinaCompilerApi compilerApi = BallerinaCompilerApi.getInstance();
+        if (compilation.isEmpty() || project.isEmpty() || !compilerApi.isWorkspaceProject(project.get())) {
+            return compilation.map(PullModuleExecutor::getMissingModules);
+        }
+        // The compilation of a workspace covers only its first member, so check every member
+        List<String> missingModules = new ArrayList<>();
+        for (Project memberProject : compilerApi.getWorkspaceProjectsInOrder(project.get())) {
+            missingModules.addAll(getMissingModules(memberProject.currentPackage().getCompilation()));
+        }
+        return Optional.of(missingModules);
+    }
+
+    private static List<String> getMissingModules(PackageCompilation compilation) {
+        return compilation.diagnosticResult().diagnostics().stream()
+                .filter(diagnostic -> DiagnosticErrorCode.MODULE_NOT_FOUND.diagnosticId()
+                        .equals(diagnostic.diagnosticInfo().code()))
+                // HACK: Ignore diagnostics for ballerinax/.config modules as they are
+                // internal config modules that should not be pulled from central
+                // https://github.com/ballerina-platform/ballerina-lang/issues/44519
+                .filter(diagnostic -> !diagnostic.message().contains("ballerinax/.config"))
+                .map(PullModuleCodeAction::getMissingModuleNameFromDiagnostic)
+                .filter(Optional::isPresent)
+                .map(Optional::get)
+                .toList();
     }
 
     // The compiler wraps any failure to read a cached BIR with this marker.

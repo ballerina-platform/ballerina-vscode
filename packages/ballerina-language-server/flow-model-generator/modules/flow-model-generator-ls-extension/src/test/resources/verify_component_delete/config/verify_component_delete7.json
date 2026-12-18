@@ -1,0 +1,12 @@
+{
+  "description": "A service declares no referable name, so it has no usages",
+  "filePath": "verify_component_delete_project/main.bal",
+  "startLine": 6,
+  "startColumn": 0,
+  "endLine": 10,
+  "endColumn": 1,
+  "output": {
+    "canDelete": true,
+    "usages": []
+  }
+}

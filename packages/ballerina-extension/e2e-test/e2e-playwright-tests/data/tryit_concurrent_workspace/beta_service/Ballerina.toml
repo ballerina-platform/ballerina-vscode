@@ -1,0 +1,9 @@
+[package]
+org = "wso2test"
+name = "beta_service"
+version = "0.1.0"
+distribution = "2201.14.0"
+title = "beta_service"
+
+[build-options]
+sticky = true
