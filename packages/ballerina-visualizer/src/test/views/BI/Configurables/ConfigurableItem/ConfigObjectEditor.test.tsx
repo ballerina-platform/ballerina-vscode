@@ -82,7 +82,7 @@ describe("ConfigObjectEditor", () => {
     // Settles the value being built, as the language server would.
     let build: { resolve: (value: unknown) => void; reject: (error: Error) => void };
 
-    const mount = async (keptError?: string) => {
+    const mount = async (keptError?: string, configValue = "") => {
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 getRecordConfig: () => Promise.resolve({
@@ -97,7 +97,7 @@ describe("ConfigObjectEditor", () => {
         await act(async () => {
             root.render(
                 <TestRpcContext.Provider value={{ rpcClient } as any}>
-                    <ConfigObjectEditor fileName="main.bal" configValue="" typeValue={SERVER_TYPE}
+                    <ConfigObjectEditor fileName="main.bal" configValue={configValue} typeValue={SERVER_TYPE}
                         onChange={onChange} onErrorChange={onErrorChange} onGeneratingChange={onGeneratingChange}
                         keptError={keptError} />
                 </TestRpcContext.Provider>
@@ -197,6 +197,21 @@ describe("ConfigObjectEditor", () => {
         await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
         expect(lastError()).toBe("");
         expect(container.querySelector("[data-testid='record-value-error']")).toBeNull();
+    });
+
+    it("keeps a required field marked Required once it holds a value, typed or saved", async () => {
+        const isMarked = () => container.textContent.includes("(Required)");
+        expect(isMarked()).toBe(true);
+
+        await type("8080");
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        expect(isMarked()).toBe(true);
+
+        act(() => root.unmount()); // reloaded after a save, with the value
+        root = createRoot(container);
+        await mount(undefined, "{port: 8080}");
+        expect((container.querySelector("input") as HTMLInputElement).value).toBe("8080");
+        expect(isMarked()).toBe(true);
     });
 
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {

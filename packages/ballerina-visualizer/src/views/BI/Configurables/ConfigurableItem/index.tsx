@@ -174,6 +174,8 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
         }
         : variable;
 
+    const isRequired = !variable?.properties?.defaultValue?.value;
+
     const validationError = useMemo(
         () => isDirty ? validateTomlValue(currentValue, type) : validateStoredTomlValue(currentValue, type),
         [isDirty, currentValue, type]
@@ -194,7 +196,9 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
     const handleTextAreaChange = (text: string) => {
         // The ui-toolkit TextArea calls onTextChange for both input and change events (see TextArea.handleChange);
         // stageValue drops the repeat because it matches the value already on screen.
-        stageValue(toConfigValue(text, type));
+        // Emptying the box of a variable with no stored value puts back the stored (missing) value, though the
+        // text reads as "" for a string type: staged as "", it would stay an edit that writes an empty string.
+        stageValue(text === '' && storedValue === '' ? '' : toConfigValue(text, type));
     };
 
     const handleTextAreaKeyDown = (e: React.KeyboardEvent) => {
@@ -265,10 +269,11 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                         {configVariable?.properties?.defaultValue?.value &&
                             ` (Defaults to: ${String(configVariable?.properties?.defaultValue?.value)})`}
                     </span>}
-                    {(!configVariable?.properties?.defaultValue?.value &&
-                        !configVariable?.properties?.[activeValueKey]?.value) && (
-                            // Warning icon if no value is configured
-                            <ButtonWrapper>
+                    {/* A variable with no default is marked Required whatever its value, in the warning colour
+                        record fields use for (Required); the warning icon shows only while the value is empty. */}
+                    {isRequired && (
+                        <ButtonWrapper data-testid={currentValue === '' ? 'configurable-required-missing' : 'configurable-required'}>
+                            {currentValue === '' && (
                                 <Button
                                     appearance="icon"
                                     buttonSx={{
@@ -284,16 +289,17 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                                         iconSx={{ font: "normal normal normal 13px/1 codicon" }}
                                     />
                                 </Button>
-                                <span style={{
-                                    color: 'var(--vscode-editorWarning-foreground)',
-                                    fontSize: '12px',
-                                    whiteSpace: 'nowrap',
-                                    fontWeight: 400
-                                }}>
-                                    Required
-                                </span>
-                            </ButtonWrapper>
-                        )}
+                            )}
+                            <span style={{
+                                color: 'var(--vscode-editorWarning-foreground)',
+                                fontSize: '12px',
+                                whiteSpace: 'nowrap',
+                                fontWeight: 400
+                            }}>
+                                Required
+                            </span>
+                        </ButtonWrapper>
+                    )}
                 </div>
                 {packageName === integrationCategory && (
                     <div className="action-button-container" style={{ display: 'none' }}>

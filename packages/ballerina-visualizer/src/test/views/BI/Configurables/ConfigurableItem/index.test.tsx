@@ -156,6 +156,37 @@ describe("ConfigurableItem value box", () => {
         expect(stagedValues()).toEqual([undefined]);
     });
 
+    it("clears the edit when a variable with no stored value is emptied again, though its text reads as \"\"", async () => {
+        await render({ pendingValue: '"na"' });
+        await act(async () => textArea.onTextChange(""));
+        expect(stagedValues()).toEqual([undefined]);
+
+        await render({ pendingValue: undefined });
+        await act(async () => textArea.onTextChange(""));
+        expect(stagedValues()).toEqual([undefined]); // the repeat on leaving stages nothing
+    });
+
+    it("INVARIANT: a variable with no default is marked Required whatever its value, warned only while empty", async () => {
+        const required = () => container.querySelector("[data-testid='configurable-required']");
+        const missing = () => container.querySelector("[data-testid='configurable-required-missing']");
+        const stored = { properties: { ...variable.properties, configValue: { value: '"hi"' } } };
+        const cases: [string, Record<string, unknown>, boolean][] = [
+            ["no value", {}, true],
+            ["a typed value", { pendingValue: '"na"' }, false],
+            ["a saved value", { variable: stored }, false],
+            ["a saved value typed away", { variable: stored, pendingValue: "" }, true],
+        ];
+        for (const [name, props, isEmpty] of cases) {
+            await render({ variable, pendingValue: undefined, ...props });
+            expect([name, Boolean(required() || missing())]).toEqual([name, true]);
+            expect([name, Boolean(missing())]).toEqual([name, isEmpty]);
+        }
+
+        const defaulted = { properties: { ...variable.properties, defaultValue: { value: '"hello"' } } };
+        await render({ variable: defaulted, pendingValue: undefined });
+        expect(required() || missing()).toBeNull();
+    });
+
     it("opens the Edit form on the stored value, so a rename never writes the unsaved one", async () => {
         const stored = { properties: { ...variable.properties, configValue: { value: '"hi"' } } };
         await render({ variable: stored, pendingValue: '"hello"' });

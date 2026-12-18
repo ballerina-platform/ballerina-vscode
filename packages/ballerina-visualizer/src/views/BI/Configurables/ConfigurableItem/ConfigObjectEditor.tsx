@@ -396,7 +396,8 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                 {field.optional && (
                     <OptionalLabel>(Optional)</OptionalLabel>
                 )}
-                {!field.optional && !field.defaultable && field.typeName !== "record" && (field.value === undefined || field.value === null || field.value === '' || field.value === '[]') && (
+                {/* Marks a field that must be given a value; it stays once a value is typed or saved */}
+                {!field.optional && !field.defaultable && field.typeName !== "record" && (
                     <RequiredLabel>(Required)</RequiredLabel>
                 )}
                 {field.defaultable && (
