@@ -25,6 +25,7 @@ jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
 
 import {
     fromTomlStringLiteral,
+    hasTextEdits,
     isSingleLineTomlType,
     toConfigValue,
     toConfigValueText,
@@ -156,6 +157,16 @@ describe("isSingleLineTomlType", () => {
         }
         for (const type of ["string", "string?", "string|int", "string|()", "()", "int[]", "map<string>", "json", ""]) {
             expect({ type, single: isSingleLineTomlType(type) }).toEqual({ type, single: false });
+        }
+    });
+});
+
+describe("hasTextEdits", () => {
+    it("is true only when some file has an edit, whatever error comes with it", () => {
+        expect(hasTextEdits({ textEdits: { "Config.toml": [{}] } })).toBe(true);
+        expect(hasTextEdits({ textEdits: { "config.bal": [], "Config.toml": [{}] } })).toBe(true);
+        for (const response of [undefined, {}, { textEdits: {} }, { textEdits: { "Config.toml": [] } }]) {
+            expect({ response, wrote: hasTextEdits(response) }).toEqual({ response, wrote: false });
         }
     });
 });

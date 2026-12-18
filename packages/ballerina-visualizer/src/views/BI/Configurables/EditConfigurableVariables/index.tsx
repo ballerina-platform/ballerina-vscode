@@ -22,6 +22,7 @@ import { ConfigVariable, EVENT_TYPE, FlowNode, MACHINE_VIEW } from '@wso2/baller
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { PanelContainer, FormValues } from '@wso2/ballerina-side-panel';
 import FlowNodeForm from '../../Forms/FlowNodeForm';
+import { hasTextEdits } from '../ConfigurableItem/utils';
 import { useState } from 'react';
 
 namespace S {
@@ -75,7 +76,7 @@ export function EditForm(props: ConfigFormProps) {
             moduleName: props.moduleName,
         }).then((response) => {
             // Edits applied with a warning (e.g. a syntax error elsewhere in Config.toml) are a rename all the same.
-            const applied = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+            const applied = hasTextEdits(response);
             if (applied || !response?.errorMsg) {
                 savedName = String(data?.properties?.variable?.value ?? '');
             }

@@ -25,7 +25,7 @@ import { AddForm } from "../AddConfigurableVariables";
 import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
-import { isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
+import { hasTextEdits, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
@@ -541,8 +541,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             // it stays pending, as does every edit when the request itself failed.
             results.forEach((response, index) => {
                 const { key, edit } = toSend[index];
-                // The language server can report an error and still send the edits, which the extension applies.
-                const wrote = Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+                const wrote = hasTextEdits(response);
                 if (wrote && response?.saveErrorMsg) {
                     // In the editor but not on disk. Sending it again would apply it twice, so it leaves the
                     // pending edits, but the save failed. The language server reads Config.toml from disk, so

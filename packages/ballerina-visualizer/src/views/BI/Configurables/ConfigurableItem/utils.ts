@@ -346,3 +346,8 @@ export const isRecordConfigType = (type: Property | undefined): boolean => {
     const recordType = typeMembers.find(m => type?.value.toString().includes(m.type));
     return recordType?.kind === 'RECORD_TYPE';
 };
+
+// Whether a configurable update's response carries edits, i.e. whether the value was written. The language server
+// can report an error and still send edits, which the extension applies, so errorMsg alone does not say.
+export const hasTextEdits = (response?: { textEdits?: Record<string, unknown[] | undefined> }): boolean =>
+    Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
