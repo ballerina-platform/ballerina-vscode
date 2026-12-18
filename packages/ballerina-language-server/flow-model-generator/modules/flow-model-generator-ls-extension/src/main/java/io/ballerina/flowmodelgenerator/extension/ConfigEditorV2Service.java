@@ -158,6 +158,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     private static final String TOML_MULTILINE_STRING_DELIMITER = "\"\"\"";
     private static final String EQUALS_SIGN_SPACED = " = ";
     private static final String LS = System.lineSeparator();
+    static final String INVALID_CONFIG_VALUE_ERROR =
+            "The value of %s is not valid, so nothing was written to Config.toml.";
     private static final String IMPORT_STMT_TEMPLATE = "%nimport %s/%s;%n";
 
     // TOML and Config Statement Format Constants
@@ -1135,6 +1137,9 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                                                        String variableName, String value, boolean sectionHeaderExists) {
         ExpressionNode configValueExpr = NodeParser.parseExpression(value);
         String tomlValue = getInTomlSyntax(configValueExpr);
+        if (tomlValue == null) {
+            throw new IllegalArgumentException(String.format(INVALID_CONFIG_VALUE_ERROR, variableName));
+        }
 
         if (sectionHeaderExists) {
             return String.format(TOML_KEY_VALUE_FORMAT, variableName, tomlValue);
@@ -1153,6 +1158,8 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
 
     /**
      * Converts a Ballerina {@link ExpressionNode} into its TOML syntax string representation.
+     *
+     * @return the TOML value, or null when the expression, or a part of it, is no value Config.toml can hold
      */
     private static String getInTomlSyntax(ExpressionNode configValueExpr) {
         switch (configValueExpr.kind()) {
@@ -1163,11 +1170,15 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                     if (field.kind() == SyntaxKind.SPECIFIC_FIELD) {
                         SpecificFieldNode mappingField = (SpecificFieldNode) field;
                         String key = mappingField.fieldName().toSourceCode();
-                        String value = mappingField.valueExpr().isPresent() ?
-                                getInTomlSyntax(mappingField.valueExpr().get()) : null;
-                        if (value != null) {
-                            sb.append(key).append(EQUALS_SIGN_SPACED).append(value).append(COMMA_SPACE);
+                        if (mappingField.valueExpr().isEmpty()) {
+                            continue;
                         }
+                        String value = getInTomlSyntax(mappingField.valueExpr().get());
+                        if (value == null) {
+                            // A field it cannot write: dropping it would lose the field, so nothing is written
+                            return null;
+                        }
+                        sb.append(key).append(EQUALS_SIGN_SPACED).append(value).append(COMMA_SPACE);
                     }
                 }
                 if (sb.length() > 1) {
@@ -1182,7 +1193,11 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 List<String> memberValues = new LinkedList<>();
                 for (Node element : arrayTypeDesc.expressions()) {
                     if (element instanceof ExpressionNode expressionNode) {
-                        memberValues.add(getInTomlSyntax(expressionNode));
+                        String memberValue = getInTomlSyntax(expressionNode);
+                        if (memberValue == null) {
+                            return null;
+                        }
+                        memberValues.add(memberValue);
                     }
                 }
                 sbArray.append(String.join(COMMA_SPACE, memberValues));
@@ -1201,9 +1216,14 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             case STRING_LITERAL -> {
                 return toTomlStringLiteral(configValueExpr.toSourceCode().trim());
             }
+            case SIMPLE_NAME_REFERENCE, QUALIFIED_NAME_REFERENCE -> {
+                // A bare name, e.g. the My of {name: My address}, is no value Config.toml can hold
+                return null;
+            }
             default -> {
                 // TODO: Add support for other types if needed
-                return configValueExpr.toSourceCode();
+                // Written as is, an expression that does not parse (e.g. {name: My address}) breaks Config.toml
+                return configValueExpr.hasDiagnostics() ? null : configValueExpr.toSourceCode();
             }
         }
     }
