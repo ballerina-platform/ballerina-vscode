@@ -1,0 +1,92 @@
+{
+  "start": {
+    "line": 11,
+    "offset": 4
+  },
+  "end": {
+    "line": 11,
+    "offset": 71
+  },
+  "source": "expression_bodied_resource.bal",
+  "description": "Tests flow nodes generation for an expression-bodied resource function",
+  "diagram": {
+    "fileName": "expression_bodied_resource.bal",
+    "nodes": [
+      {
+        "id": "44214",
+        "metadata": {
+          "label": "Start",
+          "data": {
+            "kind": "Resource",
+            "label": ".",
+            "isServiceFunction": true,
+            "accessor": "get",
+            "isExpressionBodied": true,
+            "return": "Product[]"
+          }
+        },
+        "codedata": {
+          "node": "EVENT_START",
+          "lineRange": {
+            "fileName": "expression_bodied_resource.bal",
+            "startLine": {
+              "line": 11,
+              "offset": 48
+            },
+            "endLine": {
+              "line": 11,
+              "offset": 70
+            }
+          },
+          "sourceCode": "resource function get .() returns Product[] => products.toArray();"
+        },
+        "returning": false,
+        "flags": 0
+      },
+      {
+        "id": "44306",
+        "metadata": {
+          "label": "Return",
+          "description": "Value of 'products.toArray()'"
+        },
+        "codedata": {
+          "node": "RETURN",
+          "lineRange": {
+            "fileName": "expression_bodied_resource.bal",
+            "startLine": {
+              "line": 11,
+              "offset": 51
+            },
+            "endLine": {
+              "line": 11,
+              "offset": 69
+            }
+          },
+          "sourceCode": "products.toArray()"
+        },
+        "returning": true,
+        "properties": {
+          "expression": {
+            "metadata": {
+              "label": "Expression",
+              "description": "Return value"
+            },
+            "types": [
+              {
+                "fieldType": "ACTION_OR_EXPRESSION",
+                "selected": true
+              }
+            ],
+            "value": "products.toArray()",
+            "optional": true,
+            "editable": true,
+            "advanced": false,
+            "hidden": false
+          }
+        },
+        "flags": 0
+      }
+    ],
+    "connections": []
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "description": "Flow model the language server returns for a block-bodied function whose body is a single return statement: the same Start -> Return shape as issue-1970.json.",
+  "flowModel": {
+    "fileName": "stop.bal",
+    "nodes": [
+      {
+        "id": "32458",
+        "metadata": {
+          "label": "Start",
+          "data": {
+            "kind": "Function",
+            "label": "testStop1",
+            "isServiceFunction": false
+          }
+        },
+        "codedata": {
+          "node": "EVENT_START",
+          "lineRange": {
+            "fileName": "stop.bal",
+            "startLine": {
+              "line": 0,
+              "offset": 21
+            },
+            "endLine": {
+              "line": 2,
+              "offset": 1
+            }
+          },
+          "sourceCode": "function testStop1() {\n    return;\n}"
+        },
+        "returning": false,
+        "flags": 0
+      },
+      {
+        "id": "32871",
+        "metadata": {
+          "label": "Return"
+        },
+        "codedata": {
+          "node": "RETURN",
+          "lineRange": {
+            "fileName": "stop.bal",
+            "startLine": {
+              "line": 1,
+              "offset": 4
+            },
+            "endLine": {
+              "line": 1,
+              "offset": 11
+            }
+          },
+          "sourceCode": "return;"
+        },
+        "returning": true,
+        "flags": 0
+      }
+    ],
+    "connections": []
+  }
+}

@@ -145,6 +145,8 @@ export type ParentMetadata = {
     isServiceFunction?: boolean;
     // Set only on a class method, which also carries isServiceFunction. Absent from older Language Servers.
     isClassFunction?: boolean;
+    // Set on a function whose body is `=> expr;`, whose flow cannot be edited. Absent from older Language Servers.
+    isExpressionBodied?: boolean;
 };
 
 export type ToolData = {

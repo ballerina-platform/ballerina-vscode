@@ -62,6 +62,7 @@ import io.ballerina.compiler.syntax.tree.ContinueStatementNode;
 import io.ballerina.compiler.syntax.tree.DoStatementNode;
 import io.ballerina.compiler.syntax.tree.ElseBlockNode;
 import io.ballerina.compiler.syntax.tree.ExplicitNewExpressionNode;
+import io.ballerina.compiler.syntax.tree.ExpressionFunctionBodyNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.ExpressionStatementNode;
 import io.ballerina.compiler.syntax.tree.FailStatementNode;
@@ -339,6 +340,8 @@ public class CodeAnalyzer extends NodeVisitor {
     // service's handlers), so a client cannot tell which artifact a save changes from isServiceFunction alone.
     private static final String IS_CLASS_FUNCTION_KEY = "isClassFunction";
     private static final String ACCESSOR_KEY = "accessor";
+    // Set on a function whose body is `=> expr;`: it has no statement block, so the client cannot edit its flow.
+    private static final String IS_EXPRESSION_BODIED_KEY = "isExpressionBodied";
 
     // DurableAgent.runWithId(instanceId, query, input, ifRunning, ifClosed): the policies start at the fourth argument.
     private static final int AGENT_RUN_WITH_ID_FIRST_POLICY_INDEX = 3;
@@ -420,6 +423,9 @@ public class CodeAnalyzer extends NodeVisitor {
         if (accessor != null) {
             nodeBuilder.metadata().addData(ACCESSOR_KEY, accessor);
         }
+        if (functionBodyNode.kind() == SyntaxKind.EXPRESSION_FUNCTION_BODY) {
+            nodeBuilder.metadata().addData(IS_EXPRESSION_BODIED_KEY, true);
+        }
 
         // Add the function signature to the metadata
         FunctionSignatureNode functionSignatureNode = functionDefinitionNode.functionSignature();
@@ -475,6 +481,18 @@ public class CodeAnalyzer extends NodeVisitor {
         for (Node statementOrComment : functionBodyBlockNode.statementsWithComments()) {
             statementOrComment.accept(this);
         }
+    }
+
+    @Override
+    public void visit(ExpressionFunctionBodyNode expressionFunctionBodyNode) {
+        // `=> expr;` returns expr, so it is shown as a single return node. The node takes the expression's range:
+        // the function's start node already has the body's, and a node's id is derived from its range.
+        ExpressionNode expr = expressionFunctionBodyNode.expression();
+        startNode(NodeKind.RETURN, expr)
+                .metadata().description(String.format(ReturnBuilder.DESCRIPTION, expr)).stepOut()
+                .properties().expressionOrAction(expr, ReturnBuilder.RETURN_EXPRESSION_DOC, true);
+        nodeBuilder.returning();
+        endNode(expr);
     }
 
     @Override

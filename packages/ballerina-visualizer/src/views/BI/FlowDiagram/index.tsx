@@ -72,6 +72,7 @@ import {
     convertKnowledgeBaseCategoriesToSidePanelCategories
 } from "../../../utils/bi";
 import { findCurrentIntegrationCategory } from "../../../utils/function-category";
+import { isExpressionBodiedFlow, isFlowReadOnly } from "../../../utils/flow-read-only";
 import { pollActivityList } from "./activityRefresh";
 import { InPlaceRenameTracker } from "./formRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
@@ -4141,6 +4142,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     const flowModel = originalModel && suggestedModel ? suggestedModel : model;
+    const isExpressionBodied = isExpressionBodiedFlow(flowModel);
 
     // Hide "Chat" button on agent nodes when already inside a chat agent service's flow diagram
     // (chat or decision — the language server reports this kind for every resource of an
@@ -4241,11 +4243,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 getFunctionLocation: handleGetFunctionLocation,
             },
             breakpointInfo,
-            // Any open side panel dims and locks the canvas, exactly like the node-edit
-            // flow — the agent capability panels set no selectedNodeId, so they key off
-            // showSidePanel.
-            readOnly: showProgressSpinner || showProgressIndicator || hasDraft || selectedNodeId !== undefined
-                || showSidePanel,
+            readOnly: isFlowReadOnly({
+                showProgressSpinner,
+                showProgressIndicator,
+                hasDraft,
+                hasSelectedNode: selectedNodeId !== undefined,
+                showSidePanel,
+                isExpressionBodied,
+            }),
             overlay: {
                 visible: selectedNodeId !== undefined || topNodeRef.current !== undefined || hasDraft
                     || showSidePanel,
@@ -4269,6 +4274,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             isUserAuthenticated,
             entrypointContext,
             showSidePanel,
+            isExpressionBodied,
         ]
     );
 
