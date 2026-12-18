@@ -237,6 +237,6 @@ describe("ConfigurableItem value box", () => {
     it("reports the validation error with the edit", async () => {
         await render({ variable: { properties: { ...variable.properties, type: { value: "int" } } } });
         await act(async () => textArea.onTextChange("abc"));
-        expect(onValueChange.mock.calls[0][2]).not.toBe("");
+        expect(onValueChange.mock.calls[0][2]).toBe("Enter a valid integer value for int.");
     });
 });
