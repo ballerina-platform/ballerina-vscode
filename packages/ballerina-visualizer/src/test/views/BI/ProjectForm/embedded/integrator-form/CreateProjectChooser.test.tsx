@@ -51,7 +51,7 @@ jest.mock("../../../../../../views/BI/ProjectForm/embedded/integrator-form/share
         return <div>[destination form]</div>;
     },
 }));
-jest.mock("../../../../../../views/BI/ProjectForm/components", () => ({ __esModule: true, PROJECT_TYPE_OPTIONS: [] }));
+jest.mock("../../../../../../views/BI/ProjectForm/components", () => ({ __esModule: true, PROJECT_TYPE_OPTIONS: [] as unknown[] }));
 jest.mock("../../../../../../views/BI/ProjectForm/embedded/integrator-form/LibraryCreationView", () => ({
     __esModule: true,
     LibraryCreationView: ({ isCreateDisabled, embedded }: any) => (
