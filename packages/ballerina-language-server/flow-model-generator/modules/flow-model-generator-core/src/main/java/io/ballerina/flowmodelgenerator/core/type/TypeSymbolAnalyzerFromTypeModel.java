@@ -63,7 +63,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
         // Collapse `readonly & T` before the walk below: it descends into records, unions and arrays only, so an
         // intersection-typed field would keep neither the values nor the selection parsed out of the expression.
-        Type type = IntersectionNormalizer.normalize(Type.fromSemanticSymbol(typeSymbol, semanticModel));
+        Type type = IntersectionNormalizer.normalize(Type.fromSemanticSymbolUnshared(typeSymbol, semanticModel, null));
 
         if (expressionNode instanceof MappingConstructorExpressionNode mapping) {
             if (type instanceof RecordType recordType) {
@@ -82,9 +82,23 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
     /** The members to read a value as, the one a `<T>{...}` cast names first: another may fit the value too. */
     public static <M> List<M> castMemberFirst(String expr, List<M> members, Function<M, String> typeName) {
-        String castMember = castMemberName(NodeParser.parseExpression(expr));
-        Predicate<M> named = member -> castMember != null && castMember.equals(localName(typeName.apply(member)));
-        return members.stream().sorted(Comparator.comparing(named.negate()::test)).toList();
+        M target = castTarget(castMemberName(NodeParser.parseExpression(expr)), members, typeName);
+        return members.stream().sorted(Comparator.comparing(member -> member != target)).toList();
+    }
+
+    /** The member a cast names: by its full name, else by a local name no other member has, as `a:T|b:T` do. */
+    private static <M> M castTarget(String castMember, List<M> members, Function<M, String> typeName) {
+        if (castMember == null) {
+            return null;
+        }
+        M exact = onlyMember(members, member -> castMember.equals(typeName.apply(member)));
+        return exact != null ? exact
+                : onlyMember(members, member -> localName(castMember).equals(localName(typeName.apply(member))));
+    }
+
+    private static <M> M onlyMember(List<M> members, Predicate<M> matches) {
+        List<M> matching = members.stream().filter(matches).toList();
+        return matching.size() == 1 ? matching.getFirst() : null;
     }
 
     private static void updateIntersectionTypeConfig(IntersectionType intersectionType,
@@ -114,9 +128,9 @@ public class TypeSymbolAnalyzerFromTypeModel {
                                              MappingConstructorExpressionNode mappingConstructor,
                                              String castMember) {
         List<Type> selectedTypes = new ArrayList<>();
+        Type target = castTarget(castMember, unionType.members, TypeSymbolAnalyzerFromTypeModel::prefixedName);
         for (Type type : unionType.members) {
-            if (type instanceof RecordType recordType
-                    && (castMember == null || castMember.equals(localName(recordType.name)))) {
+            if (type instanceof RecordType recordType && (target == null || type == target)) {
                 updateTypeConfig(recordType, mappingConstructor);
             }
             if (type.selected) {
@@ -242,7 +256,16 @@ public class TypeSymbolAnalyzerFromTypeModel {
                 || !(cast.expression() instanceof MappingConstructorExpressionNode)) {
             return null;
         }
-        return cast.typeCastParam().type().map(type -> localName(type.toSourceCode().trim())).orElse(null);
+        return cast.typeCastParam().type().map(type -> type.toSourceCode().trim()).orElse(null);
+    }
+
+    // A record member as a cast names it: the default import prefix is the module name's last part.
+    private static String prefixedName(Type type) {
+        if (!(type instanceof RecordType)) {
+            return null;
+        }
+        String module = type.typeInfo == null ? null : type.typeInfo.moduleName;
+        return module == null ? type.name : module.substring(module.lastIndexOf('.') + 1) + ":" + type.name;
     }
 
     private static String localName(String typeName) {
