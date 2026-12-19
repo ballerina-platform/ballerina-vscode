@@ -776,7 +776,7 @@ The following test IDs should be added for better testability:
 15. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
 16. **Verify the source generated:** the record declares `name1` and `name2`
 
-**Expected Result:** A field cannot be saved with a name another field of the same record already has. Every field in a clash is outlined in red; the message is shown under the field being edited and as a tooltip on the others, so the form does not shift. A type opened with a repeated name shows the outlines, with the message on hover. The same check applies to enum members, service class methods (a resource method clashes on accessor and name) and method parameters; it is covered by unit tests, not this scenario.
+**Expected Result:** A field cannot be saved with a name another field of the same record already has. Every field in a clash is outlined in red. Each clash shows its message under one field, the field being edited if it is in the clash, otherwise the clash's first field (as for a type opened with a repeated name), and as a tooltip on the others, so the form does not shift. Focusing a unique name or editing another field's type leaves the message where it is. The same check applies to enum members, service class methods (a resource method clashes on accessor and name) and method parameters; it is covered by unit tests, not this scenario.
 
 ---
 

@@ -22,10 +22,14 @@ import styled from "@emotion/styled";
 import { Type, Member } from "@wso2/ballerina-core";
 import { IdentifierField } from "./IdentifierField";
 import {
+    duplicateErrorDisplay,
     duplicateNameMessage,
     duplicateNameErrorProps,
+    findDuplicateGroups,
     findDuplicateNames,
+    identifierKey,
     indexAfterDelete,
+    nextActiveIndex,
     withoutIndex
 } from "./TypeUtil";
 
@@ -103,8 +107,9 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
     const [expandedFunctions, setExpandedFunctions] = useState<number[]>([]);
     const [notEnoughMembers, setNotEnoughMembers] = useState<boolean>(false);
     const [fieldValidationErrors, setFieldValidationErrors] = useState<boolean[]>([]);
-    // The member being edited: the last one whose name took focus or changed. Every member in a clash is outlined;
-    // the message is shown under this one, and on hover on the others.
+    // The member being edited: the last member whose name took focus or was changed while it clashed. Every member in
+    // a clash is outlined; each clash shows its message under this member if it is in the clash, otherwise under the
+    // clash's first member, and on hover on the others.
     const [activeIndex, setActiveIndex] = useState<number | undefined>();
 
     // Initialize with at least one member if none exist
@@ -153,11 +158,16 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
     // Two members with one name do not compile. Worked out from the members on every change, so it holds as soon as
     // a name is typed and after a member is deleted.
-    const duplicateMemberIndexes = useMemo(
-        () => findDuplicateNames((type.members ?? []).map((member) => member.name)),
+    const duplicateMemberGroups = useMemo(
+        () => findDuplicateGroups((type.members ?? []).map((member) => member.name), identifierKey),
         [type.members]
     );
-    const hasDuplicateMembers = duplicateMemberIndexes.size > 0;
+    const duplicateMemberIndexes = useMemo(() => new Set(duplicateMemberGroups.flat()), [duplicateMemberGroups]);
+    const hasDuplicateMembers = duplicateMemberGroups.length > 0;
+    const duplicateDisplay = useMemo(
+        () => duplicateErrorDisplay(duplicateMemberGroups, activeIndex),
+        [duplicateMemberGroups, activeIndex]
+    );
 
     // Combine all validation errors and notify parent, from one place so no error is reported from stale state
     useEffect(() => {
@@ -196,7 +206,8 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
             ...updatedMembers[index],
             name
         };
-        setActiveIndex(index);
+        const duplicates = findDuplicateNames(updatedMembers.map((member) => member.name));
+        setActiveIndex(prev => nextActiveIndex(prev, index, duplicates));
 
         onChange({
             ...type,
@@ -258,12 +269,12 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
                                 rootType={type}
                                 autoFocus={true}
                                 onValidationError={(hasError) => onFieldValidation(index, hasError)}
-                                onFocus={() => setActiveIndex(index)}
+                                onFocus={() => setActiveIndex(prev => nextActiveIndex(prev, index, duplicateMemberIndexes))}
                                 {...duplicateNameErrorProps(
-                                    duplicateMemberIndexes.has(index)
+                                    duplicateDisplay.has(index)
                                         ? duplicateNameMessage("Member", member.name, "enum")
                                         : undefined,
-                                    index === activeIndex
+                                    duplicateDisplay.get(index)
                                 )}
                             />
                         </div>
