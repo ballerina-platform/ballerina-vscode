@@ -1,0 +1,286 @@
+{
+  "filePath": "proj",
+  "description": "Every item of a list is read as a field is: one that fits no member, such as a recursive record or a record missing a required field, is kept as written",
+  "typeMembers": [
+    {
+      "type": "FilterGroup",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{filters: [{key: \"a\", value: 1}, {filters: [], condition: \"or\"}, {key: \"b\"}]}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "memberType": {
+            "members": [
+              {
+                "name": "FilterGroup",
+                "optional": false,
+                "typeInfo": {
+                  "name": "FilterGroup",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              {
+                "fields": [
+                  {
+                    "name": "key",
+                    "typeName": "string",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  },
+                  {
+                    "name": "value",
+                    "typeName": "json",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  }
+                ],
+                "hasRestType": false,
+                "name": "Filter",
+                "typeName": "record",
+                "optional": false,
+                "typeInfo": {
+                  "name": "Filter",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              }
+            ],
+            "typeName": "union",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          "elements": [
+            {
+              "members": [
+                {
+                  "name": "FilterGroup",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "FilterGroup",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "fields": [
+                    {
+                      "name": "key",
+                      "typeName": "string",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "\"a\"",
+                      "selected": true
+                    },
+                    {
+                      "name": "value",
+                      "typeName": "json",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "1",
+                      "selected": true
+                    }
+                  ],
+                  "hasRestType": false,
+                  "name": "Filter",
+                  "typeName": "record",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Filter",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": true
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            },
+            {
+              "members": [
+                {
+                  "name": "FilterGroup",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "FilterGroup",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "fields": [
+                    {
+                      "name": "key",
+                      "typeName": "string",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "",
+                      "selected": false
+                    },
+                    {
+                      "name": "value",
+                      "typeName": "json",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "",
+                      "selected": false
+                    }
+                  ],
+                  "hasRestType": false,
+                  "name": "Filter",
+                  "typeName": "record",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Filter",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "value": "",
+                  "selected": false
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "value": "{filters: [], condition: \"or\"}",
+              "selected": true
+            },
+            {
+              "members": [
+                {
+                  "name": "FilterGroup",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "FilterGroup",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "fields": [
+                    {
+                      "name": "key",
+                      "typeName": "string",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "",
+                      "selected": false
+                    },
+                    {
+                      "name": "value",
+                      "typeName": "json",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "value": "",
+                      "selected": false
+                    }
+                  ],
+                  "hasRestType": false,
+                  "name": "Filter",
+                  "typeName": "record",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Filter",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "value": "",
+                  "selected": false
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "value": "{key: \"b\"}",
+              "selected": true
+            }
+          ],
+          "name": "filters",
+          "typeName": "array",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "name": "condition",
+          "typeName": "string",
+          "optional": false,
+          "defaultable": true,
+          "documentation": "",
+          "isRestType": false,
+          "selected": false
+        }
+      ],
+      "hasRestType": false,
+      "name": "FilterGroup",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "FilterGroup"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "filePath": "proj",
+  "description": "A record field given as an expression is written as that expression",
+  "type": {
+    "fields": [
+      {
+        "fields": [
+          {
+            "name": "street",
+            "typeName": "string",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          }
+        ],
+        "hasRestType": false,
+        "name": "address",
+        "typeName": "record",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "value": "homeAddress",
+        "selected": true
+      },
+      {
+        "name": "note",
+        "typeName": "string",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "value": "\"n\"",
+        "selected": true
+      }
+    ],
+    "hasRestType": false,
+    "typeName": "record",
+    "optional": false,
+    "defaultable": false,
+    "isRestType": false,
+    "selected": true
+  },
+  "output": "{\n    address: homeAddress,\n    note: \"n\"\n}"
+}

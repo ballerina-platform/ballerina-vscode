@@ -1,0 +1,50 @@
+{
+  "filePath": "proj",
+  "description": "An item of a type the model names only, such as a recursive record, is written as the expression given for it",
+  "type": {
+    "typeName": "record",
+    "selected": true,
+    "hasRestType": false,
+    "optional": false,
+    "defaultable": false,
+    "isRestType": false,
+    "fields": [
+      {
+        "name": "filters",
+        "typeName": "array",
+        "selected": true,
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "memberType": {
+          "typeName": "union",
+          "selected": false,
+          "members": [
+            {
+              "name": "FilterGroup",
+              "selected": false
+            },
+            {
+              "name": "Filter",
+              "typeName": "record",
+              "selected": false,
+              "fields": []
+            }
+          ]
+        },
+        "elements": [
+          {
+            "name": "FilterGroup",
+            "value": "nestedFilters",
+            "selected": true
+          },
+          {
+            "name": "FilterGroup",
+            "selected": true
+          }
+        ]
+      }
+    ]
+  },
+  "output": "{\n    filters: [\n        nestedFilters\n    ]\n}"
+}

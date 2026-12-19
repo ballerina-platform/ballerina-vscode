@@ -1,0 +1,345 @@
+{
+  "filePath": "proj",
+  "description": "Values the model can't hold field by field are kept as written; fields of the same type keep their own values; enums written as names pick their member",
+  "typeMembers": [
+    {
+      "type": "Reading",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{home: {name: \"h\", id: 1}, work: {name: \"w\", id: 2}, level: HIGH, mode: FAST, tags: {k: \"v\"}, data: {\"a\": 1}, node: {val: \"1\", next: {val: \"2\"}}, extra: {a: \"a\", \"b\": \"c\"}, address: homeAddress}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "fields": [
+            {
+              "name": "name",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "\"h\"",
+              "selected": true
+            },
+            {
+              "name": "id",
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "1",
+              "selected": true
+            }
+          ],
+          "hasRestType": false,
+          "name": "home",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Point",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "fields": [
+            {
+              "name": "name",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "\"w\"",
+              "selected": true
+            },
+            {
+              "name": "id",
+              "typeName": "int",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "2",
+              "selected": true
+            }
+          ],
+          "hasRestType": false,
+          "name": "work",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Point",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "name": "HIGH",
+              "typeName": "HIGH",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"HIGH\"",
+              "isRestType": false,
+              "selected": true
+            },
+            {
+              "name": "LOW",
+              "typeName": "LOW",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"LOW\"",
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "name": "level",
+          "typeName": "enum",
+          "optional": false,
+          "typeInfo": {
+            "name": "Level",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "HIGH",
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "name": "SLOW",
+              "typeName": "SLOW",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"SLOW\"",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "name": "FAST",
+              "typeName": "fast",
+              "optional": false,
+              "defaultable": false,
+              "defaultValue": "\"fast\"",
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "mode",
+          "typeName": "enum",
+          "optional": false,
+          "typeInfo": {
+            "name": "Mode",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "FAST",
+          "selected": true
+        },
+        {
+          "paramType": {
+            "typeName": "string",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          "name": "tags",
+          "typeName": "map",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "{k: \"v\"}",
+          "selected": true
+        },
+        {
+          "name": "data",
+          "typeName": "json",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "{\"a\": 1}",
+          "selected": true
+        },
+        {
+          "fields": [
+            {
+              "name": "val",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "\"1\"",
+              "selected": true
+            },
+            {
+              "members": [
+                {
+                  "name": "Node",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Node",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "typeName": "()",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "name": "next",
+              "typeName": "union",
+              "optional": false,
+              "defaultable": true,
+              "documentation": "",
+              "isRestType": false,
+              "value": "{val: \"2\"}",
+              "selected": true
+            }
+          ],
+          "hasRestType": false,
+          "name": "node",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Node",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "fields": [
+            {
+              "name": "a",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "value": "",
+              "selected": false
+            }
+          ],
+          "hasRestType": true,
+          "restType": {
+            "typeName": "anydata",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          "name": "extra",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Extra",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "{a: \"a\", \"b\": \"c\"}",
+          "selected": true
+        },
+        {
+          "fields": [
+            {
+              "name": "street",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "name": "city",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "name": "country",
+              "typeName": "string",
+              "optional": false,
+              "defaultable": false,
+              "documentation": "",
+              "isRestType": false,
+              "selected": false
+            }
+          ],
+          "hasRestType": false,
+          "name": "address",
+          "typeName": "record",
+          "optional": false,
+          "typeInfo": {
+            "name": "Address",
+            "orgName": "org",
+            "moduleName": "source",
+            "version": "0.3.0"
+          },
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "homeAddress",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Reading",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Reading"
+  }
+}
