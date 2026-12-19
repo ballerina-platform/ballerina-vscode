@@ -59,6 +59,7 @@ import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterEvent
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRegisterToolBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentResultBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunBuilder;
+import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentRunWithIdBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentStartBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.DurableAgentUpdateBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.EmbeddingProviderBuilder;
@@ -241,6 +242,7 @@ public abstract class NodeBuilder implements DiagnosticHandler.DiagnosticCapable
         put(NodeKind.DURABLE_AGENT_RUN, DurableAgentRunBuilder::new);
         put(NodeKind.DURABLE_AGENT_UPDATE, DurableAgentUpdateBuilder::new);
         put(NodeKind.DURABLE_AGENT_START, DurableAgentStartBuilder::new);
+        put(NodeKind.DURABLE_AGENT_RUN_WITH_ID, DurableAgentRunWithIdBuilder::new);
         put(NodeKind.DURABLE_AGENT_RESULT, DurableAgentResultBuilder::new);
         put(NodeKind.DURABLE_AGENT_DATA_RESULT, DurableAgentDataResultBuilder::new);
     }};

@@ -464,6 +464,10 @@ const ADD_AFFORDANCES: {
     { kind: "model", label: "Configure Model", icon: "bi-ai-model", anchor: "topRight" },
 ];
 
+// The agent box stands for the agent whichever call draws it (`run` or `runWithId`), so it always
+// takes the agent's icon rather than the colour the call's own kind has in the palette.
+const AGENT_BOX_ICON_KIND = "DURABLE_AGENT_RUN";
+
 export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps) {
     const { model, engine, onClick } = props;
     const { onNodeSelect, goToSource, onDeleteNode, removeBreakpoint, addBreakpoint, agentNode, readOnly, selectedNodeId } =
@@ -922,14 +926,19 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                     <NodeStyles.Column style={{ height: "auto", paddingBottom: "12px" }}>
                         <NodeStyles.Row readOnly={readOnly}>
                             <NodeStyles.IconBox onClick={handleOnClick}>
-                                <NodeIcon type={model.node.codedata.node} size={24} />
+                                <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                                 <NodeStyles.RunBadge>
                                     <Icon name="bi-play" iconSx={{ fontSize: "20px" }} sx={{ color: "var(--vscode-charts-green)", display: "flex", justifyContent: "center", alignItems: "center" }} />
                                 </NodeStyles.RunBadge>
                             </NodeStyles.IconBox>
                             <NodeStyles.Row readOnly={readOnly}>
                                 <NodeStyles.Header onClick={handleOnClick}>
-                                    <NodeStyles.Title>durable agent : run</NodeStyles.Title>
+                                    {/* `run` or `runWithId`: both are drawn as this box. The title names the method
+                                        from the node kind, since a run box's symbol is the LS's internal
+                                        `buildAndRunAgent`. */}
+                                    <NodeStyles.Title>
+                                        durable agent : {model.node.codedata.node === "DURABLE_AGENT_RUN_WITH_ID" ? "runWithId" : "run"}
+                                    </NodeStyles.Title>
                                     <NodeStyles.Description>
                                         {getResultVariableName(model.node)}
                                     </NodeStyles.Description>
@@ -1102,7 +1111,7 @@ export function DurableAgentRunNodeWidget(props: DurableAgentRunNodeWidgetProps)
                 <NodeStyles.Column style={{ height: `${model.node.viewState?.ch}px` }}>
                     <NodeStyles.Row readOnly={readOnly}>
                         <NodeStyles.Icon onClick={handleOnClick}>
-                            <NodeIcon type={model.node.codedata.node} size={24} />
+                            <NodeIcon type={AGENT_BOX_ICON_KIND} size={24} />
                         </NodeStyles.Icon>
                         <NodeStyles.Row readOnly={readOnly}>
                             <NodeStyles.Header onClick={handleOnClick}>
