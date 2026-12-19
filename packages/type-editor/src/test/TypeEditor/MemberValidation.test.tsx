@@ -241,6 +241,18 @@ describe("EnumEditor", () => {
         expect(lastReport(onValidationError)).toBe(true);
     });
 
+    it("shows another enum's clash under its first member, not under the member edited in the previous enum", () => {
+        const { rerender } = render(<EnumEditor onChange={jest.fn()} onValidationError={jest.fn()}
+            type={typeOf("ENUM", { name: "A", members: [enumMember("X"), enumMember("Y"), enumMember("Y")] })} />);
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[2]);
+        expect(rowsWithError()).toEqual([2]);
+
+        rerender(<EnumEditor onChange={jest.fn()} onValidationError={jest.fn()}
+            type={typeOf("ENUM", { name: "B", members: [enumMember("Z"), enumMember("Z"), enumMember("Z")] })} />);
+        expect(rowsWithError()).toEqual([0]);
+        expect(rowsWithHint()).toEqual([1, 2]);
+    });
+
     it("clears the error once a member is renamed", () => {
         const onValidationError = jest.fn();
         const { rerender } = render(<EnumEditor type={typeOf("ENUM", { members: [enumMember("Admin"), enumMember("Admin")] })}
@@ -330,6 +342,19 @@ describe.each([
         expect(rowsWithHint("field-name")).toEqual([2]);
     });
 
+    it("shows another type's clash under its first field, not under the row edited in the previous type", () => {
+        const props = { isAnonymous: false, onChange: jest.fn(), onValidationError: jest.fn() };
+        const { rerender } = render(<RecordLike {...props}
+            type={typeOf("RECORD", { name: "A", members: [field("x"), field("a"), field("a")] })} />);
+        fireEvent.focus(nameInput(2));
+        expect(rowsWithError("field-name")).toEqual([2]);
+
+        rerender(<RecordLike {...props}
+            type={typeOf("RECORD", { name: "B", members: [field("b"), field("b"), field("b")] })} />);
+        expect(rowsWithError("field-name")).toEqual([0]);
+        expect(rowsWithHint("field-name")).toEqual([1, 2]);
+    });
+
     it("keeps the message on the edited field when a field above it is deleted", () => {
         const onValidationError = renderRecord(["x", "a", "a"]);
 
@@ -416,6 +441,18 @@ describe("ClassEditor", () => {
 
         expect(nameErrors()).toEqual(["Field 'books' is already used in this object."]);
         expect(nameErrorHints()).toEqual(["Field 'books' is already used in this object."]);
+    });
+
+    it("shows another class's clash under its first method, not under the method edited in the previous class", () => {
+        const { rerender } = render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
+            type={{ ...classOf([method("REMOTE", "", "a"), method("REMOTE", "", "b"), method("REMOTE", "", "b")]), name: "A" }} />);
+        fireEvent.focus(screen.getAllByTestId("identifier-field")[2]);
+        expect(rowsWithError()).toEqual([2]);
+
+        rerender(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
+            type={{ ...classOf([method("REMOTE", "", "c"), method("REMOTE", "", "c"), method("REMOTE", "", "c")]), name: "B" }} />);
+        expect(rowsWithError()).toEqual([0]);
+        expect(rowsWithHint()).toEqual([1, 2]);
     });
 
     it("clears the error once a method is renamed", () => {

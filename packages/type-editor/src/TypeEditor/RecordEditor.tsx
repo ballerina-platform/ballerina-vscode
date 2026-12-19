@@ -34,6 +34,7 @@ import {
     nextAvailableName,
     withoutIndex
 } from './TypeUtil';
+import { useActiveRow } from "./useActiveRow";
 import styled from '@emotion/styled';
 
 
@@ -75,7 +76,7 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     // The field being edited: the last field whose name took focus or was changed while it clashed. Every field in a
     // clash is outlined; each clash shows its message under this field if it is in the clash, otherwise under the
     // clash's first field, and on hover on the others.
-    const [activeIndex, setActiveIndex] = useState<number | undefined>();
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
 
     const handleFieldValidation = (functionIndex: number, isIdentifier: boolean, hasError: boolean) => {

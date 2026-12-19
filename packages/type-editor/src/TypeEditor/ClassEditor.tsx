@@ -47,6 +47,7 @@ import {
     typeToSource,
     withoutIndex
 } from './TypeUtil';
+import { useActiveRow } from "./useActiveRow";
 
 namespace S {
     export const Container = styled.div`
@@ -215,7 +216,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     // The method being edited: the last method whose name took focus or was changed (its name or accessor) while it
     // clashed. Every method in a clash is outlined; each clash shows its message under this method if it is in the
     // clash, otherwise under the clash's first method, and on hover on the others.
-    const [activeIndex, setActiveIndex] = useState<number | undefined>();
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
     const readFieldReturnType = (func: TypeFunctionModel, index: number) => {
         const source = returnTypeSource(func);

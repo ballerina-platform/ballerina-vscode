@@ -32,6 +32,7 @@ import {
     nextActiveIndex,
     withoutIndex
 } from "./TypeUtil";
+import { useActiveRow } from "./useActiveRow";
 
 namespace S {
     export const Container = styled.div`
@@ -110,7 +111,7 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
     // The member being edited: the last member whose name took focus or was changed while it clashed. Every member in
     // a clash is outlined; each clash shows its message under this member if it is in the clash, otherwise under the
     // clash's first member, and on hover on the others.
-    const [activeIndex, setActiveIndex] = useState<number | undefined>();
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
     // Initialize with at least one member if none exist
     useEffect(() => {
