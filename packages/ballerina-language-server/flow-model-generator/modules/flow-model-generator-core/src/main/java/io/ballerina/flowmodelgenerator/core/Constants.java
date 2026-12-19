@@ -260,6 +260,11 @@ public class Constants {
         public static final String AGENT_START_LABEL = "Run Durable Agent";
         public static final String AGENT_START_DESCRIPTION =
                 "Start a durable agent instance and bind its instance ID";
+        public static final String AGENT_RUN_WITH_ID_METHOD_NAME = "runWithId";
+        public static final String AGENT_RUN_WITH_ID_LABEL = "Run Durable Agent with ID";
+        public static final String AGENT_RUN_WITH_ID_DESCRIPTION =
+                "Start a durable agent instance under an id you choose";
+        public static final List<String> AGENT_RUN_WITH_ID_KEYWORDS = List.of("Run Agent with ID", "Instance ID");
         public static final String AGENT_GET_RESULT_METHOD_NAME = "getResult";
         public static final String AGENT_WAIT_RESULT_METHOD_NAME = "waitForResult";
         public static final String AGENT_RESULT_LABEL = "Get Agent Result";
