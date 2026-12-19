@@ -203,7 +203,7 @@ export async function getAskResponse(question: string): Promise<ResponseSchema> 
         });
 
         // Clean response
-        const filteredResponse = finalResponse.replace(/<doc_id>[\s\S]*?<\/doc_id>/g, '').trim();
+        const filteredResponse = finalResponse.replace(/<doc_id>[\s\S]*?<\/doc_id>|<thinking>[\s\S]*?<\/thinking>/g, '').trim();
         if (!filteredResponse) {
             throw new Error('The model returned an empty answer. Try asking again.');
         }

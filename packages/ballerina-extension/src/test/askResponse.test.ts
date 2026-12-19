@@ -60,7 +60,11 @@ describe('getAskResponse', () => {
         );
     });
 
-    it.each(['  ', '<doc_id>chunk1</doc_id>'])('fails when the answer is empty: %j', async (text) => {
+    it.each([
+        '  ',
+        '<doc_id>chunk1</doc_id>',
+        '<thinking>A record has named fields.</thinking>\n<doc_id>chunk1</doc_id>',
+    ])('fails when the answer is empty: %j', async (text) => {
         answerWith({ text });
         await expect(getAskResponse(QUESTION)).rejects.toThrow(/empty answer/);
     });
