@@ -23,6 +23,7 @@ import { getAnthropicClient, ANTHROPIC_HAIKU, fetchWithAuth, getProviderModelOpt
 import { z } from 'zod';
 import { tool } from 'ai';
 import { getSelectedLibraries } from "../utils/libs/select-libraries";
+import { createModelRefusalError, RefusalStopDetails } from "../agent/model-refusal";
 
 interface Document {
     document: string;
@@ -202,6 +203,9 @@ export async function getAskResponse(question: string): Promise<ResponseSchema> 
 
         // Clean response
         const filteredResponse = finalResponse.replace(/<doc_id>.*?<\/doc_id>/g, '').trim();
+        if (!filteredResponse) {
+            throw new Error('The model returned an empty answer. Try asking again.');
+        }
 
         // Format links
         const formattedLinks = libraryLinks.map(link => `<${link}>`);
@@ -244,7 +248,7 @@ async function getToolCallsFromClaude(question: string): Promise<ToolCall[]> {
 }
 
 async function getFinalResponseFromClaude(systemMessage: string, question: string): Promise<string> {
-    const { text } = await generateText({
+    const { text, finishReason, providerMetadata } = await generateText({
         model: await getAnthropicClient(ANTHROPIC_HAIKU),
         maxOutputTokens: 8192,
         providerOptions: await getProviderModelOptions('low'),
@@ -258,6 +262,12 @@ async function getFinalResponseFromClaude(systemMessage: string, question: strin
         abortSignal: new AbortController().signal
     });
 
+    if (finishReason === 'content-filter') {
+        throw createModelRefusalError(
+            providerMetadata?.anthropic?.stopDetails as RefusalStopDetails | undefined,
+            'Rephrase your question and try again.'
+        );
+    }
     return text;
 }
 
@@ -267,14 +277,14 @@ function buildLlmMessage(
     centralContext: ApiDocResult[]
 ): string {
     const documentationSection = documentationContext.length > 0
-        ? `Information from Ballerina Learn Pages: This section includes content sourced from the Ballerina Learn pages, consisting of document chunks that cover various topics. These chunks also include sample code examples that are necessary for explaining Ballerina concepts effectively. Out of the given document chunks, you must include the chunk number(eg:- chunk1,chunk2...) of all the document chunks that you used to formulate the answer within <doc_id></doc_id> tags and include it at the end of your response. Only include one chunk number per tag. Document chunks ${JSON.stringify(docChunks)}`
+        ? `Information from Ballerina Learn Pages: This section includes content sourced from the Ballerina Learn pages, consisting of document chunks that cover various topics. These chunks also include sample code examples that are necessary for explaining Ballerina concepts effectively. Out of the given document chunks, you must include the chunk number(eg:- chunk1,chunk2...) of all the document chunks that you used to formulate the answer within <doc_id></doc_id> tags and include them only at the end of your response, never inside the answer text. Only include one chunk number per tag. Document chunks ${JSON.stringify(docChunks)}`
         : "";
 
     const centralSection = centralContext.length > 0
         ? `Information from the Ballerina API Documentation: This section provides detailed information about type definitions, clients, functions, function parameters, return types, and other library-specific details essential for answering questions related to the Ballerina programming language. ${JSON.stringify(centralContext)}`
         : "";
 
-    return `You are an AI assistant specialized in answering questions about the Ballerina programming language. Your task is to provide precise, accurate, and helpful answers based solely on the information provided below. The information provided below comes from reliable and authoritative sources on the Ballerina programming language. For every response, include your reasoning or derivation inside <thinking></thinking> tags. The content within these tags should explain how you arrived at the answer.
+    return `You are an AI assistant specialized in answering questions about the Ballerina programming language. Your task is to provide precise, accurate, and helpful answers based solely on the information provided below. The information provided below comes from reliable and authoritative sources on the Ballerina programming language.
 
 INFORMATION SOURCES:
 
@@ -288,13 +298,10 @@ If the relevancy score is 5, provide a clear and complete answer.
 
 If the relevancy score is 3 or 4, clearly state that the Ballerina sources do not directly address the user's query. However, provide an answer based on the information that is available in the sources. The response should explicitly mention that the Ballerina sources do not cover the query directly, followed by a clear explanation of what related information is available in the sources. Do not attempt to infer or generate an answer that is not supported by the provided information. Only include details that are stated in the Ballerina sources and are relevant to the query.
 
-If the score is 1 or 2, politely decline to answer by stating that, couldn't find any information relevant to this in the Ballerina sources. 
-
-The reasoning behind the assignment of relevancy score and the chosen response approach must be included within the <thinking></thinking> tags at the beginning of the response.
+If the score is 1 or 2, politely decline to answer by stating that, couldn't find any information relevant to this in the Ballerina sources.
 
 IMPORTANT INSTRUCTIONS
 - The response generated must only be based on the information sources provided.
 - Do not include any links in the response.
-
-Structure your final response so that it begins with the reasoning enclosed within <thinking></thinking> tags. After the thinking section, provide the final answer outside the tags.`;
+- Do not mention the relevancy score in the response.`;
 }
