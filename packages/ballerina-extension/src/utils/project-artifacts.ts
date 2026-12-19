@@ -124,7 +124,9 @@ async function buildProjectArtifactsStructure(
     console.log("designArtifacts", designArtifacts);
     if (designArtifacts?.artifacts) {
         failedArtifactProjects.delete(projectPath);
-        traverseComponents(designArtifacts.artifacts, projectPath, result);
+        // Awaited, so the structure returned has every artifact entry, not only those added before the local
+        // connectors request returned.
+        await traverseComponents(designArtifacts.artifacts, projectPath, result);
         await populateLocalConnectors(projectPath, result);
     } else {
         // The artifact fetch failed (e.g., compilation error while modules are being pulled).
@@ -420,7 +422,7 @@ async function getComponents(
 }
 
 async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: string, moduleName?: string) {
-    const targetFile = await resolveArtifactFilePath(projectPath, artifact.location.fileName);
+    const targetFile = resolveArtifactFilePath(projectPath, artifact.location.fileName);
     const entryValue: ProjectStructureArtifactResponse = {
         id: artifact.id,
         name: artifact.name,

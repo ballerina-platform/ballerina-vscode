@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { promises as fs } from "fs";
+import * as fs from "fs";
 import { URI, Utils } from "vscode-uri";
 
 /** The directory of a package's default module that holds generated sources, as `ProjectConstants.GENERATED_MODULES_ROOT`. */
@@ -28,15 +28,12 @@ export const GENERATED_DIR = "generated";
  * otherwise the file at the project root. Ballerina does not load a package that has the same file name in both, so the
  * order only keeps the two resolutions the same.
  *
- * The check does not block the extension host, as it runs for every artifact on every project-structure build.
+ * The check is synchronous on purpose: an artifact entry is built and committed to the project structure without
+ * yielding, so a later notification (such as the artifact's deletion) cannot be applied in between, and a full rebuild
+ * has all its entries when its artifact traversal returns. It is one `stat` per artifact, of the generated path only.
  */
-export async function resolveArtifactFilePath(projectPath: string, fileName: string): Promise<string> {
+export function resolveArtifactFilePath(projectPath: string, fileName: string): string {
     const projectUri = URI.file(projectPath);
     const generatedFile = Utils.joinPath(projectUri, GENERATED_DIR, fileName).fsPath;
-    try {
-        await fs.access(generatedFile);
-        return generatedFile;
-    } catch {
-        return Utils.joinPath(projectUri, fileName).fsPath;
-    }
+    return fs.existsSync(generatedFile) ? generatedFile : Utils.joinPath(projectUri, fileName).fsPath;
 }

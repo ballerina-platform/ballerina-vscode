@@ -17,21 +17,16 @@
  */
 
 // wso2/product-integrator#604: an artifact's file is reported by name only, so its path is resolved as the language
-// server's PathUtil resolves it.
+// server's PathUtil resolves it. Each layout in the fixture is checked against that rule.
 
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { resolveArtifactFilePath } from "../utils/artifact-file-path";
+import issue604 from "./fixtures/generated-artifact-path/issue-604.json";
 
 describe("resolveArtifactFilePath", () => {
     let projectPath: string;
-
-    const write = (relativePath: string) => {
-        const file = path.join(projectPath, relativePath);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, "");
-    };
 
     beforeEach(() => {
         projectPath = fs.mkdtempSync(path.join(os.tmpdir(), "artifact-path-"));
@@ -41,32 +36,13 @@ describe("resolveArtifactFilePath", () => {
         fs.rmSync(projectPath, { recursive: true, force: true });
     });
 
-    it("resolves a file at the project root", async () => {
-        write("main.bal");
-        await expect(resolveArtifactFilePath(projectPath, "main.bal")).resolves.toBe(path.join(projectPath, "main.bal"));
-    });
-
-    it("resolves a file in the generated directory", async () => {
-        write("generated/gen_service.bal");
-        await expect(resolveArtifactFilePath(projectPath, "gen_service.bal"))
-            .resolves.toBe(path.join(projectPath, "generated", "gen_service.bal"));
-    });
-
-    // PathUtil checks the generated directory first. Ballerina does not load such a package, but the two must agree.
-    it("prefers the generated directory, as the language server does, when both have the file", async () => {
-        write("service.bal");
-        write("generated/service.bal");
-        await expect(resolveArtifactFilePath(projectPath, "service.bal"))
-            .resolves.toBe(path.join(projectPath, "generated", "service.bal"));
-    });
-
-    it("falls back to the project root when the file is in neither", async () => {
-        await expect(resolveArtifactFilePath(projectPath, "missing.bal")).resolves.toBe(path.join(projectPath, "missing.bal"));
-    });
-
-    it("does not treat a generated directory without the file as a match", async () => {
-        write("generated/other.bal");
-        write("main.bal");
-        await expect(resolveArtifactFilePath(projectPath, "main.bal")).resolves.toBe(path.join(projectPath, "main.bal"));
+    // INVARIANT: the extension resolves an artifact's file to the path the language server's PathUtil resolves it to.
+    it.each(issue604.cases.map((c) => [c.name, c] as const))("INVARIANT: %s resolves as PathUtil does", (_name, c) => {
+        c.files.forEach((file) => {
+            const filePath = path.join(projectPath, ...file.split("/"));
+            fs.mkdirSync(path.dirname(filePath), { recursive: true });
+            fs.writeFileSync(filePath, "");
+        });
+        expect(resolveArtifactFilePath(projectPath, c.fileName)).toBe(path.join(projectPath, ...c.expected.split("/")));
     });
 });

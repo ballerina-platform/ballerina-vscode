@@ -1,0 +1,12 @@
+{
+    "issue": "wso2/product-integrator#604",
+    "description": "Default-module files of an integration, the file name the language server reports for an artifact, and the path PathUtil.getPathFromLocation resolves it to: the file in the generated directory when it exists there, otherwise the file at the project root (also when the file is in neither).",
+    "cases": [
+        { "name": "a file at the project root", "files": ["main.bal"], "fileName": "main.bal", "expected": "main.bal" },
+        { "name": "a file in the generated directory", "files": ["main.bal", "generated/gen_service.bal"], "fileName": "gen_service.bal", "expected": "generated/gen_service.bal" },
+        { "name": "the same name in both, which Ballerina does not load", "files": ["service.bal", "generated/service.bal"], "fileName": "service.bal", "expected": "generated/service.bal" },
+        { "name": "a file in neither place", "files": ["main.bal"], "fileName": "missing.bal", "expected": "missing.bal" },
+        { "name": "a generated directory without the file", "files": ["main.bal", "generated/other.bal"], "fileName": "main.bal", "expected": "main.bal" },
+        { "name": "a file in another directory, which is not a package source", "files": ["main.bal", "sub/x.bal"], "fileName": "x.bal", "expected": "x.bal" }
+    ]
+}
