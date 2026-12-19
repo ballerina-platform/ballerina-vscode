@@ -81,7 +81,6 @@ import {
     SectionBody,
     SectionHeader,
     SectionPath,
-    SectionRule,
     SectionTitle,
     ToggleButton,
 } from "./styles";
@@ -722,7 +721,7 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
                 >
                     <Codicon name={open ? "chevron-down" : "chevron-right"} />
                 </ToggleButton>
-                <SectionPath title={names.length > 1 ? names.join(" › ") : undefined}>
+                <SectionPath title={names.length > 1 ? names.join(" › ") : undefined} onClick={() => setOpen(!open)}>
                     {shown.map((name, index) => (
                         <React.Fragment key={index}>
                             {index > 0 && <PathSep aria-hidden="true">›</PathSep>}
@@ -733,7 +732,6 @@ function RecordSection({ field, path, trail = [] }: { field: TypeField; path: st
                     ))}
                     {isRequiredField(field) && <RequiredMark>*</RequiredMark>}
                 </SectionPath>
-                <SectionRule />
             </SectionHeader>
             {renderChangeMark?.(path)}
             {open && (
@@ -804,7 +802,7 @@ function ArrayField({ field, path }: { field: TypeField; path: string }) {
                 >
                     <Codicon name={open ? "chevron-down" : "chevron-right"} />
                 </ToggleButton>
-                <SectionTitle title={field.name}>
+                <SectionTitle title={field.name} onClick={() => setOpen(!open)}>
                     {fieldLabel(field)}
                     {field.name && isRequiredField(field) && <RequiredMark>*</RequiredMark>}
                 </SectionTitle>

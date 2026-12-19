@@ -19,7 +19,7 @@
 import styled from "@emotion/styled";
 import { keyframes } from "@emotion/react";
 import { ThemeColors } from "@wso2/ui-toolkit";
-import { FIELD_BORDER, FIELD_INPUT_GAP, FORM_FIELD_GAP, FORM_INPUT_STYLES } from "@wso2/ballerina-side-panel";
+import { FIELD_INPUT_GAP, FORM_FIELD_GAP, FORM_INPUT_STYLES } from "@wso2/ballerina-side-panel";
 
 const SECTION_HEADER_HEIGHT = "32px";
 
@@ -120,6 +120,8 @@ export const SectionHeader = styled.div({
 
 export const SectionTitle = styled.span({
     fontWeight: 600,
+    cursor: "pointer",
+    userSelect: "none",
     color: "var(--vscode-foreground)",
 });
 
@@ -129,10 +131,19 @@ export const RecordBlock = styled.div({
     flexDirection: "column",
     gap: "12px",
     minWidth: 0,
+    padding: "4px 12px",
+    border: `1px solid ${ThemeColors.OUTLINE_VARIANT}`,
+    borderRadius: "4px",
+    // Collapsed, the heading is the only child and sits centred.
+    "& > :last-child:not(:first-child)": { paddingBottom: "8px" },
 });
 
 export const SectionPath = styled.span({
     display: "flex",
+    flex: 1,
+    alignSelf: "stretch",
+    cursor: "pointer",
+    userSelect: "none",
     alignItems: "center",
     minWidth: 0,
     fontSize: "12px",
@@ -149,13 +160,6 @@ export const PathCrumb = styled.span<{ last?: boolean }>(({ last }: { last?: boo
 export const PathSep = styled.span({
     margin: "0 4px",
     color: "var(--vscode-list-deemphasizedForeground)",
-});
-
-export const SectionRule = styled.span({
-    flex: 1,
-    minWidth: "12px",
-    height: "1px",
-    background: FIELD_BORDER,
 });
 
 /** A list's items, indented beside a guide line under its chevron; its skeleton draws the same (RecordFormSkeleton). */
