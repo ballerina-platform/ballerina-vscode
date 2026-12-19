@@ -61,12 +61,3 @@ CVE-2026-144291
 CVE-2026-141399
 CVE-2026-141400
 CVE-2026-141401
-
-# unzipper zip slip via sibling-prefix path check. Fixed in 0.12.5. The
-# extension's own unzipper and the vscode-test / vscode-extension-tester copies
-# are on 0.12.5; the remaining 0.12.3 is the submodule's direct pin in
-# playwright-vscode-tester (e2e test tooling, not shipped in the VSIX), which an
-# override cannot rewrite without Rush rejecting the lockfile. 6.0.x fixes it by
-# moving the submodule, which this hotfix line does not take. Remove with the
-# hotfix line.
-CVE-2026-59972
