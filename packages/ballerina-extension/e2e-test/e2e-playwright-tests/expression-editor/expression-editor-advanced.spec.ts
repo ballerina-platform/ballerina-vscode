@@ -192,7 +192,7 @@ async function reopenRecordNode(node: import('@playwright/test').Locator, record
 // a closed panel. Pass the node in so the loop can recover.
 async function openRecordConfigModal(frame: import('@playwright/test').Frame, node: import('@playwright/test').Locator, recordMode: import('@playwright/test').Locator): Promise<import('@playwright/test').Locator> {
     const overlay = frame.locator('.unq-modal-overlay').last();
-    const modalMarker = overlay.getByText('Select fields to construct the record');
+    const modalMarker = overlay.getByTestId('record-view-switch');
     // Generous deadline: under real system load in this environment a single
     // supposedly-instant JS evaluate() has been observed to stall for ~30s
     // (confirmed via Playwright trace inspection, not a logic issue) — a
@@ -216,7 +216,7 @@ async function openRecordConfigModal(frame: import('@playwright/test').Frame, no
     }
     await modalMarker.waitFor({ timeout: 15000 });
     // The modal opens on its Form view; these tests work in the Code view's editor.
-    await overlay.getByTestId('record-view-switch').getByTestId('expression-mode').click();
+    await overlay.getByTestId('record-view-switch').click();
     await overlay.locator('.cm-content').last().waitFor({ state: 'visible', timeout: 15000 });
     return overlay;
 }
@@ -510,8 +510,8 @@ export default function createTests() {
             // until the modal actually appears.
             const overlay = await openRecordConfigModal(frame, node, recordMode);
             const branchText = await overlay.getByTestId('parameter-branch').first().innerText();
-            expect(branchText).toContain('name');
-            expect(branchText).toContain('age');
+            expect(branchText).toContain('Name');
+            expect(branchText).toContain('Age');
             logStep('Record Configuration modal open with field tree');
 
             const modalCm = overlay.locator('.cm-content').last();
@@ -583,7 +583,7 @@ export default function createTests() {
             expect(modalText).toContain('age: 30');
             logStep('Record structure preserved without manual retype');
 
-            await overlay.locator('vscode-button:has(.fw-bi-minimize-modal)').first().click({ force: true });
+            await overlay.getByRole('button', { name: 'Minimize' }).first().click({ force: true });
             await page.page.waitForTimeout(1000);
             await saveOpenForm(frame);
             await pollGenerated('automation.bal', `${personTypeName} ${recordVarName} = {name: ${configName}, age: 30}`);
@@ -599,7 +599,7 @@ export default function createTests() {
 
             // The required "name" field's checkbox is disabled; "age" (an
             // optional field) is the only enabled one.
-            const ageCheckbox = overlay2.locator('[data-testid="parameter-branch"] vscode-checkbox:not([disabled])').last();
+            const ageCheckbox = overlay2.locator('[data-testid="parameter-branch"] [role="checkbox"]:not([disabled])').last();
             await ageCheckbox.waitFor({ state: 'visible', timeout: 10000 });
             await ageCheckbox.click({ force: true });
             await page.page.waitForTimeout(1500);
@@ -615,7 +615,7 @@ export default function createTests() {
             const declareSave = panel.getByRole('button', { name: 'Save' }).last();
             await expect(declareSave).toBeEnabled({ timeout: 5000 });
 
-            await overlay2.locator('vscode-button:has(.fw-bi-minimize-modal)').first().click({ force: true });
+            await overlay2.getByRole('button', { name: 'Minimize' }).first().click({ force: true });
             await page.page.waitForTimeout(1000);
             await saveOpenForm(frame);
 

@@ -46,7 +46,7 @@ export default function createTests() {
                 const panel = await ui.panel(/Duration/);
                 const frame = await ui.view();
                 await j.click(await ui.field(panel, 'Duration'));
-                const editor = frame.getByText(/Record Configuration/i).first();
+                const editor = frame.getByTestId('record-view-switch');
                 if (!await editor.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) {
                     await j.finding({
                         kind: 'behaviour',
@@ -58,9 +58,9 @@ export default function createTests() {
                     await ui.fill(panel, 'Duration', '{days: 1}');
                     return;
                 }
-                await j.click(frame.getByText('days', { exact: true }).first().locator('xpath=preceding-sibling::*[1]'));
+                await j.click(frame.getByRole('checkbox', { name: 'Include Days' }));
                 // The editor opens on its Form view; its Code view holds the record text the value is set in.
-                await j.click(frame.getByTestId('record-view-switch').getByTestId('expression-mode'));
+                await j.click(frame.getByTestId('record-view-switch'));
                 // Ticking a field adds it to the record text on the right, where its value is set.
                 const record = frame.locator('textarea, .cm-content').filter({ visible: true }).filter({ hasText: /days|\{/ }).last();
                 await expect.poll(async () => (await record.inputValue().catch(() => record.innerText())), { timeout: 15000 }).toMatch(/days/);

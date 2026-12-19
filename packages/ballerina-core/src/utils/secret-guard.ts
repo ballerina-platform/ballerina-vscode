@@ -48,20 +48,38 @@ export const isSecretField = (field: { key: string; label?: string; types?: { fi
 export const looksLikeCredential = (text: string): boolean =>
     CREDENTIAL_PATTERNS.some((pattern) => pattern.test(text)) || RANDOM_LOOKING.test(text);
 
-/** A value is withheld when it looks like a credential, or when a sensitive field holds a typed literal. */
-export const shouldWithhold = (value: string, sensitive: boolean): boolean =>
-    looksLikeCredential(value) || (sensitive && [...value.matchAll(CODE_LITERAL)].some(([literal]) => literal.length > 2));
+/**
+ * A value is withheld when it looks like a credential, or when a sensitive field holds a typed literal. A record is the
+ * field's settings rather than its secret, so it is withheld only when an entry for a secret holds a literal.
+ */
+export const shouldWithhold = (value: string, sensitive: boolean): boolean => {
+    const record = value.trim().startsWith("{");
+    return looksLikeCredential(value) || (sensitive && [...value.matchAll(CODE_LITERAL)]
+        .some((match) => match[0].length > 2 && (!record || ownedBySecret(assignedName(value, match.index)))));
+};
+
+// A literal whose key can't be found may be a secret's, so a sensitive record withholds it.
+const ownedBySecret = (name: string | undefined): boolean => name === undefined || isSensitiveField(name);
 
 const CODE_LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/g;
-// The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"` or `secret == "…"`.
-const ASSIGNED_NAME = /(\w[\w-]*)"?\s*(?:[:=]|[=!]=)\s*(?:\w+\s*)?$/;
+// The name a literal is given or compared to, as in `password = "…"`, `token: "…"`, `"api-key": "…"`, `secret == "…"`
+// or `token: string:concat("…")`.
+const ASSIGNED_NAME = /(\w[\w-]*)"?\s*(?:[:=]|[=!]=)\s*(\w+(?::\w+)?)?\s*$/;
+
+// Brackets, commas, line breaks and comments between the name and its literal keep the name: `apiKeys: ["…"]`.
+const assignedName = (code: string, offset: number): string | undefined => {
+    const match = ASSIGNED_NAME.exec(code.slice(Math.max(0, offset - 200), offset)
+        .replace(/(?:\/\/[^\n]*\n\s*)+$/, " ").replace(/[([,\s]+/g, " "));
+    // `os:getEnv("…")` is given the name of the variable that holds the secret, not the secret.
+    return match?.[2] === "os:getEnv" ? match[2] : match?.[1];
+};
+
+const assignedToSecret = (code: string, offset: number): boolean => isSensitiveField(assignedName(code, offset));
 
 /** Source with every literal that looks like a credential, or is assigned to a name for a secret, replaced by `<redacted>`. */
 export function redactSecrets(code: string): string {
-    return code.replace(CODE_LITERAL, (literal, offset: number) => {
-        const name = ASSIGNED_NAME.exec(code.slice(Math.max(0, offset - 80), offset))?.[1];
-        return looksLikeCredential(literal) || isSensitiveField(name) ? `${literal[0]}<redacted>${literal[0]}` : literal;
-    });
+    return code.replace(CODE_LITERAL, (literal, offset: number) =>
+        looksLikeCredential(literal) || assignedToSecret(code, offset) ? `${literal[0]}<redacted>${literal[0]}` : literal);
 }
 
 // A secret cell in a form's row reaches Copilot as this placeholder; a row that keeps it keeps the value.

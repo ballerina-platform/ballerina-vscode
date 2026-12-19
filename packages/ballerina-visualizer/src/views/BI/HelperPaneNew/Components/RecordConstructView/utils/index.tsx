@@ -21,22 +21,13 @@ import {
     TypeField,
     keywords,
 } from "@wso2/ballerina-core";
+import { isNil, selectedUnionMember, typeLabel } from "../../RecordFormView/model";
 
 export { getOptionalityLabel, isOptionalParam } from "@wso2/ballerina-core";
 
 
 export function isRequiredParam(param: FormField): boolean {
     return !(param.optional || param.defaultable);
-}
-
-export function isPromptField(param: FormField): boolean {
-    const typeInfo = param.typeInfo;
-    return typeInfo?.orgName === "ballerina" && typeInfo?.moduleName === "ai" && typeInfo?.name === "Prompt";
-}
-
-export function isModelProviderField(param: FormField): boolean {
-    const typeInfo = param.typeInfo;
-    return typeInfo?.orgName === "ballerina" && typeInfo?.moduleName === "ai" && typeInfo?.name === "ModelProvider";
 }
 
 export function isAllDefaultableFields(recordFields: FormField[]): boolean {
@@ -59,10 +50,10 @@ export function getSelectedUnionMember(unionFields: FormField): FormField {
             (member) => member.typeName === unionFields.value?.replace(/['"]+/g, "")
         );
     }
-    if (!selectedMember && unionFields.members && unionFields.members.length > 0) {
-        selectedMember = unionFields.members[0];
-    }
-    return selectedMember;
+    // A required field that takes nil and holds nothing yet is None, as the form shows it empty.
+    const empty = !String(unionFields.value ?? "").trim();
+    const nil = isRequiredParam(unionFields) && empty ? unionFields.members?.find(isNil) : undefined;
+    return selectedMember ?? nil ?? selectedUnionMember(unionFields);
 }
 
 export function getFieldName(fieldName: string): string {
@@ -151,6 +142,31 @@ export function updateFieldsSelection(fields: FormField[], selected: boolean): v
             updateFieldsSelection(field.fields, selected);
         }
     });
+}
+
+/** The name a union's member is picked by: its own name, else its type's, so `int[]` and `string[]` differ. */
+export function unionMemberName(member: TypeField | undefined): string {
+    return member ? member.name || typeLabel(member) : "";
+}
+
+/** Picks a union's member: the union is included with the member's required fields, and the other members cleared. */
+export function selectUnionMember(union: TypeField, name: string): TypeField | undefined {
+    const member = union.members?.find((candidate) => unionMemberName(candidate) === name);
+    if (!member) {
+        return undefined;
+    }
+    union.selected = true;
+    union.members.forEach((candidate) => {
+        candidate.selected = candidate === member;
+        if (candidate.fields?.length > 0) {
+            updateFieldsSelection(candidate.fields, candidate.selected);
+        }
+    });
+    // The language server writes the union's own value before its member's, so a picked member clears it.
+    if (union.value !== undefined) {
+        union.value = "";
+    }
+    return member;
 }
 
 /** A deep copy of a type, so an array item does not share its fields with the item type. */

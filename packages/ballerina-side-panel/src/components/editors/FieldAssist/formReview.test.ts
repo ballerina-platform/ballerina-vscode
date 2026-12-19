@@ -108,6 +108,12 @@ describe("withFieldChange", () => {
         expect(removeSecond).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps on the field's change what its latest turn says the turns created, for the next turn to read", () => {
+        const item = { name: "ordersUrl", valued: false, remove: jest.fn(async () => undefined) };
+        const first = withFieldChange(undefined, "expression", { ...mark("url", "orderApiUrl"), created: [] });
+        expect(withFieldChange(first, "expression", { ...mark("orderApiUrl", "ordersUrl"), created: [item] }).marks.expression.created).toEqual([item]);
+    });
+
     it("removes what an earlier form change created when the field's Undo goes back past it", () => {
         const formUndone = jest.fn();
         const current: AppliedChanges = {
