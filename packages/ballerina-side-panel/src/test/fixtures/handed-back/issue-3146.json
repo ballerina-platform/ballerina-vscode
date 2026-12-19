@@ -1,0 +1,14 @@
+{
+    "description": "the Edit Method form's parameter list (#3146)",
+    "field": {
+        "key": "parameters",
+        "label": "Parameters",
+        "type": "PARAM_MANAGER",
+        "optional": true,
+        "editable": true,
+        "enabled": true,
+        "documentation": "",
+        "value": [],
+        "types": [{ "fieldType": "PARAM_MANAGER", "selected": false }]
+    }
+}

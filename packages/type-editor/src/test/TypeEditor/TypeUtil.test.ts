@@ -18,9 +18,12 @@
 
 // L1: writing a type the LS sent as a structure back as source. The type is the editor's state, so writing it must
 // not change it: a field re-renders many times with the same type and must show the same source each time.
+// Also the default name the editor gives a new field or function: it must not be a name a sibling already has, or the
+// type is saved with a duplicate field and fails to compile.
 
 import { Member, Type } from "@wso2/ballerina-core";
-import { typeToSource } from "../../TypeEditor/TypeUtil";
+import { nextAvailableName, typeToSource } from "../../TypeEditor/TypeUtil";
+import issue356 from "../fixtures/default-member-name/issue-356.json";
 
 const typeOf = (node: string, members: Member[] = [], name = ""): Type => ({
     name,
@@ -55,5 +58,83 @@ describe("typeToSource", () => {
         [typeOf("UNION", [member("()"), member("string")]), "string?"],
     ])("writes a union in the order it was written", (type, expected) => {
         expect(typeToSource(type)).toBe(expected);
+    });
+});
+
+type Step = { add?: boolean; delete?: number };
+type EditCase = { name: string; start: string[]; steps: Step[] };
+
+const EDIT_CASES: EditCase[] = [...issue356.cases];
+
+// Names as they are before the user adds a field: empty, in order, with gaps, renamed, quoted and unnamed.
+const NAME_CORPUS: (string | undefined)[][] = [
+    [],
+    ["name1"],
+    ["name1", "name2"],
+    ["name3"],
+    ["name3", "name2"],
+    ["name1", "name3"],
+    ["id", "name2"],
+    ["'name2"],
+    [undefined, "name2"],
+    ["", "name2"],
+];
+
+// In Ballerina, 'name2 and name2 are the same identifier.
+const plain = (names: (string | undefined)[]) => names.map((name) => (name ?? "").replace(/^'/, ""));
+
+describe("nextAvailableName", () => {
+    // INVARIANT: the new name is a default name that no existing name uses.
+    it.each(NAME_CORPUS.map((names) => [JSON.stringify(names), names] as const))(
+        "INVARIANT: the name for %s is not taken",
+        (_label, names) => {
+            const name = nextAvailableName(names);
+            expect(name).toMatch(/^name\d+$/);
+            expect(plain(names)).not.toContain(name);
+        }
+    );
+
+    // INVARIANT: when nothing is in the way, a new field is numbered after the fields there are, as before.
+    it.each([
+        [[], "name1"],
+        [["name1"], "name2"],
+        [["name1", "name2"], "name3"],
+        [["id", "age"], "name3"],
+    ])("keeps the numbering for %j", (names, expected) => {
+        expect(nextAvailableName(names)).toBe(expected);
+    });
+
+    // INVARIANT: the new name is numbered after every default name there is, so the numbers never go back down.
+    it.each(NAME_CORPUS.map((names) => [JSON.stringify(names), names] as const))(
+        "INVARIANT: the name for %s is numbered after the highest default name",
+        (_label, names) => {
+            const suffix = (name: string) => Number(/^name(\d+)$/.exec(name)?.[1] ?? 0);
+            const highest = Math.max(0, ...plain(names).map(suffix));
+            expect(suffix(nextAvailableName(names))).toBeGreaterThan(highest);
+        }
+    );
+
+    // The issue's video: a record left with name3 gets name4, then name5 (not name2, which reads out of order).
+    it.each([
+        [["name3"], "name4"],
+        [["name3", "name4"], "name5"],
+        [["'name2"], "name3"],
+        // Fewer default names than fields: the count still wins, as before.
+        [["id", "age", "name1"], "name4"],
+    ])("numbers after the highest default name for %j", (names, expected) => {
+        expect(nextAvailableName(names)).toBe(expected);
+    });
+
+    // INVARIANT: no edit leaves two fields with the same name.
+    it.each(EDIT_CASES.map((c) => [c.name, c] as const))("INVARIANT: %s leaves every name unique", (_name, c) => {
+        let names = [...c.start];
+        for (const step of c.steps) {
+            if (step.add) {
+                names = [...names, nextAvailableName(names)];
+            } else if (step.delete !== undefined) {
+                names = names.filter((_, i) => i !== step.delete);
+            }
+            expect(new Set(plain(names)).size).toBe(names.length);
+        }
     });
 });

@@ -453,6 +453,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -461,11 +462,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -477,6 +480,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -485,11 +489,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -501,6 +507,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -509,11 +516,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   postId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -525,6 +534,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -533,11 +543,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -549,6 +561,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -557,11 +570,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   post
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Post?
                 </span>
@@ -573,6 +588,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -581,11 +597,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   author
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   User?
                 </span>
@@ -677,6 +695,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -685,11 +704,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -701,6 +722,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -709,11 +731,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   name
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -725,6 +749,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -733,11 +758,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   email
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -749,6 +776,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -757,11 +785,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   posts
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Post[]
                 </span>
@@ -853,6 +883,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -861,11 +892,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -877,6 +910,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -885,11 +919,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   name
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -901,6 +937,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -909,11 +946,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   email
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1005,6 +1044,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1013,11 +1053,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1029,6 +1071,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1037,11 +1080,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   title
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1053,6 +1098,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1061,11 +1107,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1077,6 +1125,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1085,11 +1134,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1181,6 +1232,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1189,11 +1241,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1205,6 +1259,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1213,11 +1268,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1229,6 +1286,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1237,11 +1295,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   postId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1253,6 +1313,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1261,11 +1322,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1357,6 +1420,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1365,11 +1429,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1381,6 +1447,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1389,11 +1456,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   title
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1405,6 +1474,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1413,11 +1483,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1429,6 +1501,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1437,11 +1510,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1453,6 +1528,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1461,11 +1537,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   author
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   User?
                 </span>
@@ -1477,6 +1555,7 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1485,11 +1564,13 @@ exports[`Type Diagram - Snapshot Tests renders all types correctly: all-types 1`
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   comments
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Comment[]
                 </span>
@@ -1795,6 +1876,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1803,11 +1885,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1819,6 +1903,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1827,11 +1912,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1843,6 +1930,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1851,11 +1939,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   postId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1867,6 +1957,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1875,11 +1966,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -1891,6 +1984,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1899,11 +1993,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   post
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Post?
                 </span>
@@ -1915,6 +2011,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -1923,11 +2020,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   author
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   User?
                 </span>
@@ -2019,6 +2118,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2027,11 +2127,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2043,6 +2145,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2051,11 +2154,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   name
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2067,6 +2172,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2075,11 +2181,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   email
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2091,6 +2199,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2099,11 +2208,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   posts
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Post[]
                 </span>
@@ -2195,6 +2306,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2203,11 +2315,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2219,6 +2333,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2227,11 +2342,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   title
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2243,6 +2360,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2251,11 +2369,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2267,6 +2387,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2275,11 +2396,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2291,6 +2414,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2299,11 +2423,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   author
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   User?
                 </span>
@@ -2315,6 +2441,7 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2323,11 +2450,13 @@ exports[`Type Diagram - Snapshot Tests renders class types correctly: class-type
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   comments
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Comment[]
                 </span>
@@ -2689,6 +2818,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2697,11 +2827,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2713,6 +2845,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2721,11 +2854,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   name
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2737,6 +2872,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2745,11 +2881,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   email
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2841,6 +2979,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2849,11 +2988,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2865,6 +3006,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2873,11 +3015,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   title
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2889,6 +3033,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2897,11 +3042,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -2913,6 +3060,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -2921,11 +3069,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3017,6 +3167,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3025,11 +3176,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3041,6 +3194,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3049,11 +3203,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3065,6 +3221,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3073,11 +3230,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   postId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3089,6 +3248,7 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3097,11 +3257,13 @@ exports[`Type Diagram - Snapshot Tests renders record types correctly: record-ty
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3336,6 +3498,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3344,11 +3507,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   id
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3360,6 +3525,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3368,11 +3534,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   content
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3384,6 +3552,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3392,11 +3561,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   postId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3408,6 +3579,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3416,11 +3588,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   authorId
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   string
                 </span>
@@ -3432,6 +3606,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3440,11 +3615,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   post
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   Post?
                 </span>
@@ -3456,6 +3633,7 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
               </div>
               <div
                 class="css-13"
+                data-testid="type-field-row"
               >
                 <div
                   class="port "
@@ -3464,11 +3642,13 @@ exports[`Type Diagram - Snapshot Tests renders single type correctly: single-typ
                 />
                 <span
                   class="css-14"
+                  data-testid="type-field-name"
                 >
                   author
                 </span>
                 <span
                   class="css-15"
+                  data-testid="type-field-type"
                 >
                   User?
                 </span>

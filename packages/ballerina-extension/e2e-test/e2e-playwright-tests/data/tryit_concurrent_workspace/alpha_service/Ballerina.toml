@@ -1,0 +1,9 @@
+[package]
+org = "wso2test"
+name = "alpha_service"
+version = "0.1.0"
+distribution = "2201.14.0"
+title = "alpha_service"
+
+[build-options]
+sticky = true

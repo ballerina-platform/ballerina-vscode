@@ -309,7 +309,7 @@ public class DeleteNodeHandler {
         return Optional.empty();
     }
 
-    private static LineRange getNodeLineRange(JsonElement node) {
+    static LineRange getNodeLineRange(JsonElement node) {
         FlowNode nodeToDelete = gson.fromJson(node, FlowNode.class);
         if (nodeToDelete.codedata() != null) {
             return nodeToDelete.codedata().lineRange();
