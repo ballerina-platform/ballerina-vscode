@@ -67,11 +67,18 @@ describe('getAskResponse', () => {
 
     it('does not ask the model to write its reasoning into the answer', async () => {
         answerWith({ text: 'A record is a collection of named fields.\n\n<doc_id>chunk1</doc_id>' });
-        const response = await getAskResponse(QUESTION);
+        await getAskResponse(QUESTION);
         const finalCall = generateText.mock.calls[1][0];
         expect(finalCall.system).toContain('relevancy score');
         expect(finalCall.system).not.toMatch(/<thinking>|your reasoning/i);
-        expect(response).toEqual({
+    });
+
+    it.each([
+        '<doc_id>chunk1</doc_id>',
+        '<doc_id>\nchunk1\nchunk2\n</doc_id>',
+    ])('links the cited chunks and removes the tags: %j', async (tags) => {
+        answerWith({ text: `A record is a collection of named fields.\n\n${tags}` });
+        expect(await getAskResponse(QUESTION)).toEqual({
             content: 'A record is a collection of named fields.',
             references: ['<https://ballerina.io/learn/records/>'],
         });

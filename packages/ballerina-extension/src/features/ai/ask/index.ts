@@ -187,11 +187,12 @@ export async function getAskResponse(question: string): Promise<ResponseSchema> 
         }
 
         // Extract doc IDs and add corresponding links
-        const docIdPattern = /<doc_id>(.*?)<\/doc_id>/g;
+        // Claude Haiku 5.5 may list several chunks in one tag, one per line.
+        const docIdPattern = /<doc_id>([\s\S]*?)<\/doc_id>/g;
         const docIds: string[] = [];
         let match;
         while ((match = docIdPattern.exec(finalResponse)) !== null) {
-            docIds.push(match[1]);
+            docIds.push(...(match[1].match(/chunk\d+/g) ?? []));
         }
 
         // Add documentation links for referenced chunks
@@ -202,7 +203,7 @@ export async function getAskResponse(question: string): Promise<ResponseSchema> 
         });
 
         // Clean response
-        const filteredResponse = finalResponse.replace(/<doc_id>.*?<\/doc_id>/g, '').trim();
+        const filteredResponse = finalResponse.replace(/<doc_id>[\s\S]*?<\/doc_id>/g, '').trim();
         if (!filteredResponse) {
             throw new Error('The model returned an empty answer. Try asking again.');
         }
