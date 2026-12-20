@@ -123,3 +123,19 @@ export function toolListForEdit(source: string | undefined): string[] {
     }
     return list.entries;
 }
+
+/**
+ * Why the `tools` value of an agent node cannot be edited, for a control to say so before it is used. Undefined when
+ * it can: a list the language server split into entries, or text `toolListForEdit` accepts.
+ */
+export function toolListEditError(value: unknown): string | undefined {
+    if (typeof value !== "string") {
+        return undefined;
+    }
+    try {
+        toolListForEdit(value);
+    } catch (error) {
+        return (error as Error).message;
+    }
+    return undefined;
+}

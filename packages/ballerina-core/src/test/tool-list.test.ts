@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { parseToolListSource, toolListForEdit } from "../utils/tool-list";
+import { parseToolListSource, toolListForEdit, toolListEditError } from "../utils/tool-list";
 
 describe("reading an agent's tools list", () => {
     it("splits a list on its own commas only", () => {
@@ -72,5 +72,17 @@ describe("the entries an edit of the tools list starts from", () => {
 
     it("refuses a list with comments, which would be commented out", () => {
         expect(() => toolListForEdit("[a, // first\n b // note\n]")).toThrow("has comments");
+    });
+});
+
+describe("toolListEditError", () => {
+    it("is empty for a list the tool forms can edit", () => {
+        expect(toolListEditError([{ value: "greet" }])).toBeUndefined();
+        expect(toolListEditError("[greet]")).toBeUndefined();
+        expect(toolListEditError(undefined)).toBeUndefined();
+    });
+
+    it("gives the refusal for a list held in a variable", () => {
+        expect(toolListEditError("myTools")).toContain("not written as a list");
     });
 });
