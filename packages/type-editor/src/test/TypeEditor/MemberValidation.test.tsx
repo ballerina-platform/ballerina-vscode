@@ -241,9 +241,9 @@ describe("EnumEditor", () => {
         expect(lastReport(onValidationError)).toBe(true);
     });
 
-    it("shows another enum's clash under its first member, not under the member edited in the previous enum", () => {
-        const { rerender } = render(<EnumEditor onChange={jest.fn()} onValidationError={jest.fn()}
-            type={typeOf("ENUM", { name: "A", members: [enumMember("X"), enumMember("Y"), enumMember("Y")] })} />);
+    it("shows another enum's clash under its first member, not under the member edited in the previous enum, also on the way back", () => {
+        const enumA = typeOf("ENUM", { name: "A", members: [enumMember("X"), enumMember("Y"), enumMember("Y")] });
+        const { rerender } = render(<EnumEditor onChange={jest.fn()} onValidationError={jest.fn()} type={enumA} />);
         fireEvent.focus(screen.getAllByTestId("identifier-field")[2]);
         expect(rowsWithError()).toEqual([2]);
 
@@ -251,6 +251,10 @@ describe("EnumEditor", () => {
             type={typeOf("ENUM", { name: "B", members: [enumMember("Z"), enumMember("Z"), enumMember("Z")] })} />);
         expect(rowsWithError()).toEqual([0]);
         expect(rowsWithHint()).toEqual([1, 2]);
+
+        rerender(<EnumEditor onChange={jest.fn()} onValidationError={jest.fn()} type={enumA} />);
+        expect(rowsWithError()).toEqual([1]);
+        expect(rowsWithHint()).toEqual([2]);
     });
 
     it("clears the error once a member is renamed", () => {
@@ -342,10 +346,10 @@ describe.each([
         expect(rowsWithHint("field-name")).toEqual([2]);
     });
 
-    it("shows another type's clash under its first field, not under the row edited in the previous type", () => {
+    it("shows another type's clash under its first field, not under the row edited in the previous type, also on the way back", () => {
         const props = { isAnonymous: false, onChange: jest.fn(), onValidationError: jest.fn() };
-        const { rerender } = render(<RecordLike {...props}
-            type={typeOf("RECORD", { name: "A", members: [field("x"), field("a"), field("a")] })} />);
+        const typeA = typeOf("RECORD", { name: "A", members: [field("x"), field("a"), field("a")] });
+        const { rerender } = render(<RecordLike {...props} type={typeA} />);
         fireEvent.focus(nameInput(2));
         expect(rowsWithError("field-name")).toEqual([2]);
 
@@ -353,6 +357,11 @@ describe.each([
             type={typeOf("RECORD", { name: "B", members: [field("b"), field("b"), field("b")] })} />);
         expect(rowsWithError("field-name")).toEqual([0]);
         expect(rowsWithHint("field-name")).toEqual([1, 2]);
+
+        // Back to the first type: the row edited in it before is not brought back.
+        rerender(<RecordLike {...props} type={typeA} />);
+        expect(rowsWithError("field-name")).toEqual([1]);
+        expect(rowsWithHint("field-name")).toEqual([2]);
     });
 
     it("keeps the message on the edited field when a field above it is deleted", () => {
@@ -443,9 +452,10 @@ describe("ClassEditor", () => {
         expect(nameErrorHints()).toEqual(["Field 'books' is already used in this object."]);
     });
 
-    it("shows another class's clash under its first method, not under the method edited in the previous class", () => {
+    it("shows another class's clash under its first method, not under the method edited in the previous class, also on the way back", () => {
+        const classA = { ...classOf([method("REMOTE", "", "a"), method("REMOTE", "", "b"), method("REMOTE", "", "b")]), name: "A" };
         const { rerender } = render(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()}
-            type={{ ...classOf([method("REMOTE", "", "a"), method("REMOTE", "", "b"), method("REMOTE", "", "b")]), name: "A" }} />);
+            type={classA} />);
         fireEvent.focus(screen.getAllByTestId("identifier-field")[2]);
         expect(rowsWithError()).toEqual([2]);
 
@@ -453,6 +463,10 @@ describe("ClassEditor", () => {
             type={{ ...classOf([method("REMOTE", "", "c"), method("REMOTE", "", "c"), method("REMOTE", "", "c")]), name: "B" }} />);
         expect(rowsWithError()).toEqual([0]);
         expect(rowsWithHint()).toEqual([1, 2]);
+
+        rerender(<ClassEditor isGraphql={false} onChange={jest.fn()} onValidationError={jest.fn()} type={classA} />);
+        expect(rowsWithError()).toEqual([1]);
+        expect(rowsWithHint()).toEqual([2]);
     });
 
     it("clears the error once a method is renamed", () => {

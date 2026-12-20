@@ -22,11 +22,16 @@ type ActiveRowUpdate = number | undefined | ((current: number | undefined) => nu
 
 /**
  * The row being edited in a type's member list. It belongs to the type it was set for: once the editor is given a
- * type with another name, without being remounted, no row is being edited, so each clash shows its message under its
- * first row. Worked out while rendering, so the stale row is never shown, not even for one render.
+ * type with another name, without being remounted, the row is cleared, so each clash shows its message under its
+ * first row, also when the editor is given the earlier type back. Cleared while rendering, so the stale row is never
+ * shown, not even for one render.
  */
 export function useActiveRow(typeName: string | undefined): [number | undefined, (update: ActiveRowUpdate) => void] {
     const [active, setActive] = useState<{ typeName?: string; index?: number }>({ typeName });
+    if (active.typeName !== typeName) {
+        // Another type: React renders again with the cleared row before it shows anything.
+        setActive({ typeName });
+    }
     const activeIndex = active.typeName === typeName ? active.index : undefined;
     const setActiveIndex = useCallback((update: ActiveRowUpdate) => {
         setActive((prev) => {
