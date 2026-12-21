@@ -82,6 +82,21 @@
     "flags": 1
   },
   "output": {
+    "new_connection3/.gitignore": [
+      {
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 0,
+            "character": 0
+          }
+        },
+        "newText": "Config.toml\n"
+      }
+    ],
     "new_connection3/connections.bal": [
       {
         "range": {
