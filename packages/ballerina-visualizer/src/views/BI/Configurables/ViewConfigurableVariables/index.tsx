@@ -488,9 +488,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         });
     }, [configVariables, testConfigVariables, isTestsContext]);
 
+    // A value saved to the Config.toml buffer but not to disk is not an edit of this view: it stays, so leaving or
+    // running keeps asking until Save writes it to disk.
     const discardPendingEdits = () => {
         setPendingEdits({});
-        setUnsavedTomlPaths([]);
         // Errors kept from record editors that are gone go with the edits; the re-created editors start clean
         setRecordErrors({});
         setResetToken(token => token + 1);
@@ -511,6 +512,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         const warnings: string[] = [];
         // Edits of a variable that is gone are dropped without a write; only writes earn the Saved confirmation.
         let writtenCount = 0;
+        // A Config.toml saved here holds a value the last reload read from disk before it got there.
+        let tomlSaved = false;
         // A new save replaces the last one's error; the Test environment's reload would never clear it.
         setErrorMessage('');
         setSaveError('');
@@ -532,6 +535,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 }
                 setUnsavedTomlPaths([]);
                 writtenCount++;
+                tomlSaved = true;
             }
             const toSend: { key: string; edit: PendingEdit; variable: ConfigVariable }[] = [];
             for (const [key, edit] of edits) {
@@ -592,7 +596,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 setUnsavedTomlPaths(prev => [...new Set([...prev, ...notOnDisk])]);
             }
             // Reload before dropping the edits, so a saved box never flashes its old value.
-            if (savedKeys.length > 0) {
+            if (savedKeys.length > 0 || tomlSaved) {
                 await (isTestsContext ? getTestConfigVariables() : getConfigVariables());
             }
         } finally {

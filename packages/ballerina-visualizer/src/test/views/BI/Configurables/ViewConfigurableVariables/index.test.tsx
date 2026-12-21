@@ -660,7 +660,7 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(savedValues()).toHaveLength(1);
     });
 
-    it("keeps asking before leaving while a saved value is not on disk, and keeps Save on for it", async () => {
+    it("keeps asking before leaving while a saved value is not on disk, Discard included, and reloads once Save writes it", async () => {
         updateConfigVariablesV2.mockResolvedValueOnce({
             saveErrorMsg: "Config.toml could not be saved.",
             textEdits: { "/ws/sample/Config.toml": [{ newText: 'apiKey = "secret"' }] },
@@ -675,8 +675,19 @@ describe("ViewConfigurableVariables save changes", () => {
         await click(button("Cancel"));
         await expect(answer()).resolves.toEqual({ proceed: false, hasUnsavedChanges: true });
 
+        // Discard drops the view's edits; the value is in the Config.toml buffer, so the view still asks.
+        const discarded = await askFromExtension("navigate");
+        await click(button("Discard"));
+        await expect(discarded()).resolves.toMatchObject({ proceed: true });
+        await askFromExtension("navigate");
+        expect(prompt()).not.toBeNull();
+        await click(button("Cancel"));
+
+        // Saved to disk, the row reloads to show it.
+        const reloadsBefore = reloads;
         await click(saveButton());
         expect(saveConfigTomlFiles).toHaveBeenCalledTimes(1);
+        expect(reloads - reloadsBefore).toBe(1);
         expect(saveButton().disabled).toBe(true);
     });
 
