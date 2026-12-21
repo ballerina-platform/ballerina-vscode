@@ -1,0 +1,92 @@
+{
+  "filePath": "proj/twins.bal",
+  "description": "A bare cast inside a field names the own-module union member when another module has a member of the same name",
+  "typeMembers": [
+    {
+      "type": "OwnTwinHolder",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{value: <Config>{size: 1}}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "members": [
+            {
+              "fields": [
+                {
+                  "name": "size",
+                  "typeName": "float",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "hasRestType": false,
+              "name": "Config",
+              "typeName": "record",
+              "optional": false,
+              "typeInfo": {
+                "name": "Config",
+                "orgName": "org",
+                "moduleName": "source.twina",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "fields": [
+                {
+                  "name": "size",
+                  "typeName": "decimal",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "value": "1",
+                  "selected": true
+                }
+              ],
+              "hasRestType": false,
+              "name": "Config",
+              "typeName": "record",
+              "optional": false,
+              "typeInfo": {
+                "name": "Config",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "value",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "OwnTwinHolder",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "OwnTwinHolder"
+  }
+}
