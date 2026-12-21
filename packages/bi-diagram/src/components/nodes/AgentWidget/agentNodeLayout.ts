@@ -16,7 +16,9 @@
  * under the License.
  */
 
-import { AgentUsage, NodeMetadata, unwrapBallerinaString } from "@wso2/ballerina-core";
+import {
+    AgentSkillData, AgentUsage, NodeMetadata, agentSkillLabel, canRemoveAgentSkill as canRemoveAgentSkillEntry, unwrapBallerinaString,
+} from "@wso2/ballerina-core";
 import {
     AGENT_CALL_REFERENCE_HEIGHT,
     AGENT_NODE_TOOL_GAP,
@@ -236,11 +238,75 @@ export function getAgentUsageRowCount(
         + (showsAddTriggerTile(type, options) ? 1 : 0);
 }
 
+/**
+ * Whether the agent node offers Add Skill: only on an editable agent whose ai module has a `skills` field written as a
+ * list literal. When `skills` is set from an expression (skills = mySkills), adding would replace that expression.
+ */
+export function canAddAgentSkill(type: AgentWidgetType, agentInfo?: NodeMetadata["agentInfo"]): boolean {
+    return type === NodeTypes.AGENT_NODE && Boolean(agentInfo?.skills) && !agentInfo?.skillsReadOnly;
+}
+
+/** Whether the designer may remove a skill entry: the rule shared with the Definition page, in ballerina-core. */
+export const canRemoveAgentSkill = canRemoveAgentSkillEntry;
+
+/**
+ * The rows the agent's skills take below its tools: one per skill, and when the agent offers Add Skill one more.
+ * An agent whose ai module has no `skills` field has no `skills` in its metadata, and so no rows.
+ */
+export function getAgentSkillRowCount(type: AgentWidgetType, agentInfo?: NodeMetadata["agentInfo"]): number {
+    const skills = agentInfo?.skills;
+    if (!skills || type === NodeTypes.AGENT_CALL_NODE) {
+        return 0;
+    }
+    return skills.length + (canAddAgentSkill(type, agentInfo) ? 1 : 0);
+}
+
+/** The top of the agent node's Add Tool row, which the skill rows follow. */
+export function getAgentAddToolRowTop(agentInfo?: NodeMetadata["agentInfo"]): number {
+    const toolCount = agentInfo?.tools?.length ?? 0;
+    // With no tools, Add Tool sits on the last row of the node as it is without skills: the skill rows go below it
+    // and must not move it, which measuring the node with its skills would do.
+    return toolCount > 0
+        ? (toolCount + 1) * CAPABILITY_ROW_PITCH + AGENT_NODE_TOOL_SECTION_GAP
+        : layoutStrategies[NodeTypes.AGENT_NODE](0, agentInfo) - NODE_HEIGHT - AGENT_NODE_TOOL_GAP;
+}
+
+/**
+ * The top of each skill row and, on an editable agent, of the Add Skill row after them. An editable agent's skills
+ * follow its Add Tool row; a read-only agent's follow its last tool.
+ */
+export function getAgentSkillRowTops(
+    type: AgentWidgetType,
+    agentInfo?: NodeMetadata["agentInfo"]
+): { skills: number[]; addSkill?: number } {
+    const skills: AgentSkillData[] = agentInfo?.skills ?? [];
+    if (type === NodeTypes.AGENT_NODE) {
+        const addToolTop = getAgentAddToolRowTop(agentInfo);
+        return {
+            skills: skills.map((_skill, index) => addToolTop + (index + 1) * CAPABILITY_ROW_PITCH),
+            addSkill: canAddAgentSkill(type, agentInfo) ? addToolTop + (skills.length + 1) * CAPABILITY_ROW_PITCH : undefined,
+        };
+    }
+    const toolCount = agentInfo?.tools?.length ?? 0;
+    return {
+        skills: skills.map((_skill, index) => (toolCount + index + 1) * CAPABILITY_ROW_PITCH + AGENT_NODE_TOOL_SECTION_GAP),
+    };
+}
+
+/** The name a skill entry is drawn with, as the Definition page shows it (ballerina-core). */
+export const getAgentSkillLabel = agentSkillLabel;
+
 export function getAgentNodeLayoutHeight(node: FlowNode, type: AgentWidgetType): number {
     const agentInfo = (node.metadata?.data as NodeMetadata | undefined)?.agentInfo;
     const toolCount = agentInfo?.tools?.length ?? 0;
     const toolHeight = toolCount * (NODE_HEIGHT + AGENT_NODE_TOOL_GAP);
-    return layoutStrategies[type](toolHeight, agentInfo, node);
+    const skillHeight = getAgentSkillRowCount(type, agentInfo) * CAPABILITY_ROW_PITCH;
+    if (type === NodeTypes.AGENT_NODE) {
+        // The skill rows go below the Add Tool row; the prompt's extra height (drawn when there are no tools) stays.
+        return layoutStrategies[type](toolHeight, agentInfo) + skillHeight;
+    }
+    // A read-only agent's skill rows continue its tool rows.
+    return layoutStrategies[type](toolHeight + skillHeight, agentInfo, node);
 }
 
 export function getAgentNodeContainerHeight(

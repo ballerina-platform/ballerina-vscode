@@ -16,14 +16,20 @@
  * under the License.
  */
 
-import { Type, ServiceClassModel, ModelFromCodeRequest, FieldType, FunctionModel, NodePosition, removeStatement, EVENT_TYPE, FlowNode, NodeMetadata, ToolData, PropertyModel, ServiceClassSourceRequest, Property, DIRECTORY_MAP, LineRange, AvailableNode, unwrapBallerinaString } from "@wso2/ballerina-core";
+import { Type, ServiceClassModel, ModelFromCodeRequest, FieldType, FunctionModel, NodePosition, removeStatement, EVENT_TYPE, FlowNode, NodeMetadata, ToolData, AgentSkillData, PropertyModel, ServiceClassSourceRequest, Property, DIRECTORY_MAP, LineRange, AvailableNode, unwrapBallerinaString } from "@wso2/ballerina-core";
 import { Codicon, Typography, ProgressRing, ThemeColors, View, Icon, Overlay, LinkButton } from "@wso2/ui-toolkit";
 import { ConnectorIcon } from "@wso2/bi-diagram";
+import { useAgentSkillsWithProblems } from "../AIChatAgent/agentSkillProblems";
+import { openAgentSkill, removeSkillFromAgent } from "../AIChatAgent/agentSkillsActions";
+import { createReloadTracker, useSkillEditsWhileReloading } from "./skillEditsWhileReloading";
+import { ADD_SKILL_TITLE, ImportSkillForm } from "../AIChatAgent/AddSkill";
 import styled from "@emotion/styled";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { LoadingContainer } from "../../styles";
+import { IconButton, IconContainer, PlaceholderText, Row, RowActions, RowInfo, ScrollableContent, Section, SectionDescription, SectionHeader, SectionTitle, TypeBadge } from "./styles";
+import { AgentSkillsSection } from "./AgentSkillsSection";
 import { VariableCard } from "../ServiceClassEditor/VariableCard";
 import { VariableForm } from "../ServiceClassEditor/VariableForm";
 import { PanelContainer, FormField, FormValues, FormImports } from "@wso2/ballerina-side-panel";
@@ -53,7 +59,7 @@ import { cloneDeep, debounce } from "lodash";
 const CLASS_MEMBER_FIELD_OVERRIDES: Record<string, Partial<FormField>> = { variable: { sourceFormName: true } };
 
 type ToolPanel = "NONE" | "MENU" | "CUSTOM" | "CONNECTION" | "FUNCTION" | "MCP";
-type PanelKind = "config" | "agent" | "tool" | "variable" | "connection" | "outputType";
+type PanelKind = "config" | "agent" | "tool" | "variable" | "connection" | "outputType" | "skill";
 
 const TOOL_PARTS: Record<ToolPanel, AgentPart | "NONE"> = {
     NONE: "NONE", MENU: "ADD_TOOL", CUSTOM: "NEW_TOOL_CUSTOM", CONNECTION: "NEW_TOOL_CONNECTION", FUNCTION: "NEW_TOOL_FUNCTION", MCP: "ADD_MCP",
@@ -61,6 +67,9 @@ const TOOL_PARTS: Record<ToolPanel, AgentPart | "NONE"> = {
 
 // What the open panel edits, as the agent page's Copilot names it.
 function panelPart(panel: PanelKind, toolPanel: ToolPanel, editingMcp: boolean): AgentPart | "NONE" {
+    if (panel === "skill") {
+        return "ADD_SKILL";
+    }
     if (panel === "tool") {
         return toolPanel === "MCP" && editingMcp ? "EDIT_MCP" : TOOL_PARTS[toolPanel];
     }
@@ -84,95 +93,10 @@ const ScrollableSection = styled.div`
     padding: 15px 24px 24px;
 `;
 
-const Section = styled.div`
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
-`;
-
-const ScrollableContent = styled.div`
-    overflow-y: auto;
-    min-height: 0;
-`;
-
-const SectionTitle = styled.div`
-    font-size: 14px;
-    font-family: GilmerRegular;
-`;
-
-const SectionDescription = styled.div`
-    margin-top: 4px;
-    font-size: 12px;
-    color: ${ThemeColors.ON_SURFACE_VARIANT};
-`;
-
-const SectionHeader = styled.div`
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-`;
-
-const Row = styled.div<{ clickable?: boolean }>`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 15px;
-    margin-top: 10px;
-    border-radius: var(--vscode-cornerRadius-large, 8px);
-    background-color: var(--vscode-editorHoverWidget-statusBarBackground);
-    cursor: ${(p: { clickable?: boolean }) => (p.clickable ? "pointer" : "default")};
-    &:hover {
-        background-color: ${(p: { clickable?: boolean }) => (p.clickable ? "var(--vscode-editorHoverWidget-border)" : "var(--vscode-editorHoverWidget-statusBarBackground)")};
-    }
-`;
-
-const RowInfo = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-`;
-
 const ItemLabel = styled.span`
     align-self: center;
     font-size: 13px;
     color: ${ThemeColors.ON_SURFACE};
-`;
-
-const IconContainer = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-`;
-
-const TypeBadge = styled.span`
-    font-size: 11px;
-    color: ${ThemeColors.ON_SURFACE_VARIANT};
-    border: 1px solid ${ThemeColors.OUTLINE_VARIANT};
-    border-radius: var(--vscode-cornerRadius-small, 4px);
-    padding: 1px 6px;
-`;
-
-const RowActions = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-`;
-
-const IconButton = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
-    color: ${ThemeColors.ON_SURFACE_VARIANT};
-    &:hover {
-        background-color: var(--vscode-toolbar-hoverBackground);
-        color: ${ThemeColors.ON_SURFACE};
-    }
 `;
 
 const ConfigCard = styled.div<{ clickable?: boolean }>`
@@ -234,13 +158,6 @@ const MarkdownContent = styled.div<{ clamp: number }>`
     em { font-style: italic; }
     a { color: ${ThemeColors.PRIMARY}; text-decoration: none; }
     a:hover { text-decoration: underline; }
-`;
-
-const PlaceholderText = styled.span`
-    font-size: 13px;
-    color: ${ThemeColors.ON_SURFACE_VARIANT};
-    font-style: italic;
-    margin-top: 2px;
 `;
 
 const StatRow = styled.div`
@@ -560,6 +477,8 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
     const classPositionRef = useRef<NodePosition>(position);
     const classNameRef = useRef<string>();
     const refreshVersionRef = useRef(0);
+    // Which reload is newest and which has landed, so a skill edit waits for the reload that shows it.
+    const reloads = useMemo(() => createReloadTracker(), []);
     const refreshRef = useRef<(posOverride?: NodePosition) => Promise<void>>();
     const agentToolsRef = useRef<ToolData[]>([]);
     const pendingToolsRef = useRef<Map<string, ToolData>>(new Map());
@@ -588,25 +507,32 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
 
     const refresh = async (posOverride?: NodePosition) => {
         if (!fileName) return;
-        const refreshVersion = ++refreshVersionRef.current;
-        const pos = posOverride ?? (await resolveClassPosition()) ?? classPositionRef.current;
-        if (refreshVersion !== refreshVersionRef.current) return;
+        const refreshVersion = refreshVersionRef.current = reloads.start();
+        try {
+            const pos = posOverride ?? (await resolveClassPosition()) ?? classPositionRef.current;
+            if (refreshVersion !== refreshVersionRef.current) return;
 
-        classPositionRef.current = pos;
-        const model = await getAgentClassModel(pos, refreshVersion);
-        if (refreshVersion !== refreshVersionRef.current) return;
-        if (!model) {
-            setAgentClassModel(undefined);
-            setAgentNode(undefined);
-            updateAgentTools([]);
-            setConnections([]);
-            return;
+            classPositionRef.current = pos;
+            const model = await getAgentClassModel(pos, refreshVersion);
+            if (refreshVersion !== refreshVersionRef.current) return;
+            if (!model) {
+                setAgentClassModel(undefined);
+                setAgentNode(undefined);
+                updateAgentTools([]);
+                setConnections([]);
+                return;
+            }
+
+            await loadAgentNode(pos, refreshVersion);
+            if (refreshVersion !== refreshVersionRef.current) return;
+
+            await loadConnections(model, refreshVersion);
+        } finally {
+            // A reload that gave up to a newer one hasn't landed; the newer one lands for both.
+            if (reloads.isNewest(refreshVersion)) {
+                reloads.landed(refreshVersion);
+            }
         }
-
-        await loadAgentNode(pos, refreshVersion);
-        if (refreshVersion !== refreshVersionRef.current) return;
-
-        await loadConnections(model, refreshVersion);
     };
     refreshRef.current = refresh;
 
@@ -851,7 +777,7 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
         }
     };
 
-    const openPanel = (kind: "config" | "agent" | "tool" | "variable" | "connection" | "outputType") => {
+    const openPanel = (kind: PanelKind) => {
         setPanelKind(kind);
         setPanelSeq((n) => n + 1);
         setPanelOpen(true);
@@ -1030,6 +956,38 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
             handleCloseToolPanel();
             finishMultiEditRefresh(toolCreated ? data.toolName : undefined);
         }
+    };
+
+    // This agent is built in the class's init (self.agent), so its skills folder is named after the class.
+    const skillsAgentName = agentClassModel?.name;
+    // With what is wrong with each, read from its files: shown on its row.
+    const agentSkills = useAgentSkillsWithProblems(agentNode, skillsAgentName, rpcClient);
+    // Saved skill edits the reloaded class doesn't show yet: reloading takes seconds, so they're drawn at once.
+    const skillEdits = useSkillEditsWhileReloading(agentSkills, () => void refreshRef.current?.(), reloads);
+
+    const handleViewSkill = (skill: AgentSkillData) => {
+        openAgentSkill(agentNode, skill, rpcClient, skillsAgentName)
+            .catch((error) => console.error("Failed to open the skill", error));
+    };
+
+    const handleAddSkill = () => {
+        openPanel("skill");
+    };
+
+    const handleSkillSaved = (_position?: NodePosition, added: AgentSkillData[] = [], keepOpen = false) => {
+        if (!keepOpen) {
+            setPanelOpen(false);
+        }
+        skillEdits.added(added);
+    };
+
+    const handleRemoveSkill = (skill: AgentSkillData) => {
+        if (!agentNode) return;
+        // Hidden at once; it shows again if the removal fails.
+        skillEdits.removed(skill, () => removeSkillFromAgent(agentNode, skill, rpcClient, skillsAgentName))
+            .catch((error) => rpcClient.getCommonRpcClient().showErrorMessage({
+                message: `Couldn't remove the skill: ${error instanceof Error ? error.message : String(error)}`,
+            }));
     };
 
     const handleDeleteTool = async (tool: ToolData) => {
@@ -1324,6 +1282,14 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                             </ScrollableContent>
                         </Section>
 
+                        <AgentSkillsSection
+                            skills={skillEdits.shown}
+                            readOnly={(agentNode?.metadata?.data as NodeMetadata | undefined)?.agentInfo?.skillsReadOnly}
+                            onOpenSkill={handleViewSkill}
+                            onAddSkill={agentNode ? handleAddSkill : undefined}
+                            onRemoveSkill={handleRemoveSkill}
+                        />
+
                         {connections.length > 0 && (
                             <Section>
                                 <SectionHeader>
@@ -1449,7 +1415,8 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                                         : panelKind === "variable" ? (isNew ? "Add Variable" : "Edit Variable")
                                             : panelKind === "connection" ? "Edit Connection"
                                                 : panelKind === "outputType" ? "Edit Response Type"
-                                                    : ""
+                                                    : panelKind === "skill" ? ADD_SKILL_TITLE
+                                                        : ""
                         }
                         show={panelOpen}
                         onClose={handleClosePanel}
@@ -1574,6 +1541,10 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                                 isSaving={isSaving}
                                 onSave={handleVariableSave}
                             />
+                        )}
+                        {panelKind === "skill" && agentNode && skillsAgentName && (
+                            <ImportSkillForm agentNode={agentNode} agentName={skillsAgentName} onSave={handleSkillSaved}
+                                pending={skillEdits.shown.filter((skill) => skill.pending)} />
                         )}
                         {panelKind === "outputType" && agentClassModel && outputTypeFields.length > 0 && (
                             <ArtifactForm

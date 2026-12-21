@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AgentUsage } from "@wso2/ballerina-core";
+import { AgentSkillData, AgentUsage } from "@wso2/ballerina-core";
 import { FlowNode, ToolData } from "../utils/types";
 
 /** Editing capabilities exposed by a host that renders an agent node. */
@@ -30,6 +30,10 @@ export interface AgentNodeActions {
     onDeleteTool?: (tool: ToolData, node: FlowNode) => void;
     goToTool?: (tool: ToolData, node: FlowNode) => void;
     canOpenTool?: (tool: ToolData) => boolean;
+    // Agent Skills (SKILL.md folders); not shown when the host leaves them out.
+    onAddSkill?: (node: FlowNode) => void;
+    onOpenSkill?: (skill: AgentSkillData, node: FlowNode) => void;
+    onRemoveSkill?: (skill: AgentSkillData, node: FlowNode) => void;
     onSelectMemoryManager?: (node: FlowNode) => void;
     onSelectMemoryStore?: (node: FlowNode) => void;
     onDeleteMemoryManager?: (node: FlowNode) => void;

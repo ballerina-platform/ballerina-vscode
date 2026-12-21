@@ -18,6 +18,20 @@
  * THIS FILE INCLUDES AUTO GENERATED CODE
  */
 import {
+    resolveAgentSkills,
+    inspectAgentSkillFolder,
+    importAgentSkill,
+    pickAgentSkillFolder,
+    openAgentSkill,
+    deleteRemovedSkillFolder,
+    editAgentSkills,
+    EditAgentSkillsRequest,
+    AgentSkillRemovedRequest,
+    ImportAgentSkillRequest,
+    InspectAgentSkillFolderRequest,
+    OpenAgentSkillRequest,
+    PickAgentSkillFolderRequest,
+    ResolveAgentSkillsRequest,
     A2aCardFetchRequest,
     A2aToolKitUpdateRequest,
     AiModuleOrgRequest,
@@ -66,6 +80,13 @@ export function registerAiAgentRpcHandlers(messenger: Messenger) {
     messenger.onRequest(fixMissingImports, () => rpcManger.fixMissingImports());
     messenger.onRequest(generateAgentSkills, (args: GenerateAgentSkillsRequest) => rpcManger.generateAgentSkills(args));
     messenger.onRequest(getPackageVersion, (args: AIGetPackageVersionRequest) => rpcManger.getPackageVersion(args));
+    messenger.onRequest(resolveAgentSkills, (args: ResolveAgentSkillsRequest) => rpcManger.resolveAgentSkills(args));
+    messenger.onRequest(inspectAgentSkillFolder, (args: InspectAgentSkillFolderRequest) => rpcManger.inspectAgentSkillFolder(args));
+    messenger.onRequest(importAgentSkill, (args: ImportAgentSkillRequest) => rpcManger.importAgentSkill(args));
+    messenger.onRequest(pickAgentSkillFolder, (args: PickAgentSkillFolderRequest) => rpcManger.pickAgentSkillFolder(args));
+    messenger.onRequest(openAgentSkill, (args: OpenAgentSkillRequest) => rpcManger.openAgentSkill(args));
+    messenger.onRequest(editAgentSkills, (args: EditAgentSkillsRequest) => rpcManger.editAgentSkills(args));
+    messenger.onRequest(deleteRemovedSkillFolder, (args: AgentSkillRemovedRequest) => rpcManger.deleteRemovedSkillFolder(args));
     messenger.onNotification(configureDefaultModelProvider, (kind: DefaultProviderKind) => rpcManger.configureDefaultModelProvider(kind));
     messenger.onNotification(updateMCPToolKit, (args: McpToolUpdateRequest) => rpcManger.updateMCPToolKit(args));
     messenger.onRequest(updateA2aToolKit, (args: A2aToolKitUpdateRequest) => rpcManger.updateA2aToolKit(args));

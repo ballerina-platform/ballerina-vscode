@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentNodeActions } from "@wso2/bi-diagram";
-import { AgentUsage, EVENT_TYPE, Flow, FlowNode, MACHINE_VIEW, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, SearchNodesQuery, ToolData, VisualizerLocation }
+import { AgentSkillData, AgentUsage, EVENT_TYPE, Flow, FlowNode, MACHINE_VIEW, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, SearchNodesQuery, ToolData, VisualizerLocation }
     from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { deleteA2aToolkit, deleteMcpToolkit, findFunctionByName } from "../FlowDiagram/utils";
@@ -45,11 +45,14 @@ import {
     writeAgentNode,
 } from "./utils";
 import { getExistingToolNames } from "./toolForm";
+import { openAgentSkill, removeSkillFromAgent } from "./agentSkillsActions";
+import { SkillEdit, agentNameOf } from "./agentSkillsEdit";
 
 export type AgentEditorView =
     | "NONE" | "MEMORY" | "MEMORY_STORE" | "ADD_TOOL" | "NEW_TOOL_CUSTOM" | "NEW_TOOL_CONNECTION"
     | "NEW_TOOL_FUNCTION" | "USE_AGENT" | "NEW_TOOL_AGENT" | "NEW_TOOL_AGENT_FORM" | "NEW_TOOL_KNOWLEDGE_BASE"
-    | "ADD_MCP" | "EDIT_MCP" | "ADD_A2A" | "EDIT_A2A";
+    | "ADD_MCP" | "EDIT_MCP" | "ADD_A2A" | "EDIT_A2A"
+    | "ADD_SKILL";
 
 export interface AgentEditorHost {
     projectPath: string;
@@ -81,6 +84,9 @@ export interface AgentEditorController {
     openView(view: AgentEditorView): void;
     selectAgent(name: string): void;
     close(position?: NodePosition): void;
+    // Closes after an Add Skill form saved: `added` are drawn pending until the refreshed model has them.
+    // `keepOpen` leaves the panel open, for skills saved while others failed.
+    closeAddingSkills(position?: NodePosition, added?: AgentSkillData[], keepOpen?: boolean): void;
     cancel(): void;
     back(): void;
     setBackHandler(handler: (() => void) | null): void;
@@ -91,6 +97,9 @@ export interface AgentEditorController {
     syncToolEdits(flow?: Flow): void;
     // Closes the panel and shows the tool at once; `save` runs in the tool-edit queue and returns the agent's position.
     addToolInBackground(tool: ToolData, save: () => Promise<NodePosition | undefined>): void;
+    // Skill edits saved but not yet in the model; hosts draw them over it (drawSkillEdits) until the refresh ends.
+    removingSkills: SkillEdit[];
+    addingSkills: SkillEdit[];
 }
 
 type ToolEditOutcome = { ok: boolean; position?: NodePosition };
@@ -123,6 +132,8 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
     const [backOverride, setBackOverride] = useState<(() => void) | null>(null);
     const [deletingTools, setDeletingTools] = useState<DeletingTool[]>([]);
     const [addingTools, setAddingTools] = useState<AddingTool[]>([]);
+    const [removingSkills, setRemovingSkills] = useState<SkillEdit[]>([]);
+    const [addingSkills, setAddingSkills] = useState<SkillEdit[]>([]);
     const queuedEdits = useRef(0);
     const lastEditPosition = useRef<NodePosition>();
     // A save that finishes after the user opened another panel must not close that panel.
@@ -167,6 +178,20 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         }
         void host.onRefresh(position);
     }, [resetView, host, session]);
+
+    const closeAddingSkills = useCallback((position?: NodePosition, addedSkills: AgentSkillData[] = [], keepOpen = false) => {
+        if (!keepOpen && session === sessionRef.current) {
+            resetView();
+        }
+        // The refresh takes seconds, so the added skills show now; the refreshed model draws them for real.
+        const added: SkillEdit[] = agentNode ? addedSkills.map((skill) => ({ agentName: agentNameOf(agentNode), skill })) : [];
+        if (added.length > 0) {
+            setAddingSkills((current) => [...current, ...added]);
+        }
+        void Promise.resolve(host.onRefresh(position))
+            .catch((): undefined => undefined)
+            .then(() => added.length > 0 && setAddingSkills((current) => current.filter((item) => !added.includes(item))));
+    }, [agentNode, resetView, host, session]);
 
     const cancel = useCallback(() => {
         resetView();
@@ -502,6 +527,23 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
             setBackOverride(null); activate(resolve(node)); setSelectedTool(tool); startSession(); setView("EDIT_A2A");
         },
         onDeleteTool: (tool, node) => void deleteTool(tool, resolve(node), node),
+        onAddSkill: (node) => { setBackOverride(null); activate(resolve(node)); startSession(); setView("ADD_SKILL"); },
+        onOpenSkill: (skill, node) => {
+            openAgentSkill(resolve(node), skill, rpcClient).catch((error) => console.error("Failed to open the skill", error));
+        },
+        onRemoveSkill: (skill, node) => {
+            // Hidden at once; it shows again if the removal fails, and the refreshed model leaves it out for real.
+            const agent = resolve(node);
+            const entry: SkillEdit = { agentName: agentNameOf(agent), skill };
+            setRemovingSkills((current) => [...current, entry]);
+            removeSkillFromAgent(agent, skill, rpcClient)
+                .then((position) => host.onRefresh(position))
+                .catch((error) => {
+                    console.error("Failed to remove the skill", error);
+                    rpcClient.getCommonRpcClient().showErrorMessage({ message: `Couldn't remove the skill: ${error.message}` });
+                })
+                .finally(() => setRemovingSkills((current) => current.filter((item) => item !== entry)));
+        },
         goToTool: (tool, node) => void openTool(tool, resolve(node), false),
         canOpenTool: (tool) => !isImportedTool(tool) || workspaceTools.current.has(tool.name),
         onSelectMemoryManager: (node) => void selectMemory(resolve(node)),
@@ -512,7 +554,7 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         onDeleteTrigger: host.onDeleteTrigger && ((usage, node) => host.onDeleteTrigger(usage, resolve(node))),
         onEditTrigger: host.onEditTrigger && ((usage, node) => host.onEditTrigger(usage, resolve(node))),
         onTryTrigger: host.onTryTrigger && ((usage, node) => host.onTryTrigger(usage, resolve(node))),
-    }), [activate, deleteMemory, deleteTool, host, openTool, resolve, selectMemory, selectMemoryStore, startSession]);
+    }), [activate, deleteMemory, deleteTool, host, openTool, resolve, rpcClient, selectMemory, selectMemoryStore, startSession]);
 
     const setBackHandler = useCallback(
         (handler: (() => void) | null) => setBackOverride(() => handler),
@@ -550,7 +592,8 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         view, projectPath: host.projectPath, agentNode, memoryNode, memoryStoreNode, memoryPropertyKey: memoryKeyOf(agentNode),
         selectedTool, selectedAgentName,
         diagramCallbacks,
-        openView, selectAgent, close, cancel, back, setBackHandler,
+        openView, selectAgent, close, closeAddingSkills, cancel, back, setBackHandler,
         deletingTools, addingTools, syncToolEdits, addToolInBackground,
+        removingSkills, addingSkills,
     };
 }

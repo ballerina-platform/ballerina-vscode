@@ -47,10 +47,12 @@ import { AIModelIcon } from "../../AIModelIcon";
 import ConnectorIcon from "../../ConnectorIcon";
 import { DiagnosticsPopUp } from "../../DiagnosticsPopUp";
 import { nodeHasError } from "../../../utils/node";
-import { css, Keyframes } from "@emotion/react";
+import { css, Keyframes, keyframes } from "@emotion/react";
 import { BreakpointMenu } from "../../BreakNodeMenu/BreakNodeMenu";
 import {
+    AgentSkillData,
     AgentToolTarget,
+    canOpenAgentSkill,
     AgentUsage,
     agentUsageKey,
     getModelProviderDisplayName,
@@ -78,6 +80,10 @@ import {
     getAgentNodeContainerHeight,
     getAgentNodeLayoutHeight,
     getAgentNodeUsages,
+    canRemoveAgentSkill,
+    getAgentSkillLabel,
+    getAgentAddToolRowTop,
+    getAgentSkillRowTops,
     getVisibleAgentUsages,
     showsAddTriggerTile,
 } from "../AgentWidget/agentNodeLayout";
@@ -86,6 +92,12 @@ import { getAgentTraceState, matchesCallingAgent, matchesUsageEntrypoint } from 
 import { ApprovalBadge } from "../AgentWidget/ApprovalBadge";
 
 // No fallback: VS Code only ever sets contrastActiveBorder for HC themes, so this drops entirely elsewhere.
+// The spinner on a skill that is being added, until the refreshed model has it.
+const skillAddingSpin = keyframes`
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+`;
+
 const HIGH_CONTRAST_HOVER_OUTLINE = css`
     outline: 1px dashed var(--vscode-contrastActiveBorder);
     outline-offset: 2px;
@@ -918,6 +930,8 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
     const [canViewDefinition, setCanViewDefinition] = useState(false);
     const [toolAnchorEl, setToolAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
     const [selectedTool, setSelectedTool] = useState<ToolData | null>(null);
+    const [skillAnchorEl, setSkillAnchorEl] = useState<HTMLElement | SVGSVGElement | null>(null);
+    const [selectedSkill, setSelectedSkill] = useState<AgentSkillData | null>(null);
     const [memoryMenuAnchorEl, setMemoryMenuAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
     const [memoryMenuButtonElement, setMemoryMenuButtonElement] = useState<HTMLElement | null>(null);
     const [usageAnchorEl, setUsageAnchorEl] = useState<HTMLElement | SVGSVGElement>(null);
@@ -1061,6 +1075,30 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         setSelectedTool(null);
     };
 
+    const handleSkillMenuClick = (event: React.MouseEvent<HTMLElement | SVGSVGElement>, skill: AgentSkillData) => {
+        if (readOnly) {
+            return;
+        }
+        event.stopPropagation();
+        setSkillAnchorEl(event.currentTarget);
+        setSelectedSkill(skill);
+    };
+
+    const handleSkillMenuClose = () => {
+        setSkillAnchorEl(null);
+        setSelectedSkill(null);
+    };
+
+    const onOpenSkill = (skill: AgentSkillData) => {
+        agentNode?.onOpenSkill?.(skill, model.node);
+        handleSkillMenuClose();
+    };
+
+    const onRemoveSkill = (skill: AgentSkillData) => {
+        agentNode?.onRemoveSkill?.(skill, model.node);
+        handleSkillMenuClose();
+    };
+
     const onImplementTool = (tool: ToolData) => {
         if (readOnly || agentNode?.canOpenTool?.(tool) === false) {
             return;
@@ -1184,6 +1222,18 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         ];
     };
     const toolMenuItemCount = selectedTool ? toolMenuItems(selectedTool).length : 0;
+
+    // Only an entry whose folder is known has a SKILL.md to open: not an inline skill, nor one held in a variable.
+    const canOpenSkill = (skill: AgentSkillData) => Boolean(agentNode?.onOpenSkill) && canOpenAgentSkill(skill);
+    // A read-only entry or an expression (...moreSkills, check loadSkills()) is edited in code, never by the designer.
+    const skillMenuItems = (skill: AgentSkillData): Item[] => [
+        ...(canOpenSkill(skill) ? [{ id: "view", label: "View", onClick: () => onOpenSkill(skill) }] : []),
+        ...(agentNode?.onRemoveSkill && canRemoveAgentSkill(skill)
+            ? [{ id: "remove", label: "Remove", onClick: () => onRemoveSkill(skill) }]
+            : []),
+    ];
+    const skillMenuItemCount = selectedSkill ? skillMenuItems(selectedSkill).length : 0;
+    const skillMenuOrigin = useMemo(() => menuOrigin(skillAnchorEl, skillMenuItemCount), [skillAnchorEl, skillMenuItemCount]);
     // Memoized: the Popover repositions whenever the origin object changes.
     const toolMenuOrigin = useMemo(() => menuOrigin(toolAnchorEl, toolMenuItemCount), [toolAnchorEl, toolMenuItemCount]);
 
@@ -1207,6 +1257,8 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         ? `${modelProviderName!.slice(0, 20)}...`
         : modelProviderName;
     const tools = agentInfo?.tools || [];
+    const skills = agentInfo?.skills || [];
+    const skillRowTops = getAgentSkillRowTops(agentWidgetType, agentInfo);
 
     const enteringUsages = new Set(agentInfo?.enteringUsages);
     const allUsages = getAgentNodeUsages(model.node);
@@ -1838,7 +1890,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                 <NodeStyles.BottomPortWidget port={model.getPort("out")!} engine={engine} />
             </NodeStyles.Box>
 
-            {(!isTypeDefinition || showModelCircle || tools.length > 0) && <svg
+            {(!isTypeDefinition || showModelCircle || tools.length > 0 || skills.length > 0) && <svg
                 width={NODE_GAP_X + NODE_HEIGHT + LABEL_HEIGHT + LABEL_WIDTH + 10}
                 height={model.node.viewState?.ch}
                 viewBox={`0 0 300 ${containerHeight}`}
@@ -2136,6 +2188,223 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                     );
                 })}
 
+                {skills.map((skill: AgentSkillData, index: number) => {
+                    const label = getAgentSkillLabel(skill);
+                    const skillLocked = toolsReadOnly || Boolean(skill.pending);
+                    const canOpen = !skillLocked && canOpenSkill(skill);
+                    const hasMenu = !readOnly && !skillLocked && skillMenuItems(skill).length > 0;
+                    // A skill the agent can't load (error) or may not get (warning) says so, in its icon and title.
+                    const problem = skill.pending ? undefined : skill.problem;
+                    const problemColor = problem?.severity === "error"
+                        ? ThemeColors.ERROR : problem ? "var(--vscode-editorWarning-foreground)" : undefined;
+                    return (
+                        <g
+                            key={`skill-${index}`}
+                            data-testid={`agent-skill-${label}`}
+                            transform={`translate(0, ${skillRowTops.skills[index]})`}
+                            // A skill being added is drawn in full, with a spinner, so it reads as added; only a
+                            // read-only one is dimmed.
+                            opacity={toolsReadOnly ? 0.55 : undefined}
+                            data-pending={skill.pending ? "true" : undefined}
+                            onClick={canOpen ? (event) => {
+                                if (event.detail > 1) {
+                                    return;
+                                }
+                                onOpenSkill(skill);
+                            } : undefined}
+                            onContextMenu={(e) => {
+                                if (hasMenu) {
+                                    e.preventDefault();
+                                    handleSkillMenuClick(e as any, skill);
+                                }
+                            }}
+                            css={skillLocked ? css`
+                                cursor: ${skill.pending ? "progress" : "not-allowed"};
+                            ` : css`
+                                cursor: ${readOnly || !canOpen ? "default" : "pointer"};
+                                transition: opacity 0.4s ease-out;
+                                ${canOpen && !readOnly ? css`
+                                    &:hover circle:first-of-type {
+                                        stroke: ${NODE_BORDER_SELECTED_COLOR};
+                                    }
+                                    &:hover .tool-hc-ring {
+                                        ${HIGH_CONTRAST_HOVER_RING_STROKE}
+                                    }
+                                    &:hover .skill-icon {
+                                        color: ${NODE_BORDER_SELECTED_COLOR};
+                                    }
+                                    &:hover .tool-label {
+                                        color: ${NODE_BORDER_SELECTED_COLOR};
+                                        ${HIGH_CONTRAST_HOVER_OUTLINE}
+                                    }
+                                ` : ""}
+                                &:hover .tool-menu-button {
+                                    opacity: 1;
+                                    visibility: visible;
+                                }
+                            `}
+                        >
+                            <title>
+                                {problem ? `${problem.severity === "error" ? "Can't load" : "Warning"}: ${problem.message}\n` : ""}
+                                {skill.pending
+                                    ? "Adding the skill to the agent..."
+                                    : toolsReadOnly
+                                        ? "This skill is packaged with the agent and cannot be edited"
+                                        : !canRemoveAgentSkill(skill)
+                                            ? `Set in code: ${skill.source ?? label}`
+                                            : skill.path
+                                                ? `Skill: ${skill.path}`
+                                                : `Inline skill: ${label}`}
+                            </title>
+                            <circle
+                                cx="80"
+                                cy="24"
+                                r="22"
+                                fill={ThemeColors.SURFACE_DIM}
+                                stroke={problemColor ?? NODE_BORDER_COLOR}
+                                strokeWidth={1.5}
+                                strokeDasharray={disabled ? "5 5" : "none"}
+                                opacity={disabled ? 0.7 : 1}
+                                css={css`
+                                    transition: stroke 0.4s ease-out;
+                                `}
+                            />
+                            <circle
+                                className="tool-hc-ring"
+                                cx="80"
+                                cy="24"
+                                r="24"
+                                fill="none"
+                                stroke="none"
+                                strokeWidth={1.5}
+                                style={{ pointerEvents: "none" }}
+                            />
+                            <foreignObject x="68" y="12" width="24" height="24" style={{ pointerEvents: "none" }}>
+                                <div
+                                    className="skill-icon"
+                                    data-problem={problem?.severity}
+                                    css={css`
+                                        color: ${problemColor ?? ThemeColors.ON_SURFACE};
+                                        transition: color 0.4s ease-out;
+                                        ${skill.pending ? css`
+                                            display: flex;
+                                            animation: ${skillAddingSpin} 1s linear infinite;
+                                        ` : ""}
+                                    `}
+                                >
+                                    <Icon
+                                        name={skill.pending ? "loading"
+                                            : problem ? (problem.severity === "error" ? "error" : "warning") : "book"}
+                                        isCodicon={true}
+                                        sx={TOOL_ICON_SX}
+                                        iconSx={{ fontSize: "20px", display: "flex" }}
+                                    />
+                                </div>
+                            </foreignObject>
+
+                            {hasMenu && (
+                                <foreignObject x="60" y="0" width="220" height="48" css={css`pointer-events: all;`}>
+                                    <div style={{ width: "100%", height: "100%" }} />
+                                </foreignObject>
+                            )}
+
+                            <foreignObject x={TOOL_LABEL_X} y="4" width={TOOL_ROW_RIGHT_X - TOOL_LABEL_X} height="48">
+                                <div
+                                    css={css`
+                                        display: flex;
+                                        align-items: center;
+                                        gap: ${TOOL_MENU_GAP}px;
+                                        height: 100%;
+                                        font-family: "GilmerRegular";
+                                        font-size: 14px;
+                                    `}
+                                >
+                                    <span
+                                        className="tool-label"
+                                        css={css`
+                                            min-width: 0;
+                                            overflow: hidden;
+                                            text-overflow: ellipsis;
+                                            white-space: nowrap;
+                                            color: ${ThemeColors.ON_SURFACE};
+                                            transition: color 0.4s ease-out;
+                                        `}
+                                    >
+                                        {label}
+                                    </span>
+                                    {skill.pending && (
+                                        <span
+                                            data-testid={`agent-skill-adding-${label}`}
+                                            css={css`
+                                                flex-shrink: 0;
+                                                font-size: 12px;
+                                                color: ${ThemeColors.ON_SURFACE_VARIANT};
+                                            `}
+                                        >
+                                            Adding…
+                                        </span>
+                                    )}
+                                    {hasMenu && (
+                                        <NodeStyles.MenuButton
+                                            appearance="icon"
+                                            className="tool-menu-button"
+                                            aria-label={`Actions for skill ${label}`}
+                                            onClick={(e) => handleSkillMenuClick(e, skill)}
+                                            css={css`
+                                                flex-shrink: 0;
+                                                padding: 2px;
+                                                height: ${TOOL_MENU_SIZE}px;
+                                                width: ${TOOL_MENU_SIZE}px;
+                                                min-width: ${TOOL_MENU_SIZE}px;
+                                                opacity: 0;
+                                                visibility: hidden;
+                                                transition: opacity 0.2s ease-in-out;
+                                                pointer-events: all;
+                                            `}
+                                        >
+                                            <MoreVertIcon />
+                                        </NodeStyles.MenuButton>
+                                    )}
+                                </div>
+                            </foreignObject>
+
+                            <TraceAccentLine
+                                isActive={false}
+                                aiColor={aiColor}
+                                baseStroke={ThemeColors.ON_SURFACE}
+                                baseDashArray="6 6"
+                                markerId={`${model.node.id}-arrow-head`}
+                            />
+                        </g>
+                    );
+                })}
+
+                {!toolsReadOnly && skills.length > 0 && <Popover
+                    open={Boolean(skillAnchorEl)}
+                    anchorEl={skillAnchorEl}
+                    anchorOrigin={skillMenuOrigin}
+                    transformOrigin={skillMenuOrigin}
+                    handleClose={handleSkillMenuClose}
+                    sx={{ padding: 0, borderRadius: 0 }}
+                >
+                    <Menu>
+                        {selectedSkill && skillMenuItems(selectedSkill).map((item) => <MenuItem key={item.id} item={item} />)}
+                    </Menu>
+                </Popover>}
+
+                {!toolsReadOnly && agentNode?.onAddSkill && skillRowTops.addSkill !== undefined && (
+                    <EdgeAddButton
+                        testId="agent-add-skill"
+                        anchorX={NODE_EDGE_RIGHT_X}
+                        y={skillRowTops.addSkill + 24}
+                        side="right"
+                        label="Add Skill"
+                        title="Add a skill (a SKILL.md folder) the agent loads when a task needs it"
+                        onClick={() => !readOnly && agentNode?.onAddSkill?.(model.node)}
+                        readOnly={readOnly}
+                    />
+                )}
+
                 {!toolsReadOnly && <Popover
                     open={isToolMenuOpen}
                     anchorEl={toolAnchorEl}
@@ -2157,9 +2426,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                     <EdgeAddButton
                         testId="agent-add-tool"
                         anchorX={NODE_EDGE_RIGHT_X}
-                        y={(tools.length > 0
-                            ? (tools.length + 1) * (NODE_HEIGHT + AGENT_NODE_TOOL_GAP) + AGENT_NODE_TOOL_SECTION_GAP
-                            : toolSectionHeight - NODE_HEIGHT - AGENT_NODE_TOOL_GAP) + 24}
+                        y={getAgentAddToolRowTop(agentInfo) + 24}
                         side="right"
                         label="Add Tool"
                         title="Add a tool or MCP server for this agent to call"

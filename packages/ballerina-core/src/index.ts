@@ -119,6 +119,7 @@ export * from "./utils/text-array";
 export * from "./utils/optionality-utils";
 export * from "./utils/graphql-sdl";
 export * from "./utils/secret-guard";
+export * from "./utils/agent-skill-utils";
 
 // ------ Util Components -------->
 export * from "./components"

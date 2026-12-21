@@ -27,6 +27,9 @@ import { BALLERINA } from "../../../constants";
 import { convertNodePropertyToFormField } from "../../../utils/bi";
 import { debouncedUndoRedoManager } from "../../../utils/debouncedUndoRedo";
 import { OAUTH_GROUP } from "./toolForm";
+import { copyLatestAgentLists } from "./agentNodeRefresh";
+
+export { copyLatestAgentLists } from "./agentNodeRefresh";
 
 const KNOWN_AGENT_NAME_SUFFIXES = ["agent", "model"];
 
@@ -865,14 +868,8 @@ export const withCurrentAgentTools = async (
     }
     const latest = await findFlowNodeByModuleVarName(agentVarName, rpcClient, moduleNodes)
         ?? await findLocalAgent(node, agentVarName, rpcClient);
-    if (latest?.codedata?.node !== "AGENT" || !latest.properties?.tools || !node.properties?.tools) {
-        return { node, current: false };
-    }
-    node.properties.tools.value = cloneDeep(latest.properties.tools.value);
-    if (latest.codedata.lineRange) {
-        node.codedata.lineRange = latest.codedata.lineRange;
-    }
-    return { node, current: true };
+    // Skills are written back with the rest of the agent, so a tool edit must not bring back a removed skill.
+    return { node, current: copyLatestAgentLists(node, latest) };
 };
 
 // A tool whose deletion is queued or saving; `settled` once its edits are in the source.

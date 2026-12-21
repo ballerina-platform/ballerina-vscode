@@ -20,6 +20,8 @@ import { FlowNode } from "@wso2/ballerina-core";
 import { AddRemoteAgent } from "./A2a/AddRemoteAgent";
 import { AddMcpServer } from "./AddMcpServer";
 import { ADD_TOOL_TITLE, AddTool, addToolTitle } from "./AddTool";
+import { ADD_SKILL_TITLE, ImportSkillForm } from "./AddSkill";
+import { agentNameOf } from "./agentSkillsEdit";
 import { MemoryManagerConfig } from "./MemoryManagerConfig";
 import { MemoryStoreConfig } from "./MemoryStoreConfig";
 import { NewTool, NewToolSelectionMode } from "./NewTool";
@@ -43,6 +45,7 @@ export function getAgentEditorPanelTitle(controller: AgentEditorController): str
         case "EDIT_MCP": return "Edit MCP Server";
         case "ADD_A2A": return addToolTitle("REMOTE_AGENT");
         case "EDIT_A2A": return "Edit A2A Agent";
+        case "ADD_SKILL": return ADD_SKILL_TITLE;
         default: return ADD_TOOL_TITLE;
     }
 }
@@ -96,6 +99,9 @@ export function AgentEditorPanelContent({ controller }: { controller: AgentEdito
         case "EDIT_A2A":
             return <AddRemoteAgent editToolName={controller.selectedTool?.name} agentNode={agent}
                 onSave={controller.close} />;
+        case "ADD_SKILL":
+            return <ImportSkillForm agentNode={agent} onSave={controller.closeAddingSkills}
+                pending={controller.addingSkills.filter((edit) => edit.agentName === agentNameOf(agent)).map((edit) => edit.skill)} />;
         default:
             return null;
     }

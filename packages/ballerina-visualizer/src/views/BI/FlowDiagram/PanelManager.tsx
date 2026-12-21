@@ -49,6 +49,7 @@ import { formBackAvailable } from "./formBack";
 import { NewActivityFromConnection } from "./NewActivityFromConnection";
 import { ADD_TOOL_TITLE, addToolTitle } from "../AIChatAgent/AddTool";
 import { AgentEditorPanelContent } from "../AIChatAgent/AgentEditorPanelContent";
+import { ADD_SKILL_TITLE } from "../AIChatAgent/AddSkill";
 import { AgentEditorController } from "../AIChatAgent/useAgentEditorController";
 
 const Container = styled.div`
@@ -96,6 +97,7 @@ export enum SidePanelView {
     EDIT_MCP_SERVER = "EDIT_MCP_SERVER",
     ADD_REMOTE_AGENT = "ADD_REMOTE_AGENT",
     EDIT_REMOTE_AGENT = "EDIT_REMOTE_AGENT",
+    ADD_SKILL = "ADD_SKILL",
     CONNECTION_CONFIG = "CONNECTION_CONFIG",
     CONNECTION_SELECT = "CONNECTION_SELECT",
     CONNECTION_CREATE = "CONNECTION_CREATE",
@@ -763,6 +765,7 @@ export function PanelManager(props: PanelManagerProps) {
             case SidePanelView.EDIT_MCP_SERVER:
             case SidePanelView.ADD_REMOTE_AGENT:
             case SidePanelView.EDIT_REMOTE_AGENT:
+            case SidePanelView.ADD_SKILL:
                 return agentEditor ? <AgentEditorPanelContent controller={agentEditor} /> : null;
 
             case SidePanelView.CONNECTION_CONFIG:
@@ -928,6 +931,8 @@ export function PanelManager(props: PanelManagerProps) {
                 return addToolTitle("CUSTOM");
             case SidePanelView.ADD_TOOL:
                 return ADD_TOOL_TITLE;
+            case SidePanelView.ADD_SKILL:
+                return ADD_SKILL_TITLE;
             default:
                 return undefined;
         }

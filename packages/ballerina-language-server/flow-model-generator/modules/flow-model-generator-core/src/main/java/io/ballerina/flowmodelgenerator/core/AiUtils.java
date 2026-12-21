@@ -102,6 +102,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -248,6 +249,9 @@ public class AiUtils {
     private static final String AGENT_DESCRIPTION_KEY = "description";
     static final String AGENT_SYSTEM_PROMPT_KEY = "systemPrompt";
     static final String AGENT_TOOLS_KEY = "tools";
+    static final String AGENT_SKILLS_KEY = "skills";
+    /** Set on {@code agentInfo} when {@code skills} is given by something other than a list constructor. */
+    static final String AGENT_SKILLS_READ_ONLY_KEY = "skillsReadOnly";
     static final String MODEL_PROVIDER_METADATA_KEY = "modelProvider";
     static final String MEMORY_METADATA_KEY = "memory";
     private static final String PROPERTY_KEY = "propertyKey";
@@ -1894,6 +1898,9 @@ public class AiUtils {
         if (!info.tools().isEmpty()) {
             agentInfo.put(AGENT_TOOLS_KEY, info.tools());
         }
+        if (info.skills() != null) {
+            agentInfo.put(AGENT_SKILLS_KEY, info.skills());
+        }
         return agentInfo;
     }
 
@@ -1919,9 +1926,19 @@ public class AiUtils {
         }
     }
 
+    /**
+     * What an agent definition shows of itself.
+     *
+     * @param systemPrompt the agent's role and instructions, or {@code null}
+     * @param tools        the agent's tools
+     * @param modelParam   the init parameter that takes the model provider, or {@code null}
+     * @param memoryParam  the init parameter that takes the memory, or {@code null}
+     * @param skills       the agent's skill entries, or {@code null} when its metadata says nothing of skills, as for
+     *                     an agent built with an ai module that has none
+     */
     private record AgentInfo(SystemPromptData systemPrompt, List<AgentToolData> tools, WiredParam modelParam,
-                             WiredParam memoryParam) {
-        private static final AgentInfo EMPTY = new AgentInfo(null, List.of(), null, null);
+                             WiredParam memoryParam, List<AgentSkills.SkillData> skills) {
+        private static final AgentInfo EMPTY = new AgentInfo(null, List.of(), null, null, null);
     }
 
     private record SystemPromptData(String role, String instructions) {
@@ -1937,7 +1954,8 @@ public class AiUtils {
         }
         return new AgentInfo(workspaceSystemPrompt(classSymbol, project), toolMethodsOf(classSymbol, project),
                 initParamOfType(classSymbol, Ai.MODEL_PROVIDER_TYPE_NAME).orElse(null),
-                initParamOfType(classSymbol, MEMORY_INTERFACE_NAME).orElse(null));
+                initParamOfType(classSymbol, MEMORY_INTERFACE_NAME).orElse(null),
+                workspaceSkills(classSymbol, project));
     }
 
     private static SystemPromptData workspaceSystemPrompt(ClassSymbol classSymbol, Project project) {
@@ -1962,6 +1980,16 @@ public class AiUtils {
     }
 
     private static MappingConstructorExpressionNode findSystemPromptMapping(NonTerminalNode node) {
+        ImplicitNewExpressionNode newExpr = findSelfAgentNew(node);
+        return newExpr != null && namedArgument(newExpr, AGENT_SYSTEM_PROMPT_KEY)
+                instanceof MappingConstructorExpressionNode mapping ? mapping : null;
+    }
+
+    /**
+     * Finds the {@code self.agent = check new (...)} assignment in the function that encloses {@code node}, the class's
+     * {@code init} method, and returns its {@code new} expression.
+     */
+    private static ImplicitNewExpressionNode findSelfAgentNew(NonTerminalNode node) {
         while (node != null && !(node instanceof FunctionDefinitionNode)) {
             node = node.parent();
         }
@@ -1977,16 +2005,78 @@ public class AiUtils {
             if (expr instanceof CheckExpressionNode check) {
                 expr = check.expression();
             }
-            if (!(expr instanceof ImplicitNewExpressionNode newExpr) || newExpr.parenthesizedArgList().isEmpty()) {
-                continue;
+            if (expr instanceof ImplicitNewExpressionNode newExpr && newExpr.parenthesizedArgList().isPresent()) {
+                return newExpr;
             }
-            for (FunctionArgumentNode arg : newExpr.parenthesizedArgList().get().arguments()) {
-                if (arg instanceof NamedArgumentNode named
-                        && named.argumentName().name().text().equals(AGENT_SYSTEM_PROMPT_KEY)
-                        && named.expression() instanceof MappingConstructorExpressionNode mapping) {
-                    return mapping;
+        }
+        return null;
+    }
+
+    private static ClassSymbol classOf(TypeSymbol type) {
+        if (type instanceof ClassSymbol classSymbol) {
+            return classSymbol;
+        }
+        if (type instanceof TypeReferenceTypeSymbol reference) {
+            return reference.definition() instanceof ClassSymbol classSymbol ? classSymbol
+                    : classOf(reference.typeDescriptor());
+        }
+        if (type instanceof UnionTypeSymbol union) {
+            // `check new (...)` in a function that can return an error is typed `Agent|error`.
+            for (TypeSymbol member : union.memberTypeDescriptors()) {
+                ClassSymbol classSymbol = classOf(member);
+                if (classSymbol != null) {
+                    return classSymbol;
                 }
             }
+        }
+        return null;
+    }
+
+    private static ExpressionNode namedArgument(ImplicitNewExpressionNode newExpr, String name) {
+        for (FunctionArgumentNode arg : newExpr.parenthesizedArgList().get().arguments()) {
+            if (arg instanceof NamedArgumentNode named && named.argumentName().name().text().equals(name)) {
+                return named.expression();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reads the skills of a project's own agent class from the {@code skills} argument of the {@code ai:Agent} its
+     * {@code init} method builds, as the compiler plugin would record them in {@code @display{agentMetadata}}, which
+     * the project's source doesn't carry. Returns {@code null} when the class can't be read or its ai module has no
+     * skills, so the agent shows none; an empty list when the agent has no skills.
+     */
+    static List<AgentSkills.SkillData> workspaceSkills(ClassSymbol classSymbol, Project project) {
+        Optional<Location> location = classSymbol.initMethod().flatMap(MethodSymbol::getLocation);
+        Optional<ModuleID> module = classSymbol.getModule().map(ModuleSymbol::id);
+        if (location.isEmpty() || module.isEmpty()) {
+            return null;
+        }
+        for (Project owner : getProjectsForModule(module.get().orgName(), module.get().packageName(), project)) {
+            Document document = CommonUtils.getDocument(owner, location.get());
+            if (document == null) {
+                continue;
+            }
+            NonTerminalNode node = ((ModulePartNode) document.syntaxTree().rootNode())
+                    .findNode(location.get().textRange());
+            ImplicitNewExpressionNode newExpr = findSelfAgentNew(node);
+            if (newExpr == null) {
+                continue;
+            }
+            SemanticModel semanticModel = PackageUtil.getCompilation(owner.currentPackage())
+                    .getSemanticModel(document.module().moduleId());
+            if (!AgentSkills.isSupported(classOf(semanticModel.typeOf(newExpr).orElse(null)))) {
+                return null;
+            }
+            // skills = [...], or the skills field of the record the agent is configured with.
+            ExpressionNode skills;
+            try {
+                skills = AgentSkillsEditor.skillsValue(newExpr.parenthesizedArgList().orElse(null)).orElse(null);
+            } catch (IllegalStateException e) {
+                skills = null;
+            }
+            return AgentSkills.read(skills, semanticModel);
         }
         return null;
     }
@@ -2284,7 +2374,47 @@ public class AiUtils {
                 parseParameterName(root.get(MODEL_PROVIDER_METADATA_KEY))).orElse(null);
         WiredParam memory = resolveInitParamByName(classSymbol,
                 parseParameterName(root.get(MEMORY_METADATA_KEY))).orElse(null);
-        return new AgentInfo(parseSystemPrompt(root.get(AGENT_SYSTEM_PROMPT_KEY)), tools, model, memory);
+        return new AgentInfo(parseSystemPrompt(root.get(AGENT_SYSTEM_PROMPT_KEY)), tools, model, memory,
+                parseSkillsMetadata(root.get(AGENT_SKILLS_KEY)));
+    }
+
+    /**
+     * Reads the {@code skills} of an agent's {@code @display{agentMetadata}}, which the ai compiler plugin writes as
+     * {@code {kind: ai:PACKAGED_SKILL_SOURCE, path: "..."}} or {@code {kind: ai:INLINE_SKILL, name: "..."}}. An entry
+     * whose kind is missing or unknown, as from a newer ai module, is kept as a read-only
+     * {@link AgentSkills.Kind#EXPRESSION} entry named by its name, path or kind, so the canvas still shows it; an
+     * entry with none of those, or that isn't a map, is skipped.
+     *
+     * @param value the {@code skills} value of the metadata
+     * @return the entries, or {@code null} when the value isn't a list, as when the metadata says nothing of skills
+     */
+    static List<AgentSkills.SkillData> parseSkillsMetadata(Object value) {
+        if (!(unwrapConstant(value) instanceof List<?> skillList)) {
+            return null;
+        }
+        List<AgentSkills.SkillData> skills = new ArrayList<>();
+        for (Object elem : skillList) {
+            if (!(unwrapConstant(elem) instanceof Map<?, ?> skillMap)) {
+                continue;
+            }
+            String kindName = constantString(skillMap.get("kind"));
+            String path = constantString(skillMap.get("path"));
+            String name = constantString(skillMap.get("name"));
+            AgentSkills.Kind kind = Arrays.stream(AgentSkills.Kind.values())
+                    .filter(candidate -> candidate != AgentSkills.Kind.EXPRESSION)
+                    .filter(candidate -> candidate.name().equals(kindName))
+                    .findFirst()
+                    .orElse(null);
+            if (kind != null) {
+                skills.add(new AgentSkills.SkillData(kind, path, name, null));
+                continue;
+            }
+            String shown = name != null ? name : path != null ? path : kindName;
+            if (shown != null) {
+                skills.add(new AgentSkills.SkillData(AgentSkills.Kind.EXPRESSION, null, shown, null, true));
+            }
+        }
+        return skills;
     }
 
     private static SystemPromptData parseSystemPrompt(Object value) {

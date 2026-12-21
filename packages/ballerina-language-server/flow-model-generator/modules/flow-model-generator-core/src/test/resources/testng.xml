@@ -3,11 +3,16 @@
 <suite name="flow-model-generator-core-test-suite">
     <test name="flow-model-generator-core-tests">
         <classes>
+            <class name="io.ballerina.flowmodelgenerator.core.AgentSkillsSemanticTest"/>
+            <class name="io.ballerina.flowmodelgenerator.core.AiUtilsWorkspaceSkillsTest"/>
+            <class name="io.ballerina.flowmodelgenerator.core.AgentSkillsEditorTest"/>
+            <class name="io.ballerina.flowmodelgenerator.core.AgentSkillsTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiComponentDiskCacheTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiUtilsComponentResolutionTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiUtilsFindAgentClassesTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiUtilsTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiUtilsGroupingTest"/>
+            <class name="io.ballerina.flowmodelgenerator.core.AiUtilsParseSkillsMetadataTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.AiUtilsReadRequiresApprovalTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.ConnectionActionProviderTest"/>
             <class name="io.ballerina.flowmodelgenerator.core.ConnectorCategoryResolverTest"/>

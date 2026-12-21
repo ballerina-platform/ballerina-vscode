@@ -22,9 +22,11 @@ import com.google.gson.JsonArray;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.FunctionDefinitionNode;
 import io.ballerina.flowmodelgenerator.core.AgentChatServiceGenerator;
+import io.ballerina.flowmodelgenerator.core.AgentSkillsEditor;
 import io.ballerina.flowmodelgenerator.core.AgentsGenerator;
 import io.ballerina.flowmodelgenerator.core.McpClient;
 import io.ballerina.flowmodelgenerator.extension.request.AddAgentChatServiceRequest;
+import io.ballerina.flowmodelgenerator.extension.request.EditAgentSkillsRequest;
 import io.ballerina.flowmodelgenerator.extension.request.GenAgentDefinitionRequest;
 import io.ballerina.flowmodelgenerator.extension.request.GetAiModuleOrgRequest;
 import io.ballerina.flowmodelgenerator.extension.request.GetAllAgentsRequest;
@@ -38,6 +40,7 @@ import io.ballerina.flowmodelgenerator.extension.request.GetToolsRequest;
 import io.ballerina.flowmodelgenerator.extension.request.McpToolsRequest;
 import io.ballerina.flowmodelgenerator.extension.request.SecureSocketConfig;
 import io.ballerina.flowmodelgenerator.extension.response.AddAgentChatServiceResponse;
+import io.ballerina.flowmodelgenerator.extension.response.EditAgentSkillsResponse;
 import io.ballerina.flowmodelgenerator.extension.response.GenToolResponse;
 import io.ballerina.flowmodelgenerator.extension.response.GetAgentsResponse;
 import io.ballerina.flowmodelgenerator.extension.response.GetAiModuleOrgResponse;
@@ -61,6 +64,8 @@ import io.ballerina.projects.environment.PackageResolver;
 import io.ballerina.projects.environment.ResolutionOptions;
 import io.ballerina.projects.environment.ResolutionRequest;
 import io.ballerina.projects.environment.ResolutionResponse;
+import io.ballerina.tools.text.LinePosition;
+import io.ballerina.tools.text.LineRange;
 import org.ballerinalang.annotation.JavaSPIService;
 import org.ballerinalang.langserver.commons.service.spi.ExtendedLanguageServerService;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
@@ -72,6 +77,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -390,6 +396,35 @@ public class AgentsManagerService implements ExtendedLanguageServerService {
                 response.setStartColumn(result.startColumn());
                 response.setEndLine(result.endLine());
                 response.setEndColumn(result.endColumn());
+            } catch (Throwable e) {
+                response.setError(e);
+            }
+            return response;
+        });
+    }
+
+    /**
+     * Returns the edits that add skill folders to an agent's {@code skills} list, or remove one entry from it, made
+     * through the syntax tree so the comments and formatting around them are kept.
+     *
+     * @param request the agent and the change
+     * @return the text edits for the agent's file
+     */
+    @JsonRequest
+    public CompletableFuture<EditAgentSkillsResponse> editAgentSkills(EditAgentSkillsRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            EditAgentSkillsResponse response = new EditAgentSkillsResponse();
+            try {
+                Path filePath = Path.of(request.filePath());
+                this.workspaceManager.loadProject(filePath);
+                Document document = this.workspaceManager.document(filePath).orElseThrow(
+                        () -> new IllegalStateException("Couldn't read the agent's file " + request.filePath()));
+                LinePosition line = request.line() == null ? null : LinePosition.from(request.line(), 0);
+                LineRange range = line == null ? null : LineRange.from(request.filePath(), line, line);
+                AgentSkillsEditor.Result result = AgentSkillsEditor.edit(document.syntaxTree(), request.agentName(),
+                        range, request.add(), request.remove());
+                response.setTextEdits(Map.of(request.filePath(), result.edits()));
+                response.setAgentRange(result.agentRange());
             } catch (Throwable e) {
                 response.setError(e);
             }

@@ -912,6 +912,7 @@ public class CodeAnalyzer extends NodeVisitor {
         ExpressionNode modelArg = null;
         ExpressionNode systemPromptArg = null;
         ExpressionNode memory = null;
+        ExpressionNode skillsArg = null;
         Map<String, Object> agentInfo = new HashMap<>();
 
         for (FunctionArgumentNode arg : argumentNodes) {
@@ -922,6 +923,7 @@ public class CodeAnalyzer extends NodeVisitor {
                     case FIELD_MODEL -> modelArg = namedArgumentNode.expression();
                     case FIELD_SYSTEM_PROMPT -> systemPromptArg = namedArgumentNode.expression();
                     case FIELD_MEMORY -> memory = namedArgumentNode.expression();
+                    case AgentSkills.FIELD_SKILLS -> skillsArg = namedArgumentNode.expression();
                     default -> {
                     }
                 }
@@ -947,6 +949,7 @@ public class CodeAnalyzer extends NodeVisitor {
                             case FIELD_MODEL -> modelArg = valueExpr;
                             case FIELD_SYSTEM_PROMPT -> systemPromptArg = valueExpr;
                             case FIELD_MEMORY -> memory = valueExpr;
+                            case AgentSkills.FIELD_SKILLS -> skillsArg = valueExpr;
                             default -> {
                             }
                         }
@@ -1009,6 +1012,14 @@ public class CodeAnalyzer extends NodeVisitor {
                 }
             }
             agentInfo.put(AiUtils.AGENT_TOOLS_KEY, toolsData);
+        }
+
+        // Absent when the agent's ai module has no skills, so the designer offers none.
+        if (AgentSkills.isSupported(classSymbol)) {
+            agentInfo.put(AiUtils.AGENT_SKILLS_KEY, AgentSkills.read(skillsArg, semanticModel));
+            if (AgentSkills.isReadOnly(skillsArg)) {
+                agentInfo.put(AiUtils.AGENT_SKILLS_READ_ONLY_KEY, true);
+            }
         }
 
         if (systemPromptArg != null && systemPromptArg.kind() == SyntaxKind.MAPPING_CONSTRUCTOR) {

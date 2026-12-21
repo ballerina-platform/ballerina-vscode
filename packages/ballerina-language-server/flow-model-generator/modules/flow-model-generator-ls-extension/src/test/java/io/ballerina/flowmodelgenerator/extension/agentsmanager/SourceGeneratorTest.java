@@ -56,6 +56,7 @@ public class SourceGeneratorTest extends AbstractLSTest {
                 {Path.of("agent_source_hide_td.json")},
                 {Path.of("agent_source_with_backticks.json")},
                 {Path.of("agent_source_with_variables.json")},
+                {Path.of("agent_source_edit_keeps_skills.json")},
                 {Path.of("agent_call_source_ballerina.json")},
                 {Path.of("agent_model_source_ballerina.json")},
                 {Path.of("agent_model_source_default.json")},

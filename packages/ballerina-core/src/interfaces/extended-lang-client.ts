@@ -2465,6 +2465,23 @@ export interface AIGetPackageVersionResponse {
     version: string;
 }
 
+/** The agentManager/editAgentSkills request: the LS edits the agent's skills list through the syntax tree. */
+export interface AIEditAgentSkillsRequest {
+    filePath: string;
+    agentName: string;
+    line?: number;
+    add?: { kind: string; path: string }[];
+    remove?: { kind: string; path?: string; source?: string };
+}
+
+export interface AIEditAgentSkillsResponse {
+    textEdits?: { [filePath: string]: TextEdit[] };
+    /** The agent's declaration once the edits are applied. */
+    agentRange?: LineRange;
+    errorMsg?: string;
+    stacktrace?: string;
+}
+
 export type OpenAPIClientGenerationRequest = {
     openApiContractPath: string;
     projectPath: string;
