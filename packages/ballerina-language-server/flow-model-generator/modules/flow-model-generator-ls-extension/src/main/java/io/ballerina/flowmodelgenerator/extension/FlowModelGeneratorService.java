@@ -25,7 +25,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
-import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.AgentsGenerator;
 import io.ballerina.flowmodelgenerator.core.AvailableNodesGenerator;
 import io.ballerina.flowmodelgenerator.core.ClassMemberManager;
@@ -50,7 +49,7 @@ import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
 import io.ballerina.flowmodelgenerator.core.model.Item;
 import io.ballerina.flowmodelgenerator.core.search.SearchCommand;
-import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListImports;
 import io.ballerina.flowmodelgenerator.core.utils.ConfigTomlKeys;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
 import io.ballerina.flowmodelgenerator.core.utils.WorkspaceProbes;
@@ -119,7 +118,6 @@ import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -355,31 +353,21 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
     }
 
     private static List<org.eclipse.lsp4j.TextEdit> agentListEdits(Document document, EditAgentListRequest request) {
-        SyntaxTree syntaxTree = document.syntaxTree();
-        TextDocument textDocument = syntaxTree.textDocument();
-        List<String> add = request.add() == null ? List.of() : request.add();
-        List<String> remove = request.remove() == null ? List.of() : request.remove();
-        Optional<AgentListEditor.Splice> splice = AgentListEditor.edit(syntaxTree.toSourceCode(),
-                textDocument.textPositionFrom(request.startLine()), request.field(), add, remove);
-
-        List<org.eclipse.lsp4j.TextEdit> edits = new ArrayList<>();
-        ModulePartNode root = syntaxTree.rootNode();
-        if (request.imports() != null && !add.isEmpty()) {
-            request.imports().values().forEach(moduleId -> {
-                String[] parts = moduleId.split(":")[0].split("/", 2);
-                if (parts.length == 2 && !CommonUtils.importExists(root, parts[0], parts[1])) {
-                    Position start = new Position(0, 0);
-                    edits.add(new org.eclipse.lsp4j.TextEdit(new Range(start, start), "import " + parts[0] + "/" + parts[1] + ";\n"));
-                }
-            });
-        }
-        splice.ifPresent(change -> {
-            LinePosition start = textDocument.linePositionFrom(change.start());
-            LinePosition end = textDocument.linePositionFrom(change.end());
-            edits.add(new org.eclipse.lsp4j.TextEdit(new Range(new Position(start.line(), start.offset()),
-                    new Position(end.line(), end.offset())), change.text()));
-        });
-        return edits;
+        TextDocument textDocument = document.syntaxTree().textDocument();
+        return AgentListImports.edit(document.syntaxTree().toSourceCode(),
+                        textDocument.textPositionFrom(request.startLine()), request.field(),
+                        request.add() == null ? List.of() : request.add(),
+                        request.remove() == null ? List.of() : request.remove(),
+                        request.imports() == null ? Map.of() : request.imports(),
+                        ModuleInfo.from(document.module().descriptor()))
+                .stream()
+                .map(splice -> {
+                    LinePosition start = textDocument.linePositionFrom(splice.start());
+                    LinePosition end = textDocument.linePositionFrom(splice.end());
+                    return new org.eclipse.lsp4j.TextEdit(new Range(new Position(start.line(), start.offset()),
+                            new Position(end.line(), end.offset())), splice.text());
+                })
+                .toList();
     }
 
     // Saving a summary would regenerate the constructor without the user's arguments.

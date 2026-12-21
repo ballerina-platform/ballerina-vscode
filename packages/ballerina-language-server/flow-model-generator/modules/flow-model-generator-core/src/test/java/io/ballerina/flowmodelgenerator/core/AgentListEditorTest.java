@@ -24,12 +24,18 @@ import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NodeParser;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListImports;
 import io.ballerina.tools.text.TextDocuments;
 import org.testng.Assert;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Tests that editing an agent's list changes only the entry added or removed.
@@ -220,5 +226,83 @@ public class AgentListEditorTest {
 
         Assert.assertTrue(ClassMemberManager.wireToolIntoList((ClassDefinitionNode) root.members().get(0), "p")
                 .isEmpty());
+    }
+
+    private static final String AGENT = "final ai:Agent a = check new (tools = [%s]);\n";
+
+    private static String imports(String source, List<String> add, List<String> remove, Map<String, String> imports) {
+        List<AgentListEditor.Splice> splices = new ArrayList<>(AgentListImports.edit(source,
+                source.indexOf("final"), "tools", add, remove, imports, null));
+        splices.sort(Comparator.comparingInt(AgentListEditor.Splice::start).reversed());
+        for (AgentListEditor.Splice splice : splices) {
+            source = source.substring(0, splice.start()) + splice.text() + source.substring(splice.end());
+        }
+        return source;
+    }
+
+    @Test
+    public void testRemovingTheLastUseOfAModuleRemovesItsImport() {
+        String source = "import org/b;\nimport org/c;\n\n" + AGENT.formatted("b:lookup, p");
+
+        Assert.assertEquals(imports(source, List.of(), List.of("b:lookup"), Map.of()),
+                "import org/c;\n\n" + AGENT.formatted("p"));
+    }
+
+    @DataProvider
+    public Object[][] otherUses() {
+        return new Object[][]{
+                {"b:Client c = check new ();\n"},
+                {"@b:Marker\nfunction f() {\n}\n"},
+        };
+    }
+
+    @Test(dataProvider = "otherUses")
+    public void testAnImportStillInUseStays(String use) {
+        String source = "import org/b;\n\n" + AGENT.formatted("b:lookup") + use;
+
+        Assert.assertEquals(imports(source, List.of(), List.of("b:lookup"), Map.of()),
+                "import org/b;\n\n" + AGENT.formatted("") + use);
+    }
+
+    @Test
+    public void testAnAddedEntryIsWrittenUnderTheImportAlias() {
+        String source = "import org/b as x;\n\n" + AGENT.formatted("");
+
+        Assert.assertEquals(imports(source, List.of("b:lookup"), List.of(), Map.of("b", "org/b")),
+                "import org/b as x;\n\n" + AGENT.formatted("x:lookup"));
+    }
+
+    @Test
+    public void testAPrefixAnotherModuleHoldsIsNotReused() {
+        String source = "import other/b;\n\n" + AGENT.formatted("");
+        String updated = imports(source, List.of("b:lookup"), List.of(), Map.of("b", "org/b"));
+        Matcher alias = Pattern.compile("import org/b as (\\w+);").matcher(updated);
+
+        Assert.assertTrue(alias.find(), updated);
+        Assert.assertTrue(updated.contains("[" + alias.group(1) + ":lookup]"), updated);
+    }
+
+    @Test
+    public void testAnImportFollowsTheLineEndingsOfTheFile() {
+        String source = "import org/c;\r\n\r\nfinal ai:Agent a = check new (tools = []);\r\n";
+
+        Assert.assertEquals(imports(source, List.of("b:lookup"), List.of(), Map.of("b", "org/b")),
+                "import org/c;\r\nimport org/b;\r\n\r\nfinal ai:Agent a = check new (tools = [b:lookup]);\r\n");
+    }
+
+    @Test
+    public void testAFirstImportGoesBelowTheHeaderComment() {
+        String source = "// Header.\n\n" + AGENT.formatted("");
+
+        Assert.assertEquals(imports(source, List.of("b:lookup"), List.of(), Map.of("b", "org/b")),
+                "// Header.\n\nimport org/b;\n" + AGENT.formatted("b:lookup"));
+    }
+
+    @Test
+    public void testOneModuleCanReplaceAnother() {
+        String source = "import org/c;\n\n" + AGENT.formatted("c:old");
+
+        Assert.assertEquals(imports(source, List.of("b:lookup"), List.of("c:old"), Map.of("b", "org/b")),
+                "import org/b;\n\n" + AGENT.formatted("b:lookup"));
     }
 }
