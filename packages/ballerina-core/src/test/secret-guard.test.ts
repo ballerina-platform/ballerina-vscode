@@ -64,7 +64,7 @@ describe("secret-guard", () => {
         expect(shouldWithhold("{apiKeys: [\"k1\"]}", true)).toBe(true);
         expect(shouldWithhold("{token: string:concat(\"abc\", \"def\")}", true)).toBe(true);
         // A literal whose key can't be found in a sensitive record is withheld.
-        expect(shouldWithhold("{scopes: [\"read\", \"write\"]}", true)).toBe(true);
+        expect(shouldWithhold("{[fieldName]: \"value\"}", true)).toBe(true);
         expect(shouldWithhold("{scopes: [\"read\", \"write\"]}", false)).toBe(false);
         expect(redactSecrets("{\"api-key\": (\"k1\"), name: \"n\"}")).toBe("{\"api-key\": (\"<redacted>\"), name: \"n\"}");
         expect(shouldWithhold("anthropicApiKey", true)).toBe(false);
