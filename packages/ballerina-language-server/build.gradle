@@ -38,7 +38,6 @@ def publicationArtifact = providers.gradleProperty("publicationArtifact")
 
 // Lowest release of each library that has its known vulnerabilities fixed.
 def patchedVersions = [
-        'com.fasterxml.jackson:jackson-bom'                           : jacksonDatabindVersion,
         'com.fasterxml.jackson.core:jackson-annotations'              : jacksonDatabindVersion,
         'com.fasterxml.jackson.core:jackson-core'                     : jacksonDatabindVersion,
         'com.fasterxml.jackson.core:jackson-databind'                 : jacksonDatabindVersion,
@@ -59,18 +58,6 @@ def patchedVersions = [
         'org.ow2.asm:asm-tree'                                        : asmVersion,
         'org.ow2.asm:asm-util'                                        : asmVersion,
 ]
-
-def isOlderVersion = { String version, String minimum ->
-    def parts = { String v -> v.split(/[.\-]/).collect { it.isInteger() ? it.toInteger() : 0 } }
-    def (have, want) = [parts(version), parts(minimum)]
-    for (int i = 0; i < Math.max(have.size(), want.size()); i++) {
-        def order = (have[i] ?: 0) <=> (want[i] ?: 0)
-        if (order != 0) {
-            return order < 0
-        }
-    }
-    return false
-}
 
 allprojects {
     group = project.group
@@ -116,17 +103,14 @@ allprojects {
         timestampedVersionRegex = '.*-\\d{8}-\\d{6}-\\w.*\$'
     }
 
-    // Applies to every configuration, the checkstyle, spotbugs and jacoco classpaths included. Without it a
+    // Declared on every configuration, the checkstyle, spotbugs and jacoco classpaths included. Without it a
     // transitive request wins wherever nothing newer is declared: swagger-parser asks for Jackson 2.17.0, and
-    // that copy used to be packed into the language server jar. A request at or above the patched version is
-    // left alone.
-    configurations.configureEach {
-        resolutionStrategy.eachDependency { details ->
-            def requested = details.requested
-            def patched = patchedVersions["${requested.group}:${requested.name}".toString()]
-            if (patched && requested.version && isOlderVersion(requested.version, patched)) {
-                details.useVersion(patched)
-                details.because("older releases have known vulnerabilities")
+    // that copy used to be packed into the language server jar. A constraint only raises a version, so a
+    // configuration that already resolves something newer keeps it.
+    configurations.configureEach { configuration ->
+        if (configuration.canBeDeclared) {
+            patchedVersions.each { module, version ->
+                project.dependencies.constraints.add(configuration.name, "${module}:${version}")
             }
         }
     }
