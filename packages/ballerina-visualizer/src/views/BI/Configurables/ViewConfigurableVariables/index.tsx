@@ -668,6 +668,12 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 resolve({ proceed: true, hasUnsavedChanges: false });
                 return;
             }
+            // One prompt at a time, as the extension's guard does: the open one is answered first, and this
+            // action does nothing.
+            if (pendingNavigationRef.current) {
+                resolve({ proceed: false, hasUnsavedChanges: true });
+                return;
+            }
             const answer = (response: ConfirmUnsavedChangesResponse) => {
                 answerPending = undefined;
                 resolve(response);

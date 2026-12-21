@@ -1074,4 +1074,18 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(prompt()).not.toBeNull();
         expect(heading()).toBe("sample");
     });
+
+    it("INVARIANT: leaves an open prompt to be answered first, and does nothing, when the extension asks meanwhile", async () => {
+        await edit("apiKey", '"secret"');
+        await toTests();
+        expect(prompt()).not.toBeNull();
+
+        const run = await askFromExtension("run");
+        await expect(run()).resolves.toEqual({ proceed: false, hasUnsavedChanges: true });
+        expect(button("Save and Run")).toBeUndefined(); // still the environment switch's prompt
+
+        await click(button("Discard"));
+        expect(prompt()).toBeNull();
+        expect(heading()).toBe("Tests : sample"); // the switch went ahead
+    });
 });
