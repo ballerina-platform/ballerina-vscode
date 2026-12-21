@@ -26,6 +26,7 @@ import io.ballerina.compiler.syntax.tree.NodeVisitor;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.flowmodelgenerator.core.utils.AgentListImports;
+import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.tools.text.TextDocuments;
 import org.testng.Assert;
 import org.testng.annotations.DataProvider;
@@ -305,6 +306,16 @@ public class AgentListEditorTest {
 
         Assert.assertEquals(imports(source, List.of("b:lookup"), List.of("c:old"), Map.of("b", "org/b")),
                 "import org/b;\n\n" + AGENT.formatted("b:lookup"));
+    }
+
+    @Test
+    public void testAnotherPackageOfTheOrganizationIsImportedWithItsOrganization() {
+        String source = AGENT.formatted("");
+        ModuleInfo current = new ModuleInfo("org", "a", "a", "0.1.0");
+        AgentListEditor.Splice added = AgentListImports.edit(source, 0, "tools", List.of("b:lookup"), List.of(),
+                Map.of("b", "org/b"), current).get(0);
+
+        Assert.assertEquals(added.text(), "import org/b;\n");
     }
 
     private static final String CLASS = "class C {\n    function init() returns error? {\n"
