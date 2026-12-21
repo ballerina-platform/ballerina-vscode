@@ -90,32 +90,28 @@ public final class AgentListEditor {
      * removing one that is not there changes nothing.
      *
      * @param source source of the file that declares the agent
-     * @param start  offset the agent's declaration starts at
-     * @param end    offset the agent's declaration ends at
+     * @param start  offset the agent's declaration starts at; where it ends is read from the source, since an
+     *               earlier edit of the list moves it
      * @param field  the agent's list argument, {@code tools} or {@code skills}
      * @param add    entries to add, as source
      * @param remove entries to remove, as source
      * @return the one part of the source that changes, empty when nothing does
      * @throws UserFacingException when the declaration is not found, or its list cannot be edited
      */
-    public static Optional<Splice> edit(String source, int start, int end, String field, List<String> add,
+    public static Optional<Splice> edit(String source, int start, String field, List<String> add,
                                         List<String> remove) {
         String text = source;
-        int declarationEnd = end;
         for (String entry : remove) {
             while (true) {
-                String updated = removeFromAgent(text, start, declarationEnd, field, entry);
+                String updated = removeFromAgent(text, start, field, entry);
                 if (updated.equals(text)) {
                     break;
                 }
-                declarationEnd += updated.length() - text.length();
                 text = updated;
             }
         }
         for (String entry : add) {
-            String updated = addToAgent(text, start, declarationEnd, field, entry.strip());
-            declarationEnd += updated.length() - text.length();
-            text = updated;
+            text = addToAgent(text, start, field, entry.strip());
         }
         if (text.equals(source)) {
             return Optional.empty();
@@ -203,8 +199,8 @@ public final class AgentListEditor {
         return (ListConstructorExpressionNode) NodeParser.parseExpression(text);
     }
 
-    private static String removeFromAgent(String text, int start, int end, String field, String entry) {
-        ParenthesizedArgList args = arguments(text, start, end, field);
+    private static String removeFromAgent(String text, int start, String field, String entry) {
+        ParenthesizedArgList args = arguments(text, start, field);
         Optional<ExpressionNode> value = fieldValue(args, field);
         if (value.isEmpty() || value.get().kind() == SyntaxKind.NIL_LITERAL) {
             return text;
@@ -214,8 +210,8 @@ public final class AgentListEditor {
         return index < 0 ? text : removeItem(text, items, index);
     }
 
-    private static String addToAgent(String text, int start, int end, String field, String entry) {
-        ParenthesizedArgList args = arguments(text, start, end, field);
+    private static String addToAgent(String text, int start, String field, String entry) {
+        ParenthesizedArgList args = arguments(text, start, field);
         Optional<ExpressionNode> value = fieldValue(args, field);
         if (value.isPresent()) {
             if (value.get().kind() == SyntaxKind.NIL_LITERAL) {
@@ -236,15 +232,22 @@ public final class AgentListEditor {
     }
 
     // The arguments of the `new` expression in the declaration.
-    private static ParenthesizedArgList arguments(String text, int start, int end, String field) {
+    private static ParenthesizedArgList arguments(String text, int start, String field) {
         ModulePartNode root = SyntaxTree.from(TextDocuments.from(text)).rootNode();
-        NonTerminalNode declaration = start >= 0 && end > start && end <= text.length()
-                ? root.findNode(TextRange.from(start, end - start), true) : null;
-        if (declaration == null || declaration.kind() == SyntaxKind.MODULE_PART
-                || declaration.textRange().startOffset() != start || declaration.textRange().endOffset() != end) {
-            throw new UserFacingException("The agent has moved in the code. Refresh the diagram and try again.");
-        }
+        NonTerminalNode declaration = startingAt(root, start).orElseThrow(() -> new UserFacingException(
+                "The agent has moved in the code. Refresh the diagram and try again."));
         return newExpressionArguments(declaration).orElseThrow(() -> notAList(field));
+    }
+
+    // The outermost node that starts at the offset: the declaration or assignment, not the file that holds it.
+    private static Optional<NonTerminalNode> startingAt(NonTerminalNode parent, int start) {
+        for (Node child : parent.children()) {
+            if (child instanceof NonTerminalNode node && node.textRange().startOffset() <= start
+                    && node.textRange().endOffset() > start) {
+                return node.textRange().startOffset() == start ? Optional.of(node) : startingAt(node, start);
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<ParenthesizedArgList> newExpressionArguments(Node node) {

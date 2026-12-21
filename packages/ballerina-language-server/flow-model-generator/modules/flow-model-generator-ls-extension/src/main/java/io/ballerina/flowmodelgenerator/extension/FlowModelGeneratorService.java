@@ -360,8 +360,7 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
         List<String> add = request.add() == null ? List.of() : request.add();
         List<String> remove = request.remove() == null ? List.of() : request.remove();
         Optional<AgentListEditor.Splice> splice = AgentListEditor.edit(syntaxTree.toSourceCode(),
-                textDocument.textPositionFrom(request.startLine()), textDocument.textPositionFrom(request.endLine()),
-                request.field(), add, remove);
+                textDocument.textPositionFrom(request.startLine()), request.field(), add, remove);
 
         List<org.eclipse.lsp4j.TextEdit> edits = new ArrayList<>();
         ModulePartNode root = syntaxTree.rootNode();

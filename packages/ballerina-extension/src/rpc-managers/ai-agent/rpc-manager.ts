@@ -184,11 +184,10 @@ export class AiAgentRpcManager implements AIAgentAPI {
         if (!existsSync(connectionsFilePath)) {
             await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
         }
-        const { startLine, endLine } = agentFlowNode.codedata.lineRange;
+        const { startLine } = agentFlowNode.codedata.lineRange;
         const source = await StateMachine.langClient().editAgentList({
             filePath: agentsFilePath,
             startLine,
-            endLine,
             field: "tools",
             add: [String(toolKitNode.properties["variable"].value)],
             nodes: [{ filePath: connectionsFilePath, flowNode: toolKitNode }]

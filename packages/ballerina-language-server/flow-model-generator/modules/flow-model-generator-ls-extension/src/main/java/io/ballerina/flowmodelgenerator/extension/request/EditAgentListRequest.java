@@ -28,7 +28,6 @@ import java.util.Map;
  *
  * @param filePath  file that declares the agent
  * @param startLine where the agent's declaration starts
- * @param endLine   where the agent's declaration ends
  * @param field     the list to edit, {@code tools} or {@code skills}
  * @param add       entries to add, as source
  * @param remove    entries to remove, as source
@@ -36,7 +35,7 @@ import java.util.Map;
  * @param nodes     nodes to write in the same response, such as a new toolkit
  * @since 1.0.0
  */
-public record EditAgentListRequest(String filePath, LinePosition startLine, LinePosition endLine, String field,
-                                   List<String> add, List<String> remove, Map<String, String> imports,
+public record EditAgentListRequest(String filePath, LinePosition startLine, String field, List<String> add,
+                                   List<String> remove, Map<String, String> imports,
                                    List<FlowModelSourceGeneratorRequest> nodes) {
 }

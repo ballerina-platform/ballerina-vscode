@@ -335,7 +335,7 @@ describe("the edit sent to the language server", () => {
         await saveToolOnAgent(agentNode, "time:utcNow", rpcClient, undefined, { time: "ballerina/time" });
         expect(editAgentList).toHaveBeenCalledWith(expect.objectContaining({
             filePath: "/p/agents.bal", field: "tools", add: ["time:utcNow"], imports: { time: "ballerina/time" },
-            startLine: { line: 3, offset: 0 }, endLine: { line: 5, offset: 2 },
+            startLine: { line: 3, offset: 0 },
         }));
     });
 

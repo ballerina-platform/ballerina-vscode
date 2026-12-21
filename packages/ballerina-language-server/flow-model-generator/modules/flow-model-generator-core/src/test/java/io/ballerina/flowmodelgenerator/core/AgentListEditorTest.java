@@ -51,8 +51,7 @@ public class AgentListEditorTest {
 
     private static String apply(String source, String field, List<String> add, List<String> remove) {
         int start = source.indexOf("final");
-        int end = source.indexOf(");", start) + 2;
-        return AgentListEditor.edit(source, start, end, field, add, remove)
+        return AgentListEditor.edit(source, start, field, add, remove)
                 .map(change -> source.substring(0, change.start()) + change.text() + source.substring(change.end()))
                 .orElse(source);
     }
@@ -135,9 +134,8 @@ public class AgentListEditorTest {
         String source = "class C {\n    function init() returns error? {\n"
                 + "        self.agent = check new (tools = [self.p]); // mine\n    }\n}\n";
         int start = source.indexOf("self.agent");
-        int end = source.indexOf(");", start) + 2;
         AgentListEditor.Splice change = AgentListEditor
-                .edit(source, start, end, "tools", List.of("self.x"), List.of()).orElseThrow();
+                .edit(source, start, "tools", List.of("self.x"), List.of()).orElseThrow();
 
         Assert.assertEquals(source.substring(0, change.start()) + change.text() + source.substring(change.end()),
                 source.replace("[self.p]", "[self.p, self.x]"));
@@ -174,10 +172,15 @@ public class AgentListEditorTest {
     }
 
     @Test(expectedExceptions = UserFacingException.class, expectedExceptionsMessageRegExp = ".*has moved.*")
-    public void testRangeReachingAnotherAgentIsRefused() {
+    public void testAPositionThatStartsNoDeclarationIsRefused() {
         String source = agent("tools = [p]");
-        AgentListEditor.edit(source, source.indexOf("final"), source.length() - 1, "tools", List.of("x"),
-                List.of());
+        AgentListEditor.edit(source, source.indexOf("final") + 1, "tools", List.of("x"), List.of());
+    }
+
+    @Test
+    public void testTheFirstDeclarationOfAFileIsFound() {
+        Assert.assertEquals(apply(configured("tools = []"), "tools", List.of("x"), List.of()),
+                configured("tools = [x]"));
     }
 
     private static ListConstructorExpressionNode list(String source) {

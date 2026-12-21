@@ -765,12 +765,12 @@ export const editAgentTools = async (
     rpcClient: BallerinaRpcClient,
     agentFilePath?: string
 ) => {
-    const { fileName, startLine, endLine } = agentNode.codedata.lineRange;
+    const { fileName, startLine } = agentNode.codedata.lineRange;
     const filePath = agentFilePath
         ?? (await rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: [fileName] })).filePath;
     const variable = agentNode.properties?.variable?.value;
     const response = await rpcClient.getAIAgentRpcClient().editAgentList({
-        filePath, startLine, endLine, field: "tools", ...change,
+        filePath, startLine, field: "tools", ...change,
         description: typeof variable === "string" ? `Agent Update - ${variable}` : "Agent Update",
     });
     if (response?.error) {

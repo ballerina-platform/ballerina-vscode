@@ -1065,8 +1065,8 @@ export type AgentListField = "tools" | "skills";
 export interface EditAgentListParams {
     /** The file that declares the agent. */
     filePath: string;
+    /** Where the agent's declaration starts. */
     startLine: LinePosition;
-    endLine: LinePosition;
     field: AgentListField;
     /** Entries as source. */
     add?: string[];

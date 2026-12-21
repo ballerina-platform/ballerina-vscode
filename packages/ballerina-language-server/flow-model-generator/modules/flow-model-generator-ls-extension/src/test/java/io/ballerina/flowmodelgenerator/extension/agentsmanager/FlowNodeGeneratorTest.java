@@ -204,19 +204,19 @@ public class FlowNodeGeneratorTest extends AbstractLSTest {
     public void testEditingTheToolsListChangesOnlyThatEntry() throws IOException {
         String before = Files.readString(Path.of(getSourcePath(LIST_EDIT)));
         JsonObject added = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(10, 0),
-                LinePosition.from(17, 2), "tools", List.of("whisper"), List.of(), null, null));
-        Assert.assertEquals(apply(before, added),
-                before.replace("shout // note", "shout, // note\n        whisper"));
+                "tools", List.of("whisper"), List.of(), null, null));
+        Assert.assertEquals(lf(apply(before, added)),
+                lf(before).replace("shout // note", "shout, // note\n        whisper"));
 
         JsonObject removed = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(10, 0),
-                LinePosition.from(17, 2), "tools", List.of(), List.of("greet"), null, null));
-        Assert.assertEquals(apply(before, removed), before.replace("        greet, // first\n", ""));
+                "tools", List.of(), List.of("greet"), null, null));
+        Assert.assertEquals(lf(apply(before, removed)), lf(before).replace("        greet, // first\n", ""));
     }
 
     @Test
     public void testAToolsListHeldInAVariableIsRefused() throws IOException {
         EditAgentListRequest request = new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(21, 0),
-                LinePosition.from(21, 128), "tools", List.of("greet"), List.of(), null, null);
+                "tools", List.of("greet"), List.of(), null, null);
         // getResponse fails on an error, which is the answer expected here.
         String response = TestUtil.getResponseString(
                 serviceEndpoint.request("flowDesignService/editAgentList", request));
@@ -231,12 +231,37 @@ public class FlowNodeGeneratorTest extends AbstractLSTest {
                 .getAsJsonObject("flowNode");
         String connections = getSourcePath("agent_list_edit/connections.bal");
         JsonObject textEdits = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT),
-                LinePosition.from(10, 0), LinePosition.from(17, 2), "tools", List.of("weatherAgent"), List.of(),
+                LinePosition.from(10, 0), "tools", List.of("weatherAgent"), List.of(),
                 null, List.of(new FlowModelSourceGeneratorRequest(connections, toolKit))));
 
         Assert.assertEquals(textEdits.size(), 2, textEdits.toString());
         Assert.assertTrue(textEdits.toString().contains("weatherAgent"));
         Assert.assertTrue(textEdits.toString().contains("ai:A2aToolKit"), textEdits.toString());
+    }
+
+    @Test
+    public void testTheAgentsOwnPositionFindsItAfterItsListHasGrown() throws IOException {
+        FlowModelGeneratorRequest flowRequest = new FlowModelGeneratorRequest(getSourcePath(LIST_EDIT),
+                LinePosition.from(23, 0), LinePosition.from(25, 1));
+        JsonObject flowModel = getResponse(flowRequest).getAsJsonObject("flowModel");
+        JsonObject start = null;
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject node = connection.getAsJsonObject();
+            if (node.toString().contains("\"commented\"")) {
+                start = node.getAsJsonObject("codedata").getAsJsonObject("lineRange").getAsJsonObject("startLine");
+            }
+        }
+        Assert.assertNotNull(start, flowModel.toString());
+
+        JsonObject textEdits = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT),
+                gson.fromJson(start, LinePosition.class), "tools", List.of("whisper"), List.of("shout"), null, null));
+
+        String result = apply(Files.readString(Path.of(getSourcePath(LIST_EDIT))), textEdits);
+        Assert.assertTrue(result.contains("whisper") && !result.contains("shout // note"), result);
+    }
+
+    private static String lf(String text) {
+        return text.replace("\r\n", "\n");
     }
 
     private JsonObject editAgentList(EditAgentListRequest request) throws IOException {
