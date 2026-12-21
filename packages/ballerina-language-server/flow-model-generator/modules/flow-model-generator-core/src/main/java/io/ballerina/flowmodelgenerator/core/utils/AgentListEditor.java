@@ -120,6 +120,37 @@ public final class AgentListEditor {
             throw new UserFacingException(("The agent's %s could not be changed without breaking the code. "
                     + "Edit them in the code.").formatted(field));
         }
+        return Optional.of(splice(source, text));
+    }
+
+    /**
+     * Adds an entry to a list literal of a parsed file. The caller checks that the entry is not there yet.
+     *
+     * @param list  a list in the file
+     * @param entry the entry to add, as source
+     * @return the part of the file that changes
+     */
+    public static Splice addTo(ListConstructorExpressionNode list, String entry) {
+        String source = list.syntaxTree().toSourceCode();
+        return splice(source, append(source, items(list), entry));
+    }
+
+    /**
+     * Removes an entry from a list literal of a parsed file, keeping the comments on the other entries.
+     *
+     * @param list  a list in the file
+     * @param entry the entry to remove, as source
+     * @return the part of the file that changes, empty when the list does not hold the entry
+     */
+    public static Optional<Splice> removeFrom(ListConstructorExpressionNode list, String entry) {
+        String source = list.syntaxTree().toSourceCode();
+        Items items = items(list);
+        int index = indexOf(source, items, normalize(entry.strip()));
+        return index < 0 ? Optional.empty() : Optional.of(splice(source, removeItem(source, items, index)));
+    }
+
+    // The one replacement that turns the source into the text.
+    private static Splice splice(String source, String text) {
         int prefix = 0;
         int limit = Math.min(source.length(), text.length());
         while (prefix < limit && source.charAt(prefix) == text.charAt(prefix)) {
@@ -137,8 +168,7 @@ public final class AgentListEditor {
         if (suffix > 0 && source.charAt(source.length() - suffix) == '\n') {
             suffix--;
         }
-        return Optional.of(new Splice(prefix, source.length() - suffix,
-                text.substring(prefix, text.length() - suffix)));
+        return new Splice(prefix, source.length() - suffix, text.substring(prefix, text.length() - suffix));
     }
 
     /**

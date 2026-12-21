@@ -22,6 +22,7 @@ import io.ballerina.compiler.syntax.tree.ClassDefinitionNode;
 import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NodeParser;
+import io.ballerina.compiler.syntax.tree.NodeVisitor;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.flowmodelgenerator.core.utils.AgentListImports;
@@ -305,4 +306,39 @@ public class AgentListEditorTest {
         Assert.assertEquals(imports(source, List.of("b:lookup"), List.of("c:old"), Map.of("b", "org/b")),
                 "import org/b;\n\n" + AGENT.formatted("b:lookup"));
     }
+
+    private static final String CLASS = "class C {\n    function init() returns error? {\n"
+            + "        self.agent = check new (tools = [\n%s        ]);\n    }\n}\n";
+
+    private static ListConstructorExpressionNode toolList(String source) {
+        List<ListConstructorExpressionNode> lists = new ArrayList<>();
+        SyntaxTree.from(TextDocuments.from(source)).rootNode().accept(new NodeVisitor() {
+            @Override
+            public void visit(ListConstructorExpressionNode node) {
+                lists.add(node);
+            }
+        });
+        return lists.get(0);
+    }
+
+    private static String spliced(String source, AgentListEditor.Splice splice) {
+        return source.substring(0, splice.start()) + splice.text() + source.substring(splice.end());
+    }
+
+    @Test
+    public void testAClassToolGoesBeforeTheLastEntrysComment() {
+        String source = CLASS.formatted("            self.a // first\n");
+
+        Assert.assertEquals(spliced(source, AgentListEditor.addTo(toolList(source), "self.b")),
+                CLASS.formatted("            self.a, // first\n            self.b\n"));
+    }
+
+    @Test
+    public void testRemovingAClassToolKeepsTheCommentBeforeIt() {
+        String source = CLASS.formatted("            self.a, // first\n            self.b\n");
+
+        Assert.assertEquals(spliced(source, AgentListEditor.removeFrom(toolList(source), "self.b").orElseThrow()),
+                CLASS.formatted("            self.a // first\n"));
+    }
 }
+
