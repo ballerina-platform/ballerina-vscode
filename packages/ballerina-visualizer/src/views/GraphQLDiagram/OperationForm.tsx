@@ -280,7 +280,6 @@ export function OperationForm(props: OperationFormProps) {
     }, [model]);
 
     const handleFunctionCreate = (data: FormValues, formImports: FormImports) => {
-        console.log("Function create with data:", data);
         const { name, returnType, parameters: params, documentation } = data;
         const paramList = params ? getFunctionParametersList(params) : [];
         const newFunctionModel = { ...model };

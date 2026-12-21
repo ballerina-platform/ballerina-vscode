@@ -235,7 +235,6 @@ export function EditConnectionPopup(props: EditConnectionPopupProps) {
     };
 
     const handleOnFormSubmit = async (node: FlowNode) => {
-        console.log(">>> on form submit", node);
         if (connection) {
             setIsSaving(true);
             try {
