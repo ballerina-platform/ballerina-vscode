@@ -71,6 +71,9 @@ export function ListenerConfigForm(props: ListenerConfigFormProps) {
     const [targetLineRange, setTargetLineRange] = useState<LineRange>();
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
     const initialFieldValuesRef = useRef<Record<string, any>>({});
+    // Bumped for each model loaded, so the form starts fresh on what was saved: the save happens outside the form,
+    // which would otherwise keep counting the saved edits as unsaved changes (wso2/product-integrator#3164)
+    const [formInstance, setFormInstance] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -100,6 +103,7 @@ export function ListenerConfigForm(props: ListenerConfigFormProps) {
         if (listenerModel) {
             const convertedFields = convertConfig(listenerModel);
             setListenerFields(convertedFields);
+            setFormInstance((instance) => instance + 1);
             initialFieldValuesRef.current = convertedFields.reduce((acc, field) => {
                 acc[field.key] = field.value;
                 return acc;
@@ -184,6 +188,7 @@ export function ListenerConfigForm(props: ListenerConfigFormProps) {
                         <FormContainer>
                             {filePath && targetLineRange &&
                                 <ArtifactForm
+                                    key={formInstance}
                                     fileName={filePath}
                                     targetLineRange={targetLineRange}
                                     fields={listenerFields}
