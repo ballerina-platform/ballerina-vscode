@@ -9,6 +9,10 @@ on:
     types:
       - closed
 
+# The default for any job that does not ask for more.
+permissions:
+  contents: read
+
 jobs:
   cleanup:
     permissions:

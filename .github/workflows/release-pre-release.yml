@@ -1,7 +1,9 @@
 name: Release / Pre-release Build
 
+# What reusable-build.yml asks for; the Release job sets its own.
 permissions:
   contents: read
+  packages: read
 
 on:
   workflow_dispatch:
