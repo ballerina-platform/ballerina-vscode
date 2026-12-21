@@ -410,13 +410,15 @@ public class NewConnectionBuilder extends CallBuilder {
 
     private static void ignoreConfigToml(SourceBuilder sourceBuilder, Path gitignore) {
         try {
+            // Only the unanchored pattern also covers tests/Config.toml.
             if (Files.exists(gitignore) && Files.readAllLines(gitignore).stream().map(String::strip)
-                    .anyMatch(line -> line.equals(ConfigTomlKeys.CONFIG_TOML)
-                            || line.equals("/" + ConfigTomlKeys.CONFIG_TOML))) {
+                    .anyMatch(ConfigTomlKeys.CONFIG_TOML::equals)) {
                 return;
             }
         } catch (IOException e) {
-            sourceBuilder.lsClientLogger.logWarning("Unable to read " + gitignore + ": " + e.getMessage());
+            if (sourceBuilder.lsClientLogger != null) {
+                sourceBuilder.lsClientLogger.logWarning("Unable to read " + gitignore + ": " + e.getMessage());
+            }
             return;
         }
         sourceBuilder.addTextEdit(gitignore, new TextEdit(CommonUtils.toRange(LinePosition.from(0, 0)),

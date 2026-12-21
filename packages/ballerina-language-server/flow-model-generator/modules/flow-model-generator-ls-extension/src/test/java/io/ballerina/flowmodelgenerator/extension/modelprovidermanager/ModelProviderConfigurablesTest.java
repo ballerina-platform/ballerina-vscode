@@ -28,6 +28,7 @@ import org.testng.annotations.Test;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.stream.StreamSupport;
 
 /**
@@ -50,6 +51,20 @@ public class ModelProviderConfigurablesTest extends AbstractConfigurablesTest {
                 "a project without a .gitignore gets one that lists Config.toml");
         String configToml = newText(textEdits, "Config.toml");
         Assert.assertTrue(configToml.contains("anthropicModelproviderApiKey = \"k\""), configToml);
+    }
+
+    @Test
+    public void aRootAnchoredEntryStillGetsTheUnanchoredOne() throws IOException {
+        Path gitignore = Path.of(filePath()).resolve(".gitignore");
+        Files.writeString(gitignore, "/Config.toml\n");
+        try {
+            JsonObject textEdits = getResponse(new FlowModelSourceGeneratorRequest(filePath(), formNode()))
+                    .getAsJsonObject("textEdits");
+            Assert.assertEquals(newText(textEdits, ".gitignore").strip(), "Config.toml",
+                    "/Config.toml leaves tests/Config.toml tracked");
+        } finally {
+            Files.delete(gitignore);
+        }
     }
 
     @Test

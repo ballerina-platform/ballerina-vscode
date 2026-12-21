@@ -655,8 +655,10 @@ public class McpToolKitBuilder extends NodeBuilder {
             Project project = sourceBuilder.workspaceManager.loadProject(sourceBuilder.filePath);
             return AiUtils.getProjectPackageVersion(project, Ai.AI_PACKAGE);
         } catch (WorkspaceDocumentException | EventSyncException e) {
-            sourceBuilder.lsClientLogger.logTrace("Unable to read the ai version of " + sourceBuilder.filePath + ": "
-                    + e.getMessage());
+            if (sourceBuilder.lsClientLogger != null) {
+                sourceBuilder.lsClientLogger.logTrace("Unable to read the ai version of " + sourceBuilder.filePath
+                        + ": " + e.getMessage());
+            }
             return null;
         }
     }
