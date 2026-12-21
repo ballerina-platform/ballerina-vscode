@@ -22,7 +22,7 @@ import { BallerinaRpcClient } from '@wso2/ballerina-rpc-client';
 import { FileSelect } from '../style';
 import { FileSelector } from '../components/FileSelector';
 import { EVENT_TYPE, Type, TypeDataWithReferences } from '@wso2/ballerina-core';
-import { XMLToRecord } from '@wso2/ballerina-core';
+import { XMLToRecord, isImportableXml } from '@wso2/ballerina-core';
 import styled from '@emotion/styled';
 import { set } from 'lodash';
 
@@ -63,17 +63,7 @@ export const RecordFromXml = (props: RecordFromXmlProps) => {
     }
 
     const validateXml = (xml: string) => {
-        try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(xml, "text/xml");
-            // Check if parsing produced an error node
-            if (doc.getElementsByTagName("parsererror").length > 0) {
-                throw new Error("Invalid XML");
-            }
-            setError("");
-        } catch (e) {
-            setError("Invalid XML format");
-        }
+        setError(isImportableXml(xml) ? "" : "Invalid XML format");
     }
 
     const onXmlChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
