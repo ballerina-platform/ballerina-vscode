@@ -27,7 +27,7 @@ import { clientManager, findRunningBallerinaProcesses, handleError, waitForBalle
 import { buildHurlCellsFromOASSpec } from "./hurl-builder";
 import { BIDesignModelResponse, EVENT_TYPE, isSamePath, MACHINE_VIEW, OpenAPISpec, ProjectInfo } from "@wso2/ballerina-core";
 import { getProjectWorkingDirectory } from "../../utils/file-utils";
-import { startDebugging } from "../editor-support/activator";
+import { startDebuggingSession } from "../editor-support/activator";
 import { v4 as uuidv4 } from "uuid";
 import { createGraphqlView } from "../../views/graphql";
 import { openView, StateMachine } from "../../stateMachine";
@@ -36,6 +36,8 @@ import { requiresPackageSelection, selectIntegrationOrPrompt } from "../../utils
 import { VisualizerWebview } from "../../views/visualizer/webview";
 import { TracerMachine } from "../tracing";
 import { resolveServiceType, ServiceType } from "./service-type";
+import { toHttpBasePath } from "./service-path";
+import { createServiceInfoFromMetadata, ServiceInfo, ServiceMetadata } from "./service-info";
 import { readExistingConfigValues } from "../../utils/toml-utils";
 
 // File constants
@@ -86,6 +88,10 @@ async function openTryItView(withNotice: boolean = false, resourceMetadata?: Res
     try {
         if (!clientManager.hasClient()) {
             throw new Error('Ballerina Language Server is not connected');
+        }
+
+        if (serviceMetadata) {
+            serviceMetadata = { ...serviceMetadata, basePath: toHttpBasePath(serviceMetadata.basePath) };
         }
 
         const projectAndServices = await getProjectPathAndServices(serviceMetadata, filePath, projectRoot);
@@ -443,7 +449,7 @@ async function getAvailableServices(projectDir: string): Promise<ServiceInfo[] |
         const services = response.designModel.services
             .filter(({ type }) => resolveServiceType(type) !== undefined)
             .map(({ displayName, absolutePath, location, attachedListeners, type }) => {
-                const trimmedPath = absolutePath.trim();
+                const trimmedPath = toHttpBasePath(absolutePath);
                 const name = displayName || (trimmedPath.startsWith('/') ? trimmedPath.substring(1) : trimmedPath);
 
                 const serviceType = resolveServiceType(type)!;
@@ -634,9 +640,12 @@ async function autoRunIntegration(projectDir: string): Promise<boolean> {
         }
 
         clearTerminal();
-        await startDebugging(Uri.file(projectDir), false, false, true);
+        const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
+        if (!session) {
+            return false;
+        }
 
-        const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+        const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
             return findRunningBallerinaProcesses(projectDir);
         });
 
@@ -684,10 +693,13 @@ async function checkBallerinaProcessRunning(projectDir: string): Promise<boolean
 
                 // Execute the run command
                 clearTerminal();
-                await startDebugging(Uri.file(projectDir), false, false, true);
+                const session = await startDebuggingSession(Uri.file(projectDir), { noDebug: true });
+                if (!session) {
+                    return false;
+                }
 
                 // Wait for the Ballerina service(s) to start
-                const newProcesses = await waitForBallerinaService(projectDir).then(() => {
+                const newProcesses = await waitForBallerinaService(projectDir, session).then(() => {
                     return findRunningBallerinaProcesses(projectDir);
                 });
 
@@ -1082,18 +1094,6 @@ function disposeErrorWatcher() {
 }
 
 // Service information interface
-interface ServiceInfo {
-    name?: string;
-    basePath: string;
-    filePath: string;
-    port?: number;
-    type: ServiceType;
-    listener: {
-        name: string;
-        port?: string;
-    };
-}
-
 // Main OpenAPI specification interface
 interface OAISpec {
     openapi: string;
@@ -1187,41 +1187,6 @@ interface Components {
 interface ResourceMetadata {
     methodValue: string;
     pathValue: string;
-}
-
-interface ServiceMetadata {
-    basePath: string;
-    listener: string;
-}
-
-function createServiceInfoFromMetadata(serviceMetadata: ServiceMetadata, workspaceRoot: string, filepath?: string): ServiceInfo {
-    let listenerPort: string | undefined;
-    let listenerName = serviceMetadata.listener;
-
-    // Check if it's an anonymous listener format like 'new http:Listener(9090)'
-    const anonymousListenerMatch = serviceMetadata.listener.match(/new http:Listener\((\d+)\)/);
-    if (anonymousListenerMatch) {
-        listenerPort = anonymousListenerMatch[1];
-        listenerName = serviceMetadata.listener;
-    }
-
-    // Determine service type - default to HTTP for now since we don't have type info in metadata
-    // This could be enhanced to detect other types based on listener or basePath patterns
-    const serviceType = ServiceType.HTTP;
-
-    // Generate a service name from the basePath
-    const serviceName = serviceMetadata.basePath === '/' ? '/' : serviceMetadata.basePath.replace(/^\/+|\/+$/g, '').replace(/\//g, '_') || 'Service';
-
-    return {
-        name: serviceName,
-        basePath: serviceMetadata.basePath,
-        filePath: filepath ? filepath : workspaceRoot,
-        type: serviceType,
-        listener: {
-            name: listenerName,
-            port: listenerPort
-        }
-    };
 }
 
 async function getProjectRoots(): Promise<string[]> {

@@ -81,6 +81,7 @@ import {
 import { DiagnosticsStoreContext, useDiagnosticsStoreState } from "./DiagnosticsStore";
 import { IdentifierRenameLog } from "../editors/identifierRenames";
 import { createDiagnosticsRevisions } from "./diagnosticsRevisions";
+import { carryOverDefaults } from "./carryOverDefaults";
 import FormDescription from "./FormDescription";
 import MarkdownDescription from "./MarkdownDescription";
 import TypeHelperText from "./TypeHelperText";
@@ -631,6 +632,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
         resetField,
         formState: { isValidating, isValid: formStateIsValid, errors, dirtyFields, isDirty },
     } = useForm<FormValues>();
+    // The defaults the last reset applied: the values an edited field is compared against to tell it is dirty
+    const appliedDefaultValuesRef = useRef<FormValues>({});
 
     useImperativeHandle(ref, () => ({
         setFieldValue: (key: string, value: unknown) => setValue(key, value, { shouldDirty: true }),
@@ -802,12 +805,8 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
             const formValues = getValues();
             console.log("Existing form values: ", formValues);
 
-            // First, preserve ALL existing form values
-            Object.keys(formValues).forEach(key => {
-                if (formValues[key] !== undefined && formValues[key] !== "") {
-                    defaultValues[key] = formValues[key];
-                }
-            });
+            // First, preserve ALL existing form values; an edited field keeps the default it was edited from
+            Object.assign(defaultValues, carryOverDefaults(formValues, dirtyFields, appliedDefaultValuesRef.current));
 
             formFields.forEach((field) => {
                 // Only set field defaults if no existing value is present
@@ -899,6 +898,7 @@ const FormBody = forwardRef<FormHandle, FormProps>((props: FormProps, ref) => {
             keepOpenedDefaults(defaultValues, opened, dirtyFields);
             openedValuesRef.current = defaultValues;
             reset(defaultValues, { keepDirtyValues: true, keepDirty: opened !== undefined });
+            appliedDefaultValuesRef.current = defaultValues;
 
             if (changeOptionalFieldTitle) {
                 setOptionalFieldsTitle("Advanced Configurations");

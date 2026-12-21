@@ -1,0 +1,12 @@
+{
+  "description": "A listener nothing references can be deleted without a warning",
+  "filePath": "verify_component_delete_project/main.bal",
+  "startLine": 4,
+  "startColumn": 0,
+  "endLine": 4,
+  "endColumn": 49,
+  "output": {
+    "canDelete": true,
+    "usages": []
+  }
+}

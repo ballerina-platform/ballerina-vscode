@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { AvailableNode, Category, Item, LinePosition } from "@wso2/ballerina-core";
 import { DEVANT_PLATFORM } from "@wso2/ballerina-core/lib/rpc-types/platform-ext/interfaces";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -44,6 +44,9 @@ interface Props extends AddConnectionPopupProps {
 }
 
 /** The Add Connection list: connectors, and the WSO2 Cloud resources, or why they aren't shown. */
+// Identifies a connector search, so a failed request can tell whether the shown list answers the same one.
+const connectorQueryKey = (text: string, filterByCurrentOrg: boolean) => JSON.stringify([text, filterByCurrentOrg]);
+
 export function AddConnectionPopupContent(props: Props) {
     const { fileName, target, handleDatabaseConnection, handleApiSpecConnection, handleSelectConnector, DevantServicesSection, selectionOnly = false, } = props;
     const { rpcClient } = useRpcContext();
@@ -58,11 +61,30 @@ export function AddConnectionPopupContent(props: Props) {
     const [isSearching, setIsSearching] = useState(false);
     const [fetchingInfo, setFetchingInfo] = useState(false);
     const [filterType, setFilterType] = useState<"All" | "Standard" | "Organization">("All");
+    // Set when the last connector search failed. Shown only when no list has loaded, in place of "No connectors found".
+    const [searchFailed, setSearchFailed] = useState(false);
+    // The query the shown list answers. A failed repeat of that query keeps the list; a failed different
+    // query (typed text or another filter) clears it, so earlier results aren't shown as its matches.
+    const loadedQueryRef = useRef<string | undefined>(undefined);
+    // Counts connector searches across both paths. Only the newest one may set the list, the error or
+    // the loading flags, so an older answer arriving late can't overwrite a newer one.
+    const latestRequestRef = useRef(0);
+
+    const handleSearchFailure = useCallback((query: string) => {
+        setSearchFailed(true);
+        if (loadedQueryRef.current !== query) {
+            loadedQueryRef.current = undefined;
+            setConnectors([]);
+        }
+    }, []);
 
     const fetchConnectors = useCallback((filter?: boolean) => {
         setFetchingInfo(true);
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const filterByCurrentOrg = filter ?? filterType === "Organization";
+        const query = connectorQueryKey("", filterByCurrentOrg);
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -73,20 +95,37 @@ export function AddConnectionPopupContent(props: Props) {
                 filePath: fileName,
                 queryMap: {
                     limit: 60,
-                    filterByCurrentOrg: filter ?? filterType === "Organization",
+                    filterByCurrentOrg,
                 },
                 searchKind: "CONNECTOR",
             })
             .then(async (model) => {
                 console.log(">>> bi connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    handleSearchFailure(query);
+                    return;
+                }
+                loadedQueryRef.current = query;
+                setSearchFailed(false);
                 setConnectors(model.categories);
             })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
+            })
             .finally(() => {
-                setIsSearching(false);
-                setFetchingInfo(false);
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     useEffect(() => {
         setIsSearching(true);
@@ -96,6 +135,8 @@ export function AddConnectionPopupContent(props: Props) {
     const handleSearch = useCallback((text: string) => {
         const defaultPosition: LinePosition = { line: 0, offset: 0 };
         const position = target || defaultPosition;
+        const query = connectorQueryKey(text, filterType === "Organization");
+        const request = ++latestRequestRef.current;
         rpcClient
             .getBIDiagramRpcClient()
             .search({
@@ -113,13 +154,13 @@ export function AddConnectionPopupContent(props: Props) {
             })
             .then(async (model) => {
                 console.log(">>> bi searched connectors", model);
-                console.log(">>> bi filtered connectors", model.categories);
+                console.log(">>> bi filtered connectors", model?.categories);
 
                 // When searching, the API might return a flat array of connectors instead of categories
                 // Check if categories exist and have the proper structure (with items arrays)
                 let normalizedCategories: Category[] = [];
 
-                if (model.categories && Array.isArray(model.categories)) {
+                if (model?.categories && Array.isArray(model.categories)) {
                     // Check if the first item is a category (has items) or a connector (has codedata)
                     const firstItem = model.categories[0];
                     if (firstItem && "items" in firstItem && Array.isArray(firstItem.items)) {
@@ -138,12 +179,31 @@ export function AddConnectionPopupContent(props: Props) {
                 }
 
                 console.log(">>> normalized categories for search", normalizedCategories);
+                if (request !== latestRequestRef.current) {
+                    return;
+                }
+                if (model?.errorMsg || !Array.isArray(model?.categories)) {
+                    handleSearchFailure(query);
+                    return;
+                }
+                loadedQueryRef.current = query;
+                setSearchFailed(false);
                 setConnectors(normalizedCategories);
             })
+            .catch((error) => {
+                console.error(">>> bi connectors search failed", error);
+                if (request === latestRequestRef.current) {
+                    handleSearchFailure(query);
+                }
+            })
             .finally(() => {
-                setIsSearching(false);
+                // This search may have replaced a fetch that set fetchingInfo, so clear both.
+                if (request === latestRequestRef.current) {
+                    setIsSearching(false);
+                    setFetchingInfo(false);
+                }
             });
-    }, [rpcClient, target, fileName, filterType]);
+    }, [rpcClient, target, fileName, filterType, handleSearchFailure]);
 
     const debouncedSearch = useMemo(
         () => debounce(handleSearch, 1100),
@@ -161,7 +221,8 @@ export function AddConnectionPopupContent(props: Props) {
         fetchConnectors();
     }, [filterType, fetchConnectors]);
 
-    useProjectContentRefresh(rpcClient, fetchConnectors);
+    // A project refresh repeats the shown search, so it can't replace a typed search with the unfiltered list.
+    useProjectContentRefresh(rpcClient, () => (searchText ? handleSearch(searchText) : fetchConnectors()));
 
     const handleOnSearch = (text: string) => {
         setSearchText(text);
@@ -392,7 +453,7 @@ export function AddConnectionPopupContent(props: Props) {
                     )
                 ))}
 
-            <Section>
+            <Section style={{ flex: 1 }}>
                 <SectionHeader>
                     <SectionTitle variant="h4" $compactTypography={selectionOnly}>
                         {selectionOnly ? "Available Connectors" : "Pre-built Connectors"}
@@ -422,7 +483,7 @@ export function AddConnectionPopupContent(props: Props) {
                     </FilterButtons>
                 </SectionHeader>
                 {isLoading && (
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
+                    <div style={{ flex: 1, display: "flex", justifyContent: "center", alignItems: "center", padding: "24px" }}>
                         <ProgressRing />
                     </div>
                 )}
@@ -470,8 +531,18 @@ export function AddConnectionPopupContent(props: Props) {
                     </ConnectorsGrid>
                 )}
                 {!isLoading && (!filteredCategories || filteredCategories.length === 0) && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", padding: "24px" }}>
-                        {filterType === "Organization" ? (
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, justifyContent: "center", alignItems: "center", textAlign: "center", padding: "24px" }}>
+                        {searchFailed ? (
+                            <Typography
+                                variant="body2"
+                                sx={{
+                                    color: ThemeColors.ON_SURFACE_VARIANT,
+                                    fontSize: selectionOnly ? "13px" : undefined,
+                                }}
+                            >
+                                Couldn't load connectors. Search again or reopen this panel to try again.
+                            </Typography>
+                        ) : filterType === "Organization" ? (
                             <>
                                 <BodyTinyInfo
                                     style={{

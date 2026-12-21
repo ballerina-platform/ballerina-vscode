@@ -22,6 +22,7 @@ import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
 import { FieldEditor } from '../FieldEditor';
+import { nextAvailableName } from '../TypeUtil';
 
 
 const Header = styled.div`
@@ -92,8 +93,7 @@ export const SchemaRecordEditor = forwardRef<{ addMember: () => void }, SchemaRe
     }, [validationErrors, hasRecordError, onValidationError]);
 
     const addMember = () => {
-        const memberCount = Object.keys(type.members).length;
-        const newMemberName = `name${memberCount + 1}`;
+        const newMemberName = nextAvailableName(type.members.map((member) => member.name));
         const newMember: Member = {
             name: newMemberName,
             type: "string",

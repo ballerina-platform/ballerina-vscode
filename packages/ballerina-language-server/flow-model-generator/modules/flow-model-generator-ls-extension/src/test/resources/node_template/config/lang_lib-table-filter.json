@@ -1,0 +1,117 @@
+{
+  "source": "data_mapper/main.bal",
+  "position": {
+    "line": 14,
+    "offset": 0
+  },
+  "description": "lang.table filter returns a map-constrained table without a key constraint",
+  "codedata": {
+    "node": "FUNCTION_CALL",
+    "org": "ballerina",
+    "module": "lang.table",
+    "packageName": "lang.table",
+    "symbol": "filter",
+    "version": "0.0.0"
+  },
+  "output": {
+    "id": "31",
+    "metadata": {
+      "label": "filter",
+      "description": "Selects the members from a table for which a function returns true.\n\nThe resulting table will have the same keys as the argument table.\n\n```ballerina\ntable<record {|int id; int salary;|}> employees = table [\n    {id: 1, salary: 1200},\n    {id: 2, salary: 1100},\n    {id: 3, salary: 800}\n];\nemployees.filter(emp => emp.salary < 1000) ⇒ [{\"id\":3,\"salary\":800}]\n```\n",
+      "icon": "https://bcentral-packageicons.azureedge.net/images/ballerina_lang.table_0.0.0.png"
+    },
+    "codedata": {
+      "node": "FUNCTION_CALL",
+      "org": "ballerina",
+      "module": "lang.table",
+      "packageName": "lang.table",
+      "symbol": "filter",
+      "version": "0.0.0",
+      "isNew": true
+    },
+    "returning": false,
+    "properties": {
+      "t": {
+        "metadata": {
+          "label": "T",
+          "description": "the table"
+        },
+        "types": [
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "table<map<any|error>>",
+            "selected": false
+          }
+        ],
+        "placeholder": "table []",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED",
+          "originalName": "t"
+        }
+      },
+      "func": {
+        "metadata": {
+          "label": "Func",
+          "description": "a predicate to apply to each member to test whether it should be included"
+        },
+        "types": [
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "function (map<any|error> val) returns boolean",
+            "selected": false
+          }
+        ],
+        "placeholder": "",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "REQUIRED",
+          "originalName": "func"
+        }
+      },
+      "type": {
+        "metadata": {
+          "label": "Result Type",
+          "description": "Type of the variable"
+        },
+        "types": [
+          {
+            "fieldType": "TYPE",
+            "selected": true
+          }
+        ],
+        "value": "table<map<any|error>>",
+        "placeholder": "var",
+        "optional": false,
+        "editable": false,
+        "advanced": false,
+        "hidden": true,
+        "codedata": {}
+      },
+      "variable": {
+        "metadata": {
+          "label": "Result",
+          "description": "Name of the result variable"
+        },
+        "types": [
+          {
+            "fieldType": "IDENTIFIER",
+            "selected": true
+          }
+        ],
+        "value": "tableTableMaptypeKeyTableKeytype",
+        "optional": false,
+        "editable": true,
+        "advanced": false,
+        "hidden": false
+      }
+    },
+    "flags": 0
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "description": "A connection declared inside a function lists its later use there",
+  "filePath": "verify_component_delete_project/local.bal",
+  "startLine": 11,
+  "startColumn": 4,
+  "endLine": 11,
+  "endColumn": 65,
+  "output": {
+    "canDelete": false,
+    "usages": [
+      {
+        "fileName": "local.bal",
+        "startLine": {
+          "line": 12,
+          "offset": 11
+        },
+        "endLine": {
+          "line": 12,
+          "offset": 21
+        }
+      }
+    ]
+  }
+}

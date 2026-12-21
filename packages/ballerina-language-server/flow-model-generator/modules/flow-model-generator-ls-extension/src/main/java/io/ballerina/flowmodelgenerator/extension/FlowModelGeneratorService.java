@@ -28,6 +28,7 @@ import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.flowmodelgenerator.core.AgentsGenerator;
 import io.ballerina.flowmodelgenerator.core.AvailableNodesGenerator;
 import io.ballerina.flowmodelgenerator.core.ClassMemberManager;
+import io.ballerina.flowmodelgenerator.core.ComponentUsageFinder;
 import io.ballerina.flowmodelgenerator.core.ConnectionActionProvider;
 import io.ballerina.flowmodelgenerator.core.Constants;
 import io.ballerina.flowmodelgenerator.core.CopilotContextGenerator;
@@ -83,6 +84,7 @@ import io.ballerina.flowmodelgenerator.extension.response.FlowNodeDeleteResponse
 import io.ballerina.flowmodelgenerator.extension.response.FunctionDefinitionResponse;
 import io.ballerina.flowmodelgenerator.extension.response.GetLibraryActionsResponse;
 import io.ballerina.flowmodelgenerator.extension.response.SearchNodesResponse;
+import io.ballerina.flowmodelgenerator.extension.response.VerifyComponentDeleteResponse;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.FileSystemUtils;
 import io.ballerina.modelgenerator.commons.FormattedEdits;
@@ -709,6 +711,36 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
                 response.setError(e);
             }
 
+            return response;
+        });
+    }
+
+    /**
+     * Lists where a module-level component (a connection, listener, function and the like) is still referenced, so
+     * that the architecture diagram can warn before deleting it leaves those references undefined.
+     *
+     * @param request the component, by the same file and range that {@code deleteComponent} takes
+     * @return the references outside the component itself; {@code canDelete} is true when there are none
+     */
+    @JsonRequest
+    public CompletableFuture<VerifyComponentDeleteResponse> verifyComponentDelete(ComponentDeleteRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            VerifyComponentDeleteResponse response = new VerifyComponentDeleteResponse();
+            try {
+                Path filePath = Path.of(request.filePath());
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
+                workspaceManager.loadProject(filePath);
+                Optional<SemanticModel> semanticModel = workspaceManager.semanticModel(filePath);
+                Optional<Document> document = workspaceManager.document(filePath);
+                if (semanticModel.isEmpty() || document.isEmpty()) {
+                    response.setError(new IllegalArgumentException("Semantic model or document not found"));
+                    return response;
+                }
+                response.setUsages(
+                        ComponentUsageFinder.findUsages(semanticModel.get(), document.get(), request.component()));
+            } catch (Throwable e) {
+                response.setError(e);
+            }
             return response;
         });
     }

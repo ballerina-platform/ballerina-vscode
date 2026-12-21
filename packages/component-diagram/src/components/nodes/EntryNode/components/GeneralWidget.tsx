@@ -22,6 +22,7 @@ import { CDAutomation, CDService, CDWorkflow, CDWorkflowEvent, CDWorkflowHumanTa
 import { Item, Menu, MenuItem, Popover, ImageWithFallback, Icon } from "@wso2/ui-toolkit";
 import { A2aIcon, DurableAgentIcon } from "@wso2/bi-diagram";
 import { useDiagramContext } from "../../../DiagramContext";
+import { useDeleteConfirm } from "../../../DeleteConfirm/useDeleteConfirm";
 import { HttpIcon, TaskIcon } from "../../../../resources";
 import { MoreVertIcon } from "../../../../resources/icons/nodes/MoreVertIcon";
 import { getEntryNodeFunctionPortName, getWorkflowEventPortName } from "../../../../utils/diagram";
@@ -230,12 +231,12 @@ export function GeneralServiceWidget({ model, engine }: BaseNodeWidgetProps) {
         onServiceSelect,
         onAutomationSelect,
         onWorkflowSelect,
-        onDeleteComponent,
         expandedNodes,
         onToggleNodeExpansion
     } = useDiagramContext();
 
     const isMenuOpen = Boolean(menuAnchorEl);
+    const { requestDelete, deleteConfirm } = useDeleteConfirm(model.node, getNodeTitle(model));
 
     const handleOnClick = () => {
         if (model.type === "service") {
@@ -271,9 +272,14 @@ export function GeneralServiceWidget({ model, engine }: BaseNodeWidgetProps) {
         event.stopPropagation();
     };
 
+    const handleDelete = () => {
+        requestDelete(menuAnchorEl);
+        handleOnMenuClose();
+    };
+
     const menuItems: Item[] = [
         { id: "edit", label: "Edit", onClick: () => handleOnClick() },
-        { id: "delete", label: "Delete", onClick: () => onDeleteComponent(model.node) },
+        { id: "delete", label: "Delete", onClick: () => handleDelete() },
     ];
 
     const serviceFunctions = [];
@@ -405,6 +411,7 @@ export function GeneralServiceWidget({ model, engine }: BaseNodeWidgetProps) {
             </Popover>
             {/* Same bare-div reasoning as the "in" port above. */}
             <PortWidget port={model.getPort("out")!} engine={engine} />
+            {deleteConfirm}
         </Node>
     );
 }

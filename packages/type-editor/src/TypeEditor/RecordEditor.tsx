@@ -22,7 +22,7 @@ import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import { FieldEditor } from './FieldEditor';
 import styled from '@emotion/styled';
-import { duplicateNames, useRowKeys } from './TypeUtil';
+import { duplicateNames, nextAvailableName, useRowKeys } from './TypeUtil';
 import { AssistMark } from '@wso2/ballerina-side-panel';
 
 
@@ -82,12 +82,7 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     }, [hasAnyError, onValidationError]);
 
     const addMember = () => {
-        const names = new Set(type.members.map((member) => member.name));
-        let count = type.members.length + 1;
-        while (names.has(`name${count}`)) {
-            count++;
-        }
-        const newMemberName = `name${count}`;
+        const newMemberName = nextAvailableName(type.members.map((member) => member.name));
         const newMember: Member = {
             name: newMemberName,
             type: "string",
