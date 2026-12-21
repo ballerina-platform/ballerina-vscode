@@ -129,6 +129,43 @@ public class SourceGenerator {
                 generator.gson.toJsonTree(sourceEdits));
     }
 
+    /**
+     * Combines the edit of an agent's list with the nodes written beside it, such as the toolkit the agent gains.
+     * The agent's file keeps its raw edits, so only the list changes there; the other files are formatted.
+     *
+     * @param agentFile  file that declares the agent
+     * @param agentEdits edits of the agent's list and imports
+     * @param nodes      nodes to convert, keyed in order by the file each belongs to
+     * @return the edits; {@code textEdits} is null when a document could not be formatted
+     */
+    public static FormattedSource toAgentListSource(WorkspaceManager workspaceManager, Path agentFile,
+                                                    List<TextEdit> agentEdits,
+                                                    List<Map.Entry<Path, JsonElement>> nodes,
+                                                    LSClientLogger lsClientLogger) {
+        Map<Path, List<TextEdit>> nodeEdits = new LinkedHashMap<>();
+        for (Map.Entry<Path, JsonElement> node : nodes) {
+            SourceGenerator generator = new SourceGenerator(workspaceManager, node.getKey());
+            nodeEdits.putAll(generator.generateTextEdits(node.getValue(), lsClientLogger));
+        }
+        Map<Path, List<TextEdit>> sourceEdits = new LinkedHashMap<>();
+        if (!agentEdits.isEmpty()) {
+            sourceEdits.put(agentFile, new ArrayList<>(agentEdits));
+        }
+        nodeEdits.forEach((path, edits) -> sourceEdits.computeIfAbsent(path, key -> new ArrayList<>()).addAll(edits));
+
+        Map<Path, List<TextEdit>> toFormat = new LinkedHashMap<>();
+        nodeEdits.keySet().forEach(path -> toFormat.put(path, sourceEdits.get(path)));
+        SourceGenerator generator = new SourceGenerator(workspaceManager, agentFile);
+        JsonElement textEdits = FormattedEdits.fold(workspaceManager, toFormat)
+                .map(folded -> {
+                    Map<Path, List<TextEdit>> result = new LinkedHashMap<>(sourceEdits);
+                    result.putAll(folded);
+                    return generator.gson.toJsonTree(result);
+                })
+                .orElse(null);
+        return new FormattedSource(textEdits, generator.gson.toJsonTree(sourceEdits));
+    }
+
     private Optional<JsonElement> formatTextEdits(Map<Path, List<TextEdit>> textEdits) {
         return FormattedEdits.fold(workspaceManager, textEdits).map(gson::toJsonTree);
     }

@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { parseToolListSource, toolListForEdit, toolListEditError } from "../utils/tool-list";
+import { parseToolListSource, toolListEditError } from "../utils/tool-list";
 
 describe("reading an agent's tools list", () => {
     it("splits a list on its own commas only", () => {
@@ -34,13 +34,10 @@ describe("reading an agent's tools list", () => {
         expect(parseToolListSource("[\n    a,\n    b\n]")?.entries).toEqual(["a", "b"]);
     });
 
-    it("keeps comments out of the entries and reports them", () => {
-        const list = parseToolListSource("[\n    a, // first\n    b // note\n]");
-        expect(list?.entries).toEqual(["a", "b"]);
-        expect(list?.hasComments).toBe(true);
-        expect(parseToolListSource("[a, b]")?.hasComments).toBe(false);
+    it("keeps comments out of the entries", () => {
+        expect(parseToolListSource("[\n    a, // first\n    b // note\n]")?.entries).toEqual(["a", "b"]);
         // `//` inside a string is not a comment
-        expect(parseToolListSource('["http://x"]')).toEqual({ entries: ['"http://x"'], hasComments: false });
+        expect(parseToolListSource('["http://x"]')?.entries).toEqual(['"http://x"']);
     });
 
     it("gives nothing for what is not a list literal", () => {
@@ -54,31 +51,12 @@ describe("reading an agent's tools list", () => {
     });
 });
 
-describe("the entries an edit of the tools list starts from", () => {
-    it("starts empty from nothing", () => {
-        expect(toolListForEdit(undefined)).toEqual([]);
-        expect(toolListForEdit("")).toEqual([]);
-        expect(toolListForEdit("()")).toEqual([]);
-        expect(toolListForEdit("[]")).toEqual([]);
-    });
-
-    it("reads a list literal", () => {
-        expect(toolListForEdit("[a, check getTool(a, b)]")).toEqual(["a", "check getTool(a, b)"]);
-    });
-
-    it("refuses a list held in a variable, which would be replaced", () => {
-        expect(() => toolListForEdit("myTools")).toThrow("not written as a list");
-    });
-
-    it("refuses a list with comments, which would be commented out", () => {
-        expect(() => toolListForEdit("[a, // first\n b // note\n]")).toThrow("has comments");
-    });
-});
-
 describe("toolListEditError", () => {
-    it("is empty for a list the tool forms can edit", () => {
+    it("is empty for a list the language server can edit", () => {
         expect(toolListEditError([{ value: "greet" }])).toBeUndefined();
-        expect(toolListEditError("[greet]")).toBeUndefined();
+        expect(toolListEditError("[greet] ")).toBeUndefined();
+        expect(toolListEditError("[\n    a // first\n]")).toBeUndefined();
+        expect(toolListEditError("()")).toBeUndefined();
         expect(toolListEditError(undefined)).toBeUndefined();
     });
 

@@ -21,9 +21,13 @@ import { act } from "react-dom/test-utils";
 import { createRoot } from "react-dom/client";
 import type { FlowNode } from "@wso2/ballerina-core";
 
+// The tools-list reader is real, since the controller checks the list before an add.
 jest.mock("@wso2/ballerina-core", () =>
     new Proxy(
-        { EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true },
+        {
+            EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true,
+            ...jest.requireActual("@wso2/ballerina-core/lib/utils/tool-list"),
+        },
         { get: (target, key) => (key in target ? target[key as keyof typeof target] : {}) }
     )
 );

@@ -16,13 +16,11 @@
  * under the License.
  */
 
-// The source of an agent's `tools` list, read the way the tool forms edit it. The edits rewrite the list from its
-// entries, so a list that cannot be rebuilt from them without changing the code is refused, not rewritten.
+// The source of an agent's `tools` list, for reading it. The language server does the editing.
 
-/** The entries of a list literal, and whether a comment sat in it. */
+/** The entries of a list literal. */
 export interface ToolListSource {
     entries: string[];
-    hasComments: boolean;
 }
 
 /**
@@ -36,7 +34,6 @@ export function parseToolListSource(source: string): ToolListSource | undefined 
         return undefined;
     }
     const entries: string[] = [];
-    let hasComments = false;
     let depth = 0;
     let entry = "";
     const endEntry = () => {
@@ -62,7 +59,6 @@ export function parseToolListSource(source: string): ToolListSource | undefined 
             continue;
         }
         if (ch === "/" && text[i + 1] === "/") {
-            hasComments = true;
             while (i < text.length && text[i] !== "\n") {
                 i++;
             }
@@ -82,7 +78,7 @@ export function parseToolListSource(source: string): ToolListSource | undefined 
                     return undefined;
                 }
                 endEntry();
-                return { entries, hasComments };
+                return { entries };
             }
             if (depth < 0) {
                 return undefined;
@@ -97,45 +93,16 @@ export function parseToolListSource(source: string): ToolListSource | undefined 
 }
 
 /**
- * The entries of the `tools` value that an edit starts from. Nothing, `()` and `[]` have none; a list literal gives
- * its entries. Anything else is refused with a message the user can act on, because rebuilding the list from entries
- * would drop what the code says (a list held in a variable) or comment out the code that follows (a comment in the
- * list).
- *
- * @throws Error when the list cannot be edited without changing the code around it
- */
-export function toolListForEdit(source: string | undefined): string[] {
-    const text = (source ?? "").trim();
-    if (text === "" || text === "()") {
-        return [];
-    }
-    const list = parseToolListSource(text);
-    if (!list) {
-        throw new Error(
-            "The agent's tools are not written as a list, so the tool cannot be added or removed here. "
-            + "Edit the agent's tools in the code."
-        );
-    }
-    if (list.hasComments) {
-        throw new Error(
-            "The agent's tools list has comments, which this edit would break. Add or remove the tool in the code."
-        );
-    }
-    return list.entries;
-}
-
-/**
  * Why the `tools` value of an agent node cannot be edited, for a control to say so before it is used. Undefined when
- * it can: a list the language server split into entries, or text `toolListForEdit` accepts.
+ * it can: a list the language server split into entries, no list yet, or the source of a list literal.
  */
 export function toolListEditError(value: unknown): string | undefined {
     if (typeof value !== "string") {
         return undefined;
     }
-    try {
-        toolListForEdit(value);
-    } catch (error) {
-        return (error as Error).message;
+    const text = value.trim();
+    if (text === "" || text === "()" || parseToolListSource(text)) {
+        return undefined;
     }
-    return undefined;
+    return "The agent's tools are not written as a list, so they cannot be changed here. Edit them in the code.";
 }

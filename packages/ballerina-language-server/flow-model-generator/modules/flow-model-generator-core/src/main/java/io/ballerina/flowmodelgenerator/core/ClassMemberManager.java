@@ -42,6 +42,7 @@ import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.McpToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.projects.Document;
 import io.ballerina.tools.text.LinePosition;
@@ -338,7 +339,7 @@ public final class ClassMemberManager {
         }
         String element = "self." + fieldName;
         boolean exists = toolsList.expressions().stream()
-                .map(expression -> expression.toSourceCode().trim())
+                .map(AgentListEditor::ownText)
                 .anyMatch(element::equals);
         if (exists) {
             return Optional.empty();
@@ -356,7 +357,7 @@ public final class ClassMemberManager {
         }
         String element = "self." + fieldName;
         for (int index = 0; index < toolsList.expressions().size(); index++) {
-            if (!element.equals(toolsList.expressions().get(index).toSourceCode().trim())) {
+            if (!element.equals(AgentListEditor.ownText(toolsList.expressions().get(index)))) {
                 continue;
             }
             LineRange range = toolsList.expressions().get(index).lineRange();

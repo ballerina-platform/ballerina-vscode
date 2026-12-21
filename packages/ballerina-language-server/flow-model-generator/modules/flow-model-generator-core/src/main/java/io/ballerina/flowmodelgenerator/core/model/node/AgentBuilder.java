@@ -20,6 +20,8 @@ package io.ballerina.flowmodelgenerator.core.model.node;
 
 import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
+import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.SyntaxTree;
@@ -30,7 +32,7 @@ import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
-import io.ballerina.flowmodelgenerator.core.utils.AgentToolsList;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.modelgenerator.commons.FileSystemUtils;
 import io.ballerina.modelgenerator.commons.FunctionData;
 import io.ballerina.projects.Document;
@@ -156,6 +158,22 @@ public class AgentBuilder extends CallBuilder {
         }
     }
 
+    private static Optional<ListConstructorExpressionNode> findToolsList(Node node) {
+        if (node instanceof NamedArgumentNode argument && TOOLS.equals(argument.argumentName().name().text())) {
+            return argument.expression() instanceof ListConstructorExpressionNode list
+                    ? Optional.of(list) : Optional.empty();
+        }
+        if (node instanceof NonTerminalNode parent) {
+            for (Node child : parent.children()) {
+                Optional<ListConstructorExpressionNode> found = findToolsList(child);
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     // The tools list is rebuilt from its entries, which loses the comments written in it. When the agent already
     // has a list with comments, the list is written from the entries it had instead.
     private static void keepToolsListComments(SourceBuilder sourceBuilder, FlowNode flowNode) {
@@ -178,11 +196,15 @@ public class AgentBuilder extends CallBuilder {
             int end = textDocument.textPositionFrom(range.endLine());
             ModulePartNode root = syntaxTree.rootNode();
             NonTerminalNode declaration = root.findNode(TextRange.from(start, Math.max(end - start, 0)), true);
-            Optional<ListConstructorExpressionNode> list = AgentToolsList.findToolsList(declaration);
+            // A stale range can reach past the declaration, where the list found would be another agent's.
+            if (declaration.kind() == SyntaxKind.MODULE_PART || declaration.textRange().startOffset() != start) {
+                return;
+            }
+            Optional<ListConstructorExpressionNode> list = findToolsList(declaration);
             if (list.isEmpty()) {
                 return;
             }
-            AgentToolsList.withComments(list.get(), entries).ifPresent(source ->
+            AgentListEditor.withEntries(list.get(), entries).ifPresent(source ->
                     flowNode.properties().put(TOOLS, AiUtils.createUpdatedProperty(tools, source)));
         } catch (RuntimeException e) {
             // The list is written as usual, which keeps the code valid.

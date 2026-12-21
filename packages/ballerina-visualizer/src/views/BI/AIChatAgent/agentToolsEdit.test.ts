@@ -40,14 +40,13 @@ jest.mock("./toolForm", () => ({ OAUTH_GROUP: "oauth" }));
 
 import { debouncedUndoRedoManager } from "../../../utils/debouncedUndoRedo";
 import {
-    addToolToAgentNode,
     addToolToCurrentAgent,
+    mcpToolkitEntries,
     drawnFlowKey,
     drawsAgentTool,
     drawToolEdits,
     hideDeletingTools,
     parseToolsString,
-    removeToolFromAgentNode,
     saveAgentDeclaration,
     saveToolOnAgent,
     serializeAgentToolsEdit,
@@ -59,23 +58,30 @@ const agent = (tools: string, line = 3): FlowNode => ({
     properties: { variable: { value: "aiAgent" }, tools: { value: tools } },
 } as unknown as FlowNode);
 
-// An rpc client whose module nodes are the agent as currently "in the source", and which records the agents written.
+// An rpc client whose module nodes are the agent as currently "in the source", and which records each list written.
 function fakeSource(initialTools: string) {
     let current = agent(initialTools, 10);
     const written: string[] = [];
+    const write = async (node: FlowNode) => {
+        await new Promise((r) => setTimeout(r, 5));
+        written.push(String(node.properties.tools.value));
+        current = node;
+        return {};
+    };
     const rpcClient = {
         getBIDiagramRpcClient: () => ({
             getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [current] } }),
-            getSourceCode: async ({ flowNode }: { flowNode: FlowNode }) => {
-                await new Promise((r) => setTimeout(r, 5));
-                written.push(String(flowNode.properties.tools.value));
-                current = flowNode;
-                return {};
+        }),
+        getAIAgentRpcClient: () => ({
+            editAgentList: async ({ add = [] }: { add?: string[] }) => {
+                const entries = parseToolsString(String(current.properties.tools.value));
+                const list = [...entries, ...add.filter((entry) => !entries.includes(entry))];
+                return write(agent(`[${list.join(", ")}]`, 10));
             },
         }),
         getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
     } as unknown as BallerinaRpcClient;
-    return { rpcClient, written, current: () => current };
+    return { rpcClient, written, write, current: () => current };
 }
 
 describe("agent tool-list edits", () => {
@@ -223,7 +229,7 @@ describe("saving an agent declaration edited from an older copy", () => {
         const order: string[] = [];
         const removal = serializeAgentToolsEdit(async () => {
             await new Promise((r) => setTimeout(r, 10));
-            await source.rpcClient.getBIDiagramRpcClient().getSourceCode({ flowNode: declaration("[t1]", "old") } as never);
+            await source.write(declaration("[t1]", "old"));
             order.push("tool removed");
         });
         const save = saveAgentDeclaration(declaration("[t1, t2]", "new"), undefined, source.rpcClient, async (node) => {
@@ -307,37 +313,37 @@ describe("adding a tool to the agent from inside the queue", () => {
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [agentNode] } }),
-                getSourceCode: async () => ({ error: "edit rejected" }),
             }),
+            getAIAgentRpcClient: () => ({ editAgentList: async () => ({ error: "edit rejected" }) }),
             getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
         } as unknown as BallerinaRpcClient;
         await expect(addToolToCurrentAgent(agentNode, "t1", rpcClient)).rejects.toThrow("edit rejected");
     });
 });
 
-describe("editing the tools list as text", () => {
-    it("keeps an entry with commas whole when adding and removing", async () => {
-        const entry = "check getTool(a, b)";
-        const added = await addToolToAgentNode(agent(`[a, ${entry}]`), "c");
-        expect(added?.properties.tools.value).toBe(`[a, ${entry}, c]`);
-        const removed = await removeToolFromAgentNode(agent(`[a, ${entry}]`), entry);
-        expect(removed?.properties.tools.value).toBe("[a]");
+describe("the edit sent to the language server", () => {
+    it("names only the entry added, with its imports, and where the agent is", async () => {
+        const editAgentList = jest.fn(async () => ({ artifacts: [] as unknown[] }));
+        const agentNode = agent("myTools", 3);
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [agentNode] } }),
+            }),
+            getAIAgentRpcClient: () => ({ editAgentList }),
+            getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
+        } as unknown as BallerinaRpcClient;
+        await saveToolOnAgent(agentNode, "time:utcNow", rpcClient, undefined, { time: "ballerina/time" });
+        expect(editAgentList).toHaveBeenCalledWith(expect.objectContaining({
+            filePath: "/p/agents.bal", field: "tools", add: ["time:utcNow"], imports: { time: "ballerina/time" },
+            startLine: { line: 3, offset: 0 }, endLine: { line: 5, offset: 2 },
+        }));
     });
 
-    it("refuses a list held in a variable, which it would replace", async () => {
-        await expect(addToolToAgentNode(agent("myTools"), "c")).rejects.toThrow("not written as a list");
-        await expect(removeToolFromAgentNode(agent("myTools"), "c")).rejects.toThrow("not written as a list");
-    });
-
-    it("refuses a list with comments, which it would comment out", async () => {
-        const commented = "[\n    a, // first\n    b // note\n]";
-        await expect(addToolToAgentNode(agent(commented), "c")).rejects.toThrow("has comments");
-        await expect(removeToolFromAgentNode(agent(commented), "a")).rejects.toThrow("has comments");
-    });
-
-    it("still starts a list from none", async () => {
-        const added = await addToolToAgentNode(agent("[]"), "c");
-        expect(added?.properties.tools.value).toBe("[c]");
+    it("takes an MCP server off by the entry that is its toolkit", () => {
+        const inline = 'check new ai:McpToolKit("http://x", info = {name: "search", version: ""})';
+        const listed = { properties: { tools: { value: [{ value: "greet" }, { value: inline }] } } } as unknown as FlowNode;
+        expect(mcpToolkitEntries(listed, "search")).toEqual([inline]);
+        expect(mcpToolkitEntries(listed, "weather")).toEqual(["weather"]);
     });
 
     it("reads the names to show from a list, comments left out", () => {

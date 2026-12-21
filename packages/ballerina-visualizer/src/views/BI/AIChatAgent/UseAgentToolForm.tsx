@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useState } from "react";
 import styled from "@emotion/styled";
 import { ArtifactData, FlowNode, NodePosition, Property,
-    RecordTypeField, ToolData } from "@wso2/ballerina-core";
+    RecordTypeField, ToolData, toolListEditError } from "@wso2/ballerina-core";
 import { FieldGroup, FormField, FormImports, FormValues } from "@wso2/ballerina-side-panel";
 import { Icon } from "@wso2/ui-toolkit";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
@@ -195,6 +195,11 @@ export function UseAgentToolForm(props: UseAgentToolFormProps): JSX.Element {
                 return;
             }
 
+            // Refused before the function is written, when the agent's list could not take it.
+            const refusal = !hostClass ? toolListEditError(agentNode?.properties?.tools?.value) : undefined;
+            if (refusal) {
+                throw new Error(refusal);
+            }
             const toolResponse = await rpcClient.getBIDiagramRpcClient().getSourceCode({
                 filePath: toolFilePath,
                 flowNode: toolNode,
@@ -211,6 +216,9 @@ export function UseAgentToolForm(props: UseAgentToolFormProps): JSX.Element {
             onSave?.(agentPosition);
         } catch (error) {
             console.error("Failed to add agent as a tool", error);
+            await rpcClient.getCommonRpcClient().showErrorMessage({
+                message: `Failed to add the tool. ${error instanceof Error ? error.message : ""}`.trim(),
+            });
         } finally {
             setSaving(false);
         }

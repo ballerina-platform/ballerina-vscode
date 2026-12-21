@@ -25,6 +25,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import io.ballerina.compiler.api.SemanticModel;
 import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.AgentsGenerator;
 import io.ballerina.flowmodelgenerator.core.AvailableNodesGenerator;
 import io.ballerina.flowmodelgenerator.core.ClassMemberManager;
@@ -49,6 +50,7 @@ import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
 import io.ballerina.flowmodelgenerator.core.model.Item;
 import io.ballerina.flowmodelgenerator.core.search.SearchCommand;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.flowmodelgenerator.core.utils.ConfigTomlKeys;
 import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
 import io.ballerina.flowmodelgenerator.core.utils.WorkspaceProbes;
@@ -57,6 +59,7 @@ import io.ballerina.flowmodelgenerator.extension.request.ComponentDeleteRequest;
 import io.ballerina.flowmodelgenerator.extension.request.ConfigurableRenameRequest;
 import io.ballerina.flowmodelgenerator.extension.request.CopilotContextRequest;
 import io.ballerina.flowmodelgenerator.extension.request.DeleteClassMemberRequest;
+import io.ballerina.flowmodelgenerator.extension.request.EditAgentListRequest;
 import io.ballerina.flowmodelgenerator.extension.request.EnclosedFuncDefRequest;
 import io.ballerina.flowmodelgenerator.extension.request.FilePathRequest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelAvailableNodesRequest;
@@ -108,15 +111,19 @@ import org.ballerinalang.langserver.commons.LanguageServerContext;
 import org.ballerinalang.langserver.commons.service.spi.ExtendedLanguageServerService;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManagerProxy;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest;
 import org.eclipse.lsp4j.jsonrpc.services.JsonSegment;
 import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.locks.Lock;
 import java.util.function.Function;
@@ -134,6 +141,7 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
 
     private WorkspaceManagerProxy workspaceManagerProxy;
     private LSClientLogger lsClientLogger;
+    private static final Set<String> AGENT_LIST_FIELDS = Set.of("tools", "skills");
 
     @Override
     public void init(LanguageServer langServer, WorkspaceManagerProxy workspaceManagerProxy,
@@ -313,6 +321,66 @@ public class FlowModelGeneratorService implements ExtendedLanguageServerService 
             }
             return response;
         });
+    }
+
+    /**
+     * Adds entries to and removes entries from the list an agent is declared with. Only the entries change in the
+     * agent's file. Nodes given with the request, such as a new toolkit, are written in the same response.
+     */
+    @JsonRequest
+    public CompletableFuture<FlowModelSourceGeneratorResponse> editAgentList(EditAgentListRequest request) {
+        return CompletableFuture.supplyAsync(() -> {
+            FlowModelSourceGeneratorResponse response = new FlowModelSourceGeneratorResponse();
+            try {
+                if (!AGENT_LIST_FIELDS.contains(request.field())) {
+                    throw new IllegalArgumentException("Not a list of an agent: " + request.field());
+                }
+                WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
+                Path filePath = Path.of(request.filePath());
+                Document document = FileSystemUtils.getDocument(workspaceManager, filePath);
+                List<org.eclipse.lsp4j.TextEdit> agentEdits = agentListEdits(document, request);
+                List<Map.Entry<Path, JsonElement>> nodes = request.nodes() == null ? List.of()
+                        : request.nodes().stream()
+                                .map(node -> Map.entry(Path.of(node.filePath()), node.flowNode())).toList();
+                SourceGenerator.FormattedSource source = SourceGenerator.toAgentListSource(workspaceManager,
+                        filePath, agentEdits, nodes, lsClientLogger);
+                response.setFormatted(source.textEdits() != null);
+                response.setTextEdits(source.textEdits() != null ? source.textEdits() : source.sourceEdits());
+                response.setSourceEdits(source.sourceEdits());
+            } catch (Throwable e) {
+                response.setError(e);
+            }
+            return response;
+        });
+    }
+
+    private static List<org.eclipse.lsp4j.TextEdit> agentListEdits(Document document, EditAgentListRequest request) {
+        SyntaxTree syntaxTree = document.syntaxTree();
+        TextDocument textDocument = syntaxTree.textDocument();
+        List<String> add = request.add() == null ? List.of() : request.add();
+        List<String> remove = request.remove() == null ? List.of() : request.remove();
+        Optional<AgentListEditor.Splice> splice = AgentListEditor.edit(syntaxTree.toSourceCode(),
+                textDocument.textPositionFrom(request.startLine()), textDocument.textPositionFrom(request.endLine()),
+                request.field(), add, remove);
+
+        List<org.eclipse.lsp4j.TextEdit> edits = new ArrayList<>();
+        ModulePartNode root = syntaxTree.rootNode();
+        if (request.imports() != null && !add.isEmpty()) {
+            request.imports().values().forEach(moduleId -> {
+                String[] parts = moduleId.split(":")[0].split("/", 2);
+                if (parts.length == 2 && !CommonUtils.importExists(root, parts[0], parts[1])) {
+                    Position start = new Position(0, 0);
+                    edits.add(new org.eclipse.lsp4j.TextEdit(new Range(start, start), "import " + parts[0] + "/" + parts[1] + ";\n"));
+                }
+            });
+        }
+        splice.ifPresent(change -> {
+            LinePosition start = textDocument.linePositionFrom(change.start());
+            LinePosition end = textDocument.linePositionFrom(change.end());
+            edits.add(new org.eclipse.lsp4j.TextEdit(new Range(new Position(start.line(), start.offset()),
+                    new Position(end.line(), end.offset())), change.text()));
+        });
+        return edits;
     }
 
     // Saving a summary would regenerate the constructor without the user's arguments.
