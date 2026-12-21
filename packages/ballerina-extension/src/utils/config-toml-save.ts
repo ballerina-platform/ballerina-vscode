@@ -18,10 +18,9 @@
 
 import { Uri, workspace } from "vscode";
 import { saveDocument } from "../features/ai/utils/project/unsaved-documents";
+import { saveOpenConfigTomls } from "../rpc-managers/bi-diagram/configurable-rename";
 
 export const TOML_SAVE_FAILED_ERROR = "Config.toml could not be saved. Save it from the editor before running.";
-export const TOML_UNSAVED_CHANGES_ERROR =
-    "Config.toml has unsaved changes in the editor, so nothing was written to it. Save or revert it there, then save again.";
 
 const tomlDocuments = (paths: string[]) => paths
     .filter(path => path.endsWith(".toml"))
@@ -29,11 +28,6 @@ const tomlDocuments = (paths: string[]) => paths
         const uri = (path.startsWith("file:") ? Uri.parse(path) : Uri.file(path)).toString();
         return { uri, document: workspace.textDocuments.find(doc => doc.uri.toString() === uri) };
     });
-
-/** The .toml files among `paths` whose open buffer holds unsaved changes, as URI strings. */
-export function tomlFilesWithUnsavedChanges(paths: string[]): Set<string> {
-    return new Set(tomlDocuments(paths).filter(({ document }) => document?.isDirty).map(({ uri }) => uri));
-}
 
 /**
  * Writes edited .toml files to disk. Their edits are applied to the open buffer only, but the language server
@@ -102,20 +96,20 @@ export interface ConfigVariableUpdateDeps<Request, Response extends ConfigVariab
  * sends none. Edits that reached the editor but not the disk come back with `saveErrorMsg`, apart from the language
  * server's own `errorMsg`.
  *
- * While a .toml file the edits are for holds unsaved changes in the editor, nothing is applied and the update is
- * refused with {@link TOML_UNSAVED_CHANGES_ERROR}. The language server placed the edits against the file on disk,
- * so in that buffer they could land in the wrong place, and saving it would also write changes the user had not
- * chosen to save. The changes may be the user's own, or an earlier update's that could not be saved.
+ * An open Config.toml with unsaved changes is saved before the language server is asked, as the other Config.toml
+ * writers do (see {@link saveOpenConfigTomls}): it places the edits against the file on disk, so in a buffer that
+ * differs from it they would land in the wrong place. When one can't be saved, nothing is asked or applied.
  */
 export async function updateConfigVariable<Request, Response extends ConfigVariableUpdateResponse>(request: Request, deps: ConfigVariableUpdateDeps<Request, Response>): Promise<Response> {
     try {
         deps.ensureSourceFile(request);
+        const unsaved = await saveOpenConfigTomls();
+        if (unsaved) {
+            return { textEdits: {}, errorMsg: unsaved } as Response;
+        }
         const response = await deps.requestUpdate(request);
         if (response?.textEdits) {
             const editedPaths = Object.keys(response.textEdits);
-            if (tomlFilesWithUnsavedChanges(editedPaths).size > 0) {
-                return { textEdits: {}, errorMsg: TOML_UNSAVED_CHANGES_ERROR } as Response;
-            }
             await deps.applyEdits(response.textEdits);
             const saveErrors = await saveTomlFiles(editedPaths);
             if (saveErrors.length > 0) {

@@ -526,7 +526,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     tomlSaveError = 'Failed to save Config.toml';
                 }
                 if (tomlSaveError) {
-                    // The next updates would be refused while the file holds unsaved changes: none is sent
+                    // Each update saves the file first and would fail the same way: none is sent
                     errors.push(tomlSaveError);
                     return false;
                 }

@@ -18,7 +18,7 @@
 
 /**
  * A configurable update writes Config.toml to disk, since runs and the next update read it from there. A buffer
- * that already holds unsaved changes is left alone: the update is refused instead of applied into it.
+ * that already holds unsaved changes is saved before the language server is asked, as it reads the file from disk.
  */
 
 // The module jest maps `vscode` to, imported by path so the stubs tests reassign stay mutable.
@@ -27,8 +27,6 @@ import { COMPETING_SAVE_WAIT_MS } from "../features/ai/utils/project/unsaved-doc
 import {
     saveTomlFiles,
     TOML_SAVE_FAILED_ERROR,
-    TOML_UNSAVED_CHANGES_ERROR,
-    tomlFilesWithUnsavedChanges,
     updateConfigVariable,
     updateConfigVariablesInTurn,
 } from "../utils/config-toml-save";
@@ -37,6 +35,7 @@ const CONFIG_TOML = "/ws/sample/Config.toml";
 
 const openDocument = (path: string, isDirty: boolean, saves = true) => {
     const document = {
+        fileName: path,
         uri: { fsPath: path, toString: () => path },
         isDirty,
         save: jest.fn(() => Promise.resolve(saves)),
@@ -110,13 +109,6 @@ describe("saving Config.toml after a configurable update", () => {
         const result = await updateConfigVariable({}, deps);
         expect(result.errorMsg).toBe("EACCES: permission denied, open 'config.bal'");
         expect(deps.requestUpdate).not.toHaveBeenCalled();
-    });
-
-    it("lists the .toml files whose buffer holds unsaved changes", () => {
-        openDocument(CONFIG_TOML, true);
-        expect(tomlFilesWithUnsavedChanges([CONFIG_TOML, "/ws/sample/config.bal"]).size).toBe(1);
-        openDocument(CONFIG_TOML, false);
-        expect(tomlFilesWithUnsavedChanges([CONFIG_TOML]).size).toBe(0);
     });
 
     it("leaves files that are not .toml, and buffers with nothing to save", async () => {
@@ -203,11 +195,40 @@ describe("updateConfigVariable", () => {
         expect(await result).toEqual({ textEdits: EDITS, saveErrorMsg: TOML_SAVE_FAILED_ERROR });
     });
 
-    it("INVARIANT: refuses, applying and saving nothing, while a Config.toml buffer it would edit has unsaved changes", async () => {
-        const { result, document, applyEdits } = run(() => Promise.resolve({ textEdits: EDITS }), true, true);
-        expect(await result).toEqual({ textEdits: {}, errorMsg: TOML_UNSAVED_CHANGES_ERROR });
-        expect(applyEdits).not.toHaveBeenCalled();
-        expect(document.save).not.toHaveBeenCalled();
+    it("INVARIANT: saves a Config.toml buffer with unsaved changes before asking the language server", async () => {
+        const order: string[] = [];
+        const document = openDocument(CONFIG_TOML, true);
+        document.save.mockImplementation(async () => {
+            order.push("save");
+            document.isDirty = false;
+            return true;
+        });
+        const applyEdits = jest.fn(async () => { document.isDirty = true; });
+        const result = await updateConfigVariable<string, Response>("request", {
+            ensureSourceFile: jest.fn(),
+            requestUpdate: async () => {
+                order.push("request");
+                return { textEdits: EDITS };
+            },
+            applyEdits,
+        });
+        expect(result).toEqual({ textEdits: EDITS });
+        expect(order.slice(0, 2)).toEqual(["save", "request"]);
+        expect(applyEdits).toHaveBeenCalledWith(EDITS);
+    });
+
+    it("INVARIANT: asks for and applies nothing while a Config.toml buffer with unsaved changes can't be saved", async () => {
+        jest.useFakeTimers();
+        try {
+            const requestUpdate = jest.fn(() => Promise.resolve({ textEdits: EDITS }));
+            const { result, applyEdits } = run(requestUpdate, false, true);
+            await jest.advanceTimersByTimeAsync(COMPETING_SAVE_WAIT_MS);
+            expect((await result).errorMsg).toBe("Config.toml has unsaved changes that could not be saved.");
+            expect(requestUpdate).not.toHaveBeenCalled();
+            expect(applyEdits).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it("applies nothing for an update the language server refused", async () => {
