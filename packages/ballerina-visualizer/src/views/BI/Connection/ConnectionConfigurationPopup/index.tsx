@@ -386,7 +386,6 @@ export function ConnectionConfigurationForm(props: ConnectionConfigurationFormPr
     }, [selectedConnector, fileName, target, rpcClient]);
 
     const handleOnFormSubmit = async (node: FlowNode, _editorConfig?: EditorConfig, options?: FormSubmitOptions) => {
-        console.log(">>> on form submit", node);
         if (selectedNodeRef.current) {
             setSavingFormStatus(SavingFormStatus.SAVING);
             if (onSaveConfiguredConnection) {

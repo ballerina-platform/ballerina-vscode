@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import { isImportableXml } from "@wso2/ballerina-core";
+
 export function validateJSON(fileContent: string) {
     JSON.parse(fileContent);
 };
@@ -32,10 +34,7 @@ export function validateCSV(fileContent: string) {
 };
 
 export function validateXML(fileContent: string) {
-    const parser = new DOMParser();
-    const parsedDocument = parser.parseFromString(fileContent, "application/xml");
-    const parserError = parsedDocument.getElementsByTagName("parsererror");
-    if (parserError.length > 0) {
+    if (!isImportableXml(fileContent)) {
         throw new Error();
     }
 };

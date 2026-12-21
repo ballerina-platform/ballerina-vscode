@@ -20,7 +20,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { TextField, Button, TextArea, Typography, Icon, Codicon, LinkButton, ProgressRing } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { BallerinaRpcClient, useRpcContext } from "@wso2/ballerina-rpc-client";
-import { Type, EVENT_TYPE, JsonToTypeResponse, TypeDataWithReferences, PayloadContext, FormFieldInputType, Protocol } from "@wso2/ballerina-core";
+import { Type, EVENT_TYPE, JsonToTypeResponse, TypeDataWithReferences, PayloadContext, FormFieldInputType, Protocol, isImportableXml } from "@wso2/ballerina-core";
 import { debounce } from "lodash";
 import { Utils, URI } from "vscode-uri";
 import { ContentBody, StickyFooterContainer, FloatingFooter } from "./ContextTypeEditor";
@@ -187,19 +187,9 @@ export function GenericImportTab(props: GenericImportTabProps) {
 
         // Try to detect XML
         if (supportedFormats.includes(DetectedFormat.XML)) {
-            if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
-                try {
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(trimmed, "text/xml");
-                    // Check if parsing produced an error node
-                    if (doc.getElementsByTagName("parsererror").length === 0) {
-                        setError("");
-                        return DetectedFormat.XML;
-                    }
-                } catch (e) {
-                    // Not valid XML
-                    setError("Invalid XML format");
-                }
+            if (trimmed.startsWith('<') && trimmed.endsWith('>') && isImportableXml(trimmed)) {
+                setError("");
+                return DetectedFormat.XML;
             }
         }
         

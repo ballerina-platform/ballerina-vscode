@@ -96,7 +96,8 @@ function unwrap(text: string, open: string, close: string): string | undefined {
 /** Whether the type is a function type, whose return type takes everything written after it, `|error` included. */
 function isFunctionType(type: string): boolean {
     // A bare `function` has no return type, so a suffix written after it, as in `function?`, is its own.
-    return /^((isolated|transactional)\s+)*function\s*\(/.test(type);
+    // Whitespace is collapsed first so that the pattern needs no repetition inside a repetition.
+    return /^(?:(?:isolated|transactional) )*function ?\(/.test(type.replace(/\s+/g, " "));
 }
 
 /**

@@ -229,7 +229,6 @@ export function APIConnectionPopup(props: APIConnectionPopupProps) {
     const steps = useMemo(() => ["Import API Specification", "Create Connection"], []);
 
     const handleOnFormSubmit = async (node: FlowNode, _editorConfig?: EditorConfig, options?: FormSubmitOptions) => {
-        console.log(">>> on form submit", node);
         if (selectedFlowNode) {
             setIsSavingConnection(true);
             const visualizerLocation = await rpcClient.getVisualizerLocation();

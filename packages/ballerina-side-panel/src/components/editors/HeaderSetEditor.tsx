@@ -185,7 +185,6 @@ export function HeaderSetEditor(props: HeaderSetEditorProps) {
     };
 
     const onSubmit = (data: FormValues) => {
-        console.log(data);
         const newHeaderSet: HeaderSet = {
             name: data.name,
             type: data.type,

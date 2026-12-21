@@ -504,7 +504,6 @@ export function FunctionForm(props: FunctionFormProps) {
     };
 
     const onSubmit = async (data: FormValues, formImports?: FormImports): Promise<boolean> => {
-        console.log("Function Form Data: ", data);
         const functionNodeCopy = { ...functionNode };
 
         // Resolved before anything else: the copy is shallow, so the property writes below land
