@@ -97,6 +97,21 @@ describe("skill edits while the flow model is fetched again", () => {
         expect(controller.current.addingSkills).toEqual([]);
     });
 
+    it("draws skills saved while others failed, and keeps the Import panel open on the error", async () => {
+        const refresh = deferred();
+        const controller = mountController(() => refresh.promise);
+        act(() => controller.current.diagramCallbacks.onAddSkill(hrAgent));
+
+        act(() => controller.current.closeAddingSkills(undefined, [LEAVE], true));
+        expect(controller.current.addingSkills).toEqual([{ agentName: "hrAgent", skill: LEAVE }]);
+        expect(controller.current.view).toBe("ADD_SKILL");
+
+        await act(async () => refresh.resolve());
+        await flush();
+        expect(controller.current.addingSkills).toEqual([]);
+        expect(controller.current.view).toBe("ADD_SKILL");
+    });
+
     it("hides a removed skill at once, until the refresh ends", async () => {
         const refresh = deferred();
         const removal = deferred();

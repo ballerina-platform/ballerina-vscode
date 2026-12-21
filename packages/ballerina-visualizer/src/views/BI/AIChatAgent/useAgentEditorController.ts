@@ -85,7 +85,8 @@ export interface AgentEditorController {
     selectAgent(name: string): void;
     close(position?: NodePosition): void;
     // Closes after an Add Skill form saved: `added` are drawn pending until the refreshed model has them.
-    closeAddingSkills(position?: NodePosition, added?: AgentSkillData[]): void;
+    // `keepOpen` leaves the panel open, for skills saved while others failed.
+    closeAddingSkills(position?: NodePosition, added?: AgentSkillData[], keepOpen?: boolean): void;
     cancel(): void;
     back(): void;
     setBackHandler(handler: (() => void) | null): void;
@@ -178,8 +179,8 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         void host.onRefresh(position);
     }, [resetView, host, session]);
 
-    const closeAddingSkills = useCallback((position?: NodePosition, addedSkills: AgentSkillData[] = []) => {
-        if (session === sessionRef.current) {
+    const closeAddingSkills = useCallback((position?: NodePosition, addedSkills: AgentSkillData[] = [], keepOpen = false) => {
+        if (!keepOpen && session === sessionRef.current) {
             resetView();
         }
         // The refresh takes seconds, so the added skills show now; the refreshed model draws them for real.

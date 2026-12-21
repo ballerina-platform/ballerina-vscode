@@ -47,7 +47,7 @@ import { AIModelIcon } from "../../AIModelIcon";
 import ConnectorIcon from "../../ConnectorIcon";
 import { DiagnosticsPopUp } from "../../DiagnosticsPopUp";
 import { nodeHasError } from "../../../utils/node";
-import { css, Keyframes } from "@emotion/react";
+import { css, Keyframes, keyframes } from "@emotion/react";
 import { BreakpointMenu } from "../../BreakNodeMenu/BreakNodeMenu";
 import {
     AgentSkillData,
@@ -92,6 +92,12 @@ import { getAgentTraceState, matchesCallingAgent, matchesUsageEntrypoint } from 
 import { ApprovalBadge } from "../AgentWidget/ApprovalBadge";
 
 // No fallback: VS Code only ever sets contrastActiveBorder for HC themes, so this drops entirely elsewhere.
+// The spinner on a skill that is being added, until the refreshed model has it.
+const skillAddingSpin = keyframes`
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+`;
+
 const HIGH_CONTRAST_HOVER_OUTLINE = css`
     outline: 1px dashed var(--vscode-contrastActiveBorder);
     outline-offset: 2px;
@@ -2196,7 +2202,10 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             key={`skill-${index}`}
                             data-testid={`agent-skill-${label}`}
                             transform={`translate(0, ${skillRowTops.skills[index]})`}
-                            opacity={skillLocked ? 0.55 : undefined}
+                            // A skill being added is drawn in full, with a spinner, so it reads as added; only a
+                            // read-only one is dimmed.
+                            opacity={toolsReadOnly ? 0.55 : undefined}
+                            data-pending={skill.pending ? "true" : undefined}
                             onClick={canOpen ? (event) => {
                                 if (event.detail > 1) {
                                     return;
@@ -2238,7 +2247,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             <title>
                                 {problem ? `${problem.severity === "error" ? "Can't load" : "Warning"}: ${problem.message}\n` : ""}
                                 {skill.pending
-                                    ? "Saving the skill..."
+                                    ? "Adding the skill to the agent..."
                                     : toolsReadOnly
                                         ? "This skill is packaged with the agent and cannot be edited"
                                         : !canRemoveAgentSkill(skill)
@@ -2277,10 +2286,15 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                     css={css`
                                         color: ${problemColor ?? ThemeColors.ON_SURFACE};
                                         transition: color 0.4s ease-out;
+                                        ${skill.pending ? css`
+                                            display: flex;
+                                            animation: ${skillAddingSpin} 1s linear infinite;
+                                        ` : ""}
                                     `}
                                 >
                                     <Icon
-                                        name={problem ? (problem.severity === "error" ? "error" : "warning") : "book"}
+                                        name={skill.pending ? "loading"
+                                            : problem ? (problem.severity === "error" ? "error" : "warning") : "book"}
                                         isCodicon={true}
                                         sx={TOOL_ICON_SX}
                                         iconSx={{ fontSize: "20px", display: "flex" }}
@@ -2318,6 +2332,18 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                     >
                                         {label}
                                     </span>
+                                    {skill.pending && (
+                                        <span
+                                            data-testid={`agent-skill-adding-${label}`}
+                                            css={css`
+                                                flex-shrink: 0;
+                                                font-size: 12px;
+                                                color: ${ThemeColors.ON_SURFACE_VARIANT};
+                                            `}
+                                        >
+                                            Adding…
+                                        </span>
+                                    )}
                                     {hasMenu && (
                                         <NodeStyles.MenuButton
                                             appearance="icon"

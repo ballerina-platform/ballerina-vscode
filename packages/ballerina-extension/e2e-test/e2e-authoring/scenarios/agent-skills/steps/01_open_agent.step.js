@@ -7,7 +7,7 @@
   await resource.click({ force: true });
   await frame.locator('[data-testid="open-agent-button"]').first().click({ force: true, timeout: 240000 });
   await frame.locator('[data-testid="agent-node"]').first().waitFor({ timeout: 120000 });
-  // Add Skill shows only for ai 1.19.0 or later: the template takes it from the local repository.
+  // Add Skill shows only for ai 1.19.0 or later, which the template takes from Central.
   await frame.locator('[data-testid="agent-add-skill"]').first().waitFor({ timeout: 120000 });
   fs.writeFileSync(path.join(sessionDir, 'state.json'), JSON.stringify({ project: process.argv[3] || newProjectPath }, null, 2));
   console.log('opened supportAgent; Add Skill is offered');

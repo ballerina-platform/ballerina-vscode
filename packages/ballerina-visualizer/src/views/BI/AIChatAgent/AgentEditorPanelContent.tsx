@@ -21,6 +21,7 @@ import { AddRemoteAgent } from "./A2a/AddRemoteAgent";
 import { AddMcpServer } from "./AddMcpServer";
 import { ADD_TOOL_TITLE, AddTool, addToolTitle } from "./AddTool";
 import { ADD_SKILL_TITLE, ImportSkillForm } from "./AddSkill";
+import { agentNameOf } from "./agentSkillsEdit";
 import { MemoryManagerConfig } from "./MemoryManagerConfig";
 import { MemoryStoreConfig } from "./MemoryStoreConfig";
 import { NewTool, NewToolSelectionMode } from "./NewTool";
@@ -99,7 +100,8 @@ export function AgentEditorPanelContent({ controller }: { controller: AgentEdito
             return <AddRemoteAgent editToolName={controller.selectedTool?.name} agentNode={agent}
                 onSave={controller.close} />;
         case "ADD_SKILL":
-            return <ImportSkillForm agentNode={agent} onSave={controller.closeAddingSkills} />;
+            return <ImportSkillForm agentNode={agent} onSave={controller.closeAddingSkills}
+                pending={controller.addingSkills.filter((edit) => edit.agentName === agentNameOf(agent)).map((edit) => edit.skill)} />;
         default:
             return null;
     }

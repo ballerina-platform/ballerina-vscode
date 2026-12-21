@@ -8,21 +8,25 @@
   await frame.locator('#menu-item-remove').click({ timeout: 10000 });
   await row.waitFor({ state: 'detached', timeout: 120000 });
 
-  // The folder is still under resources/, so it is still packaged: a notification says so.
+  // Its folder in resources/ is deleted, and the message says so.
   const toast = window.locator('.notification-toast').filter({ hasText: 'Removed faq from supportAgent' });
   await toast.waitFor({ timeout: 60000 });
-  await toast.getByRole('button', { name: 'Move to Trash' }).waitFor({ timeout: 10000 });
-  await toast.getByRole('button', { name: 'Show in Explorer' }).waitFor({ timeout: 10000 });
-  await toast.hover();
-  await toast.getByRole('button', { name: /Clear Notification/ }).click();
-  await toast.waitFor({ state: 'detached', timeout: 10000 });
-
+  if (!(await toast.textContent())?.includes('deleted resources/skills_e2e/supportAgent/skills/faq')) {
+    throw new Error(`Unexpected message: ${await toast.textContent()}`);
+  }
   const agents = fs.readFileSync(path.join(project, 'agents.bal'), 'utf8');
-  if (agents.includes('skills_e2e/shared/faq')) {
+  if (agents.includes('supportAgent/skills/faq')) {
     throw new Error(`faq is still in agents.bal:\n${agents}`);
   }
-  if (!fs.existsSync(path.join(project, 'resources/skills_e2e/shared/faq/SKILL.md'))) {
-    throw new Error('Remove deleted the faq folder');
+  const deadline = Date.now() + 30000;
+  while (fs.existsSync(path.join(project, 'resources/skills_e2e/supportAgent/skills/faq')) && Date.now() < deadline) {
+    await window.waitForTimeout(500);
   }
-  console.log('removed faq: entry gone, folder kept, notification offered Move to Trash');
+  if (fs.existsSync(path.join(project, 'resources/skills_e2e/supportAgent/skills/faq'))) {
+    throw new Error('Remove left the faq folder in resources/');
+  }
+  if (!fs.existsSync(path.join(project, 'resources/skills_e2e/shared/faq/SKILL.md'))) {
+    throw new Error('Remove deleted the shared folder faq was imported from');
+  }
+  console.log('removed faq: entry gone, its copy deleted, the shared source kept');
 }

@@ -106,6 +106,18 @@ describe("the Definition page's Skills section", () => {
         expect(container.innerHTML).toBe("");
     });
 
+    // A dimmed row read as "not added", so users added the skill again: a pending row is drawn in full, as added.
+    it("draws a skill being added in full, marked Adding, and offers neither open nor Remove", () => {
+        const onOpenSkill = renderSection([{ kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/new", pending: true }]);
+        const pending = row("new");
+        expect(pending.getAttribute("data-pending")).toBe("true");
+        expect(pending.style.opacity).toBe("");
+        expect(pending.textContent).toContain("Adding…");
+        expect(removeButton("new")).toBeNull();
+        act(() => pending.click());
+        expect(onOpenSkill).not.toHaveBeenCalled();
+    });
+
     it("is drawn for an agent with no skills yet, so one can be added", () => {
         const { onAddSkill } = renderSection([]);
         expect(byTestId("agent-definition-no-skills")?.textContent).toBe("No skills yet");

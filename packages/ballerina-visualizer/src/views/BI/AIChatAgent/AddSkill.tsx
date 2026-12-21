@@ -137,8 +137,11 @@ interface SkillFormProps {
      * default. An agent built in a class's init (self.agent) uses the class's name.
      */
     agentName?: string;
-    // `added` are the entries now in the agent's source, which the canvas draws until its model has them.
-    onSave(position?: NodePosition, added?: AgentSkillData[]): void;
+    // `added` are the entries now in the agent's source, which the canvas draws until its model has them. `keepOpen`
+    // is set when other skills failed: the panel stays open on the error while the saved ones are drawn.
+    onSave(position?: NodePosition, added?: AgentSkillData[], keepOpen?: boolean): void;
+    // Entries saved to the agent's source that its model doesn't have yet: they show as already added.
+    pending?: AgentSkillData[];
 }
 
 /** The agent's package file and name, which every skill RPC needs. */
@@ -251,7 +254,7 @@ const PICK_TITLE = "Select a skill folder, or a folder of skills, to import";
  * skill or a folder of skills, and every skill in it is listed with what would stop the agent loading it. The ticked skills are copied to
  * the agent's skills folder under resources/, so they are packaged with it, and added to the agent one entry each.
  */
-export function ImportSkillForm({ agentNode, agentName: agentNameProp, onSave }: SkillFormProps) {
+export function ImportSkillForm({ agentNode, agentName: agentNameProp, onSave, pending = [] }: SkillFormProps) {
     const { rpcClient, filePath, agentName, error: packageError } = useAgentPackage(agentNode, agentNameProp);
     const { folder, setFolder, inspected, loading, pick } = useInspectedFolder(filePath, agentName);
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -261,7 +264,10 @@ export function ImportSkillForm({ agentNode, agentName: agentNameProp, onSave }:
     const [error, setError] = useState<string>();
 
     // Folders the agent already loads, by the path its entries name; they show as added rather than offered again.
-    const addedPaths = useMemo(() => new Set((agentSkillsOf(agentNode) || []).map((skill) => skill.path).filter(Boolean)), [agentNode]);
+    // Keyed by the pending paths, not the array, which hosts build on every render: a new array would reset the ticks.
+    const pendingPaths = pending.map((skill) => skill.path).filter(Boolean).join("\n");
+    const addedPaths = useMemo(() => new Set([...(agentSkillsOf(agentNode) || []).map((skill) => skill.path),
+        ...pendingPaths.split("\n")].filter(Boolean)), [agentNode, pendingPaths]);
     const isAdded = (f: AgentSkillFolder) =>
         imported.has(f.dir) || (f.resourcePath && addedPaths.has(f.resourcePath)) || addedPaths.has(f.dir);
     const usedNames = useAgentSkillNames(agentNode, filePath, agentName);
@@ -339,9 +345,12 @@ export function ImportSkillForm({ agentNode, agentName: agentNameProp, onSave }:
             onSave(position, added);
             return;
         }
-        // Keep the panel open on what went wrong; what was imported shows as added.
+        // Keep the panel open on what went wrong; what was imported shows as added, and the agent draws it now.
         setImported((prev) => new Set([...prev, ...copied.map((c) => c.from.dir)]));
         setError(failedImportsMessage(failed));
+        if (added.length > 0) {
+            onSave(position, added, true);
+        }
         setSaving(false);
         submitting.current = false;
     };

@@ -299,6 +299,24 @@ describe("Import Skills: the list of skills", () => {
         expect(importButton().textContent).toBe("Import Skill");
     });
 
+    it("shows a skill still being added to the agent as added, so it isn't imported twice", async () => {
+        const tone = folder("tone", copiedTo("tone"), { resourcePath: "hr/hrAgent/skills/tone" });
+        const rpc = fakeRpc({ inspectAgentSkillFolder: jest.fn(async () => ({ folders: [tone, folder("leave", copiedTo("leave"))] })) });
+        const pending = (): AgentSkillData[] => [{ kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/tone", pending: true }];
+        const node = agent();
+        const onSave = jest.fn();
+        const ui = () => <ImportSkillForm agentNode={node} onSave={onSave} pending={pending()} />;
+        await renderWith(ui(), rpc.rpcClient);
+        await browse();
+        expect(byTestId("skill-folder-tone")?.textContent).toContain("(already added)");
+        expect(checkbox("tone").disabled).toBe(true);
+        // Hosts build the pending list on every render: a new list with the same paths must not reset the ticks.
+        click(checkbox("leave"));
+        expect(importButton().disabled).toBe(true);
+        await renderWith(ui(), rpc.rpcClient);
+        expect(importButton().disabled).toBe(true);
+    });
+
     it("disables a skill whose name the agent already has", async () => {
         const existing: AgentSkillData = { kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/tone" };
         const resolveAgentSkills = jest.fn(async () => ({ skills: [{ entry: existing, folders: [folder("tone", copiedTo("tone"))], packaged: true }] }));
@@ -367,14 +385,17 @@ describe("Import Skills: importing", () => {
         expect(ai.importAgentSkill).not.toHaveBeenCalled();
     });
 
-    it("adds the skills that copied when another fails, keeps the panel open, and shows them as added", async () => {
+    it("adds the skills that copied when another fails, has the agent draw them, keeps the panel open, and shows them as added", async () => {
         const importAgentSkill = jest.fn(async ({ sourceDir }: { sourceDir: string }) => sourceDir.endsWith("leave")
             ? { error: "A skill folder named leave already exists for this agent" } : written(sourceDir.split("/").pop()!));
         const { onSave } = await renderImport({ folders: [folder("tone"), folder("leave")] }, agent(), { importAgentSkill });
         click(importButton());
         await settle();
         expect(mockEditAgentSkills.mock.calls[0][0].add).toEqual([{ kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/tone" }]);
-        expect(onSave).not.toHaveBeenCalled();
+        // The saved skill goes to the host at once, with the panel kept open: the agent draws it while the error shows.
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave.mock.calls[0][1]).toEqual([{ kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/tone" }]);
+        expect(onSave.mock.calls[0][2]).toBe(true);
         expect(text()).toContain(failedImportsMessage([{ name: "leave", error: "A skill folder named leave already exists for this agent" }]));
         expect(failedImportsMessage([{ name: "leave", error: "it exists" }])).toBe("leave wasn't imported: it exists.");
         expect(byTestId("skill-folder-tone")?.textContent).toContain("(already added)");

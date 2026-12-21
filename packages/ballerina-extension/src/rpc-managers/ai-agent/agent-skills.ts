@@ -623,10 +623,11 @@ export function inspectAgentSkillFolder(request: InspectAgentSkillFolderRequest)
         return { path: dir, folders: [], error: "Choose an existing folder" };
     }
     const { isSkill, folders } = readSkillFolders(dir, pkg);
+    const skillsDir = agentSkillsDir(pkg, request.agentName).dir;
     return {
         path: dir,
         isSkill,
-        folders: flagDuplicateNames(folders),
+        folders: flagDuplicateNames(folders).map((folder) => withImportProblem(pkg, skillsDir, folder)),
         packaged: toResourcePath(pkg, dir) !== undefined,
         insidePackage: isInside(pkg.packagePath, dir),
     };
@@ -695,6 +696,40 @@ export function importedFolderName(source: string, skillName: string): string | 
     return SKILL_NAME_PATTERN.test(base) && base.length <= MAX_SKILL_NAME_LENGTH ? base : undefined;
 }
 
+/**
+ * Why Import can't add a skill folder to an agent as it is, or undefined: its name can't be a folder name, it holds
+ * the integration or the agent's skills, or the agent's skills folder already has a folder by that name. The Import
+ * panel shows this on the skill, so it is never ticked, and importAgentSkill refuses the skill for the same reason.
+ */
+export function importProblem(pkg: AgentSkillPackageInfo, skillsDir: string, source: string, skillName: string): string | undefined {
+    const name = importedFolderName(source, skillName);
+    if (!name) {
+        return `Neither the skill's name '${skillName}' nor its folder name can be used: ` +
+            "use lowercase letters, digits and single hyphens";
+    }
+    const dir = path.join(skillsDir, name);
+    if (path.resolve(dir) === path.resolve(source)) {
+        // Already where the agent's skills go: it is added without copying.
+        return undefined;
+    }
+    if (isInside(source, pkg.packagePath) || isInside(source, dir) || isInside(dir, source)) {
+        return "Pick the skill's own folder, not one that holds this integration or its skills";
+    }
+    if (fs.existsSync(dir)) {
+        return `A skill folder named ${name} already exists for this agent`;
+    }
+    return undefined;
+}
+
+/** The folder with the reason Import can't add it, as an error, unless it already has one. */
+const withImportProblem = (pkg: AgentSkillPackageInfo, skillsDir: string | undefined, folder: AgentSkillFolder): AgentSkillFolder => {
+    if (!skillsDir || folder.issues.some((issue) => issue.severity === "error")) {
+        return folder;
+    }
+    const problem = importProblem(pkg, skillsDir, folder.dir, folder.name);
+    return problem ? { ...folder, issues: [...folder.issues, { severity: "error", message: problem }] } : folder;
+};
+
 export function importAgentSkill(request: ImportAgentSkillRequest): AgentSkillWriteResponse {
     const pkg = findPackage(request.filePath);
     if (!pkg) {
@@ -716,43 +751,41 @@ export function importAgentSkill(request: ImportAgentSkillRequest): AgentSkillWr
     if (!skillsDir.dir) {
         return { error: skillsDir.error };
     }
-    const name = importedFolderName(source, folder.name);
-    if (!name) {
-        return { error: `Neither the skill's name '${folder.name}' nor its folder name can be used: ` +
-            "use lowercase letters, digits and single hyphens" };
+    const refused = importProblem(pkg, skillsDir.dir, source, folder.name);
+    if (refused) {
+        return { error: refused };
     }
+    const name = importedFolderName(source, folder.name) as string;
     const dir = path.join(skillsDir.dir, name);
     if (path.resolve(dir) === source) {
         // Already where the agent's skills go: nothing to copy.
         return { entry: skillEntryFor(pkg, dir), folder: readSkillFolder(dir, pkg) };
     }
-    if (isInside(source, pkg.packagePath) || isInside(source, dir) || isInside(dir, source)) {
-        return { error: "Pick the skill's own folder, not one that holds this integration or its skills" };
-    }
-    if (fs.existsSync(dir)) {
-        return { error: `A skill folder named ${name} already exists for this agent` };
-    }
     const problem = checkImportSource(source);
     if (problem) {
         return { error: problem };
     }
-    // Copy beside the destination, then rename, so a failed copy leaves no half-imported skill behind.
+    // Copy beside the destination, then rename, so a failed copy leaves no half-imported skill behind. The copy goes to
+    // a folder that doesn't exist yet, inside the staging folder: with errorOnExist, Node 24's cpSync (VS Code 1.148)
+    // refuses to copy into a folder that exists, even an empty one.
     fs.mkdirSync(skillsDir.dir, { recursive: true });
     const staging = fs.mkdtempSync(path.join(skillsDir.dir, `.${name}-import-`));
+    const copy = path.join(staging, name);
     try {
-        fs.cpSync(source, staging, {
+        fs.cpSync(source, copy, {
             recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false,
             filter: (from) => from === source || !isSkippedOnImport(path.basename(from)),
         });
         // The folder could have changed since it was checked: check the copy, which is what gets packaged.
-        const copied = checkImportSource(staging);
+        const copied = checkImportSource(copy);
         if (copied) {
             throw new Error(copied);
         }
-        fs.renameSync(staging, dir);
+        fs.renameSync(copy, dir);
     } catch (error) {
-        fs.rmSync(staging, { recursive: true, force: true });
         return { error: `The skill was not imported: ${(error as Error).message}` };
+    } finally {
+        fs.rmSync(staging, { recursive: true, force: true });
     }
     return { entry: skillEntryFor(pkg, dir), folder: readSkillFolder(dir, pkg) };
 }

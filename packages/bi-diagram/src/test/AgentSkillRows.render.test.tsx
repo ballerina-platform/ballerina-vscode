@@ -167,11 +167,14 @@ describe("the agent node's skill rows", () => {
         dom.unmount();
     });
 
-    it("draws a pending row dimmed, with no menu, titled as saving", async () => {
+    // A dimmed row read as "not added", so users added the skill again: a pending row is drawn in full, as added.
+    it("draws a pending row in full, with a spinner, an Adding label and no menu", async () => {
         const dom = await renderAgent({ skills: [PENDING] });
         expect(menuButton(dom, "new")).toBeNull();
-        expect(row(dom, "new")?.querySelector("title")?.textContent).toBe("Saving the skill...");
-        expect(row(dom, "new")).toHaveAttribute("opacity", "0.55");
+        expect(row(dom, "new")).not.toHaveAttribute("opacity");
+        expect(row(dom, "new")).toHaveAttribute("data-pending", "true");
+        expect(row(dom, "new")?.querySelector("title")?.textContent).toBe("Adding the skill to the agent...");
+        expect(dom.getByTestId("agent-skill-adding-new")).toHaveTextContent("Adding…");
         dom.unmount();
     });
 

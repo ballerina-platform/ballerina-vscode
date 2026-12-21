@@ -57,7 +57,7 @@ const fakeRpc = (
         notify,
         rpc: {
             getVisualizerRpcClient: () => ({ joinProjectPath: async ({ segments }: { segments: string[] }) => ({ filePath: `/pkg/${segments[0]}` }) }),
-            getAIAgentRpcClient: () => ({ editAgentSkills, notifyAgentSkillRemoved: notify }),
+            getAIAgentRpcClient: () => ({ editAgentSkills, deleteRemovedSkillFolder: notify }),
         } as never,
     };
 };

@@ -237,6 +237,33 @@ describe("inspecting a folder picked for Import", () => {
         expect(inspectAgentSkillFolder({ filePath: agentFile, agentName: "a", path: outside }))
             .toEqual(expect.objectContaining({ isSkill: true, packaged: false, insidePackage: false }));
     });
+
+    // A skill that Import would refuse used to be ticked, so an import half failed and the saved skills weren't drawn.
+    it("marks a skill that Import would refuse as an error, so it is never ticked", () => {
+        const skillsDir = path.join(pkgDir, "resources", "hrassistant", "hrAgent", "skills");
+        write(path.join(skillsDir, "tone", "SKILL.md"), skillMd("tone"));
+        write(path.join(root, "pick", "Bad_Name", "SKILL.md"), skillMd("Bad_Name"));
+        write(path.join(root, "pick", "tone", "SKILL.md"), skillMd("tone"));
+        write(path.join(root, "pick", "fresh", "SKILL.md"), skillMd("fresh"));
+        const { folders } = inspectAgentSkillFolder({ filePath: agentFile, agentName: "hrAgent", path: path.join(root, "pick") });
+        const errors = Object.fromEntries(folders.map((f) => [path.basename(f.dir),
+            f.issues.filter((i) => i.severity === "error").map((i) => i.message)]));
+        expect(errors["Bad_Name"]).toContainEqual(expect.stringContaining("Neither the skill's name 'Bad_Name'"));
+        expect(errors["tone"]).toEqual(["A skill folder named tone already exists for this agent"]);
+        expect(errors["fresh"]).toEqual([]);
+        // What it reports is what importAgentSkill refuses.
+        for (const name of ["Bad_Name", "tone"]) {
+            expect(importAgentSkill({ filePath: agentFile, agentName: "hrAgent", sourceDir: path.join(root, "pick", name) }).error)
+                .toBe(errors[name][errors[name].length - 1]);
+        }
+    });
+
+    it("doesn't mark a skill already in the agent's skills folder, which Import adds without copying", () => {
+        const skillsDir = path.join(pkgDir, "resources", "hrassistant", "hrAgent", "skills");
+        write(path.join(skillsDir, "tone", "SKILL.md"), skillMd("tone"));
+        const { folders } = inspectAgentSkillFolder({ filePath: agentFile, agentName: "hrAgent", path: skillsDir });
+        expect(folders.map((f) => f.issues.filter((i) => i.severity === "error"))).toEqual([[]]);
+    });
 });
 
 describe("the folder an agent's skills go in", () => {
@@ -516,7 +543,7 @@ describe("a removed skill's folder", () => {
         });
     });
 
-    describe("is not offered for deletion when", () => {
+    describe("is not deleted when", () => {
         it.each([
             ["the entry is a folder outside resources/", () => { write(path.join(pkgDir, "skills", "tone", "SKILL.md"), skillMd("tone")); return local("./skills/tone"); }],
             ["the entry is inline", () => ({ kind: "INLINE_SKILL", name: "tone", source: "{name: \"tone\"}" } as AgentSkillData)],
@@ -561,7 +588,7 @@ describe("a removed skill's folder", () => {
         });
     });
 
-    // Review: a path code builds can't be known, so the folder is never offered for deletion while one may name it.
+    // Review: a path code builds can't be known, so the folder is never deleted while one may name it.
     describe("may still be used, so is kept, when the package's code builds", () => {
         it.each([
             ["a template from a folder above it", "{path: string `./resources/${pkgName}/hrAgent/skills/leave`}"],

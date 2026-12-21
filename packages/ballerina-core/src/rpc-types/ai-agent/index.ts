@@ -43,5 +43,5 @@ export interface AIAgentAPI {
     pickAgentSkillFolder: (params: PickAgentSkillFolderRequest) => Promise<PickAgentSkillFolderResponse>;
     openAgentSkill: (params: OpenAgentSkillRequest) => Promise<void>;
     editAgentSkills: (params: EditAgentSkillsRequest) => Promise<EditAgentSkillsResponse>;
-    notifyAgentSkillRemoved: (params: AgentSkillRemovedRequest) => Promise<void>;
+    deleteRemovedSkillFolder: (params: AgentSkillRemovedRequest) => Promise<void>;
 }

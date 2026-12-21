@@ -23,7 +23,7 @@ import {
     importAgentSkill,
     pickAgentSkillFolder,
     openAgentSkill,
-    notifyAgentSkillRemoved,
+    deleteRemovedSkillFolder,
     AgentSkillRemovedRequest,
     editAgentSkills,
     EditAgentSkillsRequest,
@@ -179,7 +179,7 @@ export class AiAgentRpcClient implements AIAgentAPI {
         return this._messenger.sendRequest(editAgentSkills, HOST_EXTENSION, params);
     }
 
-    notifyAgentSkillRemoved(params: AgentSkillRemovedRequest): Promise<void> {
-        return this._messenger.sendRequest(notifyAgentSkillRemoved, HOST_EXTENSION, params);
+    deleteRemovedSkillFolder(params: AgentSkillRemovedRequest): Promise<void> {
+        return this._messenger.sendRequest(deleteRemovedSkillFolder, HOST_EXTENSION, params);
     }
 }

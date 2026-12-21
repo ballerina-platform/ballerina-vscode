@@ -68,8 +68,8 @@ export const addSkillsToAgent = async (agent: FlowNode, skills: AgentSkillData[]
         skills.length === 1 ? "Add skill" : `Add ${skills.length} skills`);
 
 /**
- * Takes the entry out of the agent and keeps its files. When the folder is still in resources/, the extension then says
- * it is still packaged and offers to move it to the trash; that is best effort and never fails the removal.
+ * Takes the entry out of the agent. The extension then deletes the skill's folder when it is in resources/ and no other
+ * code uses it; that is best effort and never fails the removal.
  */
 export const removeSkillFromAgent = async (
     agent: FlowNode, skill: AgentSkillData, rpcClient: BallerinaRpcClient, agentName = agentNameOf(agent)
@@ -80,8 +80,8 @@ export const removeSkillFromAgent = async (
     }
     const position = await editAgentSkills(agent, rpcClient, { remove: skill }, "Remove skill");
     agentFilePath(agent, rpcClient)
-        .then((filePath) => rpcClient.getAIAgentRpcClient().notifyAgentSkillRemoved({ filePath, agentName, skill }))
-        .catch((error) => console.error("Failed to check the removed skill's folder", error));
+        .then((filePath) => rpcClient.getAIAgentRpcClient().deleteRemovedSkillFolder({ filePath, agentName, skill }))
+        .catch((error) => console.error("Failed to delete the removed skill's folder", error));
     return position;
 };
 

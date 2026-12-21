@@ -44,4 +44,4 @@ export const importAgentSkill: RequestType<ImportAgentSkillRequest, AgentSkillWr
 export const pickAgentSkillFolder: RequestType<PickAgentSkillFolderRequest, PickAgentSkillFolderResponse> = { method: `${_preFix}/pickAgentSkillFolder` };
 export const openAgentSkill: RequestType<OpenAgentSkillRequest, void> = { method: `${_preFix}/openAgentSkill` };
 export const editAgentSkills: RequestType<EditAgentSkillsRequest, EditAgentSkillsResponse> = { method: `${_preFix}/editAgentSkills` };
-export const notifyAgentSkillRemoved: RequestType<AgentSkillRemovedRequest, void> = { method: `${_preFix}/notifyAgentSkillRemoved` };
+export const deleteRemovedSkillFolder: RequestType<AgentSkillRemovedRequest, void> = { method: `${_preFix}/deleteRemovedSkillFolder` };

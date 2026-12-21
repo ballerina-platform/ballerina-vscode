@@ -23,7 +23,7 @@ import {
     importAgentSkill,
     pickAgentSkillFolder,
     openAgentSkill,
-    notifyAgentSkillRemoved,
+    deleteRemovedSkillFolder,
     editAgentSkills,
     EditAgentSkillsRequest,
     AgentSkillRemovedRequest,
@@ -86,7 +86,7 @@ export function registerAiAgentRpcHandlers(messenger: Messenger) {
     messenger.onRequest(pickAgentSkillFolder, (args: PickAgentSkillFolderRequest) => rpcManger.pickAgentSkillFolder(args));
     messenger.onRequest(openAgentSkill, (args: OpenAgentSkillRequest) => rpcManger.openAgentSkill(args));
     messenger.onRequest(editAgentSkills, (args: EditAgentSkillsRequest) => rpcManger.editAgentSkills(args));
-    messenger.onRequest(notifyAgentSkillRemoved, (args: AgentSkillRemovedRequest) => rpcManger.notifyAgentSkillRemoved(args));
+    messenger.onRequest(deleteRemovedSkillFolder, (args: AgentSkillRemovedRequest) => rpcManger.deleteRemovedSkillFolder(args));
     messenger.onNotification(configureDefaultModelProvider, (kind: DefaultProviderKind) => rpcManger.configureDefaultModelProvider(kind));
     messenger.onNotification(updateMCPToolKit, (args: McpToolUpdateRequest) => rpcManger.updateMCPToolKit(args));
     messenger.onRequest(updateA2aToolKit, (args: A2aToolKitUpdateRequest) => rpcManger.updateA2aToolKit(args));

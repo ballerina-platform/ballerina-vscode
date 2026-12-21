@@ -78,6 +78,7 @@ import {
     inspectAgentSkillFolder,
     openTarget,
     packageBalSources,
+    isSkillFolder,
     packagedLeftover,
     resolveAgentSkills,
     skillFolderStillUsed,
@@ -85,8 +86,6 @@ import {
     skillPickerStartDir,
 } from "./agent-skills";
 
-const MOVE_TO_TRASH = "Move to Trash";
-const SHOW_IN_EXPLORER = "Show in Explorer";
 
 const FIX_MISSING_IMPORTS_TIMEOUT_MS = 20000;
 
@@ -455,13 +454,15 @@ export class AiAgentRpcManager implements AIAgentAPI {
     }
 
     /**
-     * After a skill entry is removed, says when its folder is still in resources/ (so still packaged) and offers to move
-     * it to the trash, unless code in the package still uses it. Returns at once; the notification waits on its own.
+     * After a skill entry is removed, deletes its folder when the folder is one skill (it has a SKILL.md) in resources/
+     * and no code in the package still uses it, so a removed skill isn't left packaged with the integration. A folder
+     * outside resources/ is the user's own, and a folder of skills holds others, so neither is ever deleted. Returns at
+     * once; the check waits for the removal to reach the file.
      */
-    async notifyAgentSkillRemoved(params: AgentSkillRemovedRequest): Promise<void> {
+    async deleteRemovedSkillFolder(params: AgentSkillRemovedRequest): Promise<void> {
         const pkg = findPackage(params.filePath);
         const dir = pkg && packagedLeftover(pkg, params.skill);
-        if (!pkg || !dir) {
+        if (!pkg || !dir || !isSkillFolder(dir)) {
             return;
         }
         const openText = (file: string) => vscode.workspace.textDocuments
@@ -473,34 +474,20 @@ export class AiAgentRpcManager implements AIAgentAPI {
                 return undefined;
             }
         };
-        const stillUsed = () => skillFolderStillUsed(pkg, dir, packageBalSources(pkg, read));
         // The removal is sent before the file changes: until it lands, the entry would make the folder look used.
         await waitForEntryRemoval(() => read(params.filePath), params.skill.source);
-        if (stillUsed()) {
+        if (skillFolderStillUsed(pkg, dir, packageBalSources(pkg, read))) {
             return;
         }
         const relative = path.relative(pkg.packagePath, dir).split(path.sep).join("/");
-        void (async () => {
-            const choice = await vscode.window.showInformationMessage(
-                `Removed ${path.basename(dir)} from ${params.agentName}. Its folder, ${relative}, is still in resources/, ` +
-                "so it's still packaged with the integration. Move it to the trash if no agent needs it.",
-                MOVE_TO_TRASH, SHOW_IN_EXPLORER
-            );
-            if (choice === SHOW_IN_EXPLORER) {
-                await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(dir));
-            } else if (choice === MOVE_TO_TRASH) {
-                // The code may have changed while the notification was open.
-                if (stillUsed()) {
-                    vscode.window.showWarningMessage(`${relative} is used by the integration again, so it was kept.`);
-                    return;
-                }
-                try {
-                    await vscode.workspace.fs.delete(vscode.Uri.file(dir), { recursive: true, useTrash: true });
-                } catch (error) {
-                    vscode.window.showErrorMessage(`Couldn't move ${relative} to the trash: ${error instanceof Error ? error.message : String(error)}`);
-                }
-            }
-        })();
+        try {
+            await vscode.workspace.fs.delete(vscode.Uri.file(dir), { recursive: true, useTrash: false });
+            void vscode.window.showInformationMessage(`Removed ${path.basename(dir)} from ${params.agentName} and deleted ${relative}.`);
+        } catch (error) {
+            void vscode.window.showErrorMessage(
+                `Removed ${path.basename(dir)} from ${params.agentName}, but couldn't delete ${relative}: ` +
+                (error instanceof Error ? error.message : String(error)));
+        }
     }
 
     async openAgentSkill(params: OpenAgentSkillRequest): Promise<void> {

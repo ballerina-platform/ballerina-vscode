@@ -5,7 +5,8 @@
   await frame.locator('[data-testid="home-button"]').click();
   await waitForText('Add Artifact', 60000);
   await frame.getByText('/policy', { exact: false }).first().click({ force: true });
-  await frame.locator('[data-testid="service-agent-view-resource"]').first().click({ force: true, timeout: 60000 });
+  await frame.locator('[data-testid="service-agent-view-resource"]').filter({ hasText: 'ask' }).first()
+    .click({ force: true, timeout: 60000 });
   await frame.locator('[data-testid="agent-call-node"]').first().waitFor({ timeout: 120000 });
   await frame.locator('[data-testid="open-agent-button"]').first().click({ force: true });
   await frame.locator('[data-testid="typed-agent-node"]').waitFor({ timeout: 120000 });

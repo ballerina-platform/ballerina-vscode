@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { AgentSkillData, canOpenAgentSkill } from "@wso2/ballerina-core";
 import { Codicon, ThemeColors } from "@wso2/ui-toolkit";
@@ -23,6 +24,17 @@ import { KeyboardEvent, MouseEvent } from "react";
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react";
 import { isSkillEntryRemovable, skillLabel } from "../AIChatAgent/agentSkillsEdit";
 import { IconButton, IconContainer, PlaceholderText, Row, RowActions, RowInfo, ScrollableContent, Section, SectionDescription, SectionHeader, SectionTitle, TypeBadge } from "./styles";
+
+const spin = keyframes`
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+`;
+
+// The icon of a skill being added, until the reloaded definition has it.
+const Spinning = styled.span`
+    display: flex;
+    animation: ${spin} 1s linear infinite;
+`;
 
 /** How each kind of skill entry is badged; an expression (such as ...moreSkills) is only known as code. */
 export const SKILL_KIND_LABELS: Record<AgentSkillData["kind"], string> = {
@@ -107,12 +119,14 @@ export function AgentSkillsSection({ skills, readOnly, onOpenSkill, onAddSkill, 
                             clickable={openable}
                             data-testid={`agent-definition-skill-${label}`}
                             data-pending={skill.pending ? "true" : undefined}
-                            style={skill.pending ? { opacity: 0.6, cursor: "progress" } : undefined}
+                            style={skill.pending ? { cursor: "progress" } : undefined}
                             {...(openable ? { role: "button", tabIndex: 0, onClick: open, onKeyDown } : {})}
                         >
                             <RowInfo>
                                 <IconContainer>
-                                    <Codicon name={skill.problem ? (skill.problem.severity === "error" ? "error" : "warning") : "book"} />
+                                    {skill.pending
+                                        ? <Spinning><Codicon name="loading" /></Spinning>
+                                        : <Codicon name={skill.problem ? (skill.problem.severity === "error" ? "error" : "warning") : "book"} />}
                                 </IconContainer>
                                 <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
                                     <SkillLabel title={skill.path ?? skill.source ?? skill.name}>{label}</SkillLabel>
@@ -124,10 +138,10 @@ export function AgentSkillsSection({ skills, readOnly, onOpenSkill, onAddSkill, 
                                 </div>
                             </RowInfo>
                             <RowActions>
-                                <TypeBadge>{skill.pending ? "Saving..." : SKILL_KIND_LABELS[skill.kind]}</TypeBadge>
+                                <TypeBadge>{skill.pending ? "Adding…" : SKILL_KIND_LABELS[skill.kind]}</TypeBadge>
                                 {removable && (
                                     <IconButton
-                                        title="Remove skill (keeps its files)"
+                                        title="Remove skill"
                                         aria-label={`Remove skill ${label}`}
                                         role="button"
                                         tabIndex={0}

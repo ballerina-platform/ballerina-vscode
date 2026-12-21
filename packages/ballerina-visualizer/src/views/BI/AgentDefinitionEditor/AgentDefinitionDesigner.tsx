@@ -974,8 +974,10 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
         openPanel("skill");
     };
 
-    const handleSkillSaved = (_position?: NodePosition, added: AgentSkillData[] = []) => {
-        setPanelOpen(false);
+    const handleSkillSaved = (_position?: NodePosition, added: AgentSkillData[] = [], keepOpen = false) => {
+        if (!keepOpen) {
+            setPanelOpen(false);
+        }
         skillEdits.added(added);
     };
 
@@ -1541,7 +1543,8 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                             />
                         )}
                         {panelKind === "skill" && agentNode && skillsAgentName && (
-                            <ImportSkillForm agentNode={agentNode} agentName={skillsAgentName} onSave={handleSkillSaved} />
+                            <ImportSkillForm agentNode={agentNode} agentName={skillsAgentName} onSave={handleSkillSaved}
+                                pending={skillEdits.shown.filter((skill) => skill.pending)} />
                         )}
                         {panelKind === "outputType" && agentClassModel && outputTypeFields.length > 0 && (
                             <ArtifactForm

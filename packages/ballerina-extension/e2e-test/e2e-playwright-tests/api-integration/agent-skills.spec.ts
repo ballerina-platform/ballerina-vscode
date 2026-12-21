@@ -18,17 +18,15 @@
 import { expect, test } from '@playwright/test';
 import type { Frame } from '@playwright/test';
 import fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { BI_INTEGRATOR_LABEL, initTest, logStep, newProjectPath, page, runPaletteCommand, toggleNotifications } from '../utils/helpers';
 import { webview } from './AgentToolApprovalUtils';
 
 // supportAgent has `skills = []`; faqAgent takes its skills from a variable; PolicyAgent is an agent class of the project
 // with one packaged skill, and /policy calls an instance of it. inbox/ holds skills outside resources/: a valid one, a
-// broken one, one named like a skill the agent gets, and a folder that isn't a skill. The project takes ballerina/ai 1.19.0, the first version with skills in the designer,
-// from the local repository.
+// broken one, one named like a skill the agent gets, one whose name can't be a folder name, and a folder that isn't a
+// skill. The project takes ballerina/ai 1.19.0 from Central, the first version with skills in the designer.
 const PROJECT_TEMPLATE = path.join(__dirname, '..', 'data', 'agent_skills_project');
-const LOCAL_AI_1190 = path.join(os.homedir(), '.ballerina', 'repositories', 'local', 'bala', 'ballerina', 'ai', '1.19.0');
 const SKILLS_DIR = 'resources/skills_e2e/supportAgent/skills';
 
 const agentsSource = (): string => fs.readFileSync(path.join(newProjectPath, 'agents.bal'), 'utf8');
@@ -118,9 +116,6 @@ async function hideNotificationCenter() {
 
 export default function createTests() {
     test.describe.serial('Agent Skills Tests', {}, async () => {
-        // Until ai 1.19.0 is published, it has to be built and pushed to the local repository
-        // (bal push --repository local) for the designer to offer skills.
-        test.skip(!fs.existsSync(LOCAL_AI_1190), `ballerina/ai 1.19.0 is not in the local repository (${LOCAL_AI_1190})`);
         initTest(true, true, undefined, undefined, PROJECT_TEMPLATE);
 
         test('Open an agent that can have skills', async () => {
@@ -174,16 +169,21 @@ export default function createTests() {
         });
 
         test('Import lists what the agent cannot load, and imports the rest', async () => {
-            logStep('Picking inbox/, which holds a broken skill, a skill named like tone, and a folder that is not a skill');
+            logStep('Picking inbox/: a broken skill, one named like tone, one named Bad_Name, and a folder that is not a skill');
             const frame = await importFrom(path.join(newProjectPath, 'inbox'));
             await frame.locator('[data-testid="skill-folder-checklist"]').waitFor({ timeout: 60000 });
             const broken = frame.locator('[data-testid="skill-folder-broken"]');
             await expect(broken).toContainText("The skill has no 'description'");
             await expect(broken.getByRole('checkbox')).toBeDisabled();
             const tone = frame.locator('[data-testid="skill-folder-tone"]');
-            await expect(tone).toContainText('A skill named tone is already added; the agent would skip this one');
+            // The agent's skills folder already has a tone folder, so Import can't copy this one.
+            await expect(tone).toContainText('A skill folder named tone already exists for this agent');
             await expect(tone.getByRole('checkbox')).toBeDisabled();
             await expect(frame.locator('[data-testid="skill-folder-notes"]')).toHaveCount(0);
+            // A name that can't be a folder name is refused before anything is imported, so it is never ticked.
+            const badName = frame.locator('[data-testid="skill-folder-Bad_Name"]');
+            await expect(badName).toContainText("Neither the skill's name 'Bad_Name' nor its folder name can be used");
+            await expect(badName.getByRole('checkbox')).toBeDisabled();
 
             logStep('Importing checklist, the one skill that can be imported');
             await expect(frame.locator('[data-testid="import-skill"]')).toHaveText('Import Skill');
@@ -193,47 +193,41 @@ export default function createTests() {
             expect(source).toContain('{resourcePath: "skills_e2e/supportAgent/skills/checklist"}');
             expect(source).not.toContain('inbox/');
             expect(fs.existsSync(path.join(newProjectPath, SKILLS_DIR, 'broken'))).toBe(false);
+            expect(fs.existsSync(path.join(newProjectPath, SKILLS_DIR, 'Bad_Name'))).toBe(false);
             expect(fs.readFileSync(path.join(newProjectPath, SKILLS_DIR, 'tone', 'SKILL.md'), 'utf8'))
                 .toContain('Keeps replies friendly and short.');
         });
 
-        test('Remove keeps the skill folder', async () => {
+        test('Remove deletes the skill folder', async () => {
             await showNotifications();
             logStep('Removing faq');
             await removeSkill('faq');
 
-            logStep('Checking the notification about the folder still in resources/');
+            logStep('Checking its folder in resources/ is deleted, and the message says so');
+            const folder = path.join(newProjectPath, SKILLS_DIR, 'faq');
+            await expect.poll(() => fs.existsSync(folder), { timeout: 30000 }).toBe(false);
             const toast = await removedNotification('faq');
-            await toast.getByRole('button', { name: 'Move to Trash' }).waitFor({ timeout: 10000 });
-            await toast.getByRole('button', { name: 'Show in Explorer' }).waitFor({ timeout: 10000 });
-            await toast.hover();
-            await toast.getByRole('button', { name: /Clear Notification/ }).click();
-            await expect(page.page.locator('.notification-list-item').filter({ hasText: removedText('faq') })).toHaveCount(0);
+            await expect(toast).toContainText('deleted resources/skills_e2e/supportAgent/skills/faq');
             await hideNotificationCenter();
 
-            logStep('Verifying the entry is gone and the folder kept');
+            logStep('Verifying the entry is gone and the shared folder it was imported from is untouched');
             expect(agentsSource()).not.toContain('supportAgent/skills/faq');
-            expect(fs.existsSync(path.join(newProjectPath, SKILLS_DIR, 'faq', 'SKILL.md'))).toBe(true);
+            expect(fs.existsSync(path.join(newProjectPath, 'resources', 'skills_e2e', 'shared', 'faq', 'SKILL.md'))).toBe(true);
         });
 
-        test('Remove and move the folder to the trash', async () => {
+        test('Remove deletes only the removed skill', async () => {
             await showNotifications();
             logStep('Removing checklist');
             await removeSkill('checklist');
-
-            logStep('Moving its folder to the trash from the notification');
-            const toast = await removedNotification('checklist');
-            // This moves the test project's folder to the system trash of the machine running the test.
-            await toast.getByRole('button', { name: 'Move to Trash' }).click();
-            await hideNotificationCenter();
             const folder = path.join(newProjectPath, SKILLS_DIR, 'checklist');
             await expect.poll(() => fs.existsSync(folder), { timeout: 30000 }).toBe(false);
 
-            logStep('Verifying only checklist was removed');
+            logStep('Verifying only checklist was removed, and the folder it was imported from is kept');
             const source = agentsSource();
             expect(source).not.toContain('supportAgent/skills/checklist');
             expect(fs.existsSync(path.join(newProjectPath, 'inbox', 'checklist', 'SKILL.md'))).toBe(true);
             expect(source).toContain('{resourcePath: "skills_e2e/supportAgent/skills/tone"}');
+            expect(fs.existsSync(path.join(newProjectPath, SKILLS_DIR, 'tone', 'SKILL.md'))).toBe(true);
         });
 
         test('Skills set from a variable are read-only', async () => {
