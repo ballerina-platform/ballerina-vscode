@@ -67,6 +67,10 @@ dependencies {
         exclude group: "org.slf4j", module: "slf4j-ext"
         exclude group: "javax.validation", module: "validation-api"
     }
+    // The jar task below expands dist into this module's jar, which the root pack task then merges into the
+    // language server jar ahead of its own dependencies. Without this pin, swagger-parser's older Jackson would
+    // be the copy that ships. jackson-databind brings jackson-bom, which aligns the other Jackson modules.
+    dist "com.fasterxml.jackson.core:jackson-databind:${jacksonDatabindVersion}"
 }
 
 def balDistribution = file("$project.buildDir/extracted-distribution/jballerina-tools-${ballerinaLangVersion}")
