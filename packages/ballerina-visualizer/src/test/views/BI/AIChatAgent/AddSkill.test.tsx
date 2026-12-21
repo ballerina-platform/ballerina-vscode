@@ -192,6 +192,18 @@ const click = (element: Element | null) => act(() => { (element as HTMLElement).
 const importButton = () => byTestId("import-skill") as HTMLButtonElement;
 const checkbox = (name: string) => byTestId(`skill-folder-${name}`)?.querySelector("input[type=checkbox]") as HTMLInputElement;
 
+/** A skill the agent already has: ticked, locked, badged Added, its name left as it is, and listed after the rest. */
+function expectAdded(name: string) {
+    const row = byTestId(`skill-folder-${name}`);
+    expect(checkbox(name).checked).toBe(true);
+    expect(checkbox(name).disabled).toBe(true);
+    expect(byTestId(`skill-folder-added-${name}`)?.textContent).toBe("Added");
+    expect(row?.textContent).not.toContain("already added");
+    const rows = Array.from(container.querySelectorAll("[data-testid^='skill-folder-']:not([data-testid^='skill-folder-added-'])"));
+    const firstAdded = rows.findIndex((r) => r.getAttribute("data-added") === "true");
+    expect(rows.slice(firstAdded).every((r) => r.getAttribute("data-added") === "true")).toBe(true);
+}
+
 async function browse() {
     click(byTestId("directory-selector-btn"));
     await settle();
@@ -294,8 +306,7 @@ describe("Import Skills: the list of skills", () => {
         const tone = folder("tone", copiedTo("tone"), { resourcePath: "hr/hrAgent/skills/tone" });
         const node = agent([{ kind: "PACKAGED_SKILL_SOURCE", path: "hr/hrAgent/skills/tone" }]);
         await renderImport({ folders: [tone, folder("leave", copiedTo("leave"))] }, node);
-        expect(byTestId("skill-folder-tone")?.textContent).toContain("(already added)");
-        expect(checkbox("tone").disabled).toBe(true);
+        expectAdded("tone");
         expect(importButton().textContent).toBe("Import Skill");
     });
 
@@ -308,8 +319,7 @@ describe("Import Skills: the list of skills", () => {
         const ui = () => <ImportSkillForm agentNode={node} onSave={onSave} pending={pending()} />;
         await renderWith(ui(), rpc.rpcClient);
         await browse();
-        expect(byTestId("skill-folder-tone")?.textContent).toContain("(already added)");
-        expect(checkbox("tone").disabled).toBe(true);
+        expectAdded("tone");
         // Hosts build the pending list on every render: a new list with the same paths must not reset the ticks.
         click(checkbox("leave"));
         expect(importButton().disabled).toBe(true);
@@ -398,8 +408,7 @@ describe("Import Skills: importing", () => {
         expect(onSave.mock.calls[0][2]).toBe(true);
         expect(text()).toContain(failedImportsMessage([{ name: "leave", error: "A skill folder named leave already exists for this agent" }]));
         expect(failedImportsMessage([{ name: "leave", error: "it exists" }])).toBe("leave wasn't imported: it exists.");
-        expect(byTestId("skill-folder-tone")?.textContent).toContain("(already added)");
-        expect(checkbox("tone").disabled).toBe(true);
+        expectAdded("tone");
         // What failed can be tried again; what was added can't be added twice.
         expect(importButton().textContent).toBe("Import Skill");
     });

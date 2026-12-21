@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Container, Description } from "./AddTool";
 import { agentFilePath, addSkillsToAgent } from "./agentSkillsActions";
 import { agentNameOf, agentSkillsOf } from "./agentSkillsEdit";
+import { TypeBadge } from "../AgentDefinitionEditor/styles";
 
 /** The title of the panel the agent's + Skill button opens. */
 export const ADD_SKILL_TITLE = "Import Skills";
@@ -89,6 +90,14 @@ const FolderName = styled.div`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+`;
+
+const FolderTitle = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
 `;
 
 const FolderDescription = styled.div`
@@ -197,11 +206,15 @@ function SkillFolderRow(props: {
 }) {
     const { folder, checked, onChange, added, conflict } = props;
     const blocked = hasError(folder) || added || !!conflict;
+    // A skill the agent already has is shown ticked, with an Added badge: it is on the agent, so it can't be ticked off.
     return (
-        <FolderRow disabled={blocked} data-testid={`skill-folder-${folder.name}`}>
-            <CheckBox label="" checked={checked && !blocked} disabled={blocked} onChange={onChange} />
+        <FolderRow disabled={blocked && !added} data-testid={`skill-folder-${folder.name}`} data-added={added ? "true" : undefined}>
+            <CheckBox label="" checked={added || (checked && !blocked)} disabled={blocked} onChange={onChange} />
             <FolderText>
-                <FolderName title={folder.dir}>{folder.name}{added ? " (already added)" : ""}</FolderName>
+                <FolderTitle>
+                    <FolderName title={folder.dir}>{folder.name}</FolderName>
+                    {added && <TypeBadge data-testid={`skill-folder-added-${folder.name}`}>Added</TypeBadge>}
+                </FolderTitle>
                 {folder.description && <FolderDescription title={folder.description}>{folder.description}</FolderDescription>}
                 {folder.resources.length > 0 && (
                     <Hint>{folder.resources.length} file{folder.resources.length === 1 ? "" : "s"} in references/ and assets/</Hint>
@@ -385,7 +398,8 @@ export function ImportSkillForm({ agentNode, agentName: agentNameProp, onSave, p
                 {loading && <Typography variant="progress">Reading the folder...</Typography>}
                 {folders.length > 0 && (
                     <FolderList>
-                        {folders.map((f) => (
+                        {/* What can still be imported first; skills the agent already has last. */}
+                        {[...folders].sort((a, b) => Number(!!isAdded(a)) - Number(!!isAdded(b))).map((f) => (
                             <SkillFolderRow key={f.dir} folder={f} added={!!isAdded(f)} conflict={conflicts.get(f.dir)}
                                 checked={selected.has(f.dir)} onChange={(checked) => toggle(f.dir, checked)} />
                         ))}
