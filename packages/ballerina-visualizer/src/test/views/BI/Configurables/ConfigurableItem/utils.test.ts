@@ -28,7 +28,6 @@ import {
     fromTomlStringLiteral,
     hasTextEdits,
     isSameRecordValue,
-    toBallerinaStringLiteral,
     toRecordFieldValues,
     isSingleLineTomlType,
     toConfigValue,
@@ -37,6 +36,7 @@ import {
     validateStoredTomlValue,
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
+import { toStringLiteral } from "../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
 
 const STRING_TYPES = ["string", "string?", "string|()", "() | string"];
 const UNION_TYPES = ["string|int", "int|string", "string|boolean?", "string|int|()"];
@@ -263,13 +263,13 @@ describe("toRecordFieldValues", () => {
     });
 });
 
-describe("toBallerinaStringLiteral", () => {
+describe("a stored string as a record field holds it", () => {
     it("escapes what a Ballerina string literal cannot hold as is, and reads back to the same text", () => {
-        for (const text of ['plain', 'say "hi"', 'back\\slash', 'two\nlines\tand tab', 'bell\u0007']) {
-            const literal = toBallerinaStringLiteral(text);
+        for (const text of ['plain', 'say "hi"', 'back\\slash', 'two\nlines\tand tab', 'bell\u0007', 'next line\u0085']) {
+            const literal = toStringLiteral(text);
             expect({ text, same: isSameRecordValue(`{v: ${literal}}`, `{v = ${JSON.stringify(text)}}`) })
                 .toEqual({ text, same: true });
         }
-        expect(toBallerinaStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
+        expect(toStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
     });
 });

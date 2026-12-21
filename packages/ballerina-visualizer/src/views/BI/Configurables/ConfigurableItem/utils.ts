@@ -17,6 +17,7 @@
  */
 
 import { getPrimaryInputType, Property } from "@wso2/ballerina-core";
+import { toStringLiteral } from "../../HelperPaneNew/Components/RecordFormView/model";
 
 const TOML_STRING_PATTERN = /^"([^"\\\n\r]|\\(["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*"$/;
 const TOML_INVALID_ESCAPE_PATTERN = /^(?:[^\\]|\\(?:["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*\\([\s\S]?)/;
@@ -420,9 +421,8 @@ const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
         while (pos < text.length && text[pos] !== quote) {
             if (quote === '"' && text[pos] === '\\') {
                 const escape = text[pos + 1];
-                const simple: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
-                if (escape in simple) {
-                    out += simple[escape];
+                if (escape in SIMPLE_ESCAPES) {
+                    out += SIMPLE_ESCAPES[escape];
                     pos += 2;
                 } else if (escape === 'u' && text[pos + 2] === '{') {
                     // Ballerina's \u{1F600}
@@ -558,15 +558,6 @@ export const isSameRecordValue = (a: string, b: string): boolean => {
     return left !== undefined && right !== undefined && sameRecordLiteral(left, right);
 };
 
-/** A string as a Ballerina string literal, e.g. `say "hi"` as `"say \"hi\""`. */
-export const toBallerinaStringLiteral = (text: string): string => '"' + text
-    .replace(/[\\"]/g, '\\$&')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f]/g, char => `\\u{${char.charCodeAt(0).toString(16)}}`) + '"';
-
 /**
  * Reads a stored record value into the values its editor's fields hold. A string field holds a Ballerina string
  * literal, at any depth: nested records included, as the record editor hands them on as they are. Array items
@@ -577,7 +568,7 @@ export const toBallerinaStringLiteral = (text: string): string => '"' + text
 export const toRecordFieldValues = (text: string): { [key: string]: unknown } | undefined => {
     const toFieldValue = (value: RecordLiteral): unknown => {
         if (typeof value === 'string') {
-            return toBallerinaStringLiteral(value);
+            return toStringLiteral(value);
         }
         if (Array.isArray(value) || typeof value !== 'object') {
             return value;
