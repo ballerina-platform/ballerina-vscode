@@ -69,7 +69,7 @@ function builtOf(status: CloudDeployStatus): DeployStatus["built"] {
         return undefined;
     }
     const state = buildFailed ? "buildFailed" : deployFailed ? "deployFailed" : "built";
-    return { branch: integration.branch ?? "", commit: build.commit ?? "", state, unsetConfigs: status.unsetConfigs };
+    return { branch: integration.branch ?? "", commit: build.commit ?? "", state };
 }
 
 function toStatus(status: CloudDeployStatus): DeployStatus {
@@ -91,6 +91,7 @@ function toStatus(status: CloudDeployStatus): DeployStatus {
             deployedAt: deployment.deployedAt ? new Date(deployment.deployedAt).getTime() : Date.now(),
         } : undefined,
         built: builtOf(status),
+        unsetConfigs: status.unsetConfigs,
         linked: !!integration,
         pendingChanges: !!integration && (source?.changedFiles ?? 0) + (source?.unpushedCommits ?? 0) > 0,
         source,
