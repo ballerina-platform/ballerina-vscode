@@ -18,7 +18,11 @@
 
 package io.ballerina.flowmodelgenerator.core.model.node;
 
+import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
+import io.ballerina.compiler.syntax.tree.ModulePartNode;
+import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.flowmodelgenerator.core.AiUtils;
 import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.FlowNode;
@@ -26,7 +30,13 @@ import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.AgentToolsList;
+import io.ballerina.modelgenerator.commons.FileSystemUtils;
 import io.ballerina.modelgenerator.commons.FunctionData;
+import io.ballerina.projects.Document;
+import io.ballerina.tools.text.LineRange;
+import io.ballerina.tools.text.TextDocument;
+import io.ballerina.tools.text.TextRange;
 import org.eclipse.lsp4j.TextEdit;
 
 import java.nio.file.Path;
@@ -74,6 +84,7 @@ public class AgentBuilder extends CallBuilder {
     @Override
     public Map<Path, List<TextEdit>> toSource(SourceBuilder sourceBuilder) {
         FlowNode flowNode = sourceBuilder.flowNode;
+        keepToolsListComments(sourceBuilder, flowNode);
 
         if (flowNode.getProperty(AgentCallBuilder.ROLE).isPresent()
                 || flowNode.getProperty(AgentCallBuilder.INSTRUCTIONS).isPresent()) {
@@ -142,6 +153,39 @@ public class AgentBuilder extends CallBuilder {
             if (property != null) {
                 AiUtils.addPropertyFromTemplate(nodeBuilder, key, property, null, true);
             }
+        }
+    }
+
+    // The tools list is rebuilt from its entries, which loses the comments written in it. When the agent already
+    // has a list with comments, the list is written from the entries it had instead.
+    private static void keepToolsListComments(SourceBuilder sourceBuilder, FlowNode flowNode) {
+        Codedata codedata = flowNode.codedata();
+        LineRange range = codedata.lineRange();
+        Property tools = flowNode.properties().get(TOOLS);
+        if (range == null || Boolean.TRUE.equals(codedata.isNew()) || tools == null
+                || !(tools.value() instanceof List<?> items)) {
+            return;
+        }
+        List<String> entries = items.stream()
+                .filter(Map.class::isInstance)
+                .map(item -> String.valueOf(((Map<?, ?>) item).get("value")))
+                .toList();
+        try {
+            Document document = FileSystemUtils.getDocument(sourceBuilder.workspaceManager, sourceBuilder.filePath);
+            SyntaxTree syntaxTree = document.syntaxTree();
+            TextDocument textDocument = syntaxTree.textDocument();
+            int start = textDocument.textPositionFrom(range.startLine());
+            int end = textDocument.textPositionFrom(range.endLine());
+            ModulePartNode root = syntaxTree.rootNode();
+            NonTerminalNode declaration = root.findNode(TextRange.from(start, Math.max(end - start, 0)), true);
+            Optional<ListConstructorExpressionNode> list = AgentToolsList.findToolsList(declaration);
+            if (list.isEmpty()) {
+                return;
+            }
+            AgentToolsList.withComments(list.get(), entries).ifPresent(source ->
+                    flowNode.properties().put(TOOLS, AiUtils.createUpdatedProperty(tools, source)));
+        } catch (RuntimeException e) {
+            // The list is written as usual, which keeps the code valid.
         }
     }
 }

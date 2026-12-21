@@ -23,7 +23,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelGeneratorRequest;
+import io.ballerina.flowmodelgenerator.extension.request.FlowModelSourceGeneratorRequest;
+import io.ballerina.compiler.syntax.tree.SyntaxTree;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
+import io.ballerina.tools.text.TextDocuments;
 import io.ballerina.tools.text.LinePosition;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
@@ -145,6 +148,51 @@ public class FlowNodeGeneratorTest extends AbstractLSTest {
             }
         }
         Assert.assertEquals(entries, List.of("greet", "shout"));
+    }
+
+    @Test
+    public void testAddingAToolKeepsTheCommentsInTheToolsList() throws IOException {
+        String source = "agent_tools_comments/agents.bal";
+        FlowModelGeneratorRequest flowRequest = new FlowModelGeneratorRequest(getSourcePath(source),
+                LinePosition.from(20, 0), LinePosition.from(22, 1));
+        JsonObject flowModel = getResponse(flowRequest).getAsJsonObject("flowModel");
+        JsonObject agent = null;
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject node = connection.getAsJsonObject();
+            if (node.getAsJsonObject("properties").has("tools")) {
+                agent = node;
+            }
+        }
+        Assert.assertNotNull(agent);
+        JsonObject whisper = new JsonObject();
+        whisper.addProperty("value", "whisper");
+        agent.getAsJsonObject("properties").getAsJsonObject("tools").getAsJsonArray("value").add(whisper);
+
+        JsonObject textEdits = getResponse(new FlowModelSourceGeneratorRequest(getSourcePath(source), agent),
+                "flowDesignService/getSourceCode").getAsJsonObject("textEdits");
+        String path = textEdits.keySet().iterator().next();
+        String[] lines = Files.readString(Path.of(path)).split("\n", -1);
+        JsonObject edit = textEdits.getAsJsonArray(path).get(0).getAsJsonObject();
+        JsonObject range = edit.getAsJsonObject("range");
+        int startLine = range.getAsJsonObject("start").get("line").getAsInt();
+        int startChar = range.getAsJsonObject("start").get("character").getAsInt();
+        int endLine = range.getAsJsonObject("end").get("line").getAsInt();
+        int endChar = range.getAsJsonObject("end").get("character").getAsInt();
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < startLine; i++) {
+            result.append(lines[i]).append('\n');
+        }
+        result.append(lines[startLine], 0, startChar).append(edit.get("newText").getAsString())
+                .append(lines[endLine].substring(endChar));
+        for (int i = endLine + 1; i < lines.length; i++) {
+            result.append('\n').append(lines[i]);
+        }
+
+        String text = result.toString();
+        Assert.assertTrue(text.contains("greet, // first"), text);
+        Assert.assertTrue(text.contains("shout, // note"), text);
+        Assert.assertTrue(text.contains("whisper"), text);
+        Assert.assertFalse(SyntaxTree.from(TextDocuments.from(text)).hasDiagnostics(), text);
     }
 
     @Override
