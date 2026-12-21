@@ -23,8 +23,8 @@
 
 // The module jest maps `vscode` to, imported by path so the stubs tests reassign stay mutable.
 import { workspace } from "./__mocks__/vscode";
+import { COMPETING_SAVE_WAIT_MS } from "../features/ai/utils/project/unsaved-documents";
 import {
-    COMPETING_SAVE_WAIT_MS,
     saveTomlFiles,
     TOML_SAVE_FAILED_ERROR,
     TOML_UNSAVED_CHANGES_ERROR,
