@@ -84,8 +84,16 @@ function startVSCodeMockServer() {
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         next();
     });
+    // The stories read only the files of this package and of the dev project.
+    const servedRoots = [path.join(__dirname, ".."), process.env.LOW_CODE_DEV_PROJECT_PATH]
+        .filter(Boolean)
+        .map((root) => path.resolve(root) + path.sep);
     app.get('/file/*', (req, res) => {
-        const filePath = decodeURIComponent(req.params[0]);
+        const filePath = path.resolve(decodeURIComponent(req.params[0]));
+        if (!servedRoots.some((root) => filePath.startsWith(root))) {
+            res.status(403).send('Forbidden');
+            return;
+        }
 
         fs.readFile(filePath, 'utf8', (err, data) => {
             if (err) {
