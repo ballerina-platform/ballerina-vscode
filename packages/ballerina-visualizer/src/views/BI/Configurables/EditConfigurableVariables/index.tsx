@@ -34,6 +34,13 @@ namespace S {
     `;
 }
 
+/** What went wrong with a submitted edit, for the view to show, since the form closes either way. */
+export interface EditOutcome {
+    error?: string;
+    /** The .toml files the edit reached in the editor but not on disk. */
+    unsavedTomlPaths?: string[];
+}
+
 export interface ConfigFormProps {
     isOpen: boolean;
     onClose?: () => void;
@@ -43,7 +50,7 @@ export interface ConfigFormProps {
     packageName: string;
     moduleName: string;
     /** Called once the form is submitted, with the variable's name as saved when the update succeeded. */
-    onSubmit?: (savedName?: string) => void;
+    onSubmit?: (savedName?: string, outcome?: EditOutcome) => void;
 }
 
 export function EditForm(props: ConfigFormProps) {
@@ -69,6 +76,7 @@ export function EditForm(props: ConfigFormProps) {
         }
 
         let savedName: string | undefined;
+        let outcome: EditOutcome = {};
         await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
             configFilePath: props.filename,
             configVariable: data,
@@ -80,8 +88,16 @@ export function EditForm(props: ConfigFormProps) {
             if (applied || !response?.errorMsg) {
                 savedName = String(data?.properties?.variable?.value ?? '');
             }
+            const errors = [response?.saveErrorMsg, response?.errorMsg ? String(response.errorMsg) : undefined]
+                .filter(Boolean);
+            outcome = {
+                error: errors.length > 0 ? errors.join('\n') : undefined,
+                unsavedTomlPaths: applied && response?.saveErrorMsg
+                    ? Object.keys(response.textEdits).filter(path => path.endsWith('.toml'))
+                    : undefined,
+            };
         }).finally(() => {
-            onSubmit?.(savedName);
+            onSubmit?.(savedName, outcome);
         });
         setIsSaving(false);
         onClose();

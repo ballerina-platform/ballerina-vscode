@@ -25,6 +25,7 @@ import { AddForm } from "../AddConfigurableVariables";
 import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
+import type { EditOutcome } from "../EditConfigurableVariables";
 import { classifySaveResponse, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
@@ -774,8 +775,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         setAddConfigVariableFormOpen(false);
     };
 
-    // A rename keys the variable's pending edit by its new name, so the edit still shows and is saved.
-    const handleVariableEdited = (category: string, module: string, variable: ConfigVariable, savedName?: string) => {
+    // A rename keys the variable's pending edit by its new name, so the edit still shows and is saved. The form
+    // closes either way, so its error shows in the title bar, as a save's does.
+    const handleVariableEdited = (category: string, module: string, variable: ConfigVariable, savedName?: string, outcome?: EditOutcome) => {
         const oldName = variableName(variable);
         if (savedName && savedName !== oldName) {
             const oldKey = pendingEditKey(category, module, oldName);
@@ -798,14 +800,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 return next;
             });
         }
-        void handleFormSubmit();
+        if (outcome?.unsavedTomlPaths?.length) {
+            setUnsavedTomlPaths(prev => [...new Set([...prev, ...outcome.unsavedTomlPaths])]);
+        }
+        void handleFormSubmit().then(() => {
+            // After the reload, which sets the language server's own error
+            if (outcome?.error) {
+                setErrorMessage(outcome.error);
+            }
+        });
     };
 
     const handleFormSubmit = async () => {
         if (isTestsContext) {
-            getTestConfigVariables();
+            await getTestConfigVariables();
         } else {
-            getConfigVariables();
+            await getConfigVariables();
         }
     }
 
@@ -1360,8 +1370,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                         handleRecordErrorChange(selectedModule.category, selectedModule.module, changed, error)}
                                                                                     recordError={recordErrors[pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))]}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
-                                                                                    onFormSubmit={(savedName) =>
-                                                                                        handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName)}
+                                                                                    onFormSubmit={(savedName, outcome) =>
+                                                                                        handleVariableEdited(selectedModule.category, selectedModule.module, variable, savedName, outcome)}
                                                                                 />
                                                                             ))
                                                                         ) : (

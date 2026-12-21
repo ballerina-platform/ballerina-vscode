@@ -17,7 +17,7 @@
  */
 
 // L2: the Edit form tells the view a variable's new name only when the rename was applied, so the view moves
-// that variable's unsaved value to it. The language server can apply a rename and still report a problem,
+// that variable's unsaved value to it, and hands on what went wrong, as it closes either way. The language server can apply a rename and still report a problem,
 // e.g. a syntax error elsewhere in Config.toml: that is a rename all the same.
 
 import React from "react";
@@ -90,16 +90,27 @@ describe("EditForm rename", () => {
 
     it("reports the new name when the rename was applied", async () => {
         const onSubmit = await submitWith({ textEdits: { "main.bal": [{}] } });
-        expect(onSubmit).toHaveBeenCalledWith("token");
+        expect(onSubmit).toHaveBeenCalledWith("token", {});
     });
 
     it("reports the new name when the rename was applied with a warning", async () => {
         const onSubmit = await submitWith({ textEdits: { "main.bal": [{}] }, errorMsg: "Config.toml has errors" });
-        expect(onSubmit).toHaveBeenCalledWith("token");
+        expect(onSubmit).toHaveBeenCalledWith("token", { error: "Config.toml has errors" });
     });
 
     it("reports no name when the update was refused", async () => {
         const onSubmit = await submitWith({ textEdits: {}, errorMsg: "Could not update" });
-        expect(onSubmit).toHaveBeenCalledWith(undefined);
+        expect(onSubmit).toHaveBeenCalledWith(undefined, { error: "Could not update" });
+    });
+
+    it("INVARIANT: hands on an update that reached Config.toml in the editor but not the disk, with its files", async () => {
+        const onSubmit = await submitWith({
+            textEdits: { "main.bal": [{}], "/ws/Config.toml": [{}] },
+            saveErrorMsg: "Config.toml could not be saved.",
+        });
+        expect(onSubmit).toHaveBeenCalledWith("token", {
+            error: "Config.toml could not be saved.",
+            unsavedTomlPaths: ["/ws/Config.toml"],
+        });
     });
 });

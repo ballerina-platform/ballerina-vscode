@@ -23,6 +23,7 @@ import { AutoResizeTextArea, Button, Codicon } from "@wso2/ui-toolkit";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import EditForm from "../EditConfigurableVariables";
+import type { EditOutcome } from "../EditConfigurableVariables";
 import ConfigObjectEditor from "./ConfigObjectEditor";
 import {
     getConfigurableErrorMessages,
@@ -134,7 +135,7 @@ interface ConfigurableItemProps {
     recordError?: string;
     onDeleteConfigVariable?: (index: number) => void;
     /** Called after the Edit form saved the variable, with its name as saved (it may have been renamed). */
-    onFormSubmit: (savedName?: string) => void;
+    onFormSubmit: (savedName?: string, outcome?: EditOutcome) => void;
 }
 
 export function ConfigurableItem(props: ConfigurableItemProps) {

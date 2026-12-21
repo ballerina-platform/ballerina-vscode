@@ -508,6 +508,23 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(savedValues()).toEqual([expect.objectContaining({ value: '"secret"' })]);
     });
 
+    it("shows why an Edit form update failed, after its reload, though the form has closed", async () => {
+        await act(async () => items.apiKey.onFormSubmit(undefined, { error: "Config.toml has unsaved changes that could not be saved." }));
+        expect(container.querySelector("[data-codicon='error']")).not.toBeNull();
+    });
+
+    it("INVARIANT: keeps asking about an Edit form update that reached Config.toml in the editor but not the disk", async () => {
+        await act(async () => items.apiKey.onFormSubmit("apiKey", {
+            error: "Config.toml could not be saved.",
+            unsavedTomlPaths: ["/ws/sample/Config.toml"],
+        }));
+        expect(saveButton().disabled).toBe(false);
+        await askFromExtension("navigate");
+        expect(prompt()).not.toBeNull();
+        await click(button("Save"));
+        expect(saveConfigTomlFiles).toHaveBeenCalledWith({ paths: ["/ws/sample/Config.toml"] });
+    });
+
     it("does not confirm a save that wrote nothing", async () => {
         await edit("apiKey", '"secret"');
         served = { ...CONFIG_VARIABLES, [INTEGRATION]: { "": [] } }; // deleted elsewhere
