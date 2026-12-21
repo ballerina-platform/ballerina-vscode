@@ -696,7 +696,7 @@ public abstract class CallBuilder extends NodeBuilder {
         return new FunctionDataBuilder().parentSymbolType(codedata.object()).name(symbol)
                 .moduleInfo(new ModuleInfo(codedata.org(), codedata.resolvePackageName(), codedata.module(),
                         codedata.version()))
-                .functionResultKind(getFunctionResultKind()).userModuleInfo(moduleInfo)
+                .functionResultKind(getFunctionResultKind())
                 .lsClientLogger(sourceBuilder.lsClientLogger).workspaceManager(sourceBuilder.workspaceManager)
                 .filePath(sourceBuilder.filePath).build().parameters().values();
     }

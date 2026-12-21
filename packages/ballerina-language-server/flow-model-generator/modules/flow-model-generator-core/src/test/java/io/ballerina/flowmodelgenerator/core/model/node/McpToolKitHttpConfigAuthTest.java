@@ -35,6 +35,14 @@ public class McpToolKitHttpConfigAuthTest {
     }
 
     @Test
+    public void findsAQuotedAuthField() {
+        Assert.assertEquals(McpToolKitBuilder.withFieldValue("{timeout: 20, \"auth\": {token: \"t\"}}", "auth",
+                "{token: mcpAuthToken}"), Optional.of("{timeout: 20, \"auth\": {token: mcpAuthToken}}"));
+        Assert.assertEquals(McpToolKitBuilder.withFieldValue("{timeout: 20, 'auth: {token: \"t\"}}", "auth",
+                "{token: mcpAuthToken}"), Optional.of("{timeout: 20, 'auth: {token: mcpAuthToken}}"));
+    }
+
+    @Test
     public void leavesAConfigWithoutAuth() {
         Assert.assertEquals(McpToolKitBuilder.withFieldValue("{timeout: 20}", "auth", "{token: t}"),
                 Optional.empty());

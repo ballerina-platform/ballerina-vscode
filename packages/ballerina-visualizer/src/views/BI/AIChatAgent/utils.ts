@@ -1396,26 +1396,26 @@ export const getEndOfFileLineRange = async (
     }
 };
 
+const STRING_TEMPLATE = /^string\s*`([^`]*)`$/;
+
 /**
- * Checks if a value is a string literal (enclosed in double quotes).
+ * Checks if a value is a string literal: enclosed in double quotes, or a string template.
  */
 export const isStringLiteral = (value: string): boolean => {
     const trimmed = value.trim();
-    return (trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("string `") && trimmed.endsWith("`"));
+    return (trimmed.startsWith('"') && trimmed.endsWith('"')) || STRING_TEMPLATE.test(trimmed);
 };
 
 /**
- * Removes enclosing double quotes from a string literal.
+ * Removes enclosing double quotes, or a string template's backticks, from a string literal.
  */
 export const removeQuotes = (value: string): string => {
     const trimmed = value.trim();
-    if (isStringLiteral(trimmed)) {
-        if (trimmed.startsWith("string `") && trimmed.endsWith("`")) {
-            return trimmed.substring(8, trimmed.length - 1);
-        }
-        return trimmed.substring(1, trimmed.length - 1);
+    const template = trimmed.match(STRING_TEMPLATE);
+    if (template) {
+        return template[1];
     }
-    return trimmed;
+    return isStringLiteral(trimmed) ? trimmed.substring(1, trimmed.length - 1) : trimmed;
 };
 
 /**
@@ -1529,6 +1529,10 @@ export const resolveVariableValue = async (
         if (interpolationMatch) {
             const variableName = interpolationMatch[1];
             return resolveVariableValue(variableName, rpcClient, projectPathUri, filePath);
+        }
+        // A template that mixes text and interpolations has no value until it runs.
+        if (STRING_TEMPLATE.test(trimmed) && content.includes("${")) {
+            return null;
         }
         return content;
     }

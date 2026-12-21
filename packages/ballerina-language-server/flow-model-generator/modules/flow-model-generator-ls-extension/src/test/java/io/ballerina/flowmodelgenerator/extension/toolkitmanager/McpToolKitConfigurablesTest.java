@@ -18,38 +18,29 @@
 
 package io.ballerina.flowmodelgenerator.extension.toolkitmanager;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.ballerina.flowmodelgenerator.extension.AbstractConfigurablesTest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelSourceGeneratorRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
+import io.ballerina.modelgenerator.commons.PackageUtil;
 import org.testng.Assert;
+import org.testng.SkipException;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.StreamSupport;
 
 /**
  * The MCP server form makes a toolkit's typed values configurables, as a connection's form does.
  */
-public class McpToolKitConfigurablesTest extends AbstractLSTest {
+public class McpToolKitConfigurablesTest extends AbstractConfigurablesTest {
 
     private static final String TOOLKIT = "mcp_toolkit_generation_without_class.json";
-
-    @Override
-    @Test(enabled = false)
-    public void test(Path config) {
-        // Each case has its own test below.
-    }
-
-    @Override
-    protected Object[] getConfigsList() {
-        return new Object[0][];
-    }
+    private static final String V2_TOOLKIT = "mcp_toolkit_generation_v2_with_class.json";
+    private static final String MCP_V2_AI_VERSION = "1.17.0";
 
     @Test
     public void savingMakesTheChosenValuesConfigurables() throws IOException {
@@ -65,6 +56,40 @@ public class McpToolKitConfigurablesTest extends AbstractLSTest {
         String configToml = newText(textEdits, "Config.toml");
         Assert.assertTrue(configToml.contains("myMcpToolkitServerUrl = \"http://localhost:8080\""), configToml);
         Assert.assertTrue(configToml.contains("myMcpToolkitAuthToken = \"t\""), configToml);
+        Assert.assertTrue(textEdits.keySet().stream().noneMatch(path -> path.endsWith(".gitignore")),
+                "the project's .gitignore already lists Config.toml");
+    }
+
+    @Test
+    public void savingAnMcpV2ToolkitPutsTheConfigurableAuthInHttpConfig() throws IOException {
+        assertV2AuthInHttpConfig("{timeout: 20, auth: {token: \"t\"}}");
+    }
+
+    @Test
+    public void savingAnMcpV2ToolkitFindsAQuotedAuthField() throws IOException {
+        assertV2AuthInHttpConfig("{timeout: 20, \"auth\": {token: \"t\"}}");
+    }
+
+    private void assertV2AuthInHttpConfig(String httpConfig) throws IOException {
+        if (PackageUtil.getModulePackage(PackageUtil.getSampleProject(), "ballerina", "ai", MCP_V2_AI_VERSION)
+                .isEmpty()) {
+            throw new SkipException("ballerina/ai " + MCP_V2_AI_VERSION + " (with mcp.v2) can't be loaded");
+        }
+        JsonObject config = JsonParser.parseString(Files.readString(configDir.resolve(V2_TOOLKIT))).getAsJsonObject();
+        JsonObject node = config.getAsJsonObject("flowNode");
+        JsonObject properties = node.getAsJsonObject("properties");
+        properties.getAsJsonObject("httpConfig").addProperty("value", httpConfig);
+        choose(properties, "auth", "token", new JsonObject());
+        String file = sourceDir.resolve(config.get("source").getAsString()).toAbsolutePath().toString();
+        JsonObject textEdits = getResponse(new FlowModelSourceGeneratorRequest(file, node))
+                .getAsJsonObject("textEdits");
+
+        String connections = newText(textEdits, "connections.bal");
+        Assert.assertTrue(connections.contains("httpConfig = {timeout: 20, auth: {token: autoServerAuthToken}}")
+                || connections.contains("httpConfig = {timeout: 20, \"auth\": {token: autoServerAuthToken}}"),
+                connections);
+        Assert.assertTrue(newText(textEdits, "config.bal").contains("configurable string autoServerAuthToken = ?;"),
+                textEdits.toString());
     }
 
     @Test
@@ -134,17 +159,6 @@ public class McpToolKitConfigurablesTest extends AbstractLSTest {
         codedata.add("data", data);
     }
 
-    private static String newText(JsonObject textEdits, String fileName) {
-        StringBuilder text = new StringBuilder();
-        textEdits.entrySet().stream()
-                .filter(entry -> entry.getKey().endsWith(fileName))
-                .map(Map.Entry::getValue)
-                .map(JsonElement::getAsJsonArray)
-                .flatMap(edits -> StreamSupport.stream(edits.spliterator(), false))
-                .forEach(edit -> text.append(edit.getAsJsonObject().get("newText").getAsString()));
-        return text.toString();
-    }
-
     private String filePath() throws IOException {
         JsonObject config = JsonParser.parseString(Files.readString(configDir.resolve(TOOLKIT))).getAsJsonObject();
         return sourceDir.resolve(config.get("source").getAsString()).toAbsolutePath().toString();
@@ -160,8 +174,4 @@ public class McpToolKitConfigurablesTest extends AbstractLSTest {
         return McpToolKitConfigurablesTest.class;
     }
 
-    @Override
-    protected String getApiName() {
-        return "getSourceCode";
-    }
 }

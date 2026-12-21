@@ -266,9 +266,9 @@ describe("looking up the configurables a connection already uses", () => {
 describe("which forms make typed values configurable", () => {
     const node = (kind: string) => ({ codedata: { node: kind } } as unknown as FlowNode);
 
-    it("INVARIANT: a connection's and an MCP toolkit's, and no other", () => {
-        expect(makesConfigurables(node("NEW_CONNECTION"))).toBe(true);
-        expect(makesConfigurables(node("MCP_TOOL_KIT"))).toBe(true);
+    it("INVARIANT: a connection's, an MCP toolkit's and the AI components', and no other", () => {
+        ["NEW_CONNECTION", "MCP_TOOL_KIT", "MODEL_PROVIDER", "SHORT_TERM_MEMORY_STORE"]
+            .forEach((kind) => expect(makesConfigurables(node(kind))).toBe(true));
         ["A2A_TOOL_KIT", "AGENT", "VARIABLE"].forEach((kind) => expect(makesConfigurables(node(kind))).toBe(false));
         expect(makesConfigurables(undefined)).toBe(false);
     });

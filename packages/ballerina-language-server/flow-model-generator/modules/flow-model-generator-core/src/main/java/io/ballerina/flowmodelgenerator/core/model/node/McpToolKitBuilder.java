@@ -598,11 +598,20 @@ public class McpToolKitBuilder extends NodeBuilder {
         }
         for (MappingFieldNode field : constructor.fields()) {
             if (field instanceof SpecificFieldNode specific && specific.valueExpr().isPresent()
-                    && fieldName.equals(specific.fieldName().toSourceCode().strip())) {
+                    && fieldName.equals(fieldNameOf(specific))) {
                 return Optional.of(specific.valueExpr().get().textRange());
             }
         }
         return Optional.empty();
+    }
+
+    // `auth`, `'auth` and `"auth"` name the same field.
+    private static String fieldNameOf(SpecificFieldNode field) {
+        String name = field.fieldName().toSourceCode().strip();
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1);
+        }
+        return ParamUtils.removeLeadingSingleQuote(name);
     }
 
     private static String replace(String source, TextRange range, String value) {
@@ -619,7 +628,7 @@ public class McpToolKitBuilder extends NodeBuilder {
                 ? AiUtils.getNewPackageVersion(Ai.AI_PACKAGE, MINIMUM_MCP_V2_AI_VERSION) : null);
         String key = (mcpV2 ? MCP_PROTOCOL_V2 : "v1") + ":" + aiVersion;
         McpInit last = LAST_MCP_INIT.get();
-        if (last != null && last.key().equals(key)) {
+        if (aiVersion != null && last != null && last.key().equals(key)) {
             return last.parameters();
         }
         Collection<ParameterData> parameters = mcpV2 ? mcpV2InitParameters(aiVersion)
@@ -628,7 +637,10 @@ public class McpToolKitBuilder extends NodeBuilder {
                         .lsClientLogger(sourceBuilder.lsClientLogger).functionResultKind(FunctionData.Kind.MCP_TOOL_KIT)
                         .workspaceManager(sourceBuilder.workspaceManager).filePath(sourceBuilder.filePath)
                         .build().parameters().values();
-        LAST_MCP_INIT.set(new McpInit(key, parameters));
+        // Without an ai version the parameters come from the project's own compilation, which must not be shared.
+        if (aiVersion != null) {
+            LAST_MCP_INIT.set(new McpInit(key, parameters));
+        }
         return parameters;
     }
 
@@ -643,6 +655,8 @@ public class McpToolKitBuilder extends NodeBuilder {
             Project project = sourceBuilder.workspaceManager.loadProject(sourceBuilder.filePath);
             return AiUtils.getProjectPackageVersion(project, Ai.AI_PACKAGE);
         } catch (WorkspaceDocumentException | EventSyncException e) {
+            sourceBuilder.lsClientLogger.logTrace("Unable to read the ai version of " + sourceBuilder.filePath + ": "
+                    + e.getMessage());
             return null;
         }
     }

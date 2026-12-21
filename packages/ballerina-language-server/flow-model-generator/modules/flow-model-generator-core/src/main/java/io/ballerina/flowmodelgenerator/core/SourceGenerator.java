@@ -52,6 +52,7 @@ import java.util.Set;
 public class SourceGenerator {
 
     // The nodes besides an MCP toolkit whose form makes literals configurable: a connection, and the AI components.
+    // Keep in sync with CONFIGURABLE_NODE_KINDS in the visualizer's fieldConfigurables.ts.
     private static final Set<NodeKind> CONFIGURABLE_CALL_KINDS = EnumSet.of(NodeKind.NEW_CONNECTION,
             NodeKind.MODEL_PROVIDER, NodeKind.EMBEDDING_PROVIDER, NodeKind.VECTOR_STORE, NodeKind.KNOWLEDGE_BASE,
             NodeKind.DATA_LOADER, NodeKind.CHUNKER, NodeKind.MEMORY, NodeKind.SHORT_TERM_MEMORY_STORE);
@@ -81,7 +82,8 @@ public class SourceGenerator {
         FlowNode flowNode = gson.fromJson(diagramNode, FlowNode.class);
         NodeKind kind = flowNode.codedata() == null ? null : flowNode.codedata().node();
         if (kind != NodeKind.MCP_TOOL_KIT && !CONFIGURABLE_CALL_KINDS.contains(kind)) {
-            throw new UserFacingException("Only a connection's values can be made configurable.");
+            throw new UserFacingException(
+                    "Only a connection's, an MCP toolkit's or an AI component's values can be made configurable.");
         }
         SourceBuilder sourceBuilder = new SourceBuilder(flowNode, workspaceManager, filePath, lsClientLogger);
         return kind == NodeKind.MCP_TOOL_KIT ? new McpToolKitBuilder().previewConfigurables(sourceBuilder)

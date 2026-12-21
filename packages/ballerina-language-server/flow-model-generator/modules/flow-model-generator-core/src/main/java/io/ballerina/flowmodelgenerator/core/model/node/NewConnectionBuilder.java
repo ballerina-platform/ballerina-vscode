@@ -58,6 +58,7 @@ import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
 import org.eclipse.lsp4j.TextEdit;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -97,6 +98,7 @@ public class NewConnectionBuilder extends CallBuilder {
      */
     public static final String CONFIGURABLES_DATA_KEY = "configurables";
     private static final String TESTS = "tests";
+    private static final String GITIGNORE = ".gitignore";
     private static final Set<ParameterData.Kind> ARGUMENT_KINDS = Set.of(ParameterData.Kind.REQUIRED,
             ParameterData.Kind.DEFAULTABLE, ParameterData.Kind.INCLUDED_FIELD);
     private static final String DRIVER_SUB_PACKAGE = ".driver";
@@ -378,9 +380,9 @@ public class NewConnectionBuilder extends CallBuilder {
     }
 
     /**
-     * Declares the new configurables in config.bal, and writes their values to Config.toml, which the project keeps out
-     * of version control. A package with tests also gets the values missing from tests/Config.toml, which is what
-     * bal test reads.
+     * Declares the new configurables in config.bal, and writes their values to Config.toml, which is added to the
+     * project's .gitignore when it is not listed there. A package with tests also gets the values missing from
+     * tests/Config.toml, which is what bal test reads.
      */
     static void declareConfigurables(SourceBuilder sourceBuilder, List<Configurable> configurables) {
         Path projectRoot = sourceBuilder.workspaceManager.projectRoot(sourceBuilder.filePath);
@@ -397,10 +399,28 @@ public class NewConnectionBuilder extends CallBuilder {
                     .collect(Collectors.joining(System.lineSeparator()))));
         }
         writeConfigToml(sourceBuilder, projectRoot.resolve(ConfigTomlKeys.CONFIG_TOML), configurables, true);
+        if (!configurables.isEmpty()) {
+            ignoreConfigToml(sourceBuilder, projectRoot.resolve(GITIGNORE));
+        }
         Path tests = projectRoot.resolve(TESTS);
         if (Files.isDirectory(tests)) {
             writeConfigToml(sourceBuilder, tests.resolve(ConfigTomlKeys.CONFIG_TOML), configurables, false);
         }
+    }
+
+    private static void ignoreConfigToml(SourceBuilder sourceBuilder, Path gitignore) {
+        try {
+            if (Files.exists(gitignore) && Files.readAllLines(gitignore).stream().map(String::strip)
+                    .anyMatch(line -> line.equals(ConfigTomlKeys.CONFIG_TOML)
+                            || line.equals("/" + ConfigTomlKeys.CONFIG_TOML))) {
+                return;
+            }
+        } catch (IOException e) {
+            sourceBuilder.lsClientLogger.logWarning("Unable to read " + gitignore + ": " + e.getMessage());
+            return;
+        }
+        sourceBuilder.addTextEdit(gitignore, new TextEdit(CommonUtils.toRange(LinePosition.from(0, 0)),
+                ConfigTomlKeys.CONFIG_TOML + System.lineSeparator()));
     }
 
     /**

@@ -78,8 +78,10 @@ export function ConnectionCreator(props: ConnectionCreatorProps): JSX.Element {
                     flowNode: nodeTemplate,
                     isConnector: nodeTemplate?.codedata?.node === "NEW_CONNECTION",
                 });
+            // Update the selected node with the new connection variable
             const createdVariableName = nodeTemplate?.properties?.variable?.value as string;
             updateNodeWithConnectionVariable(connectionKind, selectedNode, createdVariableName);
+            // Update the line range for the selected node if it was updated
             updateNodeLineRange(selectedNode, response.artifacts);
             if (connectionSymbol === GET_DEFAULT_MODEL_PROVIDER || connectionSymbol === GET_DEFAULT_EMBEDDING_PROVIDER) {
                 const providerKind = connectionSymbol === GET_DEFAULT_EMBEDDING_PROVIDER ? "embedding" : "model";

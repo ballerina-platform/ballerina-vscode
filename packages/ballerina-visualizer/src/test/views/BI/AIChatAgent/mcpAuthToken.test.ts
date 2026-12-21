@@ -38,6 +38,14 @@ describe("the access token an MCP server's auth gives the tool fetch", () => {
         expect(await tokenOf("{\n    token: string `tok-123`\n}")).toBe("tok-123");
     });
 
+    it.each(["string`tok-123`", "string  `tok-123`"])("reads a string template with any spacing: %s", async (token) => {
+        expect(await tokenOf(`{token: ${token}}`)).toBe("tok-123");
+    });
+
+    it("gives no auth for a string template with an interpolation", async () => {
+        expect(await resolveAuthConfig("{token: string `Bearer ${apiKey}`}", noLookups, "", "")).toBeNull();
+    });
+
     it("reads a quoted token", async () => {
         expect(await tokenOf("{token: \"tok-123\"}")).toBe("tok-123");
     });

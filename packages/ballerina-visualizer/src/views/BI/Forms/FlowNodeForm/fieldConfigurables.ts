@@ -101,6 +101,7 @@ export function withRecordModeOnly(fields: FormField[], recordKeys: ReadonlySet<
 }
 
 /** The nodes whose form makes typed values configurable: a connection, an MCP toolkit, and the AI components. */
+// Keep in sync with SourceGenerator.CONFIGURABLE_CALL_KINDS (plus MCP_TOOL_KIT) in the language server.
 const CONFIGURABLE_NODE_KINDS = new Set([
     "NEW_CONNECTION", "MCP_TOOL_KIT", "MODEL_PROVIDER", "EMBEDDING_PROVIDER", "VECTOR_STORE", "KNOWLEDGE_BASE",
     "DATA_LOADER", "CHUNKER", "MEMORY", "SHORT_TERM_MEMORY_STORE"

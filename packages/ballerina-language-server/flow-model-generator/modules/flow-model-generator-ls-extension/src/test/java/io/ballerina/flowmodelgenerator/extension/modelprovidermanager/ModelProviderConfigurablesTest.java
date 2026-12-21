@@ -20,6 +20,7 @@ package io.ballerina.flowmodelgenerator.extension.modelprovidermanager;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.ballerina.flowmodelgenerator.extension.AbstractConfigurablesTest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelSourceGeneratorRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
 import org.testng.Assert;
@@ -27,27 +28,14 @@ import org.testng.annotations.Test;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Map;
 import java.util.stream.StreamSupport;
 
 /**
  * Tests that a model provider's form makes the values it chose configurables, as a connection's does.
  */
-public class ModelProviderConfigurablesTest extends AbstractLSTest {
+public class ModelProviderConfigurablesTest extends AbstractConfigurablesTest {
 
     private static final String PROVIDER = "code_generation_with_anthropic_model_provider.json";
-
-    @Override
-    @Test(enabled = false)
-    public void test(Path config) {
-        // Each case has its own test below.
-    }
-
-    @Override
-    protected Object[] getConfigsList() {
-        return new Object[0][];
-    }
 
     @Test
     public void savingMakesTheChosenValuesConfigurables() throws IOException {
@@ -58,6 +46,8 @@ public class ModelProviderConfigurablesTest extends AbstractLSTest {
         Assert.assertTrue(connections.contains("check new (anthropicModelproviderApiKey,"), connections);
         String configBal = newText(textEdits, "config.bal");
         Assert.assertTrue(configBal.contains("configurable string anthropicModelproviderApiKey = ?;"), configBal);
+        Assert.assertEquals(newText(textEdits, ".gitignore").strip(), "Config.toml",
+                "a project without a .gitignore gets one that lists Config.toml");
         String configToml = newText(textEdits, "Config.toml");
         Assert.assertTrue(configToml.contains("anthropicModelproviderApiKey = \"k\""), configToml);
     }
@@ -110,17 +100,6 @@ public class ModelProviderConfigurablesTest extends AbstractLSTest {
         return node;
     }
 
-    private static String newText(JsonObject textEdits, String fileName) {
-        StringBuilder text = new StringBuilder();
-        textEdits.entrySet().stream()
-                .filter(entry -> entry.getKey().endsWith(fileName))
-                .map(Map.Entry::getValue)
-                .map(JsonElement::getAsJsonArray)
-                .flatMap(edits -> StreamSupport.stream(edits.spliterator(), false))
-                .forEach(edit -> text.append(edit.getAsJsonObject().get("newText").getAsString()));
-        return text.toString();
-    }
-
     private JsonObject config() throws IOException {
         return JsonParser.parseString(Files.readString(configDir.resolve(PROVIDER))).getAsJsonObject();
     }
@@ -139,8 +118,4 @@ public class ModelProviderConfigurablesTest extends AbstractLSTest {
         return ModelProviderConfigurablesTest.class;
     }
 
-    @Override
-    protected String getApiName() {
-        return "getSourceCode";
-    }
 }
