@@ -111,6 +111,12 @@ describe.each(Object.entries(MANIFESTS))("ICP build options on a manifest with %
         expect(hasICPBuildOptions(removeICPBuildOptions(enabled))).toBe(false);
     });
 
+    it("adds no blank lines over repeated enable and disable", () => {
+        const toggle = (content: string) => removeICPBuildOptions(addICPBuildOptions(content));
+        const once = toggle(manifest);
+        expect(toggle(toggle(once))).toBe(once);
+    });
+
     it("is idempotent", () => {
         const once = addICPBuildOptions(manifest);
         expect(addICPBuildOptions(once)).toBe(once);
