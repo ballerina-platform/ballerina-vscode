@@ -1190,8 +1190,8 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         });
     }
 
-    // Writes the Configurable Variables view's edits as one save. The view reloads once when it resolves, so the
-    // notification each write would send, and the reload each would cause, are held back until then.
+    // Writes the Configurable Variables view's edits as one save. Each write's notification is dropped meanwhile,
+    // not replayed: the view reloads once when this resolves.
     async updateConfigVariablesV2Batch(params: UpdateConfigVariablesBatchRequestV2): Promise<UpdateConfigVariablesBatchResponseV2> {
         const releaseNotifications = suppressWebviewNotifications();
         try {
