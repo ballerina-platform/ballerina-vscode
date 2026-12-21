@@ -31,6 +31,7 @@ import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.Token;
 import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
 import org.ballerinalang.diagramutil.connector.models.connector.Type;
+import org.ballerinalang.diagramutil.connector.models.connector.TypeInfo;
 import org.ballerinalang.diagramutil.connector.models.connector.types.ArrayType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.EnumType;
 import org.ballerinalang.diagramutil.connector.models.connector.types.IntersectionType;
@@ -53,8 +54,15 @@ import java.util.function.Predicate;
  */
 public class TypeSymbolAnalyzerFromTypeModel {
 
-    public static Type analyze(Symbol typeSymbol, String expr, SemanticModel semanticModel) {
-        // Rest of your existing type processing logic
+    // `org:module` of the source the value is written in, where a cast names a member without a prefix.
+    private final String ownModule;
+
+    private TypeSymbolAnalyzerFromTypeModel(String ownModule) {
+        this.ownModule = ownModule;
+    }
+
+    public static Type analyze(Symbol typeSymbol, String expr, SemanticModel semanticModel, String ownModule) {
+        TypeSymbolAnalyzerFromTypeModel analyzer = new TypeSymbolAnalyzerFromTypeModel(ownModule);
         ExpressionNode expressionNode = NodeParser.parseExpression(expr);
         String castMember = castMemberName(expressionNode);
         // Unwrap to handle cast record types
@@ -67,11 +75,11 @@ public class TypeSymbolAnalyzerFromTypeModel {
 
         if (expressionNode instanceof MappingConstructorExpressionNode mapping) {
             if (type instanceof RecordType recordType) {
-                TypeSymbolAnalyzerFromTypeModel.updateTypeConfig(recordType, mapping);
+                analyzer.updateTypeConfig(recordType, mapping);
             } else if (type instanceof UnionType unionType) {
-                TypeSymbolAnalyzerFromTypeModel.updateUnionTypeConfig(unionType, mapping, castMember);
+                analyzer.updateUnionTypeConfig(unionType, mapping, castMember);
             } else if (type instanceof IntersectionType intersectionType) {
-                TypeSymbolAnalyzerFromTypeModel.updateIntersectionTypeConfig(intersectionType, mapping);
+                analyzer.updateIntersectionTypeConfig(intersectionType, mapping);
             }
         } else {
             throw new IllegalArgumentException("Invalid expression");
@@ -101,7 +109,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return matching.size() == 1 ? matching.getFirst() : null;
     }
 
-    private static void updateIntersectionTypeConfig(IntersectionType intersectionType,
+    private void updateIntersectionTypeConfig(IntersectionType intersectionType,
                                                      MappingConstructorExpressionNode mappingConstructor) {
         for (Type type : intersectionType.members) {
             if (updateIntersectionMemberConfig(type, mappingConstructor)) {
@@ -111,7 +119,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
     }
 
-    private static boolean updateIntersectionMemberConfig(Type type,
+    private boolean updateIntersectionMemberConfig(Type type,
                                                           MappingConstructorExpressionNode mappingConstructor) {
         if (type instanceof RecordType recordType) {
             updateTypeConfig(recordType, mappingConstructor);
@@ -124,11 +132,11 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return false;
     }
 
-    private static void updateUnionTypeConfig(UnionType unionType,
+    private void updateUnionTypeConfig(UnionType unionType,
                                              MappingConstructorExpressionNode mappingConstructor,
                                              String castMember) {
         List<Type> selectedTypes = new ArrayList<>();
-        Type target = castTarget(castMember, unionType.members, TypeSymbolAnalyzerFromTypeModel::prefixedName);
+        Type target = castTarget(castMember, unionType.members, this::castName);
         for (Type type : unionType.members) {
             if (type instanceof RecordType recordType && (target == null || type == target)) {
                 updateTypeConfig(recordType, mappingConstructor);
@@ -146,7 +154,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
     }
 
-    private static void updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor) {
+    private void updateTypeConfig(RecordType recordType, MappingConstructorExpressionNode mappingConstructor) {
         Map<String, Type> fieldMap = new HashMap<>();
         Map<String, String> requiredFields = new HashMap<>();
         recordType.fields.forEach(f -> {
@@ -186,7 +194,7 @@ public class TypeSymbolAnalyzerFromTypeModel {
         }
     }
 
-    private static void updateFieldValue(Type field, ExpressionNode value) {
+    private void updateFieldValue(Type field, ExpressionNode value) {
         // The record source writes `<T>{...}` for a union member whose fields another member shares; T names it.
         String castMember = castMemberName(value);
         ExpressionNode expr = castMember == null ? value : ((TypeCastExpressionNode) value).expression();
@@ -259,20 +267,22 @@ public class TypeSymbolAnalyzerFromTypeModel {
         return cast.typeCastParam().type().map(type -> type.toSourceCode().trim()).orElse(null);
     }
 
-    // A record member as a cast names it: the default import prefix is the module name's last part.
-    private static String prefixedName(Type type) {
+    // A record member as a cast names it: bare in its own module, else with the module name's last part as prefix.
+    private String castName(Type type) {
         if (!(type instanceof RecordType)) {
             return null;
         }
-        String module = type.typeInfo == null ? null : type.typeInfo.moduleName;
-        return module == null ? type.name : module.substring(module.lastIndexOf('.') + 1) + ":" + type.name;
+        TypeInfo info = type.typeInfo;
+        boolean bare = info == null || info.moduleName == null
+                || (info.orgName + ":" + info.moduleName).equals(ownModule);
+        return bare ? type.name : info.moduleName.substring(info.moduleName.lastIndexOf('.') + 1) + ":" + type.name;
     }
 
     private static String localName(String typeName) {
         return typeName == null ? null : typeName.substring(typeName.lastIndexOf(':') + 1);
     }
 
-    private static void updateArrayTypeConfig(ArrayType arrayType,
+    private void updateArrayTypeConfig(ArrayType arrayType,
                                               ListConstructorExpressionNode listExpr) {
         // `memberType` is intersection-free by construction: `analyze` normalizes before this walk. That matters
         // because `Type.copy()` drops an intersection's members - `IntersectionType` does not override it.

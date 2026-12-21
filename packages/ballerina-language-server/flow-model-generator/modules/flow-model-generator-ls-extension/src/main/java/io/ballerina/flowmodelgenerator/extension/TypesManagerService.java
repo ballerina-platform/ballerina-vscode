@@ -544,7 +544,8 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                     throw new IllegalArgumentException(String.format("Type '%s' not found in package '%s/%s:%s'",
                             request.typeConstraint(), info.org(), info.moduleName(), info.version()));
                 }
-                Type type = TypeSymbolAnalyzerFromTypeModel.analyze(typeSymbol.get(), request.expr(), semanticModel);
+                Type type = TypeSymbolAnalyzerFromTypeModel.analyze(typeSymbol.get(), request.expr(), semanticModel,
+                        ownModule(request.filePath()));
                 serializeRecordConfig(type, response);
             } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
                 response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
@@ -556,13 +557,28 @@ public class TypesManagerService implements ExtendedLanguageServerService {
         });
     }
 
-    // A member as a cast names it: the default import prefix is the module name's last part, as in `twinb:Config`.
-    private static String prefixedType(PropertyTypeMemberInfo member) {
+    // A member as a cast names it: bare in its own module, else with the module name's last part as prefix.
+    private static String castName(PropertyTypeMemberInfo member, String ownModule) {
         String[] packageInfo = member.packageInfo() == null ? new String[0] : member.packageInfo().split(":");
-        if (packageInfo.length < 3 || member.type().contains(":")) {
+        if (packageInfo.length < 3 || member.type().contains(":")
+                || (packageInfo[0] + ":" + packageInfo[1]).equals(ownModule)) {
             return member.type();
         }
         return packageInfo[1].substring(packageInfo[1].lastIndexOf('.') + 1) + ":" + member.type();
+    }
+
+    // `org:module` of the file the value is written in, or null when the file is in no module.
+    private String ownModule(String filePath) {
+        try {
+            Path path = Path.of(filePath);
+            WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
+            workspaceManager.loadProject(path);
+            return workspaceManager.module(path)
+                    .map(module -> module.descriptor().org().value() + ":" + module.descriptor().name())
+                    .orElse(null);
+        } catch (WorkspaceDocumentException | EventSyncException | RuntimeException e) {
+            return null;
+        }
     }
 
     /**
@@ -576,10 +592,12 @@ public class TypesManagerService implements ExtendedLanguageServerService {
     public CompletableFuture<RecordConfigResponse> findMatchingType(FindTypeRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             RecordConfigResponse response = new RecordConfigResponse();
+            Throwable tooLarge = null;
             try {
                 String expression = request.expr();
+                String ownModule = ownModule(request.filePath());
                 for (PropertyTypeMemberInfo memberInfo : TypeSymbolAnalyzerFromTypeModel.castMemberFirst(expression,
-                        request.typeMembers(), TypesManagerService::prefixedType)) {
+                        request.typeMembers(), member -> castName(member, ownModule))) {
                     try {
                         FindTypeRequest.TypePackageInfo info = FindTypeRequest.TypePackageInfo
                                 .from(memberInfo.packageInfo(), memberInfo.packageName());
@@ -590,18 +608,22 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                             continue;
                         }
                         Type type = TypeSymbolAnalyzerFromTypeModel.analyze(typeSymbol.get(), expression,
-                                semanticModel);
+                                semanticModel, ownModule);
                         if (type != null && type.selected) {
                             type.name = memberInfo.type();
                             serializeRecordConfig(type, response);
                             response.setTypeName(memberInfo.type());
+                            tooLarge = null;
                             break;
                         }
-                    } catch (OutOfMemoryError | Type.TooLargeException tooLarge) {
-                        response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
-                        return response;
+                    } catch (OutOfMemoryError | Type.TooLargeException e) {
+                        // Another member may still be small enough to match.
+                        tooLarge = e;
                     } catch (Throwable ignored) {
                     }
+                }
+                if (tooLarge != null) {
+                    response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, tooLarge));
                 }
             } catch (Throwable e) {
                 response.setError(e);
