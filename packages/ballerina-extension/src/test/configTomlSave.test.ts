@@ -23,6 +23,7 @@
 
 // The module jest maps `vscode` to, imported by path so the stubs tests reassign stay mutable.
 import { workspace } from "./__mocks__/vscode";
+import type { FlowNode, UpdateConfigVariableRequestV2, UpdateConfigVariableResponseV2 } from "@wso2/ballerina-core";
 import { COMPETING_SAVE_WAIT_MS } from "../features/ai/utils/project/unsaved-documents";
 import {
     saveTomlFiles,
@@ -32,6 +33,20 @@ import {
 } from "../utils/config-toml-save";
 
 const CONFIG_TOML = "/ws/sample/Config.toml";
+
+type Response = UpdateConfigVariableResponseV2;
+
+// An update of the configurable in module `name`, so a test can tell the updates apart.
+const request = (name = ""): UpdateConfigVariableRequestV2 => ({
+    configFilePath: "/ws/sample/config.bal",
+    configVariable: { properties: {} } as FlowNode,
+    packageName: "wso2/sample",
+    moduleName: name,
+});
+
+const EDITS: Response["textEdits"] = {
+    [CONFIG_TOML]: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, newText: 'apiKey = "secret"' }]
+};
 
 const openDocument = (path: string, isDirty: boolean, saves = true) => {
     const document = {
@@ -91,11 +106,11 @@ describe("saving Config.toml after a configurable update", () => {
         document.save.mockImplementation(async () => { document.isDirty = false; return false; });
         const deps = {
             ensureSourceFile: jest.fn(),
-            requestUpdate: jest.fn(async (): Promise<{ textEdits: Record<string, unknown[]>; saveErrorMsg?: string }> =>
-                ({ textEdits: { [CONFIG_TOML]: [{}] } })),
+            requestUpdate: jest.fn(async (): Promise<Response> => ({ textEdits: EDITS })),
             applyEdits: jest.fn(async () => { document.isDirty = true; }),
         };
-        const results = await updateConfigVariablesInTurn([1, 2, 3], update => updateConfigVariable(update, deps));
+        const results = await updateConfigVariablesInTurn([request("a"), request("b"), request("c")],
+            update => updateConfigVariable(update, deps));
         expect(results.map(r => r.saveErrorMsg)).toEqual([undefined, undefined, undefined]);
         expect(deps.requestUpdate).toHaveBeenCalledTimes(3);
     });
@@ -103,10 +118,10 @@ describe("saving Config.toml after a configurable update", () => {
     it("reports a source file it cannot create, and asks for no edits", async () => {
         const deps = {
             ensureSourceFile: jest.fn(() => { throw new Error("EACCES: permission denied, open 'config.bal'"); }),
-            requestUpdate: jest.fn(async (): Promise<{ textEdits?: Record<string, unknown[]>; errorMsg?: string }> => ({ textEdits: {} })),
+            requestUpdate: jest.fn(async (): Promise<Response> => ({ textEdits: {} })),
             applyEdits: jest.fn(async () => undefined),
         };
-        const result = await updateConfigVariable({}, deps);
+        const result = await updateConfigVariable(request(), deps);
         expect(result.errorMsg).toBe("EACCES: permission denied, open 'config.bal'");
         expect(deps.requestUpdate).not.toHaveBeenCalled();
     });
@@ -128,44 +143,41 @@ describe("updateConfigVariablesInTurn", () => {
     it("sends each update once the last one has finished, in order, and answers each", async () => {
         let running = 0;
         const sent: string[] = [];
-        const results = await updateConfigVariablesInTurn(["a", "b", "c"], async (name): Promise<{ written: string; saveErrorMsg?: string }> => {
+        const results = await updateConfigVariablesInTurn([request("a"), request("b"), request("c")], async ({ moduleName }) => {
             expect(running).toBe(0);
             running++;
             await Promise.resolve();
-            sent.push(name);
+            sent.push(moduleName);
             running--;
-            return { written: name };
+            return { textEdits: { [moduleName]: [] } };
         });
         expect(sent).toEqual(["a", "b", "c"]);
-        expect(results).toEqual([{ written: "a" }, { written: "b" }, { written: "c" }]);
+        expect(results).toEqual([{ textEdits: { a: [] } }, { textEdits: { b: [] } }, { textEdits: { c: [] } }]);
     });
 
     it("INVARIANT: sends nothing after an update that reached the editor but not the disk", async () => {
-        const update = jest.fn(async (name: string): Promise<{ saveErrorMsg?: string }> =>
-            name === "b" ? { saveErrorMsg: TOML_SAVE_FAILED_ERROR } : {});
-        const results = await updateConfigVariablesInTurn(["a", "b", "c"], update);
-        expect(update.mock.calls.map(([name]) => name)).toEqual(["a", "b"]);
-        expect(results).toEqual([{}, { saveErrorMsg: TOML_SAVE_FAILED_ERROR }]);
+        const update = jest.fn(async ({ moduleName }: UpdateConfigVariableRequestV2): Promise<Response> =>
+            moduleName === "b" ? { textEdits: EDITS, saveErrorMsg: TOML_SAVE_FAILED_ERROR } : { textEdits: EDITS });
+        const results = await updateConfigVariablesInTurn([request("a"), request("b"), request("c")], update);
+        expect(update.mock.calls.map(([{ moduleName }]) => moduleName)).toEqual(["a", "b"]);
+        expect(results).toEqual([{ textEdits: EDITS }, { textEdits: EDITS, saveErrorMsg: TOML_SAVE_FAILED_ERROR }]);
     });
 
     it("keeps going past an update the language server refused, as nothing of it reached the editor", async () => {
-        const update = jest.fn(async (name: string): Promise<{ errorMsg?: string; saveErrorMsg?: string }> =>
-            name === "a" ? { errorMsg: "not valid" } : {});
-        expect(await updateConfigVariablesInTurn(["a", "b"], update)).toHaveLength(2);
+        const update = jest.fn(async ({ moduleName }: UpdateConfigVariableRequestV2): Promise<Response> =>
+            moduleName === "a" ? { textEdits: {}, errorMsg: "not valid" } : { textEdits: EDITS });
+        expect(await updateConfigVariablesInTurn([request("a"), request("b")], update)).toHaveLength(2);
     });
 });
 
 // One configurable update: the language server's edits are applied and Config.toml saved. It always settles, as the
 // view keeps Save Changes disabled until it does.
 describe("updateConfigVariable", () => {
-    type Response = { textEdits?: Record<string, unknown[]>; errorMsg?: unknown; saveErrorMsg?: string };
-    const EDITS = { [CONFIG_TOML]: [{ newText: 'apiKey = "secret"' }] };
-
     // A Config.toml buffer, clean unless said otherwise, that the applied edits make dirty, as the editor does.
     const run = (requestUpdate: () => Promise<Response>, saves = true, dirty = false) => {
         const document = openDocument(CONFIG_TOML, dirty, saves);
         const applyEdits = jest.fn(async () => { document.isDirty = true; });
-        const result = updateConfigVariable<string, Response>("request", {
+        const result = updateConfigVariable(request(), {
             ensureSourceFile: jest.fn(),
             requestUpdate,
             applyEdits,
@@ -204,7 +216,7 @@ describe("updateConfigVariable", () => {
             return true;
         });
         const applyEdits = jest.fn(async () => { document.isDirty = true; });
-        const result = await updateConfigVariable<string, Response>("request", {
+        const result = await updateConfigVariable(request(), {
             ensureSourceFile: jest.fn(),
             requestUpdate: async () => {
                 order.push("request");
@@ -220,7 +232,7 @@ describe("updateConfigVariable", () => {
     it("INVARIANT: asks for and applies nothing while a Config.toml buffer with unsaved changes can't be saved", async () => {
         jest.useFakeTimers();
         try {
-            const requestUpdate = jest.fn(() => Promise.resolve({ textEdits: EDITS }));
+            const requestUpdate = jest.fn((): Promise<Response> => Promise.resolve({ textEdits: EDITS }));
             const { result, applyEdits } = run(requestUpdate, false, true);
             await jest.advanceTimersByTimeAsync(COMPETING_SAVE_WAIT_MS);
             expect((await result).errorMsg).toBe("Config.toml has unsaved changes that could not be saved.");
@@ -232,7 +244,9 @@ describe("updateConfigVariable", () => {
     });
 
     it("applies nothing for an update the language server refused", async () => {
-        const { result, applyEdits } = run(() => Promise.resolve({ errorMsg: "not valid" }));
+        // The language server leaves textEdits out of an update it refused.
+        const refused = { errorMsg: "not valid" } as Response;
+        const { result, applyEdits } = run(() => Promise.resolve(refused));
         expect(await result).toEqual({ errorMsg: "not valid" });
         expect(applyEdits).not.toHaveBeenCalled();
     });

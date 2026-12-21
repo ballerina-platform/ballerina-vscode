@@ -19,6 +19,8 @@
 import { Uri, workspace } from "vscode";
 import { saveDocument } from "../features/ai/utils/project/unsaved-documents";
 import { saveOpenConfigTomls } from "../rpc-managers/bi-diagram/configurable-rename";
+// Types only: the core barrel can't be loaded under jest.
+import type { UpdateConfigVariableRequestV2, UpdateConfigVariableResponseV2 } from "@wso2/ballerina-core";
 
 export const TOML_SAVE_FAILED_ERROR = "Config.toml could not be saved. Save it from the editor before running.";
 
@@ -55,11 +57,11 @@ export async function saveTomlFiles(paths: string[]): Promise<string[]> {
  * @param update   sends one update and resolves with its response; it never rejects
  * @returns one response per update sent, in order; an update past the last response was not sent
  */
-export async function updateConfigVariablesInTurn<Update, Response extends { saveErrorMsg?: string }>(
-    updates: Update[],
-    update: (params: Update) => Promise<Response>
-): Promise<Response[]> {
-    const results: Response[] = [];
+export async function updateConfigVariablesInTurn(
+    updates: UpdateConfigVariableRequestV2[],
+    update: (params: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>
+): Promise<UpdateConfigVariableResponseV2[]> {
+    const results: UpdateConfigVariableResponseV2[] = [];
     for (const params of updates) {
         const result = await update(params);
         results.push(result);
@@ -70,21 +72,14 @@ export async function updateConfigVariablesInTurn<Update, Response extends { sav
     return results;
 }
 
-/** The parts of a configurable update's response that {@link updateConfigVariable} reads or sets. */
-export interface ConfigVariableUpdateResponse {
-    textEdits?: Record<string, unknown[]>;
-    errorMsg?: unknown;
-    saveErrorMsg?: string;
-}
-
 /** What {@link updateConfigVariable} needs from the extension, passed in so it can run without one. */
-export interface ConfigVariableUpdateDeps<Request, Response extends ConfigVariableUpdateResponse> {
+export interface ConfigVariableUpdateDeps {
     /** Creates the .bal file the variable lives in when it does not exist yet. */
-    ensureSourceFile: (request: Request) => void;
+    ensureSourceFile: (request: UpdateConfigVariableRequestV2) => void;
     /** Asks the language server for the update's edits. */
-    requestUpdate: (request: Request) => Promise<Response>;
+    requestUpdate: (request: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>;
     /** Applies the edits to the editor buffers (source files and .toml files alike). */
-    applyEdits: (textEdits: NonNullable<Response["textEdits"]>) => Promise<unknown>;
+    applyEdits: (textEdits: UpdateConfigVariableResponseV2["textEdits"]) => Promise<unknown>;
 }
 
 /**
@@ -100,12 +95,15 @@ export interface ConfigVariableUpdateDeps<Request, Response extends ConfigVariab
  * writers do (see {@link saveOpenConfigTomls}): it places the edits against the file on disk, so in a buffer that
  * differs from it they would land in the wrong place. When one can't be saved, nothing is asked or applied.
  */
-export async function updateConfigVariable<Request, Response extends ConfigVariableUpdateResponse>(request: Request, deps: ConfigVariableUpdateDeps<Request, Response>): Promise<Response> {
+export async function updateConfigVariable(
+    request: UpdateConfigVariableRequestV2,
+    deps: ConfigVariableUpdateDeps
+): Promise<UpdateConfigVariableResponseV2> {
     try {
         deps.ensureSourceFile(request);
         const unsaved = await saveOpenConfigTomls();
         if (unsaved) {
-            return { textEdits: {}, errorMsg: unsaved } as Response;
+            return { textEdits: {}, errorMsg: unsaved };
         }
         const response = await deps.requestUpdate(request);
         if (response?.textEdits) {
@@ -119,6 +117,6 @@ export async function updateConfigVariable<Request, Response extends ConfigVaria
         return response;
     } catch (error) {
         console.error(">>> Error updating config variable", error);
-        return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) } as Response;
+        return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
     }
 }
