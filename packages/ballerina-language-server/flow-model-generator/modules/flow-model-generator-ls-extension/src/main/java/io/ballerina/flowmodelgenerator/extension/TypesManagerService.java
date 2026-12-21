@@ -67,7 +67,9 @@ import io.ballerina.modelgenerator.commons.FileSystemUtils;
 import io.ballerina.modelgenerator.commons.ModuleInfo;
 import io.ballerina.modelgenerator.commons.PackageUtil;
 import io.ballerina.projects.Document;
+import io.ballerina.projects.Module;
 import io.ballerina.projects.Project;
+import io.ballerina.projects.util.ProjectConstants;
 import io.ballerina.tools.diagnostics.Location;
 import io.ballerina.tools.text.TextDocument;
 import io.ballerina.tools.text.TextRange;
@@ -572,13 +574,28 @@ public class TypesManagerService implements ExtendedLanguageServerService {
         try {
             Path path = Path.of(filePath);
             WorkspaceManager workspaceManager = this.workspaceManagerProxy.get();
-            workspaceManager.loadProject(path);
-            return workspaceManager.module(path)
-                    .map(module -> module.descriptor().org().value() + ":" + module.descriptor().name())
+            boolean exists = Files.exists(path);
+            Project project = workspaceManager.loadProject(exists ? path : path.getParent());
+            Optional<Module> module = exists ? workspaceManager.module(path)
+                    : moduleInDirectory(project, path.getParent());
+            return module.map(found -> found.descriptor().org().value() + ":" + found.descriptor().name())
                     .orElse(null);
         } catch (WorkspaceDocumentException | EventSyncException | RuntimeException e) {
             return null;
         }
+    }
+
+    // A form can target a file that is not created yet, so match the module by the file's directory.
+    private static Optional<Module> moduleInDirectory(Project project, Path directory) {
+        Path sourceRoot = project.sourceRoot();
+        for (Module module : project.currentPackage().modules()) {
+            Path moduleRoot = module.isDefaultModule() ? sourceRoot
+                    : sourceRoot.resolve(ProjectConstants.MODULES_ROOT).resolve(module.moduleName().moduleNamePart());
+            if (moduleRoot.equals(directory)) {
+                return Optional.of(module);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
