@@ -17,6 +17,7 @@
  */
 
 import { REST_RESOURCE_PATH } from "../Connection/ConnectorBrowser/connectorActions";
+import { parseToolListSource } from "@wso2/ballerina-core/lib/utils/tool-list";
 
 export const TOOL_INPUT_GROUP = "toolInputs";
 export const RESULT_TYPE_GROUP = "resultType";
@@ -130,13 +131,5 @@ export function getExistingToolNames(agentNode: { properties?: Record<string, an
         // The diagram's model holds tool properties; a string entry is the bare reference.
         return raw.map((entry) => String(typeof entry === "string" ? entry : entry?.value ?? "").trim()).filter(Boolean);
     }
-    if (typeof raw !== "string") {
-        return [];
-    }
-    return raw
-        .replace(/^\s*\[/, "")
-        .replace(/\]\s*$/, "")
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter(Boolean);
+    return typeof raw === "string" ? parseToolListSource(raw)?.entries ?? [] : [];
 }

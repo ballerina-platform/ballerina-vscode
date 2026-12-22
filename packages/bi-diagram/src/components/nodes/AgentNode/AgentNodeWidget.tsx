@@ -67,6 +67,7 @@ import {
     VisualizerLocation,
     VOICE_AGENT_MODULE,
     ChoreoIcon,
+    toolListEditError,
 } from "@wso2/ballerina-core";
 
 import { flowDashAnimation, isToolTraceActive, releaseBoxHover, sanitizeAgentData, sanitizeId, toolEntryMatchesTools, usageRowFadeIn, usageRowOpacityIn } from "../agentNodeUtils";
@@ -1011,8 +1012,11 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         }
     };
 
+    // A tool cannot be added to a list the tool forms cannot rewrite, such as one held in a variable.
+    const addToolError = toolListEditError((model.node.properties as any)?.tools?.value);
+
     const onAddToolClick = () => {
-        if (readOnly) {
+        if (readOnly || addToolError) {
             return;
         }
         agentNode?.onAddTool && agentNode.onAddTool(model.node);
@@ -2162,9 +2166,9 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                             : toolSectionHeight - NODE_HEIGHT - AGENT_NODE_TOOL_GAP) + 24}
                         side="right"
                         label="Add Tool"
-                        title="Add a tool or MCP server for this agent to call"
+                        title={addToolError ?? "Add a tool or MCP server for this agent to call"}
                         onClick={onAddToolClick}
-                        readOnly={readOnly}
+                        readOnly={readOnly || Boolean(addToolError)}
                     />
                 )}
 

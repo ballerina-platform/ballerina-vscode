@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentNodeActions } from "@wso2/bi-diagram";
-import { AgentUsage, EVENT_TYPE, Flow, FlowNode, MACHINE_VIEW, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, SearchNodesQuery, ToolData, VisualizerLocation }
+import { AgentUsage, EVENT_TYPE, Flow, FlowNode, MACHINE_VIEW, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, SearchNodesQuery, ToolData, VisualizerLocation, toolListEditError }
     from "@wso2/ballerina-core";
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { deleteA2aToolkit, deleteMcpToolkit, findFunctionByName } from "../FlowDiagram/utils";
@@ -35,14 +35,13 @@ import {
     isToolUsedByOtherAgent,
     keepIf,
     refreshAgentNodeLineRange,
-    removeMcpServerFromAgentNode,
-    removeToolFromAgentNode,
+    mcpToolkitEntries,
+    editAgentTools,
     resolveAgentNodePosition,
     serializeAgentToolsEdit,
     settleEntry,
     withCurrentAgentTools,
     withUndoGroup,
-    writeAgentNode,
 } from "./utils";
 import { getExistingToolNames } from "./toolForm";
 
@@ -353,22 +352,25 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         let nextPosition: NodePosition | undefined;
         try {
             await rpcClient.getVisualizerRpcClient().beginUndoGroup();
-            if (tool.type?.includes("MCP Server")) {
+            // Takes entries off the agent's tools list, reading the agent as the edits before this one left it.
+            const unwire = async (entries: (agent: FlowNode) => string[]) => {
                 const latest = await withCurrentAgentTools(node, rpcClient);
-                const updated = removeMcpServerFromAgentNode(latest.node, tool.name);
-                if (updated) {
-                    await writeAgentNode(updated, rpcClient);
+                if (latest.node.codedata?.node !== "AGENT") {
+                    return;
                 }
+                if (!latest.current) {
+                    await refreshAgentNodeLineRange(latest.node, rpcClient);
+                }
+                await editAgentTools(latest.node, { remove: entries(latest.node) }, rpcClient);
+            };
+            if (tool.type?.includes("MCP Server")) {
+                await unwire((agent) => mcpToolkitEntries(agent, tool.name));
                 await deleteMcpVariableAndClass(tool);
                 // Deleting the toolkit class can drop an import above the agent and move it.
                 return { ok: true, position: await resolveAgentNodePosition(node, rpcClient) };
             }
             if (tool.type === "A2A Agent") {
-                const latest = await withCurrentAgentTools(node, rpcClient);
-                const updated = await removeToolFromAgentNode(latest.node, tool.name);
-                if (updated) {
-                    await writeAgentNode(updated, rpcClient);
-                }
+                await unwire(() => [tool.name]);
                 await deleteA2aToolkit(rpcClient, tool.name);
                 // Deleting the toolkit can drop an import above the agent and move it.
                 return { ok: true, position: await resolveAgentNodePosition(node, rpcClient) };
@@ -379,15 +381,15 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
             // One read serves both the agent's current tool list and the check on the other agents below.
             const moduleNodes = (await rpcClient.getBIDiagramRpcClient().getModuleNodes()).flowModel;
             const latest = await withCurrentAgentTools(node, rpcClient, moduleNodes);
-            const updated = await removeToolFromAgentNode(latest.node, tool.name);
-            if (updated) {
+            if (latest.node.codedata?.node === "AGENT") {
                 if (!latest.current) {
                     const current = await findFlowNodeByModuleVarName(agentVarName, rpcClient, moduleNodes);
                     if (current?.codedata?.lineRange) {
-                        updated.codedata.lineRange = current.codedata.lineRange;
+                        latest.node.codedata.lineRange = current.codedata.lineRange;
                     }
                 }
-                nextPosition = agentPosition((await writeAgentNode(updated, rpcClient))?.artifacts);
+                const edited = await editAgentTools(latest.node, { remove: [tool.name] }, rpcClient);
+                nextPosition = agentPosition(edited?.artifacts);
             }
             // Another agent may still list the tool; deleting its function would break that agent.
             const resolved = isToolUsedByOtherAgent(moduleNodes, agentVarName, tool.name)
@@ -416,7 +418,8 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         } catch (error) {
             console.error("Failed to delete tool", error);
             await rpcClient.getCommonRpcClient().showErrorMessage({
-                message: `Failed to delete the tool ${tool.name}. The deletion may be partially applied.`,
+                message: `Failed to delete the tool ${tool.name}. The deletion may be partially applied. `
+                    + `${error instanceof Error ? error.message : ""}`.trim(),
             });
             return { ok: false };
         } finally {
@@ -462,9 +465,17 @@ export function useAgentEditorController(host: AgentEditorHost): AgentEditorCont
         resetView();
         const saveTool = async (): Promise<ToolEditOutcome> => {
             try {
-                // The form checked the name against the source, which an earlier queued add may not have reached yet.
-                if (agentNode && getExistingToolNames((await withCurrentAgentTools(agentNode, rpcClient)).node).includes(tool.name)) {
-                    throw new Error("A tool with this name is already on the agent.");
+                if (agentNode) {
+                    const { node: current } = await withCurrentAgentTools(agentNode, rpcClient);
+                    // Refused here, before the save writes the tool's function or toolkit.
+                    const refusal = toolListEditError(current.properties?.tools?.value);
+                    if (refusal) {
+                        throw new Error(refusal);
+                    }
+                    // The form checked the name against the source, which an earlier queued add may not have reached yet.
+                    if (getExistingToolNames(current).includes(tool.name)) {
+                        throw new Error("A tool with this name is already on the agent.");
+                    }
                 }
                 return { ok: true, position: await withUndoGroup(rpcClient, save) };
             } catch (error) {

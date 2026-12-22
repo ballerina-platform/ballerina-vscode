@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
+import { parseToolListSource, ArtifactData, AgentEventChannel, AgentKind, AgentToolData, AgentTriggerEdit, SCHEDULE_MODULE, AvailableNode, BISearchRequest, BISearchResponse, Category, CodeData, ConfigVariable, DIRECTORY_MAP, ELineRange, EVENT_TYPE, Flow, FlowNode, GET_DEFAULT_MODEL_PROVIDER, isAgentDeclarationNode, isSamePath, LinePosition, LineRange, MACHINE_VIEW, NodeKind, NodeMetadata, NodePosition, ProjectStructureArtifactResponse, Property, SearchKind, SearchNodesQuery, ToolData, ToolParameters, VisualizerLocation, AgentUsage, triggerScopeNoun } from "@wso2/ballerina-core";
 import { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 import { deleteComponentAt, removeAgentTrigger, type TriggerDeletionChoice } from "../FocusFlowDiagram/agentUsages";
 import { findDurableAgentBox } from "../FlowDiagram/durableAgentUsages";
@@ -749,56 +749,45 @@ export const goToAgentDefinitionFromInstance = async (instanceNode: FlowNode, rp
     await rpcClient.getVisualizerRpcClient().openView({ type: EVENT_TYPE.OPEN_VIEW, location });
 };
 
-export const removeToolFromAgentNode = async (agentNode: FlowNode, toolName: string) => {
-    if (!agentNode || agentNode.codedata?.node !== "AGENT") return null;
-    // clone the node to avoid modifying the original
-    const updatedAgentNode = cloneDeep(agentNode);
-    let toolsValue = updatedAgentNode.properties.tools.value;
-    // remove new lines from the tools value
-    if (typeof toolsValue === "string") {
-        toolsValue = toolsValue.replace(/\n/g, "");
+/** The entries to add to or remove from an agent's tools, as source. */
+export interface AgentToolsChange {
+    add?: string[];
+    remove?: string[];
+    /** Modules the added entries need, keyed by prefix, each as `org/module`. */
+    imports?: Record<string, string>;
+    artifactData?: ArtifactData;
+}
+
+// Changes only the named entries of the agent's tools list, in the source. A list that is not written as one is refused.
+export const editAgentTools = async (
+    agentNode: FlowNode,
+    change: AgentToolsChange,
+    rpcClient: BallerinaRpcClient,
+    agentFilePath?: string
+) => {
+    const { fileName, startLine } = agentNode.codedata.lineRange;
+    const filePath = agentFilePath
+        ?? (await rpcClient.getVisualizerRpcClient().joinProjectPath({ segments: [fileName] })).filePath;
+    const variable = agentNode.properties?.variable?.value;
+    const response = await rpcClient.getAIAgentRpcClient().editAgentList({
+        filePath, startLine, field: "tools", ...change,
+        description: typeof variable === "string" ? `Agent Update - ${variable}` : "Agent Update",
+    });
+    if (response?.error) {
+        throw new Error(response.error);
     }
-    // Remove the tools from the tools array
-    if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Remove the tool
-            const existingTools = toolsArray.filter((t) => t !== toolName);
-            // Update the tools value
-            toolsValue = existingTools.length === 1 ? `[${existingTools[0]}]` : `[${existingTools.join(", ")}]`;
-        } else {
-            toolsValue = `[]`;
-        }
-    } else if (Array.isArray(toolsValue)) {
-        toolsValue = (toolsValue as Property[]).filter((tool: any) => tool.value !== toolName);
-    } else {
-        console.error("Tools value is not a string or array", toolsValue);
-        return agentNode;
-    }
-    // update the node
-    updatedAgentNode.properties.tools.value = toolsValue;
-    updatedAgentNode.codedata.isNew = false;
-    return updatedAgentNode;
+    return response;
 };
 
-export const removeMcpServerFromAgentNode = (agentNode: FlowNode, toolkitNameToRemove: string) => {
-    if (!agentNode || agentNode.codedata?.node !== "AGENT") return null;
-
-    const updatedAgentNode = cloneDeep(agentNode);
-    let toolsValue = updatedAgentNode.properties.tools.value;
-
-    if (Array.isArray(toolsValue)) {
-        const pattern = new RegExp(`name:\\s*"${toolkitNameToRemove}"`);
-        toolsValue = (toolsValue as Property[]).filter(
-            (tool: any) => !pattern.test(tool.value) && tool.value !== toolkitNameToRemove
-        );
-    } else {
-        console.error("Tools value is not an array", toolsValue);
-        return agentNode;
-    }
-
-    updatedAgentNode.properties.tools.value = toolsValue;
-    return updatedAgentNode;
+// The entries of the agent's tools that an MCP server is: its toolkit variable, or a toolkit written in the list.
+export const mcpToolkitEntries = (agentNode: FlowNode, toolkitName: string): string[] => {
+    const tools = agentNode?.properties?.tools?.value;
+    const inline = new RegExp(`name:\\s*"${toolkitName}"`);
+    const entries = Array.isArray(tools)
+        ? (tools as Property[]).map((tool) => String(tool.value))
+            .filter((value) => value === toolkitName || inline.test(value))
+        : [];
+    return entries.length > 0 ? entries : [toolkitName];
 };
 
 let agentToolsEdits: Promise<unknown> = Promise.resolve();
@@ -996,26 +985,15 @@ export const addToolToReadAgent = async (
     refresh = true,
     imports?: Record<string, string>
 ): Promise<FlowNode | null> => {
-    const updatedAgentNode = await addToolToAgentNode(agentNode, toolName, imports);
-    if (!updatedAgentNode) {
+    if (!agentNode || agentNode.codedata?.node !== "AGENT") {
         return null;
     }
+    const updatedAgentNode = cloneDeep(agentNode);
     if (refresh) {
         await refreshAgentNodeLineRange(updatedAgentNode, rpcClient, artifacts);
     }
-    await writeAgentNode(updatedAgentNode, rpcClient);
+    await editAgentTools(updatedAgentNode, { add: [toolName], imports }, rpcClient);
     return updatedAgentNode;
-};
-
-export const writeAgentNode = async (agentNode: FlowNode, rpcClient: BallerinaRpcClient) => {
-    const { filePath } = await rpcClient.getVisualizerRpcClient().joinProjectPath({
-        segments: [agentNode.codedata.lineRange.fileName],
-    });
-    const response = await rpcClient.getBIDiagramRpcClient().getSourceCode({ filePath, flowNode: agentNode });
-    if (response?.error) {
-        throw new Error(response.error);
-    }
-    return response;
 };
 
 export const toAgentToolReference = (codedata: CodeData): { toolName: string; imports?: Record<string, string> } => {
@@ -1036,52 +1014,6 @@ export const toAgentToolsCategory = (category: Category): Category => ({
             : toAgentToolsCategory(item as Category))
         .filter((item) => "codedata" in item || (item as Category).items.length > 0),
 });
-
-export const addToolToAgentNode = async (agentNode: FlowNode, toolName: string, imports?: Record<string, string>) => {
-    if (!agentNode || agentNode.codedata?.node !== "AGENT") return null;
-    // clone the node to avoid modifying the original
-    const updatedAgentNode = cloneDeep(agentNode);
-    let toolsValue = updatedAgentNode.properties.tools.value;
-    if (toolsValue == undefined) {
-        toolsValue = [];
-    }
-    if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Add the tool if not exists
-            if (!toolsArray.includes(toolName)) {
-                toolsArray.push(toolName);
-            }
-            // Update the tools value
-            toolsValue = toolsArray.length === 1 ? `[${toolsArray[0]}]` : `[${toolsArray.join(", ")}]`;
-        } else {
-            toolsValue = `[${toolName}]`;
-        }
-    } else if (Array.isArray(toolsValue)) {
-        // Check if the tool already exists in the array
-        const toolExists = toolsValue.some((tool: any) => tool.value === toolName);
-        if (!toolExists) {
-            (toolsValue as Property[]).push({
-                metadata: {
-                    label: toolName,
-                    description: "",
-                },
-                value: toolName,
-                optional: false,
-                editable: false
-            });
-        }
-    } else {
-        console.error("Tools value is not a string or array", toolsValue);
-        return agentNode;
-    }
-    updatedAgentNode.properties.tools.value = toolsValue;
-    if (imports) {
-        updatedAgentNode.properties.tools.imports = { ...updatedAgentNode.properties.tools.imports, ...imports };
-    }
-    updatedAgentNode.codedata.isNew = false;
-    return updatedAgentNode;
-};
 
 export interface AgentToolHostClass {
     className: string;
@@ -1148,133 +1080,6 @@ function createAgentToolNode(toolName: string, data: AgentToolData,
     };
 }
 
-export interface McpServerConfig {
-    name: string;
-    serviceUrl: string;
-    configs: Record<string, string>;
-    toolSelection: string;
-    selectedTools: string[];
-};
-
-export const updateMcpServerToAgentNode = async (
-    agentNode: FlowNode,
-    toolConfig: McpServerConfig,
-    originalToolName: string
-) => {
-    if (!agentNode || agentNode.codedata?.node !== "AGENT") return null;
-
-    const updatedAgentNode = cloneDeep(agentNode);
-    let toolsValue = updatedAgentNode.properties.tools.value;
-
-    // Prepare the new tool string based on tool selection
-    let newToolString;
-    if (toolConfig.toolSelection.includes("Selected")) {
-        const toolsString = toolConfig.selectedTools.map(tool => `"${tool}"`).join(", ");
-        newToolString = `check new ai:McpToolKit("${toolConfig.serviceUrl}", permittedTools = [${toolsString}], info = {name: "${toolConfig.name}", version: ""})`;
-    } else {
-        newToolString = `check new ai:McpToolKit("${toolConfig.serviceUrl}", permittedTools = (), info = {name: "${toolConfig.name}", version: ""})`;
-    }
-
-    if (typeof toolsValue === "string") {
-        // Fixed regex pattern that matches only the specific McpToolKit with the target name
-        const pattern = new RegExp(
-            `check new ai:McpToolKit\\([^}]*name:\\s*"${originalToolName}"[^}]*\\}\\)`,
-            'g'
-        );
-
-        if (pattern.test(toolsValue)) {
-            // Reset lastIndex before replace
-            pattern.lastIndex = 0;
-            toolsValue = toolsValue.replace(pattern, newToolString);
-        } else {
-            const trimmedValue = toolsValue.trim();
-            const isWrappedInBrackets = trimmedValue.startsWith('[') && trimmedValue.endsWith(']');
-            const innerContent = isWrappedInBrackets
-                ? trimmedValue.slice(1, -1).trim()
-                : trimmedValue;
-            toolsValue = innerContent
-                ? `[${innerContent}, ${newToolString}]`
-                : `[${newToolString}]`;
-        }
-    } else if (Array.isArray(toolsValue)) {
-        const pattern = new RegExp(`name:\\s*"${originalToolName}"`);
-        const index = (toolsValue as Property[]).findIndex((tool: any) => pattern.test(tool.value));
-        if (index !== -1) {
-            (toolsValue as Property[])[index] = {
-                ...(toolsValue as Property[])[index],
-                value: newToolString,
-            };
-        } else {
-            (toolsValue as Property[]).push({
-                metadata: {
-                    label: toolConfig.name,
-                    description: "",
-                },
-                value: newToolString,
-                optional: false,
-                editable: false,
-            });
-        }
-    } else {
-        console.error("Tools value is not a string or array", toolsValue);
-        return agentNode;
-    }
-
-    updatedAgentNode.properties.tools.value = toolsValue;
-    updatedAgentNode.codedata.isNew = false;
-
-    console.log(">>> Final updated tools value", toolsValue);
-    return updatedAgentNode;
-};
-
-export const addMcpServerToAgentNode = async (agentNode: FlowNode, toolConfig: McpServerConfig) => {
-    if (!agentNode || agentNode.codedata?.node !== "AGENT") return null;
-    // clone the node to avoid modifying the original
-    const updatedAgentNode = cloneDeep(agentNode);
-    let toolsValue = updatedAgentNode.properties.tools.value;
-    // remove new lines and normalize whitespace from the tools value
-
-    console.log(">>> add tools", toolConfig);
-    const toolsString = toolConfig.selectedTools.map(tool => `"${tool}"`).join(", ");
-    let toolString = `check new ai:McpToolKit("${toolConfig.serviceUrl}", permittedTools = (), info = {name: "${toolConfig.name}", version: ""})`;
-    if (toolConfig.toolSelection.includes("Selected")) {
-        toolString = `check new ai:McpToolKit("${toolConfig.serviceUrl}", permittedTools = [${toolsString}], info = {name: "${toolConfig.name}", version: ""})`;
-    }
-    if (typeof toolsValue === "string") {
-        const toolsArray = parseToolsString(toolsValue);
-        if (toolsArray.length > 0) {
-            // Add the tool if not exists
-            if (!toolsArray.includes(toolString)) {
-                toolsArray.push(toolString);
-            }
-            // Update the tools value
-            toolsValue = toolsArray.length === 1 ? `[${toolsArray[0]}]` : `[${toolsArray.join(", ")}]`;
-        } else {
-            toolsValue = `[${toolString}]`;
-        }
-    } else if (Array.isArray(toolsValue)) {
-        const toolExists = (toolsValue as Property[]).some((tool: any) => tool.value === toolString);
-        if (!toolExists) {
-            (toolsValue as Property[]).push({
-                metadata: {
-                    label: toolConfig.name,
-                    description: "",
-                },
-                value: toolString,
-                optional: false,
-                editable: false,
-            });
-        }
-    } else {
-        console.error("Tools value is not a string or array", toolsValue);
-        return agentNode;
-    }
-    // update the node
-    updatedAgentNode.properties.tools.value = toolsValue;
-    updatedAgentNode.codedata.isNew = false;
-    return updatedAgentNode;
-};
-
 // remove agent node, model node when removing ag
 export const removeAgentNode = async (agentCallNode: FlowNode, rpcClient: BallerinaRpcClient): Promise<boolean> => {
     if (!agentCallNode || agentCallNode.codedata?.node !== "AGENT_CALL") return false;
@@ -1315,7 +1120,7 @@ export const updateFlowNodePropertyValuesWithKeys = (flowNode: FlowNode) => {
 const agentToolNames = (agent: FlowNode): string[] => {
     const tools = agent.properties?.tools?.value;
     if (typeof tools === "string") {
-        return parseToolsString(tools.replace(/\n/g, ""));
+        return parseToolsString(tools);
     }
     return Array.isArray(tools) ? (tools as Property[]).map((tool) => tool.value as string) : [];
 };
@@ -1327,19 +1132,8 @@ export const isToolUsedByOtherAgent = (moduleNodes: Flow | undefined, agentVarNa
         && agentToolNames(node).includes(toolName));
 
 export const parseToolsString = (toolsStr: string, removeQuotes: boolean = false): string[] => {
-    // Remove brackets and split by comma
-    const trimmed = toolsStr.trim();
-    if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-        return [];
-    }
-    const inner = trimmed.substring(1, trimmed.length - 1).trim();
-    // Handle empty array case
-    if (!inner) {
-        return [];
-    }
-    // Split by comma and process each element
-    return inner.split(",").map((tool) => {
-        const trimmedTool = tool.trim();
+    // Anything but a list literal has no entries to show
+    return (parseToolListSource(toolsStr)?.entries ?? []).map((trimmedTool: string) => {
         // Remove surrounding single or double quotes if requested
         if (
             removeQuotes &&

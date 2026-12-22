@@ -42,6 +42,7 @@ import io.ballerina.compiler.syntax.tree.ListConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingBindingPatternNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
+import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
 import io.ballerina.compiler.syntax.tree.Node;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
@@ -1103,7 +1104,7 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
                         // Build value list from list elements
                         List<Property> valueList = new ArrayList<>();
                         for (Node elementNode : elements) {
-                            String elementValue = elementNode.toSourceCode().trim();
+                            String elementValue = elementSource(elementNode);
 
                             Builder<Object> templateBuilder = createPropertyBuilderFrom(template);
                             selectElementType(templateBuilder, elementNode, semanticModel);
@@ -1117,6 +1118,23 @@ public record Property(Metadata metadata, List<PropertyType> types, Object value
 
                         builder.value(valueList);
                     });
+        }
+
+        // The comments and whitespace around a node belong to it, and a line comment after an entry would swallow
+        // the rest of the line once the list is written back as `[a, b]`. A comment above an entry stays with it,
+        // except in an agent's tools and skills, whose entries are matched by name and whose comments are kept by
+        // AgentListEditor.
+        private static String elementSource(Node node) {
+            String source = node.toSourceCode();
+            int start = node.textRange().startOffset() - node.textRangeWithMinutiae().startOffset();
+            int end = start + node.textRange().length();
+            return isAgentList(node) ? source.substring(start, end) : source.substring(0, end).trim();
+        }
+
+        private static boolean isAgentList(Node element) {
+            Node list = element.parent();
+            return list != null && list.parent() instanceof NamedArgumentNode argument
+                    && Set.of("tools", "skills").contains(argument.argumentName().name().text());
         }
 
         public void handleRestArguments(Builder<?> builder, List<Node> values, SemanticModel semanticModel,

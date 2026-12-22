@@ -33,6 +33,8 @@ import {
     AIToolsRequest,
     AIToolsResponse,
     BISourceCodeResponse,
+    EditAgentListRequest,
+    UpdatedArtifactsResponse,
     FlowNode,
     McpToolUpdateRequest,
     GenerateAgentSkillsRequest,
@@ -59,7 +61,6 @@ import { CONFIGURE_DEFAULT_MODEL_COMMAND } from "../../features/ai/constants";
 import { mcpAccessToken } from "../../features/agent-manager/mcp";
 import { generateAgentSkills as generateAgentSkillsService } from "../../features/ai/service/agent-skills/agentSkills";
 import { fetchAgentCard } from "./a2a-remote-agent";
-import { addToolToList } from "./tool-list";
 
 const FIX_MISSING_IMPORTS_TIMEOUT_MS = 20000;
 
@@ -151,13 +152,30 @@ export class AiAgentRpcManager implements AIAgentAPI {
      * Writes a remote agent connection: the `ai:A2aToolKit` variable in `connections.bal`, and the variable in the
      * agent's `tools`.
      */
+    /**
+     * Adds entries to or removes entries from the list an agent is declared with, changing only those entries.
+     */
+    async editAgentList(params: EditAgentListRequest): Promise<UpdatedArtifactsResponse> {
+        const { description, artifactData, ...edit } = params;
+        try {
+            const source = await StateMachine.langClient().editAgentList(edit);
+            const artifacts = await updateSourceCode({
+                textEdits: textEditsOrThrow(source), preformatted: source.formatted, description, artifactData
+            });
+            return { artifacts };
+        } catch (error) {
+            // The caller reports it, with the tool it was about.
+            return { artifacts: [], error: error instanceof Error ? error.message : String(error) };
+        }
+    }
+
     async updateA2aToolKit(params: A2aToolKitUpdateRequest): Promise<void> {
         await this.writeToolKit(params.agentFlowNode, params.updatedNode);
     }
 
     /**
-     * Writes a toolkit variable in `connections.bal` and adds it to the agent's `tools`. The agent and the toolkit are
-     * generated together, so both files change in one formatted edit.
+     * Writes a toolkit variable in `connections.bal` and adds it to the agent's `tools`. Both are generated in one
+     * request, so they are applied as one edit: the toolkit is formatted, and in the agent only its list changes.
      */
     private async writeToolKit(agentFlowNode: FlowNode, toolKitNode: FlowNode): Promise<void> {
         const projectPath = StateMachine.context().projectPath;
@@ -166,16 +184,14 @@ export class AiAgentRpcManager implements AIAgentAPI {
         if (!existsSync(connectionsFilePath)) {
             await writeBallerinaFileDidOpen(connectionsFilePath, "\n");
         }
-        const toolKitName = String(toolKitNode.properties["variable"].value);
-        agentFlowNode.properties["tools"].value = addToolToList(agentFlowNode.properties["tools"].value, toolKitName);
-
-        const nodes = [
-            { filePath: agentsFilePath, flowNode: agentFlowNode },
-            { filePath: connectionsFilePath, flowNode: toolKitNode },
-        ];
-        const source = await StateMachine.langClient().getSourceCode(
-            { filePath: agentsFilePath, flowNode: agentFlowNode, nodes }
-        );
+        const { startLine } = agentFlowNode.codedata.lineRange;
+        const source = await StateMachine.langClient().editAgentList({
+            filePath: agentsFilePath,
+            startLine,
+            field: "tools",
+            add: [String(toolKitNode.properties["variable"].value)],
+            nodes: [{ filePath: connectionsFilePath, flowNode: toolKitNode }]
+        });
         await updateSourceCode({ textEdits: textEditsOrThrow(source), preformatted: source.formatted });
     }
 

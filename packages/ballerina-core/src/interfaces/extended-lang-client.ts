@@ -1055,6 +1055,28 @@ export type ConnectionConfigurableChoices = Record<string, ConnectionConfigurabl
 /** The key of an argument property's `codedata.data` that carries its `ConnectionConfigurableChoices`. */
 export const CONNECTION_CONFIGURABLES_DATA_KEY = "configurables";
 
+/** A list an agent is declared with. */
+export type AgentListField = "tools" | "skills";
+
+/**
+ * Entries to add to or remove from an agent's list. The language server changes only those entries, and refuses a
+ * list that is not written as one.
+ */
+export interface EditAgentListParams {
+    /** The file that declares the agent. */
+    filePath: string;
+    /** Where the agent's declaration starts. */
+    startLine: LinePosition;
+    field: AgentListField;
+    /** Entries as source. */
+    add?: string[];
+    remove?: string[];
+    /** Modules the added entries need, keyed by prefix, each as `org/module`. */
+    imports?: Record<string, string>;
+    /** Nodes written in the same edit, such as the toolkit the agent gains, each in its own file. */
+    nodes?: { filePath: string; flowNode: FlowNode }[];
+}
+
 export type BISourceCodeResponse = {
     textEdits?: {
         [key: string]: TextEdit[];

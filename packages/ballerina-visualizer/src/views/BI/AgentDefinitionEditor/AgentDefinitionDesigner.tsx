@@ -33,7 +33,7 @@ import { TopNavigationBar } from "../../../components/TopNavigationBar";
 import { TitleBar } from "../../../components/TitleBar";
 import { FlowNodeForm } from "../Forms/FlowNodeForm";
 import { ArtifactForm } from "../Forms/ArtifactForm";
-import { AgentToolHostClass, buildAgentToolNode, parseToolsString, removeToolFromAgentNode } from "../AIChatAgent/utils";
+import { AgentToolHostClass, buildAgentToolNode, editAgentTools, parseToolsString } from "../AIChatAgent/utils";
 import { AIAgentSidePanel, ExtendedAgentToolRequest } from "../AIChatAgent/AIAgentSidePanel";
 import { ADD_TOOL_TITLE, AddTool, addToolTitle } from "../AIChatAgent/AddTool";
 import { NewToolSelectionMode } from "../AIChatAgent/NewTool";
@@ -1047,18 +1047,26 @@ export function AgentDefinitionDesigner(props: AgentDefinitionDesignerProps) {
                 });
                 return;
             }
-            const func = agentClassModel?.functions?.find((f) => f.name.value === tool.name);
+            // Off the agent's list first: a list that cannot be edited is refused while the function is still there.
+            if (agentNode) {
+                await editAgentTools(agentNode, {
+                    remove: [`self.${tool.name}`], artifactData: { artifactType: DIRECTORY_MAP.AGENT_DEFINITION }
+                }, rpcClient, fileName);
+            }
+            // The list edit can move the method, so it is looked up as the class is now.
+            const model = agentNode
+                ? await getAgentClassModel((await resolveClassPosition()) ?? classPositionRef.current)
+                : agentClassModel;
+            const func = model?.functions?.find((f) => f.name.value === tool.name);
             if (func?.codedata?.lineRange) {
                 await applyModifications(rpcClient, [removeStatement(toNodePosition(func.codedata.lineRange))], fileName);
             }
-            if (agentNode) {
-                const updated = await removeToolFromAgentNode(agentNode, `self.${tool.name}`);
-                if (updated) {
-                    await saveAgentNode(updated);
-                }
-            }
-        } catch {
+        } catch (error) {
+            console.error("Failed to delete tool", error);
             updateAgentTools(previousTools);
+            await rpcClient.getCommonRpcClient().showErrorMessage({
+                message: `Failed to delete the tool ${tool.name}. ${error instanceof Error ? error.message : ""}`.trim(),
+            });
         } finally {
             setIsSaving(false);
             finishMultiEditRefresh();

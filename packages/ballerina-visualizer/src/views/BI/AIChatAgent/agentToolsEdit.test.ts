@@ -22,9 +22,13 @@
 import type { Flow, FlowNode } from "@wso2/ballerina-core";
 import type { BallerinaRpcClient } from "@wso2/ballerina-rpc-client";
 
+// The tools-list parser is real: the tests edit real list text. The rest of core is not needed here.
 jest.mock("@wso2/ballerina-core", () =>
     new Proxy(
-        { EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true },
+        {
+            EVENT_TYPE: {}, MACHINE_VIEW: {}, TRIGGER_CHARACTERS: [], __esModule: true,
+            ...jest.requireActual("@wso2/ballerina-core/lib/utils/tool-list"),
+        },
         { get: (target, key) => (key in target ? target[key as keyof typeof target] : {}) }
     )
 );
@@ -37,10 +41,12 @@ jest.mock("./toolForm", () => ({ OAUTH_GROUP: "oauth" }));
 import { debouncedUndoRedoManager } from "../../../utils/debouncedUndoRedo";
 import {
     addToolToCurrentAgent,
+    mcpToolkitEntries,
     drawnFlowKey,
     drawsAgentTool,
     drawToolEdits,
     hideDeletingTools,
+    parseToolsString,
     saveAgentDeclaration,
     saveToolOnAgent,
     serializeAgentToolsEdit,
@@ -52,23 +58,30 @@ const agent = (tools: string, line = 3): FlowNode => ({
     properties: { variable: { value: "aiAgent" }, tools: { value: tools } },
 } as unknown as FlowNode);
 
-// An rpc client whose module nodes are the agent as currently "in the source", and which records the agents written.
+// An rpc client whose module nodes are the agent as currently "in the source", and which records each list written.
 function fakeSource(initialTools: string) {
     let current = agent(initialTools, 10);
     const written: string[] = [];
+    const write = async (node: FlowNode) => {
+        await new Promise((r) => setTimeout(r, 5));
+        written.push(String(node.properties.tools.value));
+        current = node;
+        return {};
+    };
     const rpcClient = {
         getBIDiagramRpcClient: () => ({
             getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [current] } }),
-            getSourceCode: async ({ flowNode }: { flowNode: FlowNode }) => {
-                await new Promise((r) => setTimeout(r, 5));
-                written.push(String(flowNode.properties.tools.value));
-                current = flowNode;
-                return {};
+        }),
+        getAIAgentRpcClient: () => ({
+            editAgentList: async ({ add = [] }: { add?: string[] }) => {
+                const entries = parseToolsString(String(current.properties.tools.value));
+                const list = [...entries, ...add.filter((entry) => !entries.includes(entry))];
+                return write(agent(`[${list.join(", ")}]`, 10));
             },
         }),
         getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
     } as unknown as BallerinaRpcClient;
-    return { rpcClient, written, current: () => current };
+    return { rpcClient, written, write, current: () => current };
 }
 
 describe("agent tool-list edits", () => {
@@ -216,7 +229,7 @@ describe("saving an agent declaration edited from an older copy", () => {
         const order: string[] = [];
         const removal = serializeAgentToolsEdit(async () => {
             await new Promise((r) => setTimeout(r, 10));
-            await source.rpcClient.getBIDiagramRpcClient().getSourceCode({ flowNode: declaration("[t1]", "old") } as never);
+            await source.write(declaration("[t1]", "old"));
             order.push("tool removed");
         });
         const save = saveAgentDeclaration(declaration("[t1, t2]", "new"), undefined, source.rpcClient, async (node) => {
@@ -300,10 +313,41 @@ describe("adding a tool to the agent from inside the queue", () => {
         const rpcClient = {
             getBIDiagramRpcClient: () => ({
                 getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [agentNode] } }),
-                getSourceCode: async () => ({ error: "edit rejected" }),
             }),
+            getAIAgentRpcClient: () => ({ editAgentList: async () => ({ error: "edit rejected" }) }),
             getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
         } as unknown as BallerinaRpcClient;
         await expect(addToolToCurrentAgent(agentNode, "t1", rpcClient)).rejects.toThrow("edit rejected");
+    });
+});
+
+describe("the edit sent to the language server", () => {
+    it("names only the entry added, with its imports, and where the agent is", async () => {
+        const editAgentList = jest.fn(async () => ({ artifacts: [] as unknown[] }));
+        const agentNode = agent("myTools", 3);
+        const rpcClient = {
+            getBIDiagramRpcClient: () => ({
+                getModuleNodes: async () => ({ flowModel: { connections: [] as FlowNode[], variables: [agentNode] } }),
+            }),
+            getAIAgentRpcClient: () => ({ editAgentList }),
+            getVisualizerRpcClient: () => ({ joinProjectPath: async () => ({ filePath: "/p/agents.bal" }) }),
+        } as unknown as BallerinaRpcClient;
+        await saveToolOnAgent(agentNode, "time:utcNow", rpcClient, undefined, { time: "ballerina/time" });
+        expect(editAgentList).toHaveBeenCalledWith(expect.objectContaining({
+            filePath: "/p/agents.bal", field: "tools", add: ["time:utcNow"], imports: { time: "ballerina/time" },
+            startLine: { line: 3, offset: 0 },
+        }));
+    });
+
+    it("takes an MCP server off by the entry that is its toolkit", () => {
+        const inline = 'check new ai:McpToolKit("http://x", info = {name: "search", version: ""})';
+        const listed = { properties: { tools: { value: [{ value: "greet" }, { value: inline }] } } } as unknown as FlowNode;
+        expect(mcpToolkitEntries(listed, "search")).toEqual([inline]);
+        expect(mcpToolkitEntries(listed, "weather")).toEqual(["weather"]);
+    });
+
+    it("reads the names to show from a list, comments left out", () => {
+        expect(parseToolsString("[\n    a, // first\n    b // note\n]")).toEqual(["a", "b"]);
+        expect(parseToolsString("myTools")).toEqual([]);
     });
 });

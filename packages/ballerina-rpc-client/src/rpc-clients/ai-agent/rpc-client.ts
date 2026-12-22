@@ -21,6 +21,8 @@ import {
     A2aCardFetchRequest,
     A2aCardFetchResponse,
     A2aToolKitUpdateRequest,
+    EditAgentListRequest,
+    UpdatedArtifactsResponse,
     AIAgentAPI,
     AiModuleOrgRequest,
     AiModuleOrgResponse,
@@ -37,6 +39,7 @@ import {
     DefaultProviderKind,
     fetchA2aAgentCard,
     updateA2aToolKit,
+    editAgentList,
     genAgentDefinition,
     GenAgentDefinitionRequest,
     getAiModuleOrg,
@@ -101,6 +104,10 @@ export class AiAgentRpcClient implements AIAgentAPI {
 
     updateA2aToolKit(params: A2aToolKitUpdateRequest): Promise<void> {
         return this._messenger.sendRequest(updateA2aToolKit, HOST_EXTENSION, params);
+    }
+
+    editAgentList(params: EditAgentListRequest): Promise<UpdatedArtifactsResponse> {
+        return this._messenger.sendRequest(editAgentList, HOST_EXTENSION, params);
     }
 
     fetchA2aAgentCard(params: A2aCardFetchRequest): Promise<A2aCardFetchResponse> {

@@ -17,7 +17,7 @@
  */
 
 import React from "react";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { NodeMetadata } from "@wso2/ballerina-core";
 import { Diagram } from "../components/Diagram";
@@ -106,5 +106,32 @@ describe("the agent node's tool icons", () => {
         expect(toolIcon?.querySelector('svg[aria-label="Choreo"]')).not.toBeNull();
         expect(toolIcon?.querySelector("img")).toBeNull();
         dom.unmount();
+    });
+});
+
+describe("the agent node's Add Tool button", () => {
+    async function clickAddTool(tools: unknown): Promise<{ calls: number; title: string }> {
+        const flow = agentFlow();
+        flow.nodes[0].properties = { ...flow.nodes[0].properties, tools: { value: tools } } as never;
+        const onAddTool = jest.fn();
+        const dom = render(<Diagram model={flow} {...props} agentNode={{ ...agentNode, onAddTool }} />);
+        await waitFor(() => expect(dom.container.querySelector("[data-testid='agent-add-tool']")).toBeTruthy(),
+            { timeout: 10000 });
+        const button = dom.container.querySelector("[data-testid='agent-add-tool']")!;
+        fireEvent.click(button);
+        const result = { calls: onAddTool.mock.calls.length, title: button.querySelector("title")?.textContent ?? "" };
+        dom.unmount();
+        return result;
+    }
+
+    it("adds to a list written in the agent", async () => {
+        expect((await clickAddTool([{ value: "greet" }])).calls).toBe(1);
+    });
+
+    it("is off, and says why, when the tools are held in a variable", async () => {
+        const { calls, title } = await clickAddTool("myTools");
+
+        expect(calls).toBe(0);
+        expect(title).toContain("not written as a list");
     });
 });

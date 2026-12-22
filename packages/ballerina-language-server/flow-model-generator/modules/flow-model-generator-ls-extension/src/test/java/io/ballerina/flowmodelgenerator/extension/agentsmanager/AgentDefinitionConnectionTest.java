@@ -32,6 +32,7 @@ import org.testng.annotations.Test;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -226,11 +227,13 @@ public class AgentDefinitionConnectionTest extends AbstractLSTest {
         Assert.assertTrue(edits.values().stream().flatMap(List::stream)
                 .anyMatch(edit -> edit.getNewText().isEmpty()),
                 "Removing an MCP toolkit should delete field, assignment, and generated helper source ranges");
-        Assert.assertTrue(edits.values().stream().flatMap(List::stream)
-                .anyMatch(edit -> edit.getRange().getStart().getLine() == 15
-                        && edit.getRange().getStart().getCharacter() == 21
-                        && edit.getRange().getEnd().getLine() == 15
-                        && edit.getRange().getEnd().getCharacter() == 37),
+        TextEdit unwired = edits.values().stream().flatMap(List::stream)
+                .filter(edit -> edit.getRange().getStart().getLine() == 15)
+                .findFirst().orElseThrow();
+        String line = Files.readAllLines(sourcePath).get(15);
+        Assert.assertEquals(line.substring(0, unwired.getRange().getStart().getCharacter()) + unwired.getNewText()
+                        + line.substring(unwired.getRange().getEnd().getCharacter()),
+                "            tools = [self.askSpecialist],",
                 "Removing an MCP toolkit should delete its entry from the agent's tool list");
     }
 

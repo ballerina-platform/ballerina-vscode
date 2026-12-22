@@ -18,11 +18,19 @@
 
 package io.ballerina.flowmodelgenerator.extension.agentsmanager;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import io.ballerina.compiler.syntax.tree.SyntaxTree;
+import io.ballerina.flowmodelgenerator.extension.request.EditAgentListRequest;
 import io.ballerina.flowmodelgenerator.extension.request.FlowModelGeneratorRequest;
+import io.ballerina.flowmodelgenerator.extension.request.FlowModelSourceGeneratorRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
 import io.ballerina.tools.text.LinePosition;
+import io.ballerina.tools.text.TextDocument;
+import io.ballerina.tools.text.TextDocuments;
+import org.ballerinalang.langserver.util.TestUtil;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
@@ -33,6 +41,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -122,6 +131,162 @@ public class FlowNodeGeneratorTest extends AbstractLSTest {
     @Override
     protected String getResourceDir() {
         return "agents_manager";
+    }
+
+    @Test
+    public void testToolEntriesHaveNoComments() throws IOException {
+        String source = "agent_tools_comments/agents.bal";
+        FlowModelGeneratorRequest request = new FlowModelGeneratorRequest(getSourcePath(source),
+                LinePosition.from(20, 0), LinePosition.from(22, 1));
+        JsonObject flowModel = getResponseAndCloseFile(request, source).getAsJsonObject("flowModel");
+
+        List<String> entries = new ArrayList<>();
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject properties = connection.getAsJsonObject().getAsJsonObject("properties");
+            if (properties == null || !properties.has("tools")) {
+                continue;
+            }
+            if (properties.getAsJsonObject("tools").get("value") instanceof JsonArray list) {
+                list.forEach(entry -> entries.add(entry.getAsJsonObject().get("value").getAsString()));
+            }
+        }
+        Assert.assertEquals(entries, List.of("greet", "shout"));
+    }
+
+    @Test
+    public void testAddingAToolKeepsTheCommentsInTheToolsList() throws IOException {
+        String source = "agent_tools_comments/agents.bal";
+        FlowModelGeneratorRequest flowRequest = new FlowModelGeneratorRequest(getSourcePath(source),
+                LinePosition.from(20, 0), LinePosition.from(22, 1));
+        JsonObject flowModel = getResponse(flowRequest).getAsJsonObject("flowModel");
+        JsonObject agent = null;
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject node = connection.getAsJsonObject();
+            if (node.getAsJsonObject("properties").has("tools")) {
+                agent = node;
+            }
+        }
+        Assert.assertNotNull(agent);
+        JsonObject whisper = new JsonObject();
+        whisper.addProperty("value", "whisper");
+        agent.getAsJsonObject("properties").getAsJsonObject("tools").getAsJsonArray("value").add(whisper);
+
+        JsonObject textEdits = getResponse(new FlowModelSourceGeneratorRequest(getSourcePath(source), agent),
+                "flowDesignService/getSourceCode").getAsJsonObject("textEdits");
+        String path = textEdits.keySet().iterator().next();
+        String[] lines = Files.readString(Path.of(path)).split("\n", -1);
+        JsonObject edit = textEdits.getAsJsonArray(path).get(0).getAsJsonObject();
+        JsonObject range = edit.getAsJsonObject("range");
+        int startLine = range.getAsJsonObject("start").get("line").getAsInt();
+        int startChar = range.getAsJsonObject("start").get("character").getAsInt();
+        int endLine = range.getAsJsonObject("end").get("line").getAsInt();
+        int endChar = range.getAsJsonObject("end").get("character").getAsInt();
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < startLine; i++) {
+            result.append(lines[i]).append('\n');
+        }
+        result.append(lines[startLine], 0, startChar).append(edit.get("newText").getAsString())
+                .append(lines[endLine].substring(endChar));
+        for (int i = endLine + 1; i < lines.length; i++) {
+            result.append('\n').append(lines[i]);
+        }
+
+        String text = result.toString();
+        Assert.assertTrue(text.contains("greet, // first"), text);
+        Assert.assertTrue(text.contains("shout, // note"), text);
+        Assert.assertTrue(text.contains("whisper"), text);
+        Assert.assertFalse(SyntaxTree.from(TextDocuments.from(text)).hasDiagnostics(), text);
+    }
+
+    private static final String LIST_EDIT = "agent_list_edit/agents.bal";
+
+    @Test
+    public void testEditingTheToolsListChangesOnlyThatEntry() throws IOException {
+        String before = Files.readString(Path.of(getSourcePath(LIST_EDIT)));
+        JsonObject added = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(10, 0),
+                "tools", List.of("whisper"), List.of(), null, null));
+        Assert.assertEquals(lf(apply(before, added)),
+                lf(before).replace("shout // note", "shout, // note\n        whisper"));
+
+        JsonObject removed = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(10, 0),
+                "tools", List.of(), List.of("greet"), null, null));
+        Assert.assertEquals(lf(apply(before, removed)), lf(before).replace("        greet, // first\n", ""));
+    }
+
+    @Test
+    public void testAToolsListHeldInAVariableIsRefused() throws IOException {
+        EditAgentListRequest request = new EditAgentListRequest(getSourcePath(LIST_EDIT), LinePosition.from(21, 0),
+                "tools", List.of("greet"), List.of(), null, null);
+        // getResponse fails on an error, which is the answer expected here.
+        String response = TestUtil.getResponseString(
+                serviceEndpoint.request("flowDesignService/editAgentList", request));
+
+        Assert.assertTrue(response.contains("not written as a list"), response);
+    }
+
+    @Test
+    public void testTheAgentAndTheNodeBesideItAreEditedTogether() throws IOException {
+        JsonObject toolKit = gson.fromJson(Files.readString(
+                resDir.resolveSibling("toolkit_manager/config/a2a_toolkit_generation_bearer.json")), JsonObject.class)
+                .getAsJsonObject("flowNode");
+        String connections = getSourcePath("agent_list_edit/connections.bal");
+        JsonObject textEdits = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT),
+                LinePosition.from(10, 0), "tools", List.of("weatherAgent"), List.of(),
+                null, List.of(new FlowModelSourceGeneratorRequest(connections, toolKit))));
+
+        Assert.assertEquals(textEdits.size(), 2, textEdits.toString());
+        Assert.assertTrue(textEdits.toString().contains("weatherAgent"));
+        Assert.assertTrue(textEdits.toString().contains("ai:A2aToolKit"), textEdits.toString());
+    }
+
+    @Test
+    public void testTheAgentsOwnPositionFindsItAfterItsListHasGrown() throws IOException {
+        FlowModelGeneratorRequest flowRequest = new FlowModelGeneratorRequest(getSourcePath(LIST_EDIT),
+                LinePosition.from(23, 0), LinePosition.from(25, 1));
+        JsonObject flowModel = getResponse(flowRequest).getAsJsonObject("flowModel");
+        JsonObject start = null;
+        for (JsonElement connection : flowModel.getAsJsonArray("connections")) {
+            JsonObject node = connection.getAsJsonObject();
+            if (node.toString().contains("\"commented\"")) {
+                start = node.getAsJsonObject("codedata").getAsJsonObject("lineRange").getAsJsonObject("startLine");
+            }
+        }
+        Assert.assertNotNull(start, flowModel.toString());
+
+        JsonObject textEdits = editAgentList(new EditAgentListRequest(getSourcePath(LIST_EDIT),
+                gson.fromJson(start, LinePosition.class), "tools", List.of("whisper"), List.of("shout"), null, null));
+
+        String result = apply(Files.readString(Path.of(getSourcePath(LIST_EDIT))), textEdits);
+        Assert.assertTrue(result.contains("whisper") && !result.contains("shout // note"), result);
+    }
+
+    private static String lf(String text) {
+        return text.replace("\r\n", "\n");
+    }
+
+    private JsonObject editAgentList(EditAgentListRequest request) throws IOException {
+        JsonObject response = getResponse(request, "flowDesignService/editAgentList");
+        Assert.assertTrue(response.has("textEdits"), response.toString());
+        return response.getAsJsonObject("textEdits");
+    }
+
+    // The source with the edits of its one file applied, last first.
+    private static String apply(String source, JsonObject textEdits) {
+        JsonArray edits = textEdits.getAsJsonArray(textEdits.keySet().iterator().next());
+        TextDocument document = TextDocuments.from(source);
+        StringBuilder result = new StringBuilder(source);
+        for (int i = edits.size() - 1; i >= 0; i--) {
+            JsonObject edit = edits.get(i).getAsJsonObject();
+            JsonObject range = edit.getAsJsonObject("range");
+            result.replace(offset(document, range.getAsJsonObject("start")),
+                    offset(document, range.getAsJsonObject("end")), edit.get("newText").getAsString());
+        }
+        return result.toString();
+    }
+
+    private static int offset(TextDocument document, JsonObject position) {
+        return document.textPositionFrom(LinePosition.from(position.get("line").getAsInt(),
+                position.get("character").getAsInt()));
     }
 
     @Override

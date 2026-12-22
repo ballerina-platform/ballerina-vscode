@@ -17,7 +17,9 @@
  * under the License.
  */
 
-import { FlowNode, InputType, Metadata } from "../../interfaces/bi";
+import { FlowNode, InputType, Metadata, UpdatedArtifactsResponse } from "../../interfaces/bi";
+import type { EditAgentListParams } from "../../interfaces/extended-lang-client";
+import type { ArtifactData } from "../../interfaces/shared-types";
 
 export type DefaultProviderKind = "model" | "embedding";
 
@@ -186,6 +188,12 @@ export interface A2aCardFetchResponse {
      */
     credentialsRequired?: boolean;
     error?: string;
+}
+
+export interface EditAgentListRequest extends Omit<EditAgentListParams, "nodes"> {
+    /** Names the edit in the undo history. */
+    description?: string;
+    artifactData?: ArtifactData;
 }
 
 export interface A2aToolKitUpdateRequest {

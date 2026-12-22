@@ -42,6 +42,7 @@ import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.McpToolKitBuilder;
 import io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.AgentListEditor;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.projects.Document;
 import io.ballerina.tools.text.LinePosition;
@@ -338,15 +339,12 @@ public final class ClassMemberManager {
         }
         String element = "self." + fieldName;
         boolean exists = toolsList.expressions().stream()
-                .map(expression -> expression.toSourceCode().trim())
+                .map(AgentListEditor::ownText)
                 .anyMatch(element::equals);
         if (exists) {
             return Optional.empty();
         }
-        if (toolsList.expressions().isEmpty()) {
-            return Optional.of(new TextEdit(toRange(toolsList.openBracket().lineRange().endLine()), element));
-        }
-        return Optional.of(new TextEdit(toRange(toolsList.closeBracket().lineRange().startLine()), ", " + element));
+        return Optional.of(toTextEdit(toolsList, AgentListEditor.addTo(toolsList, element)));
     }
 
     private static Optional<TextEdit> removeToolFromList(ClassDefinitionNode classDefinition, String fieldName) {
@@ -354,24 +352,15 @@ public final class ClassMemberManager {
         if (toolsList == null) {
             return Optional.empty();
         }
-        String element = "self." + fieldName;
-        for (int index = 0; index < toolsList.expressions().size(); index++) {
-            if (!element.equals(toolsList.expressions().get(index).toSourceCode().trim())) {
-                continue;
-            }
-            LineRange range = toolsList.expressions().get(index).lineRange();
-            if (toolsList.expressions().size() > 1) {
-                if (index < toolsList.expressions().size() - 1) {
-                    range = LineRange.from(range.fileName(), range.startLine(),
-                            toolsList.expressions().getSeparator(index).lineRange().endLine());
-                } else {
-                    range = LineRange.from(range.fileName(),
-                            toolsList.expressions().getSeparator(index - 1).lineRange().startLine(), range.endLine());
-                }
-            }
-            return Optional.of(new TextEdit(toRange(range), ""));
-        }
-        return Optional.empty();
+        return AgentListEditor.removeFrom(toolsList, "self." + fieldName)
+                .map(splice -> toTextEdit(toolsList, splice));
+    }
+
+    private static TextEdit toTextEdit(ListConstructorExpressionNode list, AgentListEditor.Splice splice) {
+        TextDocument textDocument = list.syntaxTree().textDocument();
+        LineRange range = LineRange.from(list.lineRange().fileName(), textDocument.linePositionFrom(splice.start()),
+                textDocument.linePositionFrom(splice.end()));
+        return new TextEdit(toRange(range), splice.text());
     }
 
     private static ListConstructorExpressionNode findInnerToolsList(ClassDefinitionNode classDefinition) {

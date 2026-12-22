@@ -97,6 +97,7 @@ import {
     BIFlowModelRequest,
     BIFlowModelResponse,
     BISourceCodeRequest,
+    EditAgentListParams,
     BISourceCodeResponse,
     ConnectionConfigurablesRequest,
     ConnectionConfigurablesResponse,
@@ -398,6 +399,7 @@ enum EXTENDED_APIS {
     BI_SUGGESTED_FLOW_MODEL = 'flowDesignService/getSuggestedFlowModel',
     BI_COPILOT_CONTEXT = 'flowDesignService/getCopilotContext',
     BI_SOURCE_CODE = 'flowDesignService/getSourceCode',
+    BI_EDIT_AGENT_LIST = 'flowDesignService/editAgentList',
     BI_CONNECTION_CONFIGURABLES = 'flowDesignService/getConnectionConfigurables',
     BI_CONFIGURABLE_RENAME_EDITS = 'flowDesignService/getConfigurableRenameEdits',
     BI_DELETE_NODE = 'flowDesignService/deleteFlowNode',
@@ -1255,6 +1257,10 @@ export class ExtendedLangClient extends LanguageClient implements ExtendedLangCl
 
     async getSourceCode(params: BISourceCodeRequest): Promise<BISourceCodeResponse> {
         return this.sendRequest<BISourceCodeResponse>(EXTENDED_APIS.BI_SOURCE_CODE, params);
+    }
+
+    async editAgentList(params: EditAgentListParams): Promise<BISourceCodeResponse> {
+        return this.sendRequest<BISourceCodeResponse>(EXTENDED_APIS.BI_EDIT_AGENT_LIST, params);
     }
 
     async getConnectionConfigurables(params: ConnectionConfigurablesRequest): Promise<ConnectionConfigurablesResponse> {
