@@ -26,6 +26,10 @@ on:
         description: Run ID of the Release VSIX workflow that produced the VSIX artifact
         required: true
 
+# The default for any job that does not ask for more.
+permissions:
+  contents: read
+
 env:
   EXTENSION_NAME: ballerina
   REPO: ${{ github.repository }}

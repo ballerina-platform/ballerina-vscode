@@ -77,6 +77,13 @@ on:
         # off token authentication for public repositories.
         required: false
 
+# packages: read lets GITHUB_TOKEN pull the language server's dependencies from
+# GitHub Packages. A called workflow cannot ask for more than its caller grants,
+# so every workflow that calls this one must grant at least these.
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   Build_Stage:
     name: Build repo

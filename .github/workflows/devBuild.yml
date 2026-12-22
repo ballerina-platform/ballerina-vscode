@@ -52,6 +52,12 @@ on:
       CODECOV_TOKEN:
         required: false
 
+# What reusable-build.yml asks for. A manual run would otherwise get the
+# repository's default token permissions.
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   Build:
     name: Pre-release build - ${{ github.ref_name }}

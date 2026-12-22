@@ -6,6 +6,10 @@ on:
     branches:
       - '*.*.x'
 
+# The default for any job that does not ask for more.
+permissions:
+  contents: read
+
 jobs:
   sync-main:
     if: github.event.pull_request.merged == true && github.repository == 'ballerina-platform/ballerina-vscode'
