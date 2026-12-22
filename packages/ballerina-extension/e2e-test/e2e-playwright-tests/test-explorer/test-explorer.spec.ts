@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, getWebview, initTest, page, runPaletteCommand } from '../utils/helpers';
 import { Form, switchToIFrame } from '@wso2/playwright-vscode-tester';
 
@@ -31,23 +31,26 @@ export default function createTests() {
 
             // 1. Wait for the BI webview to be ready so StateMachine has the project path set
             console.log('Waiting for BI webview to initialize...');
-            await getWebview(BI_INTEGRATOR_LABEL, page);
+            const overview = await getWebview(BI_INTEGRATOR_LABEL, page);
+            // The visualizer drops a navigation that arrives while it is still loading, so the command would
+            // create tests.bal and leave the view where it was. Wait for the overview to finish loading first.
+            await overview.getByText('Add Artifact').first().waitFor({ timeout: 120000 });
 
-            // 2. Execute command to add test function
-            console.log('Executing command to add test function...');
-            // By its palette title (BI.test.add.function), and only once the palette lists it: typing and
-            // pressing Enter at once could run before the list filtered, which on the Windows runner ran nothing.
-            await runPaletteCommand(page.page, `${BI_INTEGRATOR_LABEL}: Add New Test`);
-
-            // 3. Get the webview after command execution
             const artifactWebView = await switchToIFrame(BI_INTEGRATOR_LABEL, page.page, 30000);
             if (!artifactWebView) {
                 throw new Error(BI_WEBVIEW_NOT_FOUND_ERROR);
             }
 
-            // 4. Verify the "Create New Test Case" form is displayed
+            // 2. Execute command to add test function, and 4. verify the "Create New Test Case" form is displayed.
+            // By its palette title (BI.test.add.function), and only once the palette lists it: typing and pressing
+            // Enter at once can run before the list filters. Run it again if the form does not open: on the Windows
+            // runner the overview can still be settling, and the command only creates tests.bal the first time.
             const createForm = artifactWebView.getByRole('heading', { name: /Create New Test Case/i });
-            await createForm.waitFor({ timeout: 20000 });
+            await expect(async () => {
+                console.log('Executing command to add test function...');
+                await runPaletteCommand(page.page, `${BI_INTEGRATOR_LABEL}: Add New Test`);
+                await createForm.waitFor({ timeout: 15000 });
+            }).toPass({ timeout: 60000 });
 
             // 5. Verify the form subtitle shows "Create a new test for your integration"
             const subtitle = artifactWebView.getByText(/Create a new test for your integration/i);
