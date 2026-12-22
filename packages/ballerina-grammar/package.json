@@ -23,9 +23,7 @@
     "js-yaml": "4.3.0",
     "mocha": "11.7.5",
     "plist": "3.0.5",
-    "ts-node": "10.2.0"
-  },
-  "dependencies": {
+    "ts-node": "10.2.0",
     "vscode-tmgrammar-test": "0.0.11"
   }
 }
