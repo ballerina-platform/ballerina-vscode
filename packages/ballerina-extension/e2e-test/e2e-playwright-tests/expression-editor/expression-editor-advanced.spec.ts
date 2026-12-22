@@ -177,8 +177,8 @@ async function reopenRecordNode(node: import('@playwright/test').Locator, record
     await recordMode.waitFor({ state: 'visible', timeout: 15000 });
 }
 
-// Focusing the record preview editor is what opens the Record Configuration
-// modal, but the click/focus can be swallowed while the panel is
+// Clicking the record summary is what opens the Record Configuration
+// modal, but the click can be swallowed while the panel is
 // re-rendering after a mode switch — retry with real delays until the modal
 // actually appears, rather than a single click with no fallback.
 //
@@ -209,9 +209,7 @@ async function openRecordConfigModal(frame: import('@playwright/test').Frame, no
         }
         await domClick(recordMode).catch(() => { });
         await page.page.waitForTimeout(1000);
-        const preview = frame.locator('[data-testid="ex-editor-expression"] textarea, [data-testid="ex-editor-expression"] input, [data-testid="ex-editor-expression"] .cm-content').last();
-        await preview.click({ force: true, timeout: 5000 }).catch(() => { });
-        await preview.evaluate((el: HTMLElement) => el.focus()).catch(() => { });
+        await domClick(frame.getByTestId('record-summary-expression')).catch(() => { });
         await page.page.waitForTimeout(1500);
     }
     await modalMarker.waitFor({ timeout: 15000 });
@@ -505,8 +503,8 @@ export default function createTests() {
             expect(await expressionMode.innerText()).toBe('Expression');
             logStep('Record/Expression mode switcher visible on edit');
 
-            // Record mode → focus preview → Record Configuration modal. The
-            // panel re-renders after the mode switch, so retry the focus click
+            // Record mode → click summary → Record Configuration modal. The
+            // panel re-renders after the mode switch, so retry the click
             // until the modal actually appears.
             const overlay = await openRecordConfigModal(frame, node, recordMode);
             const branchText = await overlay.getByTestId('parameter-branch').first().innerText();
