@@ -188,10 +188,20 @@ export namespace FileUtils {
         // return true;
         // // End of the block
 
-        return compareFilesSync(
-            path.join(dmDataDir, comparingFile),
-            path.join(projectDir, projectFile)
-        );
+        // A mapping's link is drawn before its source edit reaches the file, so a single read
+        // right after the link appears can see the previous content. Re-read until the file
+        // matches or the edit has had time to land, and show both sides when it never does.
+        const expectedFile = path.join(dmDataDir, comparingFile);
+        const actualFile = path.join(projectDir, projectFile);
+        const deadline = Date.now() + 15000;
+        while (!compareFilesSync(expectedFile, actualFile)) {
+            if (Date.now() > deadline) {
+                console.log(`${projectFile} does not match ${comparingFile}.\n--- expected\n${fs.readFileSync(expectedFile, 'utf8')}\n--- actual\n${fs.readFileSync(actualFile, 'utf8')}`);
+                return false;
+            }
+            await page.page.waitForTimeout(500);
+        }
+        return true;
     }
 
     export function compareFilesSync(file1: string, file2: string, checkFormatting?: boolean) {

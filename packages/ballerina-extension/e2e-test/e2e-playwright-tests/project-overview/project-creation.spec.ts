@@ -90,10 +90,13 @@ async function fillProject(welcome: Frame, name: string, projectDir: string, sta
  * click on a disabled button is dropped without an error. Until validation reaches the typed
  * location, the form can still describe the window's open project as the target, with Create
  * enabled, and a click then adds to that project instead of creating one.
+ *
+ * The label depends on the product: the Integrator reads "Create Integration" whichever
+ * starting point is picked, and Agent Builder reads "Create".
  */
 async function enabledCreateButton(welcome: Frame) {
     await expect(welcome.getByText('You are creating a new project')).toBeVisible({ timeout: 30000 });
-    const create = welcome.getByRole('button', { name: 'Create', exact: true });
+    const create = welcome.getByRole('button', { name: /^Create( Integration)?$/ });
     await expect(create).toBeEnabled({ timeout: 30000 });
     return create;
 }

@@ -45,7 +45,11 @@ export default function createTests() {
             await j.step('4', 'On **Record**, click the field to open the **Record Configuration** editor, select **days** and set it to `1`.', async () => {
                 const panel = await ui.panel(/Duration/);
                 const frame = await ui.view();
-                await j.click(await ui.field(panel, 'Duration'));
+                // Once the record type loads, the field shows its value as a summary card, which is
+                // what opens the editor; the plain input stays only when the type can't be read.
+                const summary = panel.locator('[data-testid^="record-summary-"]').first();
+                const hasSummary = await summary.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+                await j.click(hasSummary ? summary : await ui.field(panel, 'Duration'));
                 const editor = frame.getByTestId('record-view-switch');
                 if (!await editor.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) {
                     await j.finding({
