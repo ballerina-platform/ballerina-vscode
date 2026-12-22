@@ -26,7 +26,7 @@ import { TopNavigationBar } from "../../../../components/TopNavigationBar";
 import { TitleBar } from "../../../../components/TitleBar";
 import ConfigurableItem from "../ConfigurableItem";
 import type { EditOutcome } from "../EditConfigurableVariables";
-import { classifySaveResponse, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
+import { classifySaveResponse, hasTextEdits, isRecordConfigType, validateTomlValue } from "../ConfigurableItem/utils";
 import { RelativeLoader } from "../../../../components/RelativeLoader";
 import { UnsavedChangesModal } from "./UnsavedChangesModal";
 
@@ -841,7 +841,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 moduleName: selectedModule.module
             })
             .then((response) => {
-                if (response.textEdits) {
+                // A failed delete settles with no edits
+                if (hasTextEdits(response)) {
                     console.log("Successfully deleted configurable variable");
                     // Its unsaved value goes with it; until then it stays, so a failed delete loses nothing.
                     handleValueChange(category, module, variable, undefined, '');

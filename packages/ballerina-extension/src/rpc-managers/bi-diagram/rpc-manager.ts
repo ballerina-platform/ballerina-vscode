@@ -1208,17 +1208,20 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         return errors.length > 0 ? { errorMsg: errors.join("\n") } : {};
     }
 
+    // Always settles, with errorMsg and no edits on failure, as updateConfigVariablesV2 does.
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: DeleteConfigVariableRequestV2 = params;
+        try {
             if (!fs.existsSync(params.configFilePath)) {
                 // Create config.bal if it doesn't exist
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
-            const response = await StateMachine.langClient().deleteConfigVariableV2(req) as DeleteConfigVariableResponseV2;
+            const response = await StateMachine.langClient().deleteConfigVariableV2(params) as DeleteConfigVariableResponseV2;
             await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion' });
-            resolve(response);
-        });
+            return response;
+        } catch (error) {
+            console.error(">>> Error deleting config variable", error);
+            return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
+        }
     }
 
     async getConfigVariableNodeTemplate(params: GetConfigVariableNodeTemplateRequest): Promise<BINodeTemplateResponse> {

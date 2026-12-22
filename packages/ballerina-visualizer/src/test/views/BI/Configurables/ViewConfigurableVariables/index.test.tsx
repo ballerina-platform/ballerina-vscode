@@ -614,8 +614,11 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(items.apiKey.pendingValue).toBeUndefined();
     });
 
-    it("keeps a variable's unsaved value when its delete fails", async () => {
-        deleteConfigVariableV2.mockResolvedValue({});
+    it.each([
+        ["with no answer", {}],
+        ["settled with an error and no edits", { textEdits: {}, errorMsg: "Could not apply the edits to Config.toml." }],
+    ])("keeps a variable's unsaved value when its delete fails, %s", async (_case, response) => {
+        deleteConfigVariableV2.mockResolvedValue(response);
         await edit("apiKey", '"secret"');
         await act(async () => items.apiKey.onDeleteConfigVariable(items.apiKey.index));
         expect(items.apiKey.pendingValue).toBe('"secret"');

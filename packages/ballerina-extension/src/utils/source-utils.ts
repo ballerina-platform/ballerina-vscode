@@ -142,10 +142,11 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
 
         // If modificationRequests is empty, return empty array
         if (Object.keys(modificationRequests).length === 0) {
+            // Before the batch is cancelled: an edit that fails leaves it to the catch below, which cancels it once.
+            await applyTomlEdits();
             if (!skipUndoRedoStack) {
                 batchManager?.cancelBatchOperation();
             }
-            await applyTomlEdits();
             StateMachine.setReadyMode();
             return [];
         }
