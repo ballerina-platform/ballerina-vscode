@@ -37,6 +37,7 @@ import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.compiler.api.symbols.SymbolKind;
 import io.ballerina.compiler.api.symbols.TableTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeDefinitionSymbol;
+import io.ballerina.compiler.api.symbols.TypeDescKind;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.UnionTypeSymbol;
@@ -86,6 +87,10 @@ public class Type {
 
     // Per thread, since concurrent requests convert types and each conversion clears the map when it ends.
     private static final ThreadLocal<Map<String, VisitedType>> visitedTypeMap = ThreadLocal.withInitial(HashMap::new);
+    // An unshared build makes each occurrence afresh, so a record shared at many depths multiplies past any response.
+    private static final int MAX_NODES = 200_000;
+    private static final ThreadLocal<int[]> builtNodes = ThreadLocal.withInitial(() -> new int[1]);
+    private static final ThreadLocal<Boolean> unshared = ThreadLocal.withInitial(() -> false);
 
     @Expose
     public String name;
@@ -149,6 +154,23 @@ public class Type {
 
     public static void clearVisitedTypeMap() {
         visitedTypeMap.get().clear();
+        builtNodes.get()[0] = 0;
+    }
+
+    private static void countNode() {
+        if (unshared.get() && ++builtNodes.get()[0] > MAX_NODES) {
+            throw new TooLargeException();
+        }
+    }
+
+    /**
+     * Thrown when a type expands past {@link #MAX_NODES} nodes, as Microsoft Graph's {@code BaseItem} does.
+     */
+    public static final class TooLargeException extends RuntimeException {
+
+        public TooLargeException() {
+            super("The type has too many nested fields to convert.");
+        }
     }
 
     public static Optional<Type> fromSyntaxNode(Node node, SemanticModel semanticModel) {
@@ -303,18 +325,25 @@ public class Type {
         return null;
     }
 
-    public static void completeVisitedTypeEntry(String typeName, Type typeNode) {
-        VisitedType visitedType = visitedTypeMap.get().get(typeName);
-        visitedType.setCompleted(true);
-        visitedType.setTypeNode(typeNode);
-    }
-
     public static Type fromSemanticSymbol(Symbol symbol) {
         return fromSemanticSymbol(symbol, null);
     }
 
     public static Type fromSemanticSymbol(Symbol symbol, SemanticModel semanticModel) {
         return fromSemanticSymbol(symbol, semanticModel, null);
+    }
+
+    /**
+     * Like {@link #fromSemanticSymbol(Symbol, SemanticModel, String)}, but every occurrence of a type gets its own
+     * nodes, so the caller can write values into them. Throws {@link TooLargeException} past {@link #MAX_NODES}.
+     */
+    public static Type fromSemanticSymbolUnshared(Symbol symbol, SemanticModel semanticModel, String packageName) {
+        unshared.set(true);
+        try {
+            return fromSemanticSymbol(symbol, semanticModel, packageName);
+        } finally {
+            unshared.set(false);
+        }
     }
 
     public static Type fromSemanticSymbol(Symbol symbol, SemanticModel semanticModel, String packageName) {
@@ -329,6 +358,7 @@ public class Type {
 
     private static Type fromSemanticSymbol(Symbol symbol, Map<String, String> documentationMap,
                                            SemanticModel semanticModel, String packageName) {
+        countNode();
         Type type = null;
         if (symbol instanceof TypeReferenceTypeSymbol typeReferenceTypeSymbol) {
             type = getEnumType(typeReferenceTypeSymbol, symbol, documentationMap, semanticModel, packageName);
@@ -343,7 +373,7 @@ public class Type {
                 } else {
                     visitedTypeMap.get().put(typeName, new VisitedType());
                     type = getRecordType(recordTypeSymbol, documentationMap, semanticModel, packageName);
-                    completeVisitedTypeEntry(typeName, type);
+                    finishVisit(typeName, type);
                 }
             }
         } else if (symbol instanceof ArrayTypeSymbol arrayTypeSymbol) {
@@ -369,7 +399,7 @@ public class Type {
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getUnionType(unionSymbol, documentationMap, semanticModel, packageName);
-                completeVisitedTypeEntry(typeName, type);
+                finishVisit(typeName, type);
             }
         } else if (symbol instanceof ErrorTypeSymbol errSymbol) {
             ErrorType errType = new ErrorType();
@@ -386,7 +416,7 @@ public class Type {
             } else {
                 visitedTypeMap.get().put(typeName, new VisitedType());
                 type = getIntersectionType(intersectionTypeSymbol, documentationMap, semanticModel, packageName);
-                completeVisitedTypeEntry(typeName, type);
+                finishVisit(typeName, type);
             }
         } else if (symbol instanceof StreamTypeSymbol streamTypeSymbol) {
             type = getStreamType(streamTypeSymbol, documentationMap, semanticModel, packageName);
@@ -420,11 +450,7 @@ public class Type {
             }
             type = fromSemanticSymbol(variableSymbol.typeDescriptor(), documentationMap, semanticModel, packageName);
         } else if (symbol instanceof TypeSymbol typeSymbol) {
-            String typeName = typeSymbol.signature();
-            if (typeName.startsWith("\"") && typeName.endsWith("\"")) {
-                typeName = typeName.substring(1, typeName.length() - 1);
-            }
-            type = new PrimitiveType(typeName);
+            type = getLeafType(typeSymbol);
         } else if (symbol instanceof EnumSymbol enumSymbol) {
             type = getEnumType(enumSymbol, documentationMap, semanticModel, packageName);
         } else if (symbol instanceof TypeDefinitionSymbol typeDefinitionSymbol) {
@@ -440,30 +466,51 @@ public class Type {
         return type;
     }
 
+    private static Type getLeafType(TypeSymbol typeSymbol) {
+        String signature = typeSymbol.signature();
+        boolean stringLiteral = signature.startsWith("\"") && signature.endsWith("\"");
+        Type type = new PrimitiveType(stringLiteral ? signature.substring(1, signature.length() - 1) : signature);
+        // A singleton's one value, as source: the name drops a string's quotes, so `2` and `"2"` would read alike.
+        if (typeSymbol.typeKind() == TypeDescKind.SINGLETON) {
+            type.defaultValue = signature;
+        }
+        return type;
+    }
+
+    private static void finishVisit(String typeName, Type type) {
+        if (unshared.get()) {
+            visitedTypeMap.get().remove(typeName);
+            return;
+        }
+        VisitedType visitedType = visitedTypeMap.get().get(typeName);
+        visitedType.setCompleted(true);
+        visitedType.setTypeNode(type);
+    }
+
+    // Not completed: a recursive reference reached while still being built, so a bare node stands in for it.
     private static Type getAlreadyVisitedType(Symbol symbol, String typeName, VisitedType visitedType,
                                               boolean getClone) {
-        if (visitedType.isCompleted()) {
-            Type existingType = visitedType.getTypeNode();
-            if (getClone) {
-                if (existingType instanceof UnionType unionType) {
-                    return new UnionType(unionType);
-                }
-                return new Type(existingType.getName(), existingType.getTypeName(), existingType.isOptional(),
-                        existingType.getTypeInfo(), existingType.isDefaultable(), existingType.getDefaultValue(),
-                        existingType.getDisplayAnnotation(), existingType.getDocumentation());
-            }
-            if (existingType instanceof RecordType recordType) {
-                return new RecordType(recordType);
-            }
-            if (existingType instanceof IntersectionType intersectionType) {
-                return new IntersectionType(intersectionType);
-            }
-            return existingType;
-        } else {
+        if (!visitedType.isCompleted()) {
             Type type = new Type();
             setTypeInfo(typeName, symbol, type);
             return type;
         }
+        Type existingType = visitedType.getTypeNode();
+        if (getClone) {
+            if (existingType instanceof UnionType unionType) {
+                return new UnionType(unionType);
+            }
+            return new Type(existingType.getName(), existingType.getTypeName(), existingType.isOptional(),
+                    existingType.getTypeInfo(), existingType.isDefaultable(), existingType.getDefaultValue(),
+                    existingType.getDisplayAnnotation(), existingType.getDocumentation());
+        }
+        if (existingType instanceof RecordType recordType) {
+            return new RecordType(recordType);
+        }
+        if (existingType instanceof IntersectionType intersectionType) {
+            return new IntersectionType(intersectionType);
+        }
+        return existingType;
     }
 
     private static Type getIntersectionType(IntersectionTypeSymbol intersectionTypeSymbol,
@@ -512,6 +559,7 @@ public class Type {
             Type semanticSymbol = fromSemanticSymbol(member.typeDescriptor(), documentationMap, semanticModel,
                     packageName);
             if (semanticSymbol != null) {
+                semanticSymbol.setName(member.getName().orElse(null));
                 fields.add(semanticSymbol);
             }
         });
@@ -533,7 +581,7 @@ public class Type {
                 subType.setOptional(field.isOptional());
                 subType.setDefaultable(field.hasDefaultValue());
                 if (subType instanceof EnumType enumType && field.hasDefaultValue()) {
-                    String defaultValue = getDefaultValue(field, semanticModel, packageName);
+                    String defaultValue = getDefaultValue(field, semanticModel);
                     if (defaultValue != null) {
                         // Clean the default value: remove quotes and normalize for comparison
                         String cleanedDefaultValue = defaultValue;
@@ -585,17 +633,8 @@ public class Type {
                                     Map<String, String> documentationMap, SemanticModel semanticModel,
                                     String packageName) {
         Type type;
-        if (typeReferenceTypeSymbol.definition().kind().equals(SymbolKind.ENUM)) {
-            List<Type> fields = new ArrayList<>();
-            ((UnionTypeSymbol) typeReferenceTypeSymbol.typeDescriptor()).memberTypeDescriptors()
-                    .forEach(typeSymbol -> {
-                        Type semanticSymbol = fromSemanticSymbol(typeSymbol, documentationMap, semanticModel,
-                                packageName);
-                        if (semanticSymbol != null) {
-                            fields.add(semanticSymbol);
-                        }
-                    });
-            type = new EnumType(fields);
+        if (typeReferenceTypeSymbol.definition() instanceof EnumSymbol enumSymbol) {
+            type = getEnumType(enumSymbol, documentationMap, semanticModel, packageName);
         } else {
             type = fromSemanticSymbol(typeReferenceTypeSymbol.typeDescriptor(), documentationMap, semanticModel,
                     packageName);
@@ -626,15 +665,14 @@ public class Type {
         }
     }
 
-    private static String getDefaultValue(RecordFieldSymbol fieldSymbol, SemanticModel semanticModel,
-                                          String packageName) {
+    private static String getDefaultValue(RecordFieldSymbol fieldSymbol, SemanticModel semanticModel) {
         Package resolvedPackage = null;
 
-        // Try to resolve the package using the field symbol's module information and provided packageName
+        // The field's own package: a lookup in the requested one stalls when the field is declared elsewhere.
         if (fieldSymbol.getModule().isPresent()) {
             ModuleID moduleID = fieldSymbol.getModule().get().id();
             String org = moduleID.orgName();
-            String pkgName = packageName != null ? packageName : moduleID.packageName();
+            String pkgName = moduleID.packageName();
             String version = moduleID.version();
 
             Optional<Package> packageOpt = PackageUtil.resolveModulePackage(org, pkgName,
