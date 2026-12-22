@@ -219,6 +219,9 @@ describe("isSameRecordValue", () => {
         ['{name: "Bryan", address: {name1: "My address", name2: "Makandana,Kesbewa1"}}',
             '{name:"Bryan",address:{name1:"My address",name2:"Makandana,Kesbewa1"}}'],
         ['{emoji = "\\u{1F600}"}', '{emoji:"\\uD83D\\uDE00"}'],
+        ['{id = 9_007_199_254_740_993}', '{id:9007199254740993}'],
+        ['{mask = 0xff, perms = 0o17, flags = 0b101}', '{mask:255,perms:15,flags:5}'],
+        ['{limit = -1_000, ratio = 1e3}', '{limit:-1000,ratio:1000.0d}'],
     ];
 
     it("INVARIANT: matches a stored value and the editor's value for the same fields", () => {
@@ -237,6 +240,9 @@ describe("isSameRecordValue", () => {
             ['{address = {name1 = "a"}}', '{address:{name1:"b"}}'],
             ['{name = "app"', '{name:"app"}'],
             ['{name = app}', '{name:"app"}'],
+            // Past 2^53, where a JS number can no longer tell them apart
+            ['{id = 9007199254740993}', '{id:9007199254740992}'],
+            ['{mask = 0xFF}', '{mask:0xF}'],
         ];
         for (const [a, b] of DIFFERENT) {
             expect({ a, b, same: isSameRecordValue(a, b) }).toEqual({ a, b, same: false });
@@ -249,11 +255,22 @@ describe("toRecordFieldValues", () => {
         // A nested string handed on bare made the generated value {address:{name2:Makandana,Kesbewa1}}: invalid
         // TOML once written, and never the same as the stored value, so a reverted field still left an edit.
         expect(toRecordFieldValues('{name: "Bryan", id: 12, on: true, address: {name1: "My, address", name2: "x: y"}}'))
-            .toEqual({ name: '"Bryan"', id: 12, on: true, address: { name1: '"My, address"', name2: '"x: y"' } });
+            .toEqual({ name: '"Bryan"', id: '12', on: true, address: { name1: '"My, address"', name2: '"x: y"' } });
     });
 
-    it("leaves array items as the array editor holds them", () => {
-        expect(toRecordFieldValues('{tags: ["a", "b"], ports: [1, 2]}')).toEqual({ tags: ["a", "b"], ports: [1, 2] });
+    it("INVARIANT: hands every array on as source text the array editor reads back to its items", () => {
+        // The value generator reads every field value as text: an array object made it write `ports: 80` over
+        // [80], or fail for [] and [80, 81].
+        for (const [stored, items] of [["[]", []], ["[80]", [80]], ["[80, 81]", [80, 81]], ['["a", "b"]', ["a", "b"]]] as const) {
+            const fields = toRecordFieldValues(`{name = "a", ports = ${stored}}`);
+            expect({ stored, type: typeof fields.ports, items: JSON.parse(fields.ports as string) })
+                .toEqual({ stored, type: "string", items });
+        }
+    });
+
+    it("keeps a number as it is written, so no digit is lost", () => {
+        expect(toRecordFieldValues('{id = 9007199254740993, mask = 0xFF, rate = 1.5}'))
+            .toEqual({ id: "9007199254740993", mask: "0xFF", rate: "1.5" });
     });
 
     it("reads a TOML table and a Ballerina mapping alike, and nothing it cannot read", () => {

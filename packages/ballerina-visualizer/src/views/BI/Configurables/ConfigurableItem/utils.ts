@@ -397,7 +397,37 @@ export const classifySaveResponse = (
     return { saved: true, written };
 };
 
-type RecordLiteral = string | number | boolean | RecordLiteral[] | { [key: string]: RecordLiteral };
+/** A number as it is written, e.g. `1_000`, `0xFF` or `1.5f`: read as a JS number it could lose digits. */
+class RecordNumber {
+    constructor(readonly text: string) { }
+}
+
+type RecordLiteral = string | RecordNumber | boolean | RecordLiteral[] | { [key: string]: RecordLiteral };
+
+const RECORD_INTEGER_PATTERN = /^([+-]?)(0x[0-9a-f]+|0o[0-7]+|0b[01]+|\d+)$/i;
+
+/**
+ * Whether two numbers, each written in TOML or Ballerina, are the same number. An integer is compared as a BigInt,
+ * as Ballerina ints are 64-bit; any other number as a float, without the Ballerina d or f suffix of a decimal one.
+ */
+const sameRecordNumber = (a: string, b: string): boolean => {
+    const asInteger = (text: string) => {
+        const match = RECORD_INTEGER_PATTERN.exec(text.replace(/_/g, ''));
+        return match ? (match[1] === '-' ? -BigInt(match[2]) : BigInt(match[2])) : undefined;
+    };
+    const asFloat = (text: string) => {
+        const plain = text.replace(/_/g, '');
+        return Number(/^[+-]?0x/i.test(plain) ? NaN : plain.replace(/[dDfF]$/, '').replace(/^([+-]?)inf$/, '$1Infinity'));
+    };
+    const left = asInteger(a);
+    const right = asInteger(b);
+    if (left !== undefined && right !== undefined) {
+        return left === right;
+    }
+    const leftFloat = asFloat(a);
+    const rightFloat = asFloat(b);
+    return leftFloat === rightFloat || (Number.isNaN(leftFloat) && Number.isNaN(rightFloat) && a === b);
+};
 
 /**
  * Reads a record value written either as a TOML inline table (`{name = "app", port = 80}`, what Config.toml
@@ -520,9 +550,12 @@ const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
         if (word === 'true' || word === 'false') {
             return word === 'true';
         }
-        // A Ballerina float or decimal can carry an f or d suffix; TOML allows _ between digits
-        const number = Number(word.replace(/[dDfF]$/, '').replace(/_/g, ''));
-        return word !== '' && !Number.isNaN(number) ? number : fail();
+        // Kept as written; it only has to read as a number. A Ballerina float or decimal can carry an f or d
+        // suffix, which a hex number's digits are not; TOML allows _ between digits, inf and nan.
+        const plain = word.replace(/_/g, '');
+        const isNumber = RECORD_INTEGER_PATTERN.test(plain) || /^[+-]?(inf|nan)$/.test(plain)
+            || !Number.isNaN(Number(plain.replace(/[dDfF]$/, '')));
+        return word !== '' && isNumber ? new RecordNumber(word) : fail();
     };
     try {
         const value = readValue();
@@ -534,6 +567,9 @@ const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
 };
 
 const sameRecordLiteral = (a: RecordLiteral, b: RecordLiteral): boolean => {
+    if (a instanceof RecordNumber || b instanceof RecordNumber) {
+        return a instanceof RecordNumber && b instanceof RecordNumber && sameRecordNumber(a.text, b.text);
+    }
     if (typeof a !== 'object' || typeof b !== 'object') {
         return a === b;
     }
@@ -560,17 +596,37 @@ export const isSameRecordValue = (a: string, b: string): boolean => {
 
 /**
  * Reads a stored record value into the values its editor's fields hold. A string field holds a Ballerina string
- * literal, at any depth: nested records included, as the record editor hands them on as they are. Array items
- * are left as they are read, which is how the array editor holds them.
+ * literal, at any depth: nested records included, as the record editor hands them on as they are. A number keeps
+ * the text it is written with, and an array is its source text, as the array editor holds it.
  *
  * @returns the field values by name, or undefined when the value is not one this reads
  */
 export const toRecordFieldValues = (text: string): { [key: string]: unknown } | undefined => {
+    // An array is handed on as source text, as the array editor writes it (JSON.stringify of its items): the
+    // value generator reads every field value as text, and an array object made it write `ports: 80` or fail.
+    const toArrayItem = (item: RecordLiteral): string => {
+        if (item instanceof RecordNumber) {
+            return item.text;
+        }
+        if (Array.isArray(item)) {
+            return `[${item.map(toArrayItem).join(',')}]`;
+        }
+        if (typeof item === 'object') {
+            return `{${Object.entries(item).map(([key, member]) => `${JSON.stringify(key)}:${toArrayItem(member)}`).join(',')}}`;
+        }
+        return JSON.stringify(item);
+    };
     const toFieldValue = (value: RecordLiteral): unknown => {
         if (typeof value === 'string') {
             return toStringLiteral(value);
         }
-        if (Array.isArray(value) || typeof value !== 'object') {
+        if (value instanceof RecordNumber) {
+            return value.text;
+        }
+        if (Array.isArray(value)) {
+            return toArrayItem(value);
+        }
+        if (typeof value !== 'object') {
             return value;
         }
         return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toFieldValue(item)]));
