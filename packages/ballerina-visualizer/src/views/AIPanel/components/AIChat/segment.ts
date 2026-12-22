@@ -11,7 +11,6 @@ export enum SegmentType {
     References = "References",
     TestScenario = "TestScenario",
     Button = "Button",
-    SpecFetcher = "SpecFetcher",
     ConfigurationCollector = "ConfigurationCollector",
     TryItScenarios = "TryItScenarios",
     AgentStream = "AgentStream",
@@ -289,22 +288,8 @@ export function splitContent(content: string): Segment[] {
                 loading: false,
             });
         } else if (match[15]) {
-            // <connectorgenerator> block matched
-            const connectorData = match[15];
-
+            // <connectorgenerator> block matched. Only older chats hold one; the agent stream shows the connector now.
             updateLastProgressSegmentLoading();
-            try {
-                const parsedData = JSON.parse(connectorData);
-                segments.push({
-                    type: SegmentType.SpecFetcher,
-                    loading: false,
-                    text: "",
-                    specData: parsedData
-                });
-            } catch (error) {
-                // If parsing fails, show as text
-                console.error("Failed to parse connector generator data:", error);
-            }
         } else if (match[17]) {
             // <configurationcollector> block matched
             const configurationData = match[17];
