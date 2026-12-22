@@ -93,7 +93,8 @@ async function fillProject(welcome: Frame, name: string, projectDir: string, sta
  */
 async function enabledCreateButton(welcome: Frame) {
     await expect(welcome.getByText('You are creating a new project')).toBeVisible({ timeout: 30000 });
-    const create = welcome.getByRole('button', { name: 'Create', exact: true });
+    // "Create", or "Create Integration" / "Create Library" in the released WSO2 Integrator build.
+    const create = welcome.getByRole('button', { name: /^Create( \w+)?$/ });
     await expect(create).toBeEnabled({ timeout: 30000 });
     return create;
 }
