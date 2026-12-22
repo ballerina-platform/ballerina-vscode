@@ -212,9 +212,9 @@ export default function createTests() {
 
             // 3. Verify the command is listed, and 4. select the "BI.project.run" command. Clicking
             // the row, not pressing Enter, so a different top match can't run instead.
-            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: 'WSO2 Integrator: Run Integration' }).first();
+            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: `${BI_INTEGRATOR_LABEL}: Run Integration` }).first();
             await runCommand.waitFor({ state: 'visible', timeout: 10000 });
-            logStep('Selecting "WSO2 Integrator: Run Integration"');
+            logStep(`Selecting "${BI_INTEGRATOR_LABEL}: Run Integration"`);
             await runCommand.click();
 
             // Wait until "Running executable" text appears in the terminal panel

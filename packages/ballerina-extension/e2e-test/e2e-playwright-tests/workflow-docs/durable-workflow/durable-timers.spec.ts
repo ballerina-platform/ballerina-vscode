@@ -45,7 +45,7 @@ export default function createTests() {
             await j.step('4', 'On **Record**, click the field to open the **Record Configuration** editor, select **days** and set it to `1`.', async () => {
                 const panel = await ui.panel(/Duration/);
                 const frame = await ui.view();
-                await j.click(await ui.field(panel, 'Duration'));
+                await j.click(panel.locator('[data-testid^="record-summary-"]'));
                 const editor = frame.getByTestId('record-view-switch');
                 if (!await editor.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false)) {
                     await j.finding({
