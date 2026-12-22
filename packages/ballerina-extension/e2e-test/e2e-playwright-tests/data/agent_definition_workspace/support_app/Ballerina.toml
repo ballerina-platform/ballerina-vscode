@@ -1,0 +1,9 @@
+[package]
+org = "anjanash"
+name = "support_app"
+version = "0.1.0"
+distribution = "2201.13.2"
+title = "Support App"
+
+[build-options]
+sticky = true

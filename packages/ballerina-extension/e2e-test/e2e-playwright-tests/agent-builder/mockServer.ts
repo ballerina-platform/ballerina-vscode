@@ -50,6 +50,25 @@ const CHAT_COMPLETION = {
     usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 };
 
+// A message about an order makes the model ask for the findOrder tool, once.
+const ORDER_TOOL_CALL = {
+    ...CHAT_COMPLETION,
+    choices: [{
+        index: 0, finish_reason: 'tool_calls',
+        message: {
+            role: 'assistant', content: null,
+            tool_calls: [{
+                id: 'call_1', type: 'function', function: { name: 'findOrder', arguments: '{"orderId":"42"}' },
+            }],
+        },
+    }],
+};
+
+function chatCompletion(body: string): object {
+    const last = body ? JSON.parse(body).messages.at(-1) : undefined;
+    return last?.role === 'user' && JSON.stringify(last.content).includes('order') ? ORDER_TOOL_CALL : CHAT_COMPLETION;
+}
+
 function mcpResult(method: string, protocolVersion: string): object {
     switch (method) {
         case 'initialize':
@@ -66,7 +85,7 @@ function responseFor(url: string, body: string): object | undefined {
         return AGENT_CARD;
     }
     if (url.includes('/chat/completions')) {
-        return CHAT_COMPLETION;
+        return chatCompletion(body);
     }
     if (url.startsWith('/mcp') && body) {
         const { id, method, params } = JSON.parse(body);

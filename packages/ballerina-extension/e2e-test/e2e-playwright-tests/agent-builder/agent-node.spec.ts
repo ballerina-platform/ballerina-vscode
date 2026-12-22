@@ -20,7 +20,7 @@ import { expect, test } from '@playwright/test';
 import { logStep, page } from '../utils/helpers';
 import { clickText } from '../api-integration/AgentToolApprovalUtils';
 import {
-    AGENT, agentNode, chooseMenuItem, clickButton, fillEditor, initAgentProject, openAgent, openAgentMenu,
+    AGENT, agentNode, chooseMenuItem, clickButton, deleteTreeItem, fillEditor, initAgentProject, openAgent, openAgentMenu,
     openMemoryMenu, view, waitForCode, waitForCodeRemoved, waitForConfig,
 } from './agentUtils';
 
@@ -84,6 +84,13 @@ export default function createTests() {
             await waitForConfig('localModelModelType = "llama3.2"');
         });
 
+        test('Edit the model provider', async () => {
+            await agentNode().locator('.model-provider-circle').click();
+            await fillEditor('serviceUrl', 'http://localhost:11434');
+            await clickButton('Save');
+            await waitForCode('localModel = check new (localModelModelType, "http://localhost:11434");');
+        });
+
         test('Switch back to the default model provider', async () => {
             const node = agentNode();
             await node.locator('.model-provider-circle').click();
@@ -93,6 +100,12 @@ export default function createTests() {
             await clickButton('Save');
             await expect(node).toContainText('Default Choreo Model', { timeout: 60000 });
             await waitForCodeRemoved('model = localModel');
+        });
+
+        test('Delete the unused model provider', async () => {
+            await deleteTreeItem('localModel');
+            await waitForCodeRemoved('ollama:ModelProvider localModel');
+            await openAgent();
         });
 
         test('Open the source', async () => {

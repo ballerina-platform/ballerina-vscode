@@ -1,0 +1,3 @@
+[ballerina.ai.wso2ProviderConfig]
+serviceUrl = "http://localhost:9099"
+accessToken = "test-token"

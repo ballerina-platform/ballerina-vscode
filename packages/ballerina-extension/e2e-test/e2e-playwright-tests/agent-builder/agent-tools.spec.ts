@@ -145,7 +145,7 @@ export default function createTests() {
                     await openAgent();
                     await openToolOption(option);
                     await add();
-                    toolNode(tool).waitFor({ timeout: 120000 });
+                    await toolNode(tool).waitFor({ timeout: 120000 });
                     await waitForCode(`tools = [${tool}]`, ...added);
                 });
 

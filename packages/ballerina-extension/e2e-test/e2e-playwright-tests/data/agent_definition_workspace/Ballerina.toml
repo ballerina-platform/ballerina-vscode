@@ -1,0 +1,3 @@
+[workspace]
+title = "Support"
+packages = ["support_app"]
