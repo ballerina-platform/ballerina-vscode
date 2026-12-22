@@ -53,14 +53,18 @@ import io.ballerina.toml.semantic.ast.TomlLongValueNode;
 import io.ballerina.toml.semantic.ast.TomlStringValueNode;
 import io.ballerina.toml.semantic.ast.TomlValueNode;
 import io.ballerina.tools.text.LinePosition;
+import io.ballerina.tools.text.TextDocument;
+import io.ballerina.tools.text.TextDocuments;
 import org.ballerinalang.langserver.LSClientLogger;
 import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
 import org.eclipse.lsp4j.TextEdit;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -71,6 +75,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -95,6 +100,7 @@ public class NewConnectionBuilder extends CallBuilder {
      */
     public static final String CONFIGURABLES_DATA_KEY = "configurables";
     private static final String TESTS = "tests";
+    private static final String GITIGNORE = ".gitignore";
     // An included record is one argument when the source passes it whole, as `new ({connection: {...}})`.
     private static final Set<ParameterData.Kind> ARGUMENT_KINDS = Set.of(ParameterData.Kind.REQUIRED,
             ParameterData.Kind.DEFAULTABLE, ParameterData.Kind.INCLUDED_FIELD, ParameterData.Kind.INCLUDED_RECORD);
@@ -165,7 +171,17 @@ public class NewConnectionBuilder extends CallBuilder {
      * Replaces the literals among the connection's arguments with configurables, and returns those to declare.
      */
     private List<Configurable> useConfigurables(SourceBuilder sourceBuilder) {
-        return planConfigurables(sourceBuilder, null)
+        return useConfigurables(sourceBuilder, () -> connectorInitParameters(sourceBuilder));
+    }
+
+    /**
+     * Replaces the literals among a node's init arguments with configurables, and returns those to declare.
+     *
+     * @param initParameters loads the parameters of the init the node's arguments are given for
+     */
+    static List<Configurable> useConfigurables(SourceBuilder sourceBuilder,
+                                               Supplier<Collection<ParameterData>> initParameters) {
+        return planConfigurables(sourceBuilder, null, initParameters)
                 .map(ConnectionConfigurables::configurables)
                 .orElse(List.of());
     }
@@ -177,10 +193,19 @@ public class NewConnectionBuilder extends CallBuilder {
      * @param sourceBuilder the source builder of the connection's flow node
      * @return each field a configurable can stand for, and each argument as saving would write it
      */
+    @Override
     public ConnectionConfigurables.PreviewResult previewConfigurables(SourceBuilder sourceBuilder) {
+        return previewConfigurables(sourceBuilder, () -> connectorInitParameters(sourceBuilder));
+    }
+
+    /**
+     * {@link #previewConfigurables(SourceBuilder)} for a node whose init parameters the given supplier loads.
+     */
+    static ConnectionConfigurables.PreviewResult previewConfigurables(
+            SourceBuilder sourceBuilder, Supplier<Collection<ParameterData>> initParameters) {
         Map<String, String> arguments = new LinkedHashMap<>();
         // The form keys a preview by its parameter's property, as it does the arguments.
-        List<ConnectionConfigurables.Preview> previews = planConfigurables(sourceBuilder, arguments)
+        List<ConnectionConfigurables.Preview> previews = planConfigurables(sourceBuilder, arguments, initParameters)
                 .map(ConnectionConfigurables::previews)
                 .orElse(List.of())
                 .stream()
@@ -197,9 +222,11 @@ public class NewConnectionBuilder extends CallBuilder {
      *
      * @param previewArguments where to collect the rewritten arguments by property key when previewing, or
      *                         {@code null} to save
+     * @param initParameters   loads the parameters of the init the arguments are given for
      */
-    private Optional<ConnectionConfigurables> planConfigurables(SourceBuilder sourceBuilder,
-                                                                Map<String, String> previewArguments) {
+    private static Optional<ConnectionConfigurables> planConfigurables(
+            SourceBuilder sourceBuilder, Map<String, String> previewArguments,
+            Supplier<Collection<ParameterData>> initParameters) {
         boolean preview = previewArguments != null;
         Map<String, Property> properties = sourceBuilder.flowNode.properties();
         String connection = properties.get(Property.VARIABLE_KEY).value().toString();
@@ -229,19 +256,13 @@ public class NewConnectionBuilder extends CallBuilder {
                 // An edited connection's literals stay unless the user made them configurable.
                 .keepingUnchosen(!Boolean.TRUE.equals(sourceBuilder.flowNode.codedata().isNew()));
         Codedata codedata = sourceBuilder.flowNode.codedata();
-        String connector = connectorId(codedata.org(), codedata.resolvePackageName(), codedata.module(),
-                codedata.object(), codedata.version());
-        ConnectorInit lastInit = changesWithProject(codedata, codedata.org(), codedata.resolvePackageName(),
-                sourceBuilder.workspaceManager, sourceBuilder.filePath) ? null : LAST_CONNECTOR_INIT.get();
-        FunctionData init;
+        Collection<ParameterData> parameters;
         try {
-            init = lastInit != null && lastInit.connector().equals(connector) ? lastInit.init()
-                    : connectorInit(codedata, sourceBuilder.workspaceManager, sourceBuilder.filePath,
-                            sourceBuilder.lsClientLogger);
+            parameters = initParameters.get();
         } catch (RuntimeException e) {
             if (sourceBuilder.lsClientLogger != null) {
                 sourceBuilder.lsClientLogger.logWarning("Connection '%s' keeps its literals; loading %s failed: %s"
-                        .formatted(connection, connector, e));
+                        .formatted(connection, codedata.object(), e));
             }
             if (preview) {
                 throw new UserFacingException(("The configurables can't be worked out: %s couldn't be loaded. Saving "
@@ -249,7 +270,7 @@ public class NewConnectionBuilder extends CallBuilder {
             }
             return Optional.empty();
         }
-        for (ParameterData parameter : init.parameters().values()) {
+        for (ParameterData parameter : parameters) {
             String key = propertyKey(parameter.name());
             Property property = properties.get(key);
             if (!ARGUMENT_KINDS.contains(parameter.kind()) || parameter.typeSymbol() == null || property == null
@@ -269,6 +290,21 @@ public class NewConnectionBuilder extends CallBuilder {
     }
 
     /**
+     * The parameters of the connector's init, read from the init the form was last built for when it is this one.
+     */
+    private Collection<ParameterData> connectorInitParameters(SourceBuilder sourceBuilder) {
+        Codedata codedata = sourceBuilder.flowNode.codedata();
+        String connector = connectorId(codedata.org(), codedata.resolvePackageName(), codedata.module(),
+                codedata.object(), codedata.version());
+        ConnectorInit lastInit = changesWithProject(codedata, codedata.org(), codedata.resolvePackageName(),
+                sourceBuilder.workspaceManager, sourceBuilder.filePath) ? null : LAST_CONNECTOR_INIT.get();
+        FunctionData init = lastInit != null && lastInit.connector().equals(connector) ? lastInit.init()
+                : connectorInit(codedata, sourceBuilder.workspaceManager, sourceBuilder.filePath,
+                        sourceBuilder.lsClientLogger);
+        return init.parameters().values();
+    }
+
+    /**
      * The key of an init parameter's property in the connection's form: its name, without a quoted identifier's
      * quote, and with a {@code $} before a name a flow node keeps for itself ({@code connection}).
      */
@@ -279,7 +315,7 @@ public class NewConnectionBuilder extends CallBuilder {
     /**
      * Whether the connection form sent what the user chose for any argument's configurables.
      */
-    private static boolean hasConfigurableChoices(FlowNode flowNode) {
+    static boolean hasConfigurableChoices(FlowNode flowNode) {
         return flowNode.properties() != null && flowNode.properties().values().stream()
                 .anyMatch(property -> property != null && property.codedata() != null
                         && property.codedata().data() != null
@@ -347,11 +383,11 @@ public class NewConnectionBuilder extends CallBuilder {
     }
 
     /**
-     * Declares the new configurables in config.bal, and writes their values to Config.toml, which the project keeps out
-     * of version control. A package with tests also gets the values missing from tests/Config.toml, which is what
-     * bal test reads.
+     * Declares the new configurables in config.bal, and writes their values to Config.toml, which is added to the
+     * project's .gitignore when it is not listed there. A package with tests also gets the values missing from
+     * tests/Config.toml, which is what bal test reads.
      */
-    private static void declareConfigurables(SourceBuilder sourceBuilder, List<Configurable> configurables) {
+    static void declareConfigurables(SourceBuilder sourceBuilder, List<Configurable> configurables) {
         Path projectRoot = sourceBuilder.workspaceManager.projectRoot(sourceBuilder.filePath);
         List<Configurable> declared = configurables.stream().filter(configurable -> !configurable.exists()).toList();
         if (!declared.isEmpty()) {
@@ -366,10 +402,46 @@ public class NewConnectionBuilder extends CallBuilder {
                     .collect(Collectors.joining(System.lineSeparator()))));
         }
         writeConfigToml(sourceBuilder, projectRoot.resolve(ConfigTomlKeys.CONFIG_TOML), configurables, true);
+        if (!configurables.isEmpty()) {
+            ignoreConfigToml(sourceBuilder, projectRoot.resolve(GITIGNORE));
+        }
         Path tests = projectRoot.resolve(TESTS);
         if (Files.isDirectory(tests)) {
             writeConfigToml(sourceBuilder, tests.resolve(ConfigTomlKeys.CONFIG_TOML), configurables, false);
         }
+    }
+
+    private static void ignoreConfigToml(SourceBuilder sourceBuilder, Path gitignore) {
+        String content = "";
+        try {
+            if (Files.exists(gitignore)) {
+                content = Files.readString(gitignore);
+            }
+        } catch (IOException e) {
+            if (sourceBuilder.lsClientLogger != null) {
+                sourceBuilder.lsClientLogger.logWarning("Unable to read " + gitignore + ": " + e.getMessage());
+            }
+            return;
+        }
+        if (ignoresConfigToml(content)) {
+            return;
+        }
+        // The last matching pattern wins, so the entry goes at the end, after any negation.
+        TextDocument document = TextDocuments.from(content);
+        LinePosition end = document.linePositionFrom(content.length());
+        String separator = end.offset() == 0 ? "" : System.lineSeparator();
+        sourceBuilder.addTextEdit(gitignore, new TextEdit(CommonUtils.toRange(end),
+                separator + ConfigTomlKeys.CONFIG_TOML + System.lineSeparator()));
+    }
+
+    /**
+     * Whether the last of the unanchored Config.toml entries, the only ones that also cover tests/Config.toml, has no
+     * negation after it.
+     */
+    private static boolean ignoresConfigToml(String gitignore) {
+        List<String> patterns = gitignore.lines().map(String::stripTrailing).toList();
+        int entry = patterns.lastIndexOf(ConfigTomlKeys.CONFIG_TOML);
+        return entry >= 0 && patterns.stream().skip(entry).noneMatch(pattern -> pattern.startsWith("!"));
     }
 
     /**

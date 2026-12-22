@@ -28,6 +28,7 @@ import {
     hasValue,
     isArgumentKind,
     isSameLineRange,
+    makesConfigurables,
     mayAdoptConfigurables,
     mayUseConfigurable,
     withRecordModeOnly
@@ -259,6 +260,26 @@ describe("looking up the configurables a connection already uses", () => {
             fields({ variable: "kafkaConsumer", bootstrapServers: "kafkaBootstrapServers" }))).toBe(false);
         expect(mayAdoptConfigurables(connection(false),
             fields({ variable: "kafkaConsumer", bootstrapServers: "\"localhost:9092\"" }))).toBe(false);
+    });
+});
+
+describe("which forms make typed values configurable", () => {
+    const node = (kind: string) => ({ codedata: { node: kind } } as unknown as FlowNode);
+
+    it("INVARIANT: a connection's, an MCP toolkit's and the AI components', and no other", () => {
+        ["NEW_CONNECTION", "MCP_TOOL_KIT", "MODEL_PROVIDER", "SHORT_TERM_MEMORY_STORE"]
+            .forEach((kind) => expect(makesConfigurables(node(kind))).toBe(true));
+        ["A2A_TOOL_KIT", "AGENT", "VARIABLE"].forEach((kind) => expect(makesConfigurables(node(kind))).toBe(false));
+        expect(makesConfigurables(undefined)).toBe(false);
+    });
+
+    it.each(["MCP_TOOL_KIT", "KNOWLEDGE_BASE"])("an existing %s looks up the configurables it uses", (kind) => {
+        const existing = {
+            codedata: { node: kind, isNew: false },
+            properties: { serverUrl: { value: "githubMcpServerUrl", codedata: { kind: "REQUIRED" } } },
+        } as unknown as FlowNode;
+        expect(mayAdoptConfigurables(existing, [{ key: "serverUrl", value: "githubMcpServerUrl" } as FormField]))
+            .toBe(true);
     });
 });
 

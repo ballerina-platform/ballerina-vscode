@@ -31,6 +31,10 @@ import io.ballerina.compiler.api.symbols.Symbol;
 import io.ballerina.compiler.api.symbols.TypeDefinitionSymbol;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
+import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
+import io.ballerina.compiler.syntax.tree.MappingFieldNode;
+import io.ballerina.compiler.syntax.tree.NodeParser;
+import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.compiler.syntax.tree.SyntaxInfo;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.flowmodelgenerator.core.AiUtils;
@@ -40,6 +44,8 @@ import io.ballerina.flowmodelgenerator.core.model.FormBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables.Configurable;
 import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.flowmodelgenerator.core.utils.ParamUtils;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -57,6 +63,7 @@ import io.ballerina.projects.PackageCompilation;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.ResolvedPackageDependency;
 import io.ballerina.tools.text.LineRange;
+import io.ballerina.tools.text.TextRange;
 import org.ballerinalang.langserver.common.utils.NameUtil;
 import org.ballerinalang.langserver.commons.eventsync.exceptions.EventSyncException;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceDocumentException;
@@ -74,11 +81,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static io.ballerina.flowmodelgenerator.core.Constants.Ai;
 import static io.ballerina.flowmodelgenerator.core.model.NodeKind.MCP_TOOL_KIT;
+import static io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder.declareConfigurables;
+import static io.ballerina.flowmodelgenerator.core.model.node.NewConnectionBuilder.hasConfigurableChoices;
 import static io.ballerina.flowmodelgenerator.core.model.Property.CHECK_ERROR_KEY;
 import static io.ballerina.flowmodelgenerator.core.model.Property.GLOBAL_SCOPE;
 import static io.ballerina.flowmodelgenerator.core.model.Property.RESULT_DOC;
@@ -140,6 +150,17 @@ public class McpToolKitBuilder extends NodeBuilder {
     public static final String MCP_PROTOCOL_V2 = "v2";
     private static final Gson gson = new Gson();
     private static final String NEW_LINE = System.lineSeparator();
+    // Stands in for httpConfig's auth while the auth field is planned, as no configurable can stand for it
+    private static final String NIL = "()";
+
+    /**
+     * The init parameters the arguments of the toolkit last saved or previewed were planned against: loading them
+     * compiles the library, which a preview asked for at each pause in typing should not repeat.
+     */
+    private static final AtomicReference<McpInit> LAST_MCP_INIT = new AtomicReference<>();
+
+    private record McpInit(String key, Collection<ParameterData> parameters) {
+    }
 
     @Override
     public void setConcreteConstData() {
@@ -411,6 +432,9 @@ public class McpToolKitBuilder extends NodeBuilder {
             defaultRange = CommonUtils.toRange(lineRange);
         }
 
+        boolean mcpV2 = isMcpV2(data);
+        List<Configurable> configurables = useConfigurables(sourceBuilder, mcpV2);
+
         Set<String> ignoredProperties = new HashSet<>(Set.of(VARIABLE_KEY, TYPE_KEY, SCOPE_KEY, CHECK_ERROR_KEY,
                 TOOL_KIT_LABEL_PROPERTY, TOOL_KIT_ICON_PROPERTY));
         String displayLabel = stringValue(sourceBuilder.flowNode.properties().remove(TOOL_KIT_LABEL_PROPERTY));
@@ -424,6 +448,7 @@ public class McpToolKitBuilder extends NodeBuilder {
                     .checkUnlessUnchecked().token().keyword(SyntaxKind.NEW_KEYWORD).stepOut()
                     .functionParameters(sourceBuilder.flowNode, ignoredProperties)
                     .acceptImport().textEdit(SourceBuilder.SourceKind.STATEMENT, connectionsFilePath, defaultRange);
+            declareConfigurables(sourceBuilder, configurables);
             return sourceBuilder.build();
         } else {
             // 1. Generate the MCP toolkit class in user code
@@ -435,7 +460,6 @@ public class McpToolKitBuilder extends NodeBuilder {
 
             Map<String, List<String>> toolScopesMap = parseToolScopes(sourceBuilder.flowNode);
             boolean includeContext = parseIncludeContext(sourceBuilder.flowNode);
-            boolean mcpV2 = data != null && MCP_PROTOCOL_V2.equals(data.get(MCP_PROTOCOL_KEY));
             if (mcpV2) {
                 // The init method takes auth inside httpConfig, where the form has already put it
                 ignoredProperties.add(AUTH_PROPERTY);
@@ -479,14 +503,187 @@ public class McpToolKitBuilder extends NodeBuilder {
                     .checkUnlessUnchecked().token().keyword(SyntaxKind.NEW_KEYWORD).stepOut()
                     .functionParameters(sourceBuilder.flowNode, ignoredProperties);
 
-            Map<Path, List<TextEdit>> result =
-                    sourceBuilder.textEdit(SourceBuilder.SourceKind.STATEMENT, connectionsFilePath,
-                            defaultRange).build();
+            sourceBuilder.textEdit(SourceBuilder.SourceKind.STATEMENT, connectionsFilePath, defaultRange);
+            declareConfigurables(sourceBuilder, configurables);
+            Map<Path, List<TextEdit>> result = sourceBuilder.build();
             if (classTextEdits != null) {
                 combineTextEdits(classTextEdits, result);
             }
             return result;
         }
+    }
+
+    private static boolean isMcpV2(Map<String, Object> data) {
+        return data != null && MCP_PROTOCOL_V2.equals(data.get(MCP_PROTOCOL_KEY));
+    }
+
+    /**
+     * Replaces the literals among the toolkit's arguments with configurables, as for a connection, and returns those
+     * to declare.
+     */
+    private List<Configurable> useConfigurables(SourceBuilder sourceBuilder, boolean mcpV2) {
+        // Only the MCP server form says which literals become configurables; other callers keep the source as given.
+        if (!hasConfigurableChoices(sourceBuilder.flowNode) || sourceBuilder.isForDiagnostics()) {
+            return List.of();
+        }
+        Map<String, Property> properties = sourceBuilder.flowNode.properties();
+        Optional<String> httpConfigAuth = setAsideHttpConfigAuth(properties, mcpV2);
+        if (mcpV2 && httpConfigAuth.isEmpty()) {
+            // Without auth in httpConfig the auth field writes nothing, so it gets no configurables either.
+            properties.remove(AUTH_PROPERTY);
+        }
+        List<Configurable> configurables =
+                NewConnectionBuilder.useConfigurables(sourceBuilder, () -> initParameters(sourceBuilder));
+        httpConfigAuth.flatMap(auth -> withFieldValue(sourceOf(properties.get(HTTP_CONFIG_PROPERTY)), AUTH_PROPERTY,
+                        orElse(sourceOf(properties.get(AUTH_PROPERTY)), auth)))
+                .ifPresent(config -> properties.put(HTTP_CONFIG_PROPERTY,
+                        AiUtils.createUpdatedProperty(properties.get(HTTP_CONFIG_PROPERTY), config)));
+        return configurables;
+    }
+
+    /**
+     * The configurable each field of the toolkit's arguments would get on save, as the MCP server form shows it.
+     */
+    public ConnectionConfigurables.PreviewResult previewConfigurables(SourceBuilder sourceBuilder) {
+        Map<String, Property> properties = sourceBuilder.flowNode.properties();
+        String auth = sourceOf(properties.get(AUTH_PROPERTY));
+        Optional<String> httpConfigAuth = setAsideHttpConfigAuth(properties,
+                isMcpV2(sourceBuilder.flowNode.codedata().data()));
+        ConnectionConfigurables.PreviewResult result =
+                NewConnectionBuilder.previewConfigurables(sourceBuilder, () -> initParameters(sourceBuilder));
+        Map<String, String> arguments = result.arguments();
+        httpConfigAuth.flatMap(original -> withFieldValue(
+                        arguments.getOrDefault(HTTP_CONFIG_PROPERTY, sourceOf(properties.get(HTTP_CONFIG_PROPERTY))),
+                        AUTH_PROPERTY, orElse(arguments.getOrDefault(AUTH_PROPERTY, auth), original)))
+                .ifPresent(config -> arguments.put(HTTP_CONFIG_PROPERTY, config));
+        return result;
+    }
+
+    /**
+     * An mcp.v2 toolkit passes auth inside httpConfig, which the form fills from the auth field. Only the auth field is
+     * planned, so httpConfig's auth is set aside until the planned auth replaces it.
+     *
+     * @return the auth set aside, if httpConfig has one
+     */
+    private static Optional<String> setAsideHttpConfigAuth(Map<String, Property> properties, boolean mcpV2) {
+        Property httpConfig = properties.get(HTTP_CONFIG_PROPERTY);
+        if (!mcpV2 || httpConfig == null || httpConfig.value() == null) {
+            return Optional.empty();
+        }
+        String config = httpConfig.toSourceCode();
+        Optional<TextRange> auth = fieldValueRange(config, AUTH_PROPERTY);
+        auth.ifPresent(range -> properties.put(HTTP_CONFIG_PROPERTY,
+                AiUtils.createUpdatedProperty(httpConfig, replace(config, range, NIL))));
+        return auth.map(range -> config.substring(range.startOffset(), range.endOffset()));
+    }
+
+    private static String sourceOf(Property property) {
+        return property == null || property.value() == null ? "" : property.toSourceCode();
+    }
+
+    private static String orElse(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    /**
+     * A mapping constructor with one field's value replaced; empty if it has no such field.
+     */
+    static Optional<String> withFieldValue(String mapping, String fieldName, String value) {
+        return fieldValueRange(mapping, fieldName).map(range -> replace(mapping, range, value));
+    }
+
+    private static Optional<TextRange> fieldValueRange(String mapping, String fieldName) {
+        if (!(NodeParser.parseExpression(mapping) instanceof MappingConstructorExpressionNode constructor)) {
+            return Optional.empty();
+        }
+        for (MappingFieldNode field : constructor.fields()) {
+            if (field instanceof SpecificFieldNode specific && specific.valueExpr().isPresent()
+                    && fieldName.equals(fieldNameOf(specific))) {
+                return Optional.of(specific.valueExpr().get().textRange());
+            }
+        }
+        return Optional.empty();
+    }
+
+    // `auth`, `'auth` and `"auth"` name the same field.
+    private static String fieldNameOf(SpecificFieldNode field) {
+        String name = field.fieldName().toSourceCode().strip();
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1);
+        }
+        return ParamUtils.removeLeadingSingleQuote(name);
+    }
+
+    private static String replace(String source, TextRange range, String value) {
+        return source.substring(0, range.startOffset()) + value + source.substring(range.endOffset());
+    }
+
+    /**
+     * The parameters of the init the toolkit's arguments are given for, by the MCP client it is built on and the
+     * project's ai version.
+     */
+    private Collection<ParameterData> initParameters(SourceBuilder sourceBuilder) {
+        boolean mcpV2 = isMcpV2(sourceBuilder.flowNode.codedata().data());
+        String aiVersion = Optional.ofNullable(aiVersion(sourceBuilder)).orElseGet(() -> mcpV2
+                ? AiUtils.getNewPackageVersion(Ai.AI_PACKAGE, MINIMUM_MCP_V2_AI_VERSION) : null);
+        String key = (mcpV2 ? MCP_PROTOCOL_V2 : "v1") + ":" + aiVersion;
+        McpInit last = LAST_MCP_INIT.get();
+        if (aiVersion != null && last != null && last.key().equals(key)) {
+            return last.parameters();
+        }
+        Collection<ParameterData> parameters = mcpV2 ? mcpV2InitParameters(aiVersion)
+                : new FunctionDataBuilder().parentSymbolType(AI_MCP_TOOL_KIT_CLASS).name(INIT_METHOD_NAME)
+                        .moduleInfo(new ModuleInfo(Ai.BALLERINA_ORG, Ai.AI_PACKAGE, Ai.AI_PACKAGE, aiVersion))
+                        .lsClientLogger(sourceBuilder.lsClientLogger).functionResultKind(FunctionData.Kind.MCP_TOOL_KIT)
+                        .workspaceManager(sourceBuilder.workspaceManager).filePath(sourceBuilder.filePath)
+                        .build().parameters().values();
+        // Without an ai version the parameters come from the project's own compilation, which must not be shared.
+        if (aiVersion != null) {
+            LAST_MCP_INIT.set(new McpInit(key, parameters));
+        }
+        return parameters;
+    }
+
+    // The ai version a new toolkit's form was built for; an existing toolkit's codedata names its generated class
+    private static String aiVersion(SourceBuilder sourceBuilder) {
+        Codedata codedata = sourceBuilder.flowNode.codedata();
+        if (Ai.BALLERINA_ORG.equals(codedata.org()) && Ai.AI_PACKAGE.equals(codedata.module())
+                && codedata.version() != null) {
+            return codedata.version();
+        }
+        try {
+            Project project = sourceBuilder.workspaceManager.loadProject(sourceBuilder.filePath);
+            return AiUtils.getProjectPackageVersion(project, Ai.AI_PACKAGE);
+        } catch (WorkspaceDocumentException | EventSyncException e) {
+            if (sourceBuilder.lsClientLogger != null) {
+                sourceBuilder.lsClientLogger.logTrace("Unable to read the ai version of " + sourceBuilder.filePath
+                        + ": " + e.getMessage());
+            }
+            return null;
+        }
+    }
+
+    /**
+     * The parameters of a toolkit class generated on the mcp.v2 client, as its form lists them, with only what
+     * planning its configurables reads: name, kind and type.
+     */
+    private static List<ParameterData> mcpV2InitParameters(String aiVersion) {
+        TypeSource aiTypeSource = getAiTypeSource(aiVersion)
+                .orElseThrow(() -> new IllegalStateException("Unable to load ballerina/ai:" + aiVersion));
+        TypeSource mcpV2TypeSource = getMcpV2TypeSource(aiTypeSource, aiVersion);
+        TypeDefinitionSymbol configType = getTypeDefinition(mcpV2TypeSource.semanticModel(), Ai.MCP_V2_MODULE,
+                MCP_V2_CLIENT_CONFIG_TYPE, mcpV2TypeSource.typePackage());
+        List<ParameterData> parameters = new ArrayList<>();
+        parameters.add(ParameterData.from(SERVER_URL_PARAM, null, Kind.REQUIRED, null, null, false,
+                mcpV2TypeSource.semanticModel().types().STRING));
+        parameters.add(ParameterData.from(INFO_PROPERTY, null, Kind.DEFAULTABLE, null, null, true,
+                getMcpV2TypeReference(configType, MCP_V2_IMPLEMENTATION_TYPE, aiVersion)));
+        parameters.add(ParameterData.from(AUTH_PROPERTY, null, Kind.INCLUDED_FIELD, null, null, true,
+                getHttpAuthField(configType, mcpV2TypeSource).typeDescriptor()));
+        ((RecordTypeSymbol) CommonUtils.getRawType(configType.typeDescriptor())).fieldDescriptors()
+                .forEach((name, field) -> parameters.add(ParameterData.from(name, null, Kind.INCLUDED_FIELD, null,
+                        null, true, field.typeDescriptor())));
+        return parameters;
     }
 
     private static Range getDefaultLineRange(SourceBuilder sourceBuilder, Path connectionsFilePath) {
@@ -1014,13 +1211,17 @@ public class McpToolKitBuilder extends NodeBuilder {
      * auth in {@code httpConfig}, which is what the generated code passes.
      */
     private ParameterData getHttpAuthParameter(TypeDefinitionSymbol configType, TypeSource typeSource) {
+        return getFieldParameter(AUTH_PROPERTY, getHttpAuthField(configType, typeSource), Map.of(), typeSource);
+    }
+
+    private static RecordFieldSymbol getHttpAuthField(TypeDefinitionSymbol configType, TypeSource typeSource) {
         RecordTypeSymbol configRecord = (RecordTypeSymbol) CommonUtils.getRawType(configType.typeDescriptor());
         RecordFieldSymbol httpConfigField = configRecord.fieldDescriptors().get(HTTP_CONFIG_PROPERTY);
         if (httpConfigField != null
                 && CommonUtils.getRawType(httpConfigField.typeDescriptor()) instanceof RecordTypeSymbol httpRecord) {
             RecordFieldSymbol authField = httpRecord.fieldDescriptors().get(AUTH_PROPERTY);
             if (authField != null) {
-                return getFieldParameter(AUTH_PROPERTY, authField, Map.of(), typeSource);
+                return authField;
             }
         }
         throw new IllegalStateException(String.format("'%s.%s' is not found in %s:%s of %s",
