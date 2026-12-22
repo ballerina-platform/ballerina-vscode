@@ -8,6 +8,7 @@ permissions:
 on:
   workflow_dispatch:
     inputs:
+      # checkov:skip=CKV_GHA_7:the inputs select the release type and which test suites run
       isPreRelease:
         description: 'Pre-release: an even snapshot minor becomes the previous odd minor with a timestamped patch, and the VSIX is packaged with --pre-release. Unchecked = a real release at the extension version minus -SNAPSHOT'
         required: true

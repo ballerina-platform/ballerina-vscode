@@ -3,6 +3,7 @@ name: Publish Extension
 on:
   workflow_dispatch:
     inputs:
+      # checkov:skip=CKV_GHA_7:the inputs select the release run and marketplaces to publish to
       isPreRelease:
         required: true
         type: boolean

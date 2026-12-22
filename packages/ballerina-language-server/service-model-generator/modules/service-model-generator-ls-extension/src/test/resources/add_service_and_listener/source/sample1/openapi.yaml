@@ -1,4 +1,6 @@
 openapi: 3.0.1
+# checkov:skip=CKV_OPENAPI_4:test fixture, no real API; a security scheme would change the generated code
+# checkov:skip=CKV_OPENAPI_5:test fixture, no real API; a security scheme would change the generated code
 info:
   title: Api V1
   version: 0.0.0
@@ -19,6 +21,7 @@ paths:
         - name: _artists_
           in: query
           schema:
+            # checkov:skip=CKV_OPENAPI_21:test fixture; maxItems would change the generated types
             type: array
             items:
               type: string

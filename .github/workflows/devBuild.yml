@@ -3,6 +3,7 @@ name: Development Build
 on:
   workflow_dispatch:
     inputs:
+      # checkov:skip=CKV_GHA_7:the inputs only select which test suites run
       runFrontendTests:
         description: 'Run frontend tests (jest fast tests + Ballerina e2e)'
         required: false

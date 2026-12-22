@@ -5,15 +5,15 @@
   "result": [
     {
       "line":8,
-      "token": "WzI0LCAxLCAwXQ=="
+      "token": "[24, 1, 0]"
     },
     {
       "line":10 ,
-      "token": "WzI4LCAzLCAwXQ=="
+      "token": "[28, 3, 0]"
     },
     {
       "line": 14,
-      "token": "WzI0LCAxLCAwXQ=="
+      "token": "[24, 1, 0]"
     }
   ]
 }
