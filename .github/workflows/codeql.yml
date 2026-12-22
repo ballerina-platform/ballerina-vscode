@@ -10,6 +10,7 @@ on:
         default: ''
   workflow_dispatch:
     inputs:
+      # checkov:skip=CKV_GHA_7:the ref only selects the branch to scan
       ref:
         description: Branch to scan, for example a staging/* branch. Defaults to the selected branch.
         required: false

@@ -5,11 +5,11 @@
   "result": [
     {
       "line":7,
-      "token":"WzI0LCA4LCAwXQ=="
+      "token": "[24, 8, 0]"
     },
     {
       "line": 13,
-      "token": "WzIwLCA5LCAwXQ=="
+      "token": "[20, 9, 0]"
     }
   ]
 }

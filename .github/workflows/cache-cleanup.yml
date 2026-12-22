@@ -2,6 +2,7 @@ name: Cache Cleanup
 on:
   workflow_dispatch:
     inputs:
+      # checkov:skip=CKV_GHA_7:the PR number only selects which caches to delete
       pull_request_number:
         description: 'The number of the pull request'
         required: true
