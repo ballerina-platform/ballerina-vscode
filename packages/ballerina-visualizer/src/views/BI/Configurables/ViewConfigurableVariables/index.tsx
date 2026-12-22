@@ -162,6 +162,11 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const { rpcClient } = useRpcContext();
     const [configVariables, setConfigVariables] = useState<ConfigVariablesState>({});
     const [errorMessage, setErrorMessage] = useState<string>('');
+    // Why the last save failed, kept apart from errorMessage, which every reload sets: the reload that follows a
+    // write of Config.toml would clear it while the refused edit is still pending. The next save, an edit or
+    // Discard clears it.
+    const [saveFailure, setSaveFailure] = useState<string>('');
+    const titleError = [...new Set([saveFailure, errorMessage].join('\n').split('\n').filter(Boolean))].join('\n');
     const [isAddConfigVariableFormOpen, setAddConfigVariableFormOpen] = useState<boolean>(props?.addNew || false);
     const [searchValue, setSearchValue] = React.useState<string>('');
     const [categoriesWithModules, setCategoriesWithModules] = useState<CategoryWithModules[]>([]);
@@ -401,8 +406,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const handleValueChange = (category: string, module: string, variable: ConfigVariable, value: string | undefined, error: string, isText = false) => {
         const name = variableName(variable);
         const key = pendingEditKey(category, module, name);
-        // A new edit makes the last confirmation stale.
+        // A new edit makes the last confirmation stale, and the last failure too.
         clearSavedConfirmation();
+        setSaveFailure('');
         setPendingEdits(prev => {
             const next = { ...prev };
             if (value === undefined) {
@@ -499,6 +505,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     // running keeps asking until Save writes it to disk.
     const discardPendingEdits = () => {
         setPendingEdits({});
+        setSaveFailure('');
         // Errors kept from record editors that are gone go with the edits; the re-created editors start clean
         setRecordErrors({});
         setResetToken(token => token + 1);
@@ -524,6 +531,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         // A new save replaces the last one's error; the Test environment's reload would never clear it.
         setErrorMessage('');
         setSaveError('');
+        setSaveFailure('');
         setIsSaving(true);
         isSavingRef.current = true;
         try {
@@ -613,7 +621,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                 return next;
             });
             if (errors.length > 0) {
-                setErrorMessage([...errors, ...warnings].join('\n'));
+                setSaveFailure([...errors, ...warnings].join('\n'));
                 setSaveError(errors.join('\n'));
             } else {
                 // A value written with a warning is saved all the same; the warning shows beside the confirmation.
@@ -1094,8 +1102,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
             <TopNavigationBar projectPath={props.projectPath} />
             <TitleBar title="Configurable Variables" subtitle="View and manage configurable variables" hideUndoRedo={true} actions={
                 <div style={{ display: "flex", gap: '8px', alignItems: 'center' }}>
-                    {errorMessage &&
-                        <Tooltip content={errorMessage}>
+                    {titleError &&
+                        <Tooltip content={titleError}>
                             <Codicon name="error"
                                 sx={{
                                     marginLeft: 5,

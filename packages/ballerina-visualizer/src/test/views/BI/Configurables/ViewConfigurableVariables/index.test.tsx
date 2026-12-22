@@ -711,6 +711,27 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(true);
     });
 
+    it("INVARIANT: keeps a refused value's error through the reload that follows the save, until an edit or Discard", async () => {
+        // Writing Config.toml makes the extension notify the view, whose reload cleared the error meanwhile.
+        updateConfigVariablesV2.mockImplementation(async (request: any) =>
+            request.configVariable.properties.variable.value === "level"
+                ? { errorMsg: "The value of level is not valid" }
+                : { textEdits: { "/ws/sample/Config.toml": [{ newText: "x" }] } });
+        await edit("apiKey", '"secret"');
+        await click(libraryRow("ballerina/log"));
+        await edit("level", "DEBUG");
+        await click(saveButton());
+        const error = () => container.querySelector("[data-codicon='error']");
+        expect(error()).not.toBeNull();
+
+        await act(async () => contentUpdated()); // the reload after the write
+        expect(error()).not.toBeNull();
+        expect(items.level.pendingValue).toBe("DEBUG");
+
+        await edit("level", '"DEBUG"');
+        expect(error()).toBeNull();
+    });
+
     it("clears a failed save's error once a later save succeeds, in the Test environment too", async () => {
         await toTests();
         updateConfigVariablesV2.mockResolvedValueOnce({ errorMsg: "Config.toml is not valid" });
