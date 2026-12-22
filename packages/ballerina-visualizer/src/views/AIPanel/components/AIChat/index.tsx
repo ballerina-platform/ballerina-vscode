@@ -50,7 +50,6 @@ import TodoSection from "../TodoSection";
 import AgentStreamView from "../AgentStreamView";
 import { StreamEntry, StreamItem } from "../AgentStreamView/types";
 import { getToolCallDisplay, getToolResultDisplay, isToolResultInProgress } from "../AgentStreamView/toolDisplay";
-import { ConnectorGeneratorSegment } from "../ConnectorGeneratorSegment";
 import { ConfigurationCollectorSegment } from "../ConfigurationCollectorSegment";
 import CheckpointSeparator from "../CheckpointSeparator";
 import FollowupSuggestions from "../FollowupSuggestions";
@@ -3029,14 +3028,6 @@ const AIChat: React.FC = () => {
                                                         key={`todo-${i}`}
                                                         tasks={segment.tasks || []}
                                                         message={segment.message}
-                                                    />
-                                                );
-                                            } else if (segment.type === SegmentType.SpecFetcher) {
-                                                return (
-                                                    <ConnectorGeneratorSegment
-                                                        key={`connector-generator-${i}`}
-                                                        data={segment.specData}
-                                                        rpcClient={rpcClient}
                                                     />
                                                 );
                                             } else if (segment.type === SegmentType.ConfigurationCollector) {
