@@ -20,7 +20,8 @@ import { commands, extensions, StatusBarAlignment, StatusBarItem, ThemeColor, wi
 import { PALETTE_COMMANDS } from '../project';
 // import { hasDiagram } from '../../views/diagram';
 import { CMP_GIT_STATUS, sendTelemetryEvent, TM_EVENT_GIT_COMMIT } from '../telemetry';
-const schedule = require('node-schedule');
+
+const GIT_STATUS_REFRESH_INTERVAL_MS = 10 * 1000;
 
 export class gitStatusBarItem {
     private statusBarItem: StatusBarItem;
@@ -99,10 +100,11 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
     workspace.onDidOpenTextDocument(_event => {
         statusBarItem.updateGitStatus();
     });
-    schedule.scheduleJob('*/10 * * * * *', function () {
+    const refreshTimer = setInterval(() => {
         statusBarItem.updateGitStatus();
         statusBarItem.updateGitCommit();
-    });
+    }, GIT_STATUS_REFRESH_INTERVAL_MS);
+    ballerinaExtInstance.context!.subscriptions.push({ dispose: () => clearInterval(refreshTimer) });
 
     const commitAndPush = commands.registerCommand(PALETTE_COMMANDS.CHOREO_SYNC_CHANGES, () => {
         ballerinaExtInstance.getCodeServerContext().statusBarItem?.updateGitStatus();

@@ -61,3 +61,12 @@ CVE-2026-144291
 CVE-2026-141399
 CVE-2026-141400
 CVE-2026-141401
+# parse5@7.3.0 — DoS via malformed Unicode surrogate input. Fixed only in
+# 8.1.1, which is ESM-only (`"type": "module"`, no require() entry); 7.3.0 is
+# the latest 7.x and there is no backport. The 7.x copies are require()d by
+# CommonJS consumers: jsdom 20 (jest-environment-jsdom, tests only) and
+# cheerio (via @vscode/vsce, packaging only), so they cannot be forced onto 8
+# via an override. hast-util-raw / hast-util-from-html (markdown rendering)
+# also ask for ^7. Remove once those consumers move to parse5 8 or a 7.x fix
+# is published.
+CVE-2026-133245
