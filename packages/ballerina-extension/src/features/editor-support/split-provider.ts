@@ -100,8 +100,13 @@ export class StringSplitter {
                     sendTelemetryEvent(extension, TM_EVENT_STRING_SPLIT, CMP_STRING_SPLIT);
                     editor.edit(editBuilder => {
                         const startPosition = new Position(range.start.line, range.start.character);
-                        const nextLinePosition = new Position(range.start.line + 1, documentChange!.text.length - 1);
-                        const endPosition = new Position(range.end.line + 1, documentChange!.text.indexOf('\n'));
+                        // Both positions are taken from the inserted text, which is the line break and any
+                        // indentation the editor added with it. The quote goes after that indentation, and the
+                        // delete stops at the line break, so neither depends on the line ending's length.
+                        const nextLinePosition = new Position(range.start.line + 1,
+                            documentChange!.text.length - newLine.length);
+                        const endPosition = new Position(range.end.line + 1,
+                            documentChange!.text.indexOf(newLine));
                         editBuilder.insert(startPosition, `\" +${newLine}`);
                         editBuilder.insert(nextLinePosition, `\"`);
                         editBuilder.delete(new Range(startPosition, endPosition));

@@ -51,6 +51,15 @@ import { StringSplitter, newLine } from "../../features/editor-support/split-pro
 const launch = resolveIntegrationLaunch();
 const filePath = path.join(__dirname, "fixtures", "string-split", "string.bal");
 
+// The fixture's line endings come from the checkout, not from its content: the committed blob ends
+// with a single LF, and a checkout that does not convert line endings keeps it that way, so a
+// Windows run would see a document whose last line ends in LF while the expectations below are
+// written in terms of the machine's newline. Normalize on read so the test depends on the fixture's
+// text, not on git's conversion.
+function readFixture(): string {
+    return fs.readFileSync(filePath, "utf8").replace(/\r\n?|\n/g, newLine);
+}
+
 type Edit = { start: number; end: number; text: string };
 
 // The parts of TextEditor that updateDocument uses.
@@ -62,11 +71,8 @@ type EditorMock = {
 };
 const mockWindow = window as unknown as { activeTextEditor: EditorMock | undefined };
 
-// With a CRLF newline, split-provider.ts places the second line's quote at `text.length - 1` = 1 and
-// deletes up to `indexOf('\n')` = 1, so it removes the space before "giga". Skipped on Windows until
-// the splitter handles CRLF (https://github.com/wso2/product-integrator/issues/3065); the integration
-// job runs on Ubuntu.
-const itUnlessWindows = process.platform === "win32" ? it.skip : it;
+// Runs on every platform: split-provider.ts now takes the start of the new line from the inserted
+// text's own line ending, so a CRLF document splits the same way an LF one does.
 
 function offsetOf(text: string, pos: Position): number {
     const lines = text.split(newLine);
@@ -105,7 +111,7 @@ describe("string splitter (real LS)", () => {
     // waits for every LS request it made, including the un-awaited getSyntaxTreeNode().then(...) that
     // applies the edit. Returns the text after Enter and the edits the splitter made.
     async function pressEnter(at: Position): Promise<{ afterEnter: string; edits: Edit[] }> {
-        const original = fs.readFileSync(filePath, "utf8");
+        const original = readFixture();
         const offset = offsetOf(original, at);
         const afterEnter = original.slice(0, offset) + newLine + original.slice(offset);
         const uri = pathToFileUri(filePath);
@@ -159,15 +165,15 @@ describe("string splitter (real LS)", () => {
         return { afterEnter, edits };
     }
 
-    itUnlessWindows("splits a string literal when Enter is pressed inside it", async () => {
-        const original = fs.readFileSync(filePath, "utf8");
+    it("splits a string literal when Enter is pressed inside it", async () => {
+        const original = readFixture();
         const { afterEnter, edits } = await pressEnter(new Position(0, original.indexOf(" giga")));
 
         expect(applyEdits(afterEnter, edits)).toBe(`string st = "saample" +${newLine}" giga string";${newLine}`);
     }, 60_000);
 
     it("does not edit when Enter is pressed outside a string literal", async () => {
-        const original = fs.readFileSync(filePath, "utf8");
+        const original = readFixture();
         const { edits } = await pressEnter(new Position(0, original.indexOf(";") + 1));
 
         expect(edits).toEqual([]);
