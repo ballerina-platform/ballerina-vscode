@@ -24,7 +24,7 @@ import {
     TM_EVENT_EDIT_DIAGRAM, TM_EVENT_EDIT_SOURCE, TM_EVENT_KILL_TERMINAL, TM_FEATURE_USAGE_LANG_SERVER
 } from ".";
 
-const schedule = require('node-schedule');
+const LS_CLIENT_TELEMETRY_INTERVAL_MS = 60 * 1000;
 
 // Language server telemetry event types
 const TM_EVENT_TYPE_ERROR = "ErrorTelemetryEvent";
@@ -65,7 +65,7 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
     });
 
     if (ballerinaExtInstance?.getCodeServerContext().codeServerEnv) {
-        schedule.scheduleJob('* * * * *', function () {
+        const telemetryTimer = setInterval(() => {
             debug(`Publish LS client telemetry at ${new Date()}`);
             langClient.pushLSClientTelemetries();
             const telemetryTracker: TelemetryTracker = ballerinaExtInstance.getCodeServerContext().telemetryTracker!;
@@ -78,7 +78,8 @@ export function activate(ballerinaExtInstance: BallerinaExtension) {
                 sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_EDIT_DIAGRAM, CMP_EDITOR_SUPPORT);
             }
             telemetryTracker.reset();
-        });
+        }, LS_CLIENT_TELEMETRY_INTERVAL_MS);
+        ballerinaExtInstance.context?.subscriptions.push({ dispose: () => clearInterval(telemetryTimer) });
     }
 
     //editor-terminal-kill
