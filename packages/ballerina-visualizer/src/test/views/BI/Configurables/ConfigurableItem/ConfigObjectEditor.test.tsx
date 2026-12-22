@@ -59,6 +59,7 @@ import ConfigObjectEditor, {
     INVALID_RECORD_FIELD_ERROR,
     LEFT_INVALID_RECORD_FIELD_ERROR,
     RECORD_VALUE_GENERATION_ERROR,
+    UNREADABLE_RECORD_VALUE_ERROR,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/ConfigObjectEditor";
 
 declare global {
@@ -307,6 +308,21 @@ describe("ConfigObjectEditor", () => {
         const header = Array.from(container.querySelectorAll("span")).find(el => el.textContent === "server");
         await act(async () => { header.dispatchEvent(new MouseEvent("click", { bubbles: true })); }); // collapse
         expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+    });
+
+    it("INVARIANT: offers no fields for a stored value it cannot read, and never logs that value", async () => {
+        // Its fields showed empty, and the next edit saved them over the stored value.
+        const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            act(() => root.unmount());
+            root = createRoot(container);
+            await mount(undefined, '{token = s3cr3t-unquoted}');
+            expect(container.querySelector("input")).toBeNull();
+            expect(container.textContent).toContain(UNREADABLE_RECORD_VALUE_ERROR);
+            expect(JSON.stringify(consoleError.mock.calls)).not.toContain("s3cr3t");
+        } finally {
+            consoleError.mockRestore();
+        }
     });
 
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {

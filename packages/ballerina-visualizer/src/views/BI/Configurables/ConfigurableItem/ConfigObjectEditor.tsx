@@ -156,6 +156,7 @@ interface ObjectEditorProps {
 
 export const INVALID_RECORD_FIELD_ERROR = 'A field has an invalid value.';
 export const RECORD_VALUE_GENERATION_ERROR = 'Could not prepare the value. Change a field to try again.';
+export const UNREADABLE_RECORD_VALUE_ERROR = 'The value in Config.toml could not be read, so it cannot be edited here. Edit it in Config.toml.';
 export const LEFT_INVALID_RECORD_FIELD_ERROR = 'A field held an invalid value when you left this record, and that input was not kept. Change a field to continue, or discard the changes.';
 
 interface TypeFieldRendererProps {
@@ -689,7 +690,11 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     if (parsedValue) {
                         mergeValuesIntoConfig(configWithName, parsedValue);
                     } else {
-                        console.error('Error parsing config value:', configValue);
+                        // Not the value itself, which can be a secret. Its fields would show empty, and the next
+                        // edit would save them over the stored value: the record is not editable here.
+                        console.error('Error parsing the stored config value');
+                        setError(UNREADABLE_RECORD_VALUE_ERROR);
+                        return;
                     }
                 }
 
