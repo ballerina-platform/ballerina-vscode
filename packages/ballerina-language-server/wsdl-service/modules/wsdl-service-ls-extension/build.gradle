@@ -56,12 +56,12 @@ dependencies {
     implementation "io.ballerina:wsdl-core:${wsdlCoreVersion}"
     implementation "io.ballerina:xsd-core:${xsdCoreVersion}"
     implementation "wsdl4j:wsdl4j:${wsdl4jVersion}"
-    implementation "org.apache.ws.commons.schema:XmlSchema:${apacheXmlSchemaVersion}"
+    implementation "org.apache.ws.xmlschema:xmlschema-core:${apacheXmlSchemaVersion}"
 
     dist "io.ballerina:wsdl-core:${wsdlCoreVersion}"
     dist "io.ballerina:xsd-core:${xsdCoreVersion}"
     dist "wsdl4j:wsdl4j:${wsdl4jVersion}"
-    dist "org.apache.ws.commons.schema:XmlSchema:${apacheXmlSchemaVersion}"
+    dist "org.apache.ws.xmlschema:xmlschema-core:${apacheXmlSchemaVersion}"
 }
 
 def balDistribution = file("$project.buildDir/extracted-distribution/jballerina-tools-${ballerinaLangVersion}")
