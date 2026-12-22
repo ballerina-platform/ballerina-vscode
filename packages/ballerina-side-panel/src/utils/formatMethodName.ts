@@ -23,6 +23,9 @@ const ACRONYMS = new Set([
     "UDP", "UI", "URI", "URL", "UUID", "WS", "WSS", "XML",
 ]);
 
+// Words written in a casing of their own, neither all caps nor capitalized.
+const CASED_WORDS = new Map([["OAUTH", "OAuth"], ["OAUTH2", "OAuth2"]]);
+
 export interface FormatMethodNameOptions {
     casing?: "title" | "sentence";
 }
@@ -68,6 +71,7 @@ export function formatMethodName(methodName: string, options?: FormatMethodNameO
     let formatted = cleaned
         .replace(/([a-z0-9])([A-Z])/g, "$1 $2") // Insert space before uppercase after lowercase or digit
         .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2") // Insert space before last uppercase in sequence
+        .replace(/\bO Auth/g, "OAuth") // except in OAuth, one word
         .replace(/_/g, " ") // Replace underscores with spaces
         .replace(/\s+/g, " ") // Normalize multiple spaces to single space
         .trim();
@@ -79,6 +83,10 @@ export function formatMethodName(methodName: string, options?: FormatMethodNameO
         .filter((word) => word.length > 0) // Remove empty strings from split
         .map((word, index) => {
             const upper = word.toUpperCase();
+            const cased = CASED_WORDS.get(upper);
+            if (cased) {
+                return cased;
+            }
             if (word === upper || ACRONYMS.has(upper)) {
                 return upper;
             }
