@@ -1265,6 +1265,7 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
         if (literal.length() < 2 || !literal.startsWith(DOUBLE_QUOTE) || !literal.endsWith(DOUBLE_QUOTE)) {
             return literal;
         }
+        literal = withTomlUnicodeEscapes(literal);
         String content = literal.substring(1, literal.length() - 1);
         StringBuilder multiline = new StringBuilder();
         boolean hasLineBreak = false;
@@ -1293,6 +1294,35 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
             multiline.replace(0, 1, String.format("\\u%04X", (int) multiline.charAt(0)));
         }
         return TOML_MULTILINE_STRING_DELIMITER + multiline + TOML_MULTILINE_STRING_DELIMITER;
+    }
+
+    /**
+     * Rewrites each Ballerina code point escape (a backslash, then u{7}) as the TOML escape for it (u0007, or
+     * U0001F600 past four digits): TOML has no u{...} form. The record editor escapes control characters this way.
+     */
+    private static String withTomlUnicodeEscapes(String literal) {
+        StringBuilder out = new StringBuilder(literal.length());
+        for (int i = 0; i < literal.length(); i++) {
+            char current = literal.charAt(i);
+            if (current != '\\' || i + 1 >= literal.length()) {
+                out.append(current);
+                continue;
+            }
+            char escaped = literal.charAt(i + 1);
+            int close = literal.indexOf('}', i + 3);
+            if (escaped == 'u' && i + 2 < literal.length() && literal.charAt(i + 2) == '{' && close > i + 3
+                    && literal.substring(i + 3, close).matches("[0-9a-fA-F]{1,6}")) {
+                int codePoint = Integer.parseInt(literal.substring(i + 3, close), 16);
+                out.append(codePoint <= 0xFFFF ? String.format("\\u%04X", codePoint)
+                        : String.format("\\U%08X", codePoint));
+                i = close;
+            } else {
+                // Any other escape, an escaped backslash included, is kept as it is
+                out.append(current).append(escaped);
+                i++;
+            }
+        }
+        return out.toString();
     }
 
     /**
