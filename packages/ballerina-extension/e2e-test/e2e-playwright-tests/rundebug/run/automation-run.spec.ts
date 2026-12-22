@@ -93,9 +93,18 @@ export default function createTests() {
             await addForm.fill({
                 values: {
                     'Variable Name*Name of the variable': { type: 'input', value: 'url' },
-                    'Variable Type': { type: 'textarea', value: 'string', additionalProps: { clickLabel: true } }
+                    'Variable Type': { type: 'textarea', value: 'string' }
                 }
             });
+            // Close the type picker the way a user would, with Escape in the type field. Clicking the field's
+            // label instead misses on the Windows runner's smaller window, where the open picker covers it.
+            const typePicker = configWebView.getByRole('listbox', { name: 'Types' });
+            await expect(async () => {
+                if (await typePicker.isVisible()) {
+                    await page.page.keyboard.press('Escape');
+                }
+                await expect(typePicker).toBeHidden({ timeout: 1000 });
+            }).toPass({ timeout: 15000 });
             const saveButton = configWebView.getByRole('button', { name: 'Save' });
             await expect(saveButton).toBeEnabled({ timeout: 10000 });
             await domClick(saveButton);
@@ -212,9 +221,11 @@ export default function createTests() {
 
             // 3. Verify the command is listed, and 4. select the "BI.project.run" command. Clicking
             // the row, not pressing Enter, so a different top match can't run instead.
-            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: 'WSO2 Integrator: Run Integration' }).first();
+            // The palette lists the command under the extension's category, which follows the product name.
+            const runCommandTitle = `${BI_INTEGRATOR_LABEL}: Run Integration`;
+            const runCommand = page.page.locator('.quick-input-list .monaco-list-row', { hasText: runCommandTitle }).first();
             await runCommand.waitFor({ state: 'visible', timeout: 10000 });
-            logStep('Selecting "WSO2 Integrator: Run Integration"');
+            logStep(`Selecting "${runCommandTitle}"`);
             await runCommand.click();
 
             // Wait until "Running executable" text appears in the terminal panel

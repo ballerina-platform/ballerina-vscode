@@ -209,9 +209,16 @@ async function openRecordConfigModal(frame: import('@playwright/test').Frame, no
         }
         await domClick(recordMode).catch(() => { });
         await page.page.waitForTimeout(1000);
-        const preview = frame.locator('[data-testid="ex-editor-expression"] textarea, [data-testid="ex-editor-expression"] input, [data-testid="ex-editor-expression"] .cm-content').last();
-        await preview.click({ force: true, timeout: 5000 }).catch(() => { });
-        await preview.evaluate((el: HTMLElement) => el.focus()).catch(() => { });
+        // Once the record type loads, the field shows its value as a summary card that opens
+        // the modal on click; the preview editor stays only when the type can't be read.
+        const summary = frame.locator('[data-testid^="record-summary-"]').last();
+        if (await summary.isVisible().catch(() => false)) {
+            await summary.click({ force: true, timeout: 5000 }).catch(() => { });
+        } else {
+            const preview = frame.locator('[data-testid="ex-editor-expression"] textarea, [data-testid="ex-editor-expression"] input, [data-testid="ex-editor-expression"] .cm-content').last();
+            await preview.click({ force: true, timeout: 5000 }).catch(() => { });
+            await preview.evaluate((el: HTMLElement) => el.focus()).catch(() => { });
+        }
         await page.page.waitForTimeout(1500);
     }
     await modalMarker.waitFor({ timeout: 15000 });

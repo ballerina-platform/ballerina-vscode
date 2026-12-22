@@ -703,12 +703,14 @@ export class TypeEditorUtils {
      * An inline record field renders its own record editor, with the same test
      * ids, right after its row, so a page-wide match would also pick up the
      * inline record's rows (and its `delete-field-<n>` would come first). The
-     * outermost `.record-editor` is the first in document order, and its own
-     * rows are its direct children.
+     * outermost `.record-editor` is the first in document order. Its own rows
+     * are its direct children, or one level down where each field is wrapped
+     * with its Copilot assist mark; an inline record's rows sit deeper, under
+     * that record's own `.record-editor`.
      */
     private topLevelFieldRows(): Locator {
         return this.webView.locator('.record-editor').first()
-            .locator(':scope > [data-testid="record-field-row"]');
+            .locator(':scope > [data-testid="record-field-row"], :scope > div > [data-testid="record-field-row"]');
     }
 
     /**

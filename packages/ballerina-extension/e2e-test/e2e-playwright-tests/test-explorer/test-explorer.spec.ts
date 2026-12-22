@@ -17,7 +17,7 @@
  */
 
 import { test } from '@playwright/test';
-import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, getWebview, initTest, page } from '../utils/helpers';
+import { BI_INTEGRATOR_LABEL, BI_WEBVIEW_NOT_FOUND_ERROR, getWebview, initTest, page, runPaletteCommand } from '../utils/helpers';
 import { Form, switchToIFrame } from '@wso2/playwright-vscode-tester';
 
 export default function createTests() {
@@ -35,7 +35,9 @@ export default function createTests() {
 
             // 2. Execute command to add test function
             console.log('Executing command to add test function...');
-            await page.executePaletteCommand('BI.test.add.function');
+            // By its palette title (BI.test.add.function), and only once the palette lists it: typing and
+            // pressing Enter at once could run before the list filtered, which on the Windows runner ran nothing.
+            await runPaletteCommand(page.page, `${BI_INTEGRATOR_LABEL}: Add New Test`);
 
             // 3. Get the webview after command execution
             const artifactWebView = await switchToIFrame(BI_INTEGRATOR_LABEL, page.page, 30000);
