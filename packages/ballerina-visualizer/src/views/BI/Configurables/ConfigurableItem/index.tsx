@@ -213,12 +213,14 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
 
     // The record editor checks its own fields and only reports values it could generate.
     // The editor writes a Ballerina mapping and Config.toml holds a TOML table, so the two are compared as values:
-    // putting the fields back the way they are stored leaves nothing to save.
+    // putting the fields back the way they are stored leaves nothing to save. With nothing stored, that is a record
+    // with no field filled.
     const handleRecordValueChange = (value: string) => {
         if (isSameRecordValue(value, currentValue)) {
             return;
         }
-        onValueChange(variable, storedValue !== '' && isSameRecordValue(value, storedValue) ? undefined : value, '', false);
+        const isStored = isSameRecordValue(value, storedValue !== '' ? storedValue : '{}');
+        onValueChange(variable, isStored ? undefined : value, '', false);
     };
 
     const handleFormClose = () => {

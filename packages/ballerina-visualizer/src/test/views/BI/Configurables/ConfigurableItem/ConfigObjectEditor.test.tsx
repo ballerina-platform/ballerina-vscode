@@ -342,6 +342,28 @@ describe("ConfigObjectEditor", () => {
         }
     });
 
+    it("INVARIANT: leaves out a cleared string field Config.toml holds no value for, and keeps a stored one", async () => {
+        // Cleared, a field with no stored value became name:"" and was written as name = "".
+        act(() => root.unmount());
+        root = createRoot(container);
+        recordFields = [
+            { name: "port", typeName: "int", selected: true },
+            { name: "name", typeName: "string", selected: true },
+            { name: "host", typeName: "string", selected: true },
+        ];
+        await mount(undefined, '{port = 80, host = "h"}');
+        const [, name, host] = Array.from(container.querySelectorAll("input")) as HTMLInputElement[];
+        const typeInto = async (input: HTMLInputElement, text: string) => act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await typeInto(name, "x");
+        await typeInto(name, "");
+        await typeInto(host, "");
+        const sent = buildRequests[buildRequests.length - 1].type.fields.map((f: any) => [f.name, f.value]);
+        expect(sent).toEqual([["port", "80"], ["host", '""']]);
+    });
+
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
         await type("8080");
         act(() => root.unmount()); // discarded mid-build

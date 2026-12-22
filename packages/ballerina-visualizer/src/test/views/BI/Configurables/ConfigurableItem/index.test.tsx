@@ -233,6 +233,14 @@ describe("ConfigurableItem value box", () => {
         expect(onValueChange).toHaveBeenLastCalledWith(expect.anything(), '{name:"other",id:1}', "", false);
     });
 
+    it("INVARIANT: drops a record edit with no field filled when Config.toml holds no value", async () => {
+        const recordType = { types: [{ typeMembers: [{ type: "Profile", kind: "RECORD_TYPE" }] }], value: "Profile" };
+        const record = { properties: { ...variable.properties, type: recordType, configValue: { value: "" } } };
+        await render({ variable: record, pendingValue: '{name:"x"}' });
+        await act(async () => recordEditorOnChange("{}"));
+        expect(onValueChange).toHaveBeenLastCalledWith(expect.anything(), undefined, "", false);
+    });
+
     it("gives the record editor a fresh start when the environment changes, as it reads its value only once", async () => {
         const recordType = { types: [{ typeMembers: [{ type: "Profile", kind: "RECORD_TYPE" }] }], value: "Profile" };
         const record = {

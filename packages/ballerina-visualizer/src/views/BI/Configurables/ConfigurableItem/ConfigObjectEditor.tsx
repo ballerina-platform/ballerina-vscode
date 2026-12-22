@@ -591,6 +591,8 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     // its row) drops the result, so it leaves an error with the view instead: the value staged before is not
     // what the fields last held, and Save must not write it.
     const pendingBuildsRef = useRef<number>(0);
+    // The fields Config.toml holds a value for.
+    const storedFieldsRef = useRef(new Set<TypeField>());
     useEffect(() => () => {
         mountedRef.current = false;
         if (pendingBuildsRef.current > 0) {
@@ -647,6 +649,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     const loadRecordConfig = async () => {
         setIsLoading(true);
         setError('');
+        storedFieldsRef.current = new Set();
         try {
             const typeInfo = getPrimaryInputType(typeValue.types)?.typeMembers?.find(m => typeValue.value.toString().includes(m.type));
             if (!typeInfo) {
@@ -716,10 +719,15 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         }
     };
 
+    // A cleared string field holds "", which would be written as name = "": it is left out, as if never filled,
+    // unless Config.toml holds a value for it.
+    const isClearedNewString = (field: TypeField) => field.value === '""' && !storedFieldsRef.current.has(field);
+
     const withOnlyFilledFields = (config: TypeField): TypeField => {
         const clone = { ...config };
         if (clone.fields) {
             clone.fields = clone.fields
+                .filter(field => !isClearedNewString(field))
                 .map(withOnlyFilledFields)
                 .filter(f => {
                     if (f.fields && f.fields.length > 0) return true;
@@ -737,6 +745,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                         mergeValuesIntoConfig(field, values[field.name]);
                     } else {
                         field.value = values[field.name];
+                        storedFieldsRef.current.add(field);
                     }
                 }
             });
