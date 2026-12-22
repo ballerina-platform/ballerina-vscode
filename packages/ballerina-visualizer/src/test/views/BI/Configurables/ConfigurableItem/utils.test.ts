@@ -37,6 +37,7 @@ import {
     validateTomlValue,
 } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 import { toStringLiteral } from "../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
+import { minifyRecordValue } from "../../../../../views/BI/Configurables/ConfigurableItem/utils";
 
 const STRING_TYPES = ["string", "string?", "string|()", "() | string"];
 const UNION_TYPES = ["string|int", "int|string", "string|boolean?", "string|int|()"];
@@ -288,5 +289,18 @@ describe("a stored string as a record field holds it", () => {
                 .toEqual({ text, same: true });
         }
         expect(toStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
+    });
+});
+
+describe("minifyRecordValue", () => {
+    it("INVARIANT: drops the whitespace between tokens and never touches a string's text", () => {
+        expect(minifyRecordValue('{\n    address: "Main St, Colombo",\n    note: "a : [b] { c }",\n    port: 80\n}'))
+            .toBe('{address:"Main St, Colombo",note:"a : [b] { c }",port:80}');
+        expect(minifyRecordValue('{ quote: "say \\"hi, there\\"" , n : 1 }')).toBe('{quote:"say \\"hi, there\\"",n:1}');
+    });
+
+    it("keeps the value a revert compares as the stored one", () => {
+        const generated = minifyRecordValue('{\n    address: "Main St, Colombo",\n    port: 80\n}');
+        expect(isSameRecordValue('{address = "Main St, Colombo", port = 80}', generated)).toBe(true);
     });
 });

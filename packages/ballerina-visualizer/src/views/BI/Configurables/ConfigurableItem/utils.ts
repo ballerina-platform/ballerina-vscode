@@ -636,3 +636,33 @@ export const toRecordFieldValues = (text: string): { [key: string]: unknown } | 
         ? toFieldValue(value) as { [key: string]: unknown }
         : undefined;
 };
+
+/**
+ * The record editor's generated value on one line: whitespace between tokens goes, but text inside a string literal
+ * stays as it is (a "Main St, Colombo" field kept its space). A space between two words is kept as one.
+ */
+export const minifyRecordValue = (value: string): string => {
+    let out = '';
+    let pendingSpace = false;
+    for (let i = 0; i < value.length; i++) {
+        const char = value[i];
+        if (char === '"') {
+            let end = i + 1;
+            while (end < value.length && value[end] !== '"') {
+                end += value[end] === '\\' ? 2 : 1;
+            }
+            out += (pendingSpace && /\w$/.test(out) ? ' ' : '') + value.slice(i, end + 1);
+            pendingSpace = false;
+            i = end;
+        } else if (/\s/.test(char)) {
+            pendingSpace = true;
+        } else {
+            if (pendingSpace && /\w$/.test(out) && /\w/.test(char)) {
+                out += ' ';
+            }
+            pendingSpace = false;
+            out += char;
+        }
+    }
+    return out;
+};

@@ -23,7 +23,7 @@ import { GetRecordConfigRequest, Property, TypeField, RecordSourceGenRequest, Re
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Typography } from "@wso2/ui-toolkit";
 import { normalizeIntersections } from "../../HelperPaneNew/Components/RecordConstructView/utils/intersection";
-import { getTomlPlaceholder, toRecordFieldValues, validateTomlValue } from "./utils";
+import { getTomlPlaceholder, minifyRecordValue, toRecordFieldValues, validateTomlValue } from "./utils";
 
 const EditorContainer = styled.div`
     width: 100%;
@@ -762,14 +762,9 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                         // Every field holds a valid value again, so an error kept from an earlier editor is over
                         reportError('');
                     }
-                    // Format the recordValue as a minified single line JSON-like string
+                    // Format the recordValue as a minified single line, its strings as they are
                     if (response.recordValue && typeof response.recordValue === 'string') {
-                        // Remove newlines and unnecessary whitespaces between tokens
-                        const formattedValue = response.recordValue
-                            .replace(/[\n\r]/g, '')      // remove newlines
-                            .replace(/\s*([\{\}\[\]:,])\s*/g, '$1') // remove spaces around JSON tokens
-                            .replace(/\s{2,}/g, '');    // remove multiple spaces
-                        onChange(formattedValue);
+                        onChange(minifyRecordValue(response.recordValue));
                     } else {
                         onChange(response.recordValue);
                     }
