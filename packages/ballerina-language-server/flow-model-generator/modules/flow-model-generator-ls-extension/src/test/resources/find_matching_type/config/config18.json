@@ -1,0 +1,55 @@
+{
+  "filePath": "proj",
+  "description": "A value cast to a union member is read as that member, though an earlier member fits it too",
+  "typeMembers": [
+    {
+      "type": "Point",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    },
+    {
+      "type": "Twin",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "<Twin>{name: \"t\", id: 1}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "name",
+          "typeName": "string",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"t\"",
+          "selected": true
+        },
+        {
+          "name": "id",
+          "typeName": "int",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "1",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Twin",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Twin"
+  }
+}

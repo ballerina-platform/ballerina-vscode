@@ -1,3 +1,6 @@
+import configurables.twina;
+import configurables.twinb;
+
 type Config record {|
     string foo_bar?;
     string fooBar?;
@@ -34,6 +37,24 @@ type ConnectionParameters record {|
 |};
 
 type Connection string|ConnectionParameters;
+
+// Two members of one shape, which only a cast tells apart (as a MongoDB client's credentials are).
+type BasicCredential record {|
+    string username;
+|};
+
+type ScramCredential record {|
+    string username;
+|};
+
+type Credentials record {|
+    BasicCredential|ScramCredential auth?;
+|};
+
+// Two members of one name from different modules, whose fields differ in type.
+type Twins record {|
+    twina:Config|twinb:Config value?;
+|};
 
 configurable string sharedUrl = ?;
 configurable int sharedSize = ?;

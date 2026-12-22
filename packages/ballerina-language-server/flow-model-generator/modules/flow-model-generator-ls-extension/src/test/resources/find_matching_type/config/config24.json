@@ -1,0 +1,45 @@
+{
+  "filePath": "proj/connections.bal",
+  "description": "A bare cast names the own-module member when the target file is not created yet",
+  "typeMembers": [
+    {
+      "type": "Config",
+      "packageInfo": "org:source.twina:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    },
+    {
+      "type": "Config",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "<Config>{size: 1}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "size",
+          "typeName": "decimal",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "1",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Config",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Config"
+  }
+}

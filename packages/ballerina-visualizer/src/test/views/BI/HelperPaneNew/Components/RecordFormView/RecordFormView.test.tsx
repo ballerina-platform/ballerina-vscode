@@ -776,6 +776,34 @@ describe("RecordFormView", () => {
         expect(level.members!.some((member) => member.selected)).toBe(false);
     });
 
+    describe("a union whose picked member is a set of constants", () => {
+        const colorOf = (picked: string) => ({
+            typeName: "union", typeInfo: { name: "ProbeColor", orgName: "test", moduleName: "probe" },
+            members: [{ typeName: "RED", selected: picked === "RED" }, { typeName: "BLUE", selected: picked === "BLUE" }],
+        } as TypeField);
+
+        it("picks the name it held again after a round trip through Expression", () => {
+            const color = colorOf("BLUE");
+            const field: TypeField = { typeName: "union", name: "color", selected: true, members: [{ ...color, selected: true }, { typeName: "int" }] };
+            render({ typeName: "record", name: "Config", selected: true, fields: [field] });
+            click(byTestId("record-form-mode-color-secondary")!);
+            expect(field.value).toBe("\"BLUE\"");
+            click(byTestId("record-form-mode-color-primary")!);
+            expect(field.members![0].members!.map((member) => !!member.selected)).toEqual([false, true]);
+            expect(field.value).toBe("");
+        });
+
+        it("keeps None through a round trip through Expression, whatever name was picked before", () => {
+            const field: TypeField = { typeName: "union", name: "color", selected: true, members: [colorOf("RED"), { typeName: "()", selected: true }] };
+            render({ typeName: "record", name: "Config", selected: true, fields: [field] });
+            click(byTestId("record-form-mode-color-secondary")!);
+            expect(field.value).toBe("()");
+            click(byTestId("record-form-mode-color-primary")!);
+            expect(field.members!.map((member) => !!member.selected)).toEqual([false, true]);
+            expect((byTestId("record-form-color") as HTMLSelectElement).value).toBe("()");
+        });
+    });
+
     it("shows the value that moves up when an earlier one is removed", () => {
         const record = connectionConfig();
         render(record);

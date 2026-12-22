@@ -20,9 +20,11 @@ package io.ballerina.flowmodelgenerator.extension.typesmanager;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.ballerina.flowmodelgenerator.core.model.PropertyTypeMemberInfo;
 import io.ballerina.flowmodelgenerator.extension.request.FindTypeRequest;
 import io.ballerina.modelgenerator.commons.AbstractLSTest;
+import org.ballerinalang.langserver.util.TestUtil;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -45,10 +47,17 @@ public class FindMatchingTypeTest extends AbstractLSTest {
         TestConfig testConfig = gson.fromJson(Files.newBufferedReader(configJsonPath), TestConfig.class);
         FindTypeRequest request = new FindTypeRequest(getSourcePath(testConfig.filePath()),
                 testConfig.typeMembers(), testConfig.expr());
+        if (testConfig.errorMsg() != null) {
+            String raw = TestUtil.getResponseString(serviceEndpoint.request(getServiceName() + "/" + getApiName(),
+                    request));
+            JsonObject result = JsonParser.parseString(raw).getAsJsonObject().getAsJsonObject("result");
+            Assert.assertEquals(result.get("errorMsg").getAsString(), testConfig.errorMsg(), testConfig.description());
+            return;
+        }
         JsonObject response = getResponse(request);
         if (!response.equals(testConfig.output())) {
             TestConfig updateConfig = new TestConfig(testConfig.filePath(), testConfig.description(),
-                    testConfig.typeMembers(), testConfig.expr(), response);
+                    testConfig.typeMembers(), testConfig.expr(), response, null);
 //            updateConfig(configJsonPath, updateConfig);
             compareJsonElements(response, testConfig.output());
             Assert.fail(String.format("Failed test: '%s' (%s)", testConfig.description(), configJsonPath));
@@ -76,6 +85,6 @@ public class FindMatchingTypeTest extends AbstractLSTest {
     }
 
     private record TestConfig(String filePath, String description, List<PropertyTypeMemberInfo> typeMembers,
-                              String expr, JsonElement output) {
+                              String expr, JsonElement output, String errorMsg) {
     }
 }
