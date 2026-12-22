@@ -112,6 +112,13 @@ describe("writeHttpConfigAuth", () => {
         expect(writeHttpConfigAuth("myHttpConfig", `{token: "t"}`)).toBeUndefined();
     });
 
+    it("keeps httpConfig readable while an auth is still being typed", () => {
+        expect(writeHttpConfigAuth(`{timeout: 10}`, `{grant: {redirectUri: "hello" + "}}`)).toBeUndefined();
+        expect(writeHttpConfigAuth(`{timeout: 10}`, `{grant: {redirectUri: "hello"}`)).toBeUndefined();
+        expect(writeHttpConfigAuth(`{timeout: 10}`, `{grant: {redirectUri: "hello"}}`))
+            .toBe(`{timeout: 10, auth: {grant: {redirectUri: "hello"}}}`);
+    });
+
     it("round-trips with readHttpConfigAuth", () => {
         const updated = writeHttpConfigAuth(`{timeout: 10}`, `{username: "u", password: "p"}`);
         expect(readHttpConfigAuth(updated)).toEqual({ kind: "record", auth: `{username: "u", password: "p"}` });

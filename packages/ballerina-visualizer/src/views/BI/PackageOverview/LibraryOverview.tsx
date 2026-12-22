@@ -32,6 +32,7 @@ import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { useProductMode } from "../../../hooks/useProductMode";
 import { sortAgentBuilderFirst } from "../components/artifactCards";
 import { Button, Codicon, Icon, ThemeColors, Typography } from "@wso2/ui-toolkit";
+import { glyphScaleSx } from "../components/glyphScale";
 import styled from "@emotion/styled";
 import { useProjectContentRefresh } from "./utils";
 
@@ -608,7 +609,7 @@ function SectionIcon({ section, size = 24 }: { section: SectionConfig; size?: nu
             name={section.icon}
             isCodicon={section.isCodicon}
             sx={{ width: iconSize, height: iconSize, display: "flex", alignItems: "center", justifyContent: "center" }}
-            iconSx={{ fontSize: iconSize }}
+            iconSx={{ fontSize: iconSize, ...glyphScaleSx(section.icon) }}
         />
     );
 }
@@ -725,7 +726,7 @@ export function LibraryOverview({ projectStructure, isNPSupported, projectPath, 
         } else if (key === DIRECTORY_MAP.TYPE) {
             rpcClient.getVisualizerRpcClient().openView({
                 type: EVENT_TYPE.OPEN_VIEW,
-                location: { view: MACHINE_VIEW.TypeDiagram, addType: true },
+                location: { view: MACHINE_VIEW.TypeDiagram, addType: true, addTypeRequestId: Date.now() },
             });
         } else if (key === DIRECTORY_MAP.FUNCTION) {
             rpcClient.getVisualizerRpcClient().openView({

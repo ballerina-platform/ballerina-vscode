@@ -10,21 +10,24 @@
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": true
+            "selected": true,
+            "defaultValue": "\"AUTO\""
           },
           {
             "typeName": "ALWAYS",
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": false
+            "selected": false,
+            "defaultValue": "\"ALWAYS\""
           },
           {
             "typeName": "NEVER",
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": false
+            "selected": false,
+            "defaultValue": "\"NEVER\""
           }
         ],
         "name": "keepAlive",
@@ -47,21 +50,24 @@
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": false
+            "selected": false,
+            "defaultValue": "\"AUTO\""
           },
           {
             "typeName": "ALWAYS",
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": false
+            "selected": false,
+            "defaultValue": "\"ALWAYS\""
           },
           {
             "typeName": "NEVER",
             "optional": false,
             "defaultable": false,
             "isRestType": false,
-            "selected": false
+            "selected": false,
+            "defaultValue": "\"NEVER\""
           }
         ],
         "name": "chunking",

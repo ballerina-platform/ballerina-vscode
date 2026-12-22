@@ -52,11 +52,19 @@ public record AgentTriggerContext(String emitAlias, String listenerVarName, Stri
                                   AgentRunShape runShape) {
 
     public static final String DURABLE_KIND = "durable";
+    public static final String AGENT_KIND_PROPERTY = "agentKind";
     /** The key suffix under which a list field's items are kept whole, as a JSON array of strings. */
     public static final String LIST_SUFFIX = "[]";
     public static final String CHAT_CHANNEL = "chat";
     public static final String EVENT_CHANNEL_PROPERTY = "eventChannel";
     public static final String EVENT_RESPONSE_PROPERTY = "eventResponse";
+    /** The agent's declared {@code inputType}, read from its declaration when the source is generated. */
+    public static final String AGENT_INPUT_TYPE = "agentInputType";
+    // The declared type of the payload field that carries the instance ID; empty when the record lacks the field.
+    public static final String ID_FIELD_TYPE = "agentIdFieldType";
+    // The prefixes the edited file already imports the workflow modules under, when it does.
+    public static final String WORKFLOW_PREFIX = "workflowPrefix";
+    public static final String MANAGEMENT_PREFIX = "managementPrefix";
     private static final String BALLERINA_ORG = "ballerina";
     private static final String TEXT_ANSWER = "string";
     private static final String RUN_SLOT = "{{agentRun}}";

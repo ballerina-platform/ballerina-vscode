@@ -30,6 +30,7 @@ describe('resolveServiceType', () => {
         ['http:Service', ServiceType.HTTP],
         ['graphql:Service', ServiceType.GRAPHQL],
         ['ai:Service', ServiceType.AGENT],
+        ['amp:ChatService', ServiceType.AGENT_MANAGER],
         ['mcp:Service', ServiceType.MCP],
         ['mcp:StreamableHttpService', ServiceType.MCP],
         ['mcpv2:StreamableHttpService', ServiceType.MCP],

@@ -148,7 +148,9 @@ export function BatchDeployCard({ packages, statuses, workspaceTitle }: BatchDep
     const inFlight = unfinished(run);
     const failures = Object.keys(run.errors).length;
     const pending = deployable.filter((item) => !isStarted(statuses.get(item.projectPath)) && !inRun(run, item.projectPath));
-    const deployed = deployable.find((item) => statuses.get(item.projectPath)?.deployed);
+    const deployedPackages = deployable.filter((item) => statuses.get(item.projectPath)?.deployed);
+    // View in Console opens the project in Agent Manager only when every deployed package is an AI agent.
+    const deployed = deployedPackages.find((item) => !statuses.get(item.projectPath)?.agent) ?? deployedPackages[0];
     const deploying = deployable.filter((item) => isRunning(statuses.get(item.projectPath))).map((item) => item.projectPath);
     const noun = nounOf(deployable);
     const showProgress = () => {

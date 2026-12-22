@@ -92,6 +92,18 @@ public class ConnectionConfigurablesEndpointTest extends AbstractLSTest {
     }
 
     @Test
+    public void previewNamesTheFieldsOfAnIncludedRecordPassedWhole() throws IOException {
+        String cacheBal = sourceDir.resolve(PROJECT).resolve("cache.bal").toAbsolutePath().toString();
+        JsonObject result = preview("edited_redis_connection.json", cacheBal);
+        JsonObject host = result.getAsJsonArray("configurables").asList().stream().map(JsonElement::getAsJsonObject)
+                .filter(item -> item.get("fieldPath").getAsString().equals("connection.host"))
+                .findFirst().orElseThrow(() -> new AssertionError(result.toString()));
+        Assert.assertEquals(host.get("name").getAsString(), "cacheConnectionHost");
+        Assert.assertEquals(result.getAsJsonObject("arguments").get("config").getAsString(),
+                "{connection: {host: cacheConnectionHost, port: 6379}}");
+    }
+
+    @Test
     public void renameEditsRenameTheConfigTomlKey() {
         JsonObject result = renameEdits("sfSalesAuthTokenUrl", "salesforceAuthUrl");
         Assert.assertFalse(result.has("errorMsg"), result.toString());
@@ -119,9 +131,12 @@ public class ConnectionConfigurablesEndpointTest extends AbstractLSTest {
     }
 
     private JsonObject preview() throws IOException {
-        JsonObject diagram = JsonParser.parseString(Files.readString(resDir.resolve("edited_connection.json")))
+        return preview("edited_connection.json", connectionsBal());
+    }
+
+    private JsonObject preview(String connection, String filePath) throws IOException {
+        JsonObject diagram = JsonParser.parseString(Files.readString(resDir.resolve(connection)))
                 .getAsJsonObject().getAsJsonObject("diagram");
-        String filePath = connectionsBal();
         // The form's template request loads the project, as the open editor has it loaded.
         getResponse(new FlowModelNodeTemplateRequest(filePath, LinePosition.from(0, 0),
                 diagram.getAsJsonObject("codedata")), getServiceName() + "/getNodeTemplate");

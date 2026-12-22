@@ -58,7 +58,6 @@ export function FunctionForm(props: ResourceFormProps) {
 			name: name,
 		};
 		setFunctionModel(updatedFunctionModel);
-		console.log("Name Change: ", updatedFunctionModel);
 	}
 
 	const handleParamChange = (params: ParameterModel[]) => {
@@ -67,7 +66,6 @@ export function FunctionForm(props: ResourceFormProps) {
 			parameters: params
 		};
 		setFunctionModel(updatedFunctionModel);
-		console.log("Parameter Change: ", updatedFunctionModel);
 	};
 
 	const handleResponseChange = (response: ReturnTypeModel) => {
@@ -76,7 +74,6 @@ export function FunctionForm(props: ResourceFormProps) {
 			returnType: response
 		};
 		setFunctionModel(updatedFunctionModel);
-		console.log("Response Change: ", updatedFunctionModel);
 	};
 
 	const handleSave = () => {

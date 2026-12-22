@@ -30,7 +30,9 @@ import {
     CDResourceFunction,
     CDFunction,
     CDWorkflow,
+    ComponentInfo,
     FlowNode,
+    LineRange,
     ProjectStructure,
 } from "@wso2/ballerina-core";
 import { removeAgentNode } from "../AIChatAgent/utils";
@@ -57,6 +59,18 @@ interface ComponentDiagramProps {
 }
 
 const designModelCache = new Map<string, CDModel>();
+
+type CDComponent = CDListener | CDService | CDAutomation | CDConnection | CDWorkflow;
+
+/** The file and range the language server identifies an architecture diagram component by. */
+const toComponentInfo = (component: CDComponent): ComponentInfo => ({
+    name: (component as any).name || (component as any).symbol || "",
+    filePath: component.location.filePath,
+    startLine: component.location.startLine.line,
+    startColumn: component.location.startLine.offset,
+    endLine: component.location.endLine.line,
+    endColumn: component.location.endLine.offset,
+});
 
 export function ComponentDiagram(props: ComponentDiagramProps) {
     const { projectStructure } = props;
@@ -246,14 +260,7 @@ export function ComponentDiagram(props: ComponentDiagramProps) {
                 .getBIDiagramRpcClient()
                 .deleteByComponentInfo({
                     filePath: component.location.filePath,
-                    component: {
-                        name: (component as any).name || (component as any).symbol || "",
-                        filePath: component.location.filePath,
-                        startLine: component.location.startLine.line,
-                        startColumn: component.location.startLine.offset,
-                        endLine: component.location.endLine.line,
-                        endColumn: component.location.endLine.offset,
-                    },
+                    component: toComponentInfo(component),
                     nodeType
                 });
 
@@ -268,6 +275,21 @@ export function ComponentDiagram(props: ComponentDiagramProps) {
         } finally {
             setIsDeleting(false);
         }
+    };
+
+    // Where the component is still referenced, so the diagram can warn before Delete leaves those references
+    // undefined. A failed lookup rejects, and the diagram then asks plainly, as for an unused one.
+    const verifyComponentDelete = async (component: CDComponent): Promise<LineRange[]> => {
+        const response = await rpcClient.getBIDiagramRpcClient().verifyComponentDelete({
+            filePath: component.location.filePath,
+            component: toComponentInfo(component),
+        });
+        // The language server leaves usages unset when the lookup fails, and its errorMsg can be empty then too.
+        const usages = response?.usages;
+        if (response?.errorMsg || !Array.isArray(usages)) {
+            throw new Error(response?.errorMsg || "Usages could not be checked");
+        }
+        return usages;
     };
 
     if (!projectStructure) {
@@ -296,6 +318,7 @@ export function ComponentDiagram(props: ComponentDiagramProps) {
                             onWorkflowSelect={handleGoToWorkflow}
                             onConnectionSelect={handleGoToConnection}
                             onDeleteComponent={handleDeleteComponent}
+                            verifyComponentDelete={verifyComponentDelete}
                             onCleanupTestServices={
                                 project.services?.some(s => s.location?.filePath?.endsWith('_agent_chat.bal'))
                                     ? async () => {

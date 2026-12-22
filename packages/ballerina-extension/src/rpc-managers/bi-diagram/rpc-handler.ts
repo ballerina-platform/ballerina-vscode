@@ -42,6 +42,7 @@ import {
     BIAvailableNodesRequest,
     BILibraryActionsRequest,
     BIDeleteByComponentInfoRequest,
+    BIVerifyComponentDeleteRequest,
     BIDesignModelRequest,
     BIFlowModelRequest,
     BIGetEnclosedFunctionRequest,
@@ -72,6 +73,7 @@ import {
     createGraphqlClassType,
     createProject,
     deleteByComponentInfo,
+    verifyComponentDelete,
     DeleteConfigVariableRequestV2,
     deleteConfigVariableV2,
     deleteFlowNode,
@@ -215,6 +217,7 @@ export function registerBiDiagramRpcHandlers(messenger: Messenger) {
     messenger.onRequest(getConnectionConfigurables, (args: ConnectionConfigurablesRequest) => rpcManger.getConnectionConfigurables(args));
     messenger.onRequest(deleteFlowNode, (args: BISourceCodeRequest) => rpcManger.deleteFlowNode(args));
     messenger.onRequest(deleteByComponentInfo, (args: BIDeleteByComponentInfoRequest) => rpcManger.deleteByComponentInfo(args));
+    messenger.onRequest(verifyComponentDelete, (args: BIVerifyComponentDeleteRequest) => rpcManger.verifyComponentDelete(args));
     messenger.onRequest(getAvailableNodes, (args: BIAvailableNodesRequest) => rpcManger.getAvailableNodes(args));
     messenger.onRequest(getAvailableAgents, (args: BIAvailableNodesRequest) => rpcManger.getAvailableAgents(args));
     messenger.onRequest(getAvailableModelProviders, (args: BIAvailableNodesRequest) => rpcManger.getAvailableModelProviders(args));

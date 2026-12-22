@@ -139,6 +139,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const [categoriesWithModules, setCategoriesWithModules] = useState<CategoryWithModules[]>([]);
     const [selectedModule, setSelectedModule] = useState<PackageModuleState>(null);
     const integrationCategory = useRef<string>('');
+    // Shown wherever the project's own package is named, matching the overview: its title, else its package name.
+    const [projectDisplayName, setProjectDisplayName] = useState<string>('');
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isTestsContext, setIsTestsContext] = useState<boolean>(false);
     const isTestsContextRef = useRef<boolean>(false);
@@ -163,6 +165,7 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                     return;
                 }
                 integrationCategory.current = `${props.org}/${projectInfo.projectName}`;
+                setProjectDisplayName(projectInfo.projectTitle || projectInfo.projectName);
                 setIsLoading(true);
                 getConfigVariables(true);
             });
@@ -479,9 +482,10 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const isTestsIntegrationModule = isTestsContext && selectedModule?.category === integrationCategory.current;
     const isTestsImportedLib = isTestsContext && selectedModule?.category && selectedModule.category !== integrationCategory.current;
 
+    const integrationName = projectDisplayName || terms.integrationLabel;
     const categoryDisplay = !isTestsContext
-        ? (selectedModule?.category === integrationCategory.current ? terms.integrationLabel : selectedModule?.category)
-        : isTestsIntegrationModule ? `Tests : ${terms.integrationLabel}`
+        ? (selectedModule?.category === integrationCategory.current ? integrationName : selectedModule?.category)
+        : isTestsIntegrationModule ? `Tests : ${integrationName}`
             : isTestsImportedLib ? `Tests : ${selectedModule?.category}`
                 : 'Tests';
 
@@ -677,19 +681,22 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                             }}
                                             content={
                                                 <div
+                                                    title={projectDisplayName}
                                                     style={{
                                                         display: 'flex',
                                                         height: '22px',
                                                         alignItems: 'center',
+                                                        minWidth: 0,
                                                     }}>
                                                     <Typography
                                                         variant="body3"
                                                         sx={{
+                                                            ...ellipsis,
                                                             fontWeight: selectedModule?.category === category.name && selectedModule?.module === ""
                                                                 ? 'bold' : 'normal'
                                                         }}
                                                     >
-                                                        {terms.integrationLabel}
+                                                        {integrationName}
                                                     </Typography>
                                                     {renderWarningCount(categoryWarningCount(category.name), "integration-warning-count")}
                                                 </div>

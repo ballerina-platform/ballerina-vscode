@@ -22,14 +22,19 @@ import { ExpressionAssistResponse } from "@wso2/ballerina-core";
 import {
     AssistButton,
     AssistExpression,
+    CreatedItem,
     FieldAssistInput,
     FieldAssistPanel,
     FieldThread,
+    createForValue,
+    dropReplaced,
+    removeItems,
     useFieldAssist,
 } from "../components/editors/FieldAssist/FieldAssist";
 import { DialogFieldAssist, useFieldThread } from "../components/editors/FieldAssist/StructuredFieldAssist";
 import { FormAssist, FormAssistDescription, changesOf, keepUnsavedEdits } from "../components/editors/FieldAssist/FormAssist";
-import { AppliedMark, AssistFieldTree, AssistHeaderButton, AssistHostProvider, AssistHostValue, FormController, markUndone, useAssistHost } from "../components/editors/FieldAssist/AssistHost";
+import { AppliedMark, AssistFieldTree, AssistHeaderButton, AssistHostProvider, AssistHostValue, FormController, RecordFieldChange, markUndone, recordMarkKey, useAssistHost } from "../components/editors/FieldAssist/AssistHost";
+import { AssistMark } from "../components/editors/FieldAssist/AssistMark";
 import { FormExpressionEditorProps, FormField } from "../components/Form/types";
 import { AssistShell } from "../components/editors/FieldAssist/AssistShell";
 import { AssistSlot } from "../components/editors/FieldAssist/AssistSlot";
@@ -335,6 +340,254 @@ describe("DialogFieldAssist", () => {
         });
         expect(onApply).toHaveBeenLastCalledWith(BEFORE, undefined);
         expect(screen.getByTestId("value").textContent).toBe(BEFORE);
+    });
+
+    describe("a change reviewed on each field of the record", () => {
+        const change = (path: string, label: string, before: string, after: string): RecordFieldChange =>
+            ({ path, label, before, after, revert: jest.fn() });
+
+        // What the value created outside the record, e.g. a configurable, and how it is removed.
+        let removeCreated: jest.Mock;
+        let assistExpression: jest.Mock;
+        const defaultExpressionEditor = () => ({
+            assistExpression,
+            runAssistActions: jest.fn(async () => removeCreated),
+        }) as unknown as FormExpressionEditorProps;
+        let expressionEditor = defaultExpressionEditor;
+
+        beforeEach(() => {
+            removeCreated = jest.fn(async () => undefined);
+            assistExpression = answers({ expression: AFTER, note: "Allows PUT", actions: [{}] } as unknown as ExpressionAssistResponse);
+        });
+
+        function RecordHarness({ changes, onApply }: { changes: RecordFieldChange[] | undefined; onApply: jest.Mock }) {
+            const [value, setValue] = useState(BEFORE);
+            const [editor] = useState(expressionEditor);
+            return (
+                <DialogFieldAssist
+                    field={field}
+                    value={value}
+                    expressionEditor={editor}
+                    errors={[]}
+                    onApply={(expression) => {
+                        onApply(expression);
+                        setValue(expression);
+                    }}
+                    fieldChanges={async () => changes}
+                >
+                    {["allowMethods", "maxAge", "allowHeaders"].map((path) => (
+                        <div key={path} data-testid={path}><AssistMark fieldKey={recordMarkKey(field.key, path)} /></div>
+                    ))}
+                    <AssistButton />
+                </DialogFieldAssist>
+            );
+        }
+
+        const askForPut = async (changes: RecordFieldChange[] | undefined, onApply = jest.fn()) => {
+            // The record dialog is a dialog, which keeps each card under its field.
+            render(<div role="dialog"><RecordHarness changes={changes} onApply={onApply} /></div>);
+            fireEvent.click(screen.getByRole("button", { name: "Fill this field with Copilot" }));
+            await ask("Also allow PUT");
+        };
+
+        it("shows each change under its own field, with Copilot's note once", async () => {
+            await askForPut([change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")]);
+            const card = await screen.findByRole("group", { name: /Copilot change 1 of 2: Allow Methods/ });
+            expect(screen.getByTestId("allowMethods").contains(card)).toBe(true);
+            expect(card.textContent).toContain("Allows PUT");
+            fireEvent.click(screen.getByRole("button", { name: "Next Change" }));
+            const next = await screen.findByRole("group", { name: /Copilot change 2 of 2: Max Age, added/ });
+            expect(screen.getByTestId("maxAge").contains(next)).toBe(true);
+            expect(next.textContent).not.toContain("Allows PUT");
+        });
+
+        it("undoes one field with that field's own revert, and moves on to the next change", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")];
+            const onApply = jest.fn();
+            await askForPut(changes, onApply);
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo"));
+            });
+            expect(changes[0].revert).toHaveBeenCalledTimes(1);
+            expect(onApply).not.toHaveBeenCalledWith(BEFORE);
+            expect(await screen.findByRole("group", { name: /Copilot change 1 of 1: Max Age/ })).toBeTruthy();
+        });
+
+        it("removes what the value created once every change is undone, and not while one is kept", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")];
+            await askForPut(changes);
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo"));
+            });
+            expect(removeCreated).not.toHaveBeenCalled();
+            await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo"));
+            });
+            expect(removeCreated).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps what the value created when a change is kept", async () => {
+            await askForPut([change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")]);
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Keep"));
+            });
+            await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo"));
+            });
+            expect(removeCreated).not.toHaveBeenCalled();
+        });
+
+        it("puts the whole value back once on Undo All, without each field's revert", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")];
+            const onApply = jest.fn();
+            await askForPut(changes, onApply);
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo All"));
+            });
+            expect(onApply.mock.calls.filter(([value]) => value === BEFORE)).toHaveLength(1);
+            expect(removeCreated).toHaveBeenCalledTimes(1);
+            changes.forEach(({ revert }) => expect(revert).not.toHaveBeenCalled());
+            expect(screen.queryByRole("group", { name: /Copilot change/ })).toBeNull();
+        });
+
+        it("leaves a kept change as it is on Undo All, and undoes the others one by one", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60"),
+                change("allowHeaders", "Allow Headers", "", "X-Id")];
+            const onApply = jest.fn();
+            await askForPut(changes, onApply);
+            await screen.findByRole("group", { name: /Copilot change 1 of 3/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Keep"));
+            });
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo All"));
+            });
+            expect(onApply).not.toHaveBeenCalledWith(BEFORE);
+            expect(changes[0].revert).not.toHaveBeenCalled();
+            expect(changes[1].revert).toHaveBeenCalledTimes(1);
+            expect(changes[2].revert).toHaveBeenCalledTimes(1);
+            expect(removeCreated).not.toHaveBeenCalled();
+        });
+
+        it("tells Copilot that every turn Undo All took back was undone", async () => {
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT"), change("maxAge", "Max Age", "", "60")];
+            assistExpression = answers({ expression: AFTER }, { expression: "{cors: {allowMethods: [\"GET\", \"PUT\"], maxAge: 60}}" }, { expression: AFTER });
+            await askForPut(changes);
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            fireEvent.click(screen.getByRole("button", { name: "Fill this field with Copilot" }));
+            await ask("And cache it for a minute");
+            await screen.findByRole("group", { name: /Copilot change 1 of 2/ });
+            await act(async () => {
+                fireEvent.click(screen.getByText("Undo All"));
+            });
+            fireEvent.click(screen.getByRole("button", { name: "Fill this field with Copilot" }));
+            await ask("Allow DELETE");
+            expect(assistExpression).toHaveBeenLastCalledWith(expect.objectContaining({
+                earlier: ["Also allow PUT (undone)", "And cache it for a minute (undone)"],
+            }));
+        });
+
+        describe("a configurable an earlier turn created", () => {
+            const removers: Record<string, jest.Mock> = {};
+            const creates = (name: string, expression: string) => ({ expression, actions: [{ name, type: "string" }] } as unknown as ExpressionAssistResponse);
+            const changes = [change("allowMethods", "Allow Methods", "GET", "GET, PUT")];
+
+            beforeEach(() => {
+                Object.keys(removers).forEach((name) => delete removers[name]);
+                expressionEditor = () => ({
+                    assistExpression,
+                    runAssistActions: jest.fn(async ([{ name }]: { name: string }[]) => (removers[name] = jest.fn(async () => undefined))),
+                }) as unknown as FormExpressionEditorProps;
+            });
+            afterEach(() => {
+                expressionEditor = defaultExpressionEditor;
+            });
+
+            const askTwice = async (first: ExpressionAssistResponse, second: ExpressionAssistResponse) => {
+                assistExpression = answers(first, second);
+                await askForPut(changes);
+                await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+                fireEvent.click(screen.getByRole("button", { name: "Fill this field with Copilot" }));
+                await ask("Name the configurable crmToken instead");
+                await waitFor(() => expect(removers.crmToken).toBeDefined());
+            };
+
+            it("is removed once a revised value stops naming it, and Undo All removes the new one", async () => {
+                await askTwice(creates("bearerToken", "{auth: {token: bearerToken}}"), creates("crmToken", "{auth: {token: crmToken}}"));
+                await waitFor(() => expect(removers.bearerToken).toHaveBeenCalledTimes(1));
+                await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+                await act(async () => {
+                    fireEvent.click(screen.getByText("Undo"));
+                });
+                await waitFor(() => expect(removers.crmToken).toHaveBeenCalledTimes(1));
+                expect(removers.bearerToken).toHaveBeenCalledTimes(1);
+            });
+
+            it("is named on the field's card when Undo can't remove it", async () => {
+                assistExpression = answers(creates("bearerToken", "{auth: {token: bearerToken}}"));
+                await askForPut(changes);
+                await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+                removers.bearerToken.mockRejectedValue(new Error("write failed"));
+                await act(async () => {
+                    fireEvent.click(screen.getByText("Undo"));
+                });
+                expect(await screen.findByText("Couldn't remove the configurable bearerToken.")).toBeTruthy();
+            });
+
+            it("stays while the revised value still names it", async () => {
+                await askTwice(creates("bearerToken", "{auth: {token: bearerToken}}"), creates("crmToken", "{auth: {token: bearerToken}, apiKey: crmToken}"));
+                await screen.findByRole("group", { name: /Copilot change 1 of 1/ });
+                expect(removers.bearerToken).not.toHaveBeenCalled();
+            });
+        });
+
+        it("reviews the value whole when its fields can't be read", async () => {
+            await askForPut(undefined);
+            expect(await screen.findByText("Changed by Copilot")).toBeTruthy();
+            expect(screen.getByTestId("allowMethods").textContent).toBe("");
+        });
+    });
+});
+
+describe("items a value created", () => {
+    const item = (name: string, valued = false): CreatedItem => ({ name, valued, remove: jest.fn(async () => undefined) });
+
+    it("removes those the value no longer names and keeps the rest, matching whole names only", async () => {
+        const [old, kept, prefix] = [item("bearerToken"), item("apiKey"), item("token")];
+        expect(await dropReplaced([old, kept, prefix], "{url: tokenUrl, key: apiKey}")).toEqual([kept]);
+        expect(old.remove).toHaveBeenCalledTimes(1);
+        expect(prefix.remove).toHaveBeenCalledTimes(1);
+        expect(kept.remove).not.toHaveBeenCalled();
+    });
+
+    it("keeps one whose value Config.toml holds, so a moved secret is not lost", async () => {
+        const secret = item("bearerToken", true);
+        expect(await dropReplaced([secret], "crmToken")).toEqual([secret]);
+        expect(secret.remove).not.toHaveBeenCalled();
+    });
+
+    it("removes an item once, so a later item of its name survives an earlier turn's Undo", async () => {
+        const remove = jest.fn(async () => undefined);
+        const [created] = await createForValue(jest.fn(async () => remove), [{ name: "bearerToken", type: "string" }] as never, "bearerToken");
+        await dropReplaced([created], "crmToken");
+        await removeItems([created]);
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("creates each action on its own, noting which move a literal into Config.toml", async () => {
+        const run = jest.fn(async () => jest.fn(async () => undefined));
+        const actions = [{ name: "apiKey", type: "string", useFieldValue: true }, { name: "region", type: "string" }];
+        const items = await createForValue(run, actions as never, "\"sk-123\"");
+        expect(run).toHaveBeenCalledTimes(2);
+        expect(items.map(({ name, valued }) => ({ name, valued }))).toEqual([{ name: "apiKey", valued: true }, { name: "region", valued: false }]);
+        expect((await createForValue(run, actions.slice(0, 1) as never, "apiKey"))[0].valued).toBe(false);
     });
 });
 

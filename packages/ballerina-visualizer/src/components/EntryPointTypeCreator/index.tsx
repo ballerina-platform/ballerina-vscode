@@ -203,8 +203,8 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         });
     }
 
-    const createNewType = (): Type => ({
-        name: "NewType",
+    const createNewType = (name?: string): Type => ({
+        name: name || "NewType",
         members: [] as Member[],
         editable: true,
         metadata: {
@@ -219,9 +219,10 @@ export function EntryPointTypeCreator(props: EntryPointTypeCreatorProps) {
         allowAdditionalFields: false
     });
 
-    const getNewTypeCreateForm = () => {
+    // This host does not write a created type back into a field, so it has no use for the field index.
+    const getNewTypeCreateForm = (_fieldIndex?: number, typeName?: string) => {
         pushTypeStack({
-            type: createNewType(),
+            type: createNewType(typeName),
             isDirty: false
         });
         setTypeEditorState({

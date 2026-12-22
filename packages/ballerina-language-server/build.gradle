@@ -36,6 +36,29 @@ if (!extensionVersion) {
 def buildVersion = providers.gradleProperty("version").getOrElse(extensionVersion)
 def publicationArtifact = providers.gradleProperty("publicationArtifact")
 
+// Lowest release of each library that has its known vulnerabilities fixed.
+def patchedVersions = [
+        'com.fasterxml.jackson.core:jackson-annotations'              : jacksonAnnotationsVersion,
+        'com.fasterxml.jackson.core:jackson-core'                     : jacksonDatabindVersion,
+        'com.fasterxml.jackson.core:jackson-databind'                 : jacksonDatabindVersion,
+        'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'    : jacksonDataformatYamlVersion,
+        'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'      : jacksonDatabindVersion,
+        'com.google.guava:guava'                                      : guavaVersion,
+        'commons-beanutils:commons-beanutils'                         : commonsBeanutilsVersion,
+        'io.netty:netty-buffer'                                       : nettyBufferVersion,
+        'io.netty:netty-common'                                       : nettyBufferVersion,
+        'org.apache.bcel:bcel'                                        : bcelVersion,
+        'org.apache.commons:commons-lang3'                            : apacheCommonsLang3Version,
+        'org.apache.httpcomponents.client5:httpclient5'               : apacheHttpClient5Version,
+        'org.apache.httpcomponents.core5:httpcore5'                   : apacheHttpCore5Version,
+        'org.apache.httpcomponents.core5:httpcore5-h2'                : apacheHttpCore5Version,
+        'org.ow2.asm:asm'                                             : asmVersion,
+        'org.ow2.asm:asm-analysis'                                    : asmVersion,
+        'org.ow2.asm:asm-commons'                                     : asmVersion,
+        'org.ow2.asm:asm-tree'                                        : asmVersion,
+        'org.ow2.asm:asm-util'                                        : asmVersion,
+]
+
 allprojects {
     group = project.group
     version = buildVersion
@@ -78,6 +101,18 @@ allprojects {
     ext {
         snapshotVersion = '-SNAPSHOT'
         timestampedVersionRegex = '.*-\\d{8}-\\d{6}-\\w.*\$'
+    }
+
+    // Declared on every configuration, the checkstyle, spotbugs and jacoco classpaths included. Without it a
+    // transitive request wins wherever nothing newer is declared: swagger-parser asks for Jackson 2.17.0, and
+    // that copy used to be packed into the language server jar. A constraint only raises a version, so a
+    // configuration that already resolves something newer keeps it.
+    configurations.configureEach { configuration ->
+        if (configuration.canBeDeclared) {
+            patchedVersions.each { module, version ->
+                project.dependencies.constraints.add(configuration.name, "${module}:${version}")
+            }
+        }
     }
 }
 

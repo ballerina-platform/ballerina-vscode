@@ -15,20 +15,17 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { toDisplayName } from "@wso2/ballerina-core";
+
 import React, { useState } from "react";
 
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { Codicon, Tooltip, Typography } from "@wso2/ui-toolkit";
-
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
 import { ParameterBranch } from "../../ParameterBranch";
-import { getOptionalityLabel, isAllDefaultableFields, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
+import { TreeChildren, TreeRow, useTreeOpen } from "../../TreeRow";
+import { isAllDefaultableFields, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
 
 export default function InclusionType(props: TypeProps) {
     const { param, depth, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
+
     const requiredParam = isRequiredParam(param) && depth > 1; // Only apply required param logic after depth 1
     const isAllIncludedParamDefaultable = isAllDefaultableFields(param.inclusionType?.fields);
     if (requiredParam && !isAllIncludedParamDefaultable) {
@@ -38,6 +35,8 @@ export default function InclusionType(props: TypeProps) {
     const [paramSelected, setParamSelected] = useState(
         param.selected || (requiredParam && !isAllIncludedParamDefaultable)
     );
+    const [open, setOpen] = useTreeOpen(param);
+    const hasFields = param.inclusionType?.fields?.length > 0;
 
     const toggleParamCheck = () => {
         const newSelectedState = !paramSelected;
@@ -49,11 +48,9 @@ export default function InclusionType(props: TypeProps) {
             resetFieldValues(param);
         }
 
-        // If the inclusion type has fields, update their selection state
-        if (param.inclusionType?.fields && param.inclusionType.fields.length > 0) {
+        if (hasFields) {
             updateFieldsSelection(param.inclusionType.fields, newSelectedState);
         }
-
         setParamSelected(newSelectedState);
         onChange();
     };
@@ -64,60 +61,21 @@ export default function InclusionType(props: TypeProps) {
     };
 
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine}>
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && !isAllIncludedParamDefaultable && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
-                    />
-                    <Typography
-                        variant="body3"
-                        sx={{ margin: '0px 5px' }}
-                    >
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    {param.inclusionType?.typeInfo && (
-                        <Typography
-                            className={helperStyleClass.suggestionDataType}
-                            variant="body3"
-                        >
-                            {getOptionalityLabel(param)} *
-                            {param.inclusionType.typeInfo.name}
-                        </Typography>
-                    )}
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                <Typography
-                                    className={helperStyleClass.paramTreeDescriptionText}
-                                    variant="body3"
-                                >
-                                    {param.documentation}
-                                </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon
-                                name="info"
-                                sx={{ marginLeft: '4px' }}
-                            />
-                        </Tooltip>
-                    )}
-                </div>
-                {paramSelected && param.inclusionType?.fields?.length > 0 && (
-                    <div className={helperStyleClass.listItemBody}>
-                        <ParameterBranch
-                            parameters={param.inclusionType.fields}
-                            depth={depth + 1}
-                            onChange={handleOnChange}
-                        />
-                    </div>
-                )}
-            </div>
-        </div>
+        <>
+            <TreeRow
+                param={param}
+                checked={paramSelected}
+                required={requiredParam && !isAllIncludedParamDefaultable}
+                onToggle={toggleParamCheck}
+                type={param.inclusionType?.typeInfo && `*${param.inclusionType.typeInfo.name}`}
+                open={hasFields ? paramSelected && open : undefined}
+                onOpen={(next) => paramSelected ? setOpen(next) : toggleParamCheck()}
+            />
+            {paramSelected && open && hasFields && (
+                <TreeChildren>
+                    <ParameterBranch parameters={param.inclusionType.fields} depth={depth + 1} onChange={handleOnChange} />
+                </TreeChildren>
+            )}
+        </>
     );
 }

@@ -145,6 +145,8 @@ export type ParentMetadata = {
     sourceCode?: string;
     return?: string;
     isServiceFunction?: boolean;
+    // Set only on a class method, which also carries isServiceFunction. Absent from older Language Servers.
+    isClassFunction?: boolean;
 };
 
 export type ToolData = {

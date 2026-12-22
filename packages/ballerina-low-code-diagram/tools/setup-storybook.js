@@ -7,11 +7,11 @@ const {
     cp,
     writeFile,
     existsSync,
+    readdirSync,
     writeFileSync
 } = require("fs");
 const path = require("path");
 const express = require('express');
-const fs = require('fs');
 
 function setupDevBalProject() {
     const projectRoot = path.join(__dirname, "..");
@@ -76,6 +76,14 @@ function startLS() {
     });
 }
 
+/** The Ballerina files the stories can read: those of this package's sources and of the dev project. */
+function listStoryFiles() {
+    return [path.join(__dirname, "..", "src"), process.env.LOW_CODE_DEV_PROJECT_PATH]
+        .filter((root) => root && existsSync(root))
+        .flatMap((root) => readdirSync(root, { recursive: true }).map((file) => path.resolve(root, file)))
+        .filter((file) => file.endsWith(".bal"));
+}
+
 function startVSCodeMockServer() {
     const app = express();
     app.use((req, res, next) => {
@@ -85,13 +93,17 @@ function startVSCodeMockServer() {
         next();
     });
     app.get('/file/*', (req, res) => {
-        const filePath = decodeURIComponent(req.params[0]);
+        // Only a path taken from the listing is opened, never the requested one.
+        const requested = path.resolve(req.params[0]);
+        const file = listStoryFiles().find((storyFile) => storyFile === requested);
+        if (!file) {
+            res.status(404).send('File not found');
+            return;
+        }
 
-        fs.readFile(filePath, 'utf8', (err, data) => {
-            if (err) {
+        res.sendFile(file, { dotfiles: 'allow' }, (err) => {
+            if (err && !res.headersSent) {
                 res.status(404).send('File not found');
-            } else {
-                res.send(data);
             }
         });
     });

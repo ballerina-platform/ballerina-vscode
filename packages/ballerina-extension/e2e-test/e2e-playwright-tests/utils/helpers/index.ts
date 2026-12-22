@@ -33,7 +33,8 @@ export {
     zipProjectSnapshot,
     captureFailureScreenshot,
     executeBallPullCommand,
-    reapAllProcessesSeenUnderVSCode
+    reapAllProcessesSeenUnderVSCode,
+    closeVSCodeForNextSpec
 } from './setup';
 
 // Re-export from webview

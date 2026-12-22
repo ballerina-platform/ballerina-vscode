@@ -331,7 +331,6 @@ export function ParamEditor(props: ParamProps) {
     }, [param.name, param.type, param.defaultValue, param.documentation, hideType]);
 
     const onParameterSubmit = (dataValues: any, formImports: FormImports) => {
-        console.log('Param values', dataValues);
         const updatedParam = {
             ...param,
             type: {

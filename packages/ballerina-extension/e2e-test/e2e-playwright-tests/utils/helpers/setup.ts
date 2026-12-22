@@ -20,6 +20,8 @@ import { downloadExtensionFromMarketplace, ExtendedPage, Form, startVSCode, swit
 import { test } from '@playwright/test';
 import fs, { existsSync } from 'fs';
 import path from 'path';
+import AdmZip from 'adm-zip';
+import * as unzipper from 'unzipper';
 import { execFileSync, execSync } from 'child_process';
 import { descendants, killPids, killProcessTree, ProcessEntry } from './processTree';
 import { getWebview } from './webview';
@@ -140,10 +142,9 @@ export function zipProjectSnapshot(testTitle: string): void {
         const timestamp = new Date().toISOString().replace(/:/g, '-');
         const zipFileName = `${safeName}_${timestamp}.zip`;
         const zipFilePath = path.join(snapshotsFolder, zipFileName);
-        execSync(`zip -r "${zipFilePath}" "${DEFAULT_PROJECT_FOLDER_NAME}"`, {
-            cwd: dataFolder,
-            timeout: 30000,
-        });
+        const zip = new AdmZip();
+        zip.addLocalFolder(newProjectPath, DEFAULT_PROJECT_FOLDER_NAME);
+        zip.writeZip(zipFilePath);
         console.log(`📦 Project snapshot saved: ${zipFilePath}`);
     } catch (error) {
         console.warn('⚠️  Failed to save project snapshot:', error);
@@ -187,12 +188,41 @@ function resolveBallerinaVsixPath(): string {
     return ballerinaVsixFiles[0].fullPath;
 }
 
+// unzipper reads the zip's central directory, which a download cut short does not have in full.
+// tailSize covers the 22-byte end record plus the longest zip comment (65535 bytes); the default
+// 80 bytes rejects a complete zip whose comment is longer than 58 bytes.
+async function isCompleteZip(file: string): Promise<boolean> {
+    try {
+        await unzipper.Open.file(file, { tailSize: 65557 });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// downloadExtensionFromMarketplace skips the download when a VSIX with the extension's name is already
+// in the folder, so a file left by an interrupted download would otherwise be reused by every later test.
+async function removeIncompleteVsixFiles(folder: string): Promise<void> {
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.vsix'))) {
+        const fullPath = path.join(folder, file);
+        if (!(await isCompleteZip(fullPath))) {
+            console.warn(`Removing incomplete VSIX ${fullPath}`);
+            fs.rmSync(fullPath, { force: true });
+        }
+    }
+}
+
 async function prepareExtensionsForLaunch(profileName: string): Promise<string> {
     fs.mkdirSync(extensionsWorkRoot, { recursive: true });
     fs.mkdirSync(marketplaceExtensionsFolder, { recursive: true });
 
     // Ensure marketplace prerequisite VSIX is available locally.
-    await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    try {
+        await downloadExtensionFromMarketplace(preExtensionId, marketplaceExtensionsFolder, true);
+    } finally {
+        await removeIncompleteVsixFiles(marketplaceExtensionsFolder);
+    }
 
     const launchExtensionsFolder = path.join(extensionsWorkRoot, profileName);
     if (fs.existsSync(launchExtensionsFolder)) {
@@ -327,10 +357,30 @@ async function closeVSCodeBeforeWipe(): Promise<void> {
         });
     if (!closed && electronPid) {
         killProcessTree(electronPid, descendants(electronPid));
+        // killProcessTree takes the root itself only on Windows, and the handles are cleared below,
+        // so the global teardown can no longer kill it.
+        if (process.platform !== 'win32') {
+            try {
+                process.kill(electronPid, 'SIGKILL');
+            } catch {
+                // already gone
+            }
+        }
     }
     reapAllProcessesSeenUnderVSCode();
     vscode = undefined;
     page = undefined as unknown as ExtendedPage;
+}
+
+/**
+ * Closes VS Code so the next initTest launches a fresh window. For a spec that leaves the window
+ * on a folder of its own under dataFolder: the next initTest wipes dataFolder, and its Reload
+ * Window would then reopen a folder that no longer exists.
+ */
+export async function closeVSCodeForNextSpec(): Promise<void> {
+    if (vscode) {
+        await closeVSCodeBeforeWipe();
+    }
 }
 
 async function reloadWindow(): Promise<void> {

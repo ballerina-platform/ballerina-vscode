@@ -50,8 +50,18 @@ describe("WSO2 Cloud status", () => {
         [
             "names the configurations a built, undeployed build still needs",
             { build: { name: "b1", status: "Succeeded", commit: "abcdef1" }, unsetConfigs: { environment: "Development", names: ["greeting"] } },
-            { built: { branch: "", commit: "abcdef1", state: "built", unsetConfigs: { environment: "Development", names: ["greeting"] } } },
+            { built: { branch: "", commit: "abcdef1", state: "built" }, unsetConfigs: { environment: "Development", names: ["greeting"] } },
             undefined,
+        ],
+        [
+            "names the configurations while the build's deployment is still starting",
+            {
+                build: { name: "b1", status: "Succeeded", commit: "abcdef1" },
+                deployment: { environment: "Development", status: "IN_PROGRESS", commit: "abcdef1" },
+                unsetConfigs: { environment: "Development", names: ["greeting", "apiKey"] },
+            },
+            { built: undefined, unsetConfigs: { environment: "Development", names: ["greeting", "apiKey"] } },
+            "done",
         ],
     ])("%s", async (_name, overrides, expected, clone) => {
         const status = await cloudStatus(overrides);

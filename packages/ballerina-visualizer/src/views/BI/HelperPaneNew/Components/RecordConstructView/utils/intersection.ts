@@ -17,6 +17,7 @@
  */
 
 import { TypeField } from "@wso2/ballerina-core";
+import { normalizeNil } from "../../RecordFormView/model";
 
 // `readonly & T` arrives from the language server as an `intersection` whose members are a
 // `readonly` marker and the type that actually carries the shape. The record editor dispatches
@@ -137,14 +138,15 @@ function normalizeChild(child: TypeField | undefined): TypeField | undefined {
 
 /**
  * Collapse every intersection wrapper in the tree — a `readonly & record` field is as common as a
- * `readonly & record` root. Never mutates the input and shares every untouched subtree, so it must
+ * `readonly & record` root — and settle how fields that take nil show it (normalizeNil).
+ * Never mutates the input and shares every untouched subtree, so it must
  * run once when the model arrives (the form mutates the returned nodes in place afterwards).
  */
 export function normalizeIntersections(tf: TypeField): TypeField {
     if (!tf) {
         return tf;
     }
-    const node = unwrapIntersection(tf);
+    const node = normalizeNil(unwrapIntersection(tf));
 
     const fields = normalizeList(node.fields);
     const members = normalizeList(node.members);

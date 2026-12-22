@@ -1,0 +1,264 @@
+{
+  "filePath": "proj",
+  "description": "A literal picks the member that holds it as a constant: Shade in Shade|int and in Point|Shade",
+  "typeMembers": [
+    {
+      "type": "Palette",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{list: [\"DARK\", 3], one: \"LIGHT\"}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "memberType": {
+            "members": [
+              {
+                "members": [
+                  {
+                    "typeName": "LIGHT",
+                    "optional": false,
+                    "defaultable": false,
+                    "defaultValue": "\"LIGHT\"",
+                    "isRestType": false,
+                    "selected": false
+                  },
+                  {
+                    "typeName": "DARK",
+                    "optional": false,
+                    "defaultable": false,
+                    "defaultValue": "\"DARK\"",
+                    "isRestType": false,
+                    "selected": false
+                  }
+                ],
+                "name": "Shade",
+                "typeName": "union",
+                "optional": false,
+                "typeInfo": {
+                  "name": "Shade",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              {
+                "typeName": "int",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              }
+            ],
+            "typeName": "union",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          "elements": [
+            {
+              "members": [
+                {
+                  "members": [
+                    {
+                      "typeName": "LIGHT",
+                      "optional": false,
+                      "defaultable": false,
+                      "defaultValue": "\"LIGHT\"",
+                      "isRestType": false,
+                      "selected": false
+                    },
+                    {
+                      "typeName": "DARK",
+                      "optional": false,
+                      "defaultable": false,
+                      "defaultValue": "\"DARK\"",
+                      "isRestType": false,
+                      "selected": true
+                    }
+                  ],
+                  "name": "Shade",
+                  "typeName": "union",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Shade",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": true
+                },
+                {
+                  "typeName": "int",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "value": "\"DARK\"",
+              "selected": true
+            },
+            {
+              "members": [
+                {
+                  "members": [
+                    {
+                      "typeName": "LIGHT",
+                      "optional": false,
+                      "defaultable": false,
+                      "defaultValue": "\"LIGHT\"",
+                      "isRestType": false,
+                      "selected": false
+                    },
+                    {
+                      "typeName": "DARK",
+                      "optional": false,
+                      "defaultable": false,
+                      "defaultValue": "\"DARK\"",
+                      "isRestType": false,
+                      "selected": false
+                    }
+                  ],
+                  "name": "Shade",
+                  "typeName": "union",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Shade",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "typeName": "int",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": true
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "value": "3",
+              "selected": true
+            }
+          ],
+          "name": "list",
+          "typeName": "array",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "selected": true
+        },
+        {
+          "members": [
+            {
+              "fields": [
+                {
+                  "name": "name",
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "name": "id",
+                  "typeName": "int",
+                  "optional": false,
+                  "defaultable": false,
+                  "documentation": "",
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "hasRestType": false,
+              "name": "Point",
+              "typeName": "record",
+              "optional": false,
+              "typeInfo": {
+                "name": "Point",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            {
+              "members": [
+                {
+                  "typeName": "LIGHT",
+                  "optional": false,
+                  "defaultable": false,
+                  "defaultValue": "\"LIGHT\"",
+                  "isRestType": false,
+                  "selected": true
+                },
+                {
+                  "typeName": "DARK",
+                  "optional": false,
+                  "defaultable": false,
+                  "defaultValue": "\"DARK\"",
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "name": "Shade",
+              "typeName": "union",
+              "optional": false,
+              "typeInfo": {
+                "name": "Shade",
+                "orgName": "org",
+                "moduleName": "source",
+                "version": "0.3.0"
+              },
+              "defaultable": false,
+              "isRestType": false,
+              "selected": true
+            }
+          ],
+          "name": "one",
+          "typeName": "union",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "\"LIGHT\"",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Palette",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Palette"
+  }
+}

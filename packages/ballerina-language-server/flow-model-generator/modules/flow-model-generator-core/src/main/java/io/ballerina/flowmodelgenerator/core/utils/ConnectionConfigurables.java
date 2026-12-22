@@ -36,6 +36,7 @@ import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.compiler.syntax.tree.SyntaxKind;
 import io.ballerina.compiler.syntax.tree.TemplateExpressionNode;
 import io.ballerina.compiler.syntax.tree.Token;
+import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
 import io.ballerina.compiler.syntax.tree.UnaryExpressionNode;
 import io.ballerina.flowmodelgenerator.core.UserFacingException;
 import io.ballerina.modelgenerator.commons.CommonUtils;
@@ -468,13 +469,42 @@ public class ConnectionConfigurables {
                 }
                 String fieldName = fieldKey(specificField);
                 RecordFieldSymbol fieldSymbol = record.fieldDescriptors().get(fieldName);
-                if (fieldSymbol != null) {
-                    collect(specificField.valueExpr().get(), fieldSymbol.typeDescriptor(), prefixes,
-                            suffix + fieldSuffix(fieldName), path.isEmpty() ? fieldName : path + "." + fieldName,
-                            replacements);
+                ExpressionNode fieldValue = specificField.valueExpr().get();
+                TypeSymbol fieldType = fieldSymbol == null ? null
+                        : castMember(fieldSymbol.typeDescriptor(), fieldValue);
+                if (fieldType != null) {
+                    collect(uncast(fieldValue), fieldType, prefixes, suffix + fieldSuffix(fieldName),
+                            path.isEmpty() ? fieldName : path + "." + fieldName, replacements);
                 }
             }));
         }
+    }
+
+    // The record source writes `<T>{...}` for a union member whose fields another member shares; T names it.
+    private static ExpressionNode uncast(ExpressionNode value) {
+        return value instanceof TypeCastExpressionNode cast
+                && cast.expression() instanceof MappingConstructorExpressionNode ? cast.expression() : value;
+    }
+
+    /**
+     * The type of a field's value: the member of the field's union that a cast names, else the field's own type, or
+     * null when several members share the cast's name and the value can't be configured safely.
+     */
+    private static TypeSymbol castMember(TypeSymbol type, ExpressionNode value) {
+        if (!(value instanceof TypeCastExpressionNode cast) || cast.typeCastParam().type().isEmpty()
+                || !(CommonUtils.getRawType(type) instanceof UnionTypeSymbol union)) {
+            return type;
+        }
+        String typeName = cast.typeCastParam().type().get().toSourceCode().strip();
+        String name = typeName.substring(typeName.lastIndexOf(':') + 1);
+        List<TypeSymbol> named = union.memberTypeDescriptors().stream()
+                .filter(member -> member.getName().filter(name::equals).isPresent())
+                .toList();
+        // `a:Config|b:Config` share a name: matching by fields could pick the member the cast does not name.
+        if (named.size() > 1) {
+            return null;
+        }
+        return named.isEmpty() ? type : named.getFirst();
     }
 
     /**

@@ -21,7 +21,7 @@ jest.mock("../features/ai/expression-assist/tools", () => ({ LOOKUP_TOOLS: [], n
 jest.mock("../features/ai/expression-assist/context", () => ({ checkExpression: (...args: unknown[]) => checkExpression(...args) }));
 
 jest.mock("@wso2/ballerina-core", () => jest.requireActual("@wso2/ballerina-core/lib/utils/secret-guard"));
-import { alwaysNil, cannotDoTool, explainTool, newAttemptState, recordAttempt, secretInValue } from "../features/ai/expression-assist/attempt";
+import { alwaysNil, cannotDoTool, explainTool, newAttemptState, recordAttempt, restoreRedacted, secretInValue } from "../features/ai/expression-assist/attempt";
 
 const site = (ballerinaType: string) => ({
     filePath: "main.bal",
@@ -116,5 +116,42 @@ describe("secrets typed into a value", () => {
         expect(secretInValue('{timeout: 30, auth: {username: "admin", password: "changeit"}}', current)).toBeUndefined();
         expect(secretInValue('{timeout: 30, auth: {username: "admin", password: "other"}}', current)).toMatch(/^password /);
         expect(secretInValue('{timeout: 30, auth: {username: "admin", password: "changeit"}, apiKey: "k"}', current)).toMatch(/^apiKey /);
+    });
+});
+
+// The code the model reads has secrets as "<redacted>"; a value that keeps one writes it back that way.
+describe("secrets the model kept as written in its code", () => {
+    it("puts back the secret the same field holds now, so the value passes the secret check", () => {
+        const current = '{baseUrl: "https://example.my.salesforce.com", auth: {token: "token"}}';
+        const restored = restoreRedacted('{baseUrl: "https://acme.my.salesforce.com", auth: {token: "<redacted>"}}', current);
+        expect(restored).toBe('{baseUrl: "https://acme.my.salesforce.com", auth: {token: "token"}}');
+        expect(secretInValue(restored, current)).toBeUndefined();
+    });
+
+    it("puts back a quoted field name's secret, and a template's", () => {
+        expect(restoreRedacted('{"api-key": "<redacted>"}', '{"api-key": "k1"}')).toBe('{"api-key": "k1"}');
+        expect(restoreRedacted("{password: `<redacted>`}", "{password: `p${x}`}")).toBe("{password: `p${x}`}");
+    });
+
+    it("puts back a whole value that is one secret literal", () => {
+        expect(restoreRedacted('"<redacted>"', '"s3cr"')).toBe('"s3cr"');
+        expect(restoreRedacted('"<redacted>"', "apiKey")).toBe('"<redacted>"');
+    });
+
+    it("leaves a field name the current value holds two secrets under, so neither can go to the wrong place", () => {
+        const current = '{primary: {password: "a"}, backup: {password: "b"}}';
+        const value = '{primary: {password: "<redacted>"}, backup: {password: "b"}}';
+        expect(restoreRedacted(value, current)).toBe(value);
+    });
+
+    it("leaves a field the current value holds no text for", () => {
+        expect(restoreRedacted('{token: "<redacted>"}', "{token: mcpToken}")).toBe('{token: "<redacted>"}');
+        expect(restoreRedacted('{token: "<redacted>"}', "")).toBe('{token: "<redacted>"}');
+        expect(restoreRedacted('{accessToken: "<redacted>"}', '{token: "t"}')).toBe('{accessToken: "<redacted>"}');
+    });
+
+    it("never changes a value the model wrote itself", () => {
+        expect(restoreRedacted('{token: "new"}', '{token: "token"}')).toBe('{token: "new"}');
+        expect(restoreRedacted('{note: "see <redacted> above"}', '{note: "x"}')).toBe('{note: "see <redacted> above"}');
     });
 });

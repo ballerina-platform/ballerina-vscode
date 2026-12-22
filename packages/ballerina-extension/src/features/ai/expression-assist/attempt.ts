@@ -114,6 +114,23 @@ export function secretInValue(expression: string, current = ""): string | undefi
     return field && `${field} holds a secret as text, which would be saved in source: declare a configurable for it with create_configurable and use its name`;
 }
 
+// What redactSecrets writes in place of a secret literal, in that literal's quotes.
+const REDACTED_LITERAL = /(["`])<redacted>\1/;
+const REDACTED_FIELD = /(?<![\w-])"?([\w-]+)"?\s*:\s*(["`])<redacted>\2/g;
+const LITERAL = /"(?:[^"\\\n]|\\.)*"|`[^`]*`/;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A secret the model read as `"<redacted>"` and kept goes back to the one literal the field holds now; with none or several, the value stays as written. */
+export function restoreRedacted(expression: string, current: string): string {
+    if (new RegExp(`^${REDACTED_LITERAL.source}$`).test(expression.trim())) {
+        return new RegExp(`^(?:${LITERAL.source})$`).test(current.trim()) ? current.trim() : expression;
+    }
+    return expression.replace(REDACTED_FIELD, (pair, name: string) => {
+        const held = [...current.matchAll(new RegExp(`(?<![\\w-])"?${escapeRegExp(name)}"?\\s*:\\s*(${LITERAL.source})`, "g"))];
+        return held.length === 1 ? pair.replace(REDACTED_LITERAL, () => held[0][1]) : pair;
+    });
+}
+
 const NIL_LITERAL = /^\(\s*\)$/;
 export const ALWAYS_NIL = "this value is always nil, so the field would hold nothing; a call to a method with no return type gives nil";
 

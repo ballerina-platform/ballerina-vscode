@@ -15,19 +15,16 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { toDisplayName } from "@wso2/ballerina-core";
+
 import React, { useState } from "react";
 
-import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
-import { Codicon, Tooltip, Typography } from "@wso2/ui-toolkit";
-
 import { TypeProps } from "../../ParameterBranch";
-import { useHelperPaneStyles } from "../../styles";
-import { getOptionalityLabel, isRequiredParam, resetFieldValues } from "../../utils";
+import { TreeRow } from "../../TreeRow";
+import { isRequiredParam, resetFieldValues } from "../../utils";
+import { typeLabel } from "../../../RecordFormView/model";
 
 export default function CustomType(props: TypeProps) {
     const { param, onChange } = props;
-    const helperStyleClass = useHelperPaneStyles();
     const requiredParam = isRequiredParam(param);
     if (requiredParam) {
         param.selected = true;
@@ -39,60 +36,24 @@ export default function CustomType(props: TypeProps) {
         if (!requiredParam) {
             const newSelectedState = !paramSelected;
             param.selected = newSelectedState;
-            
+
             // When unchecking, reset the field values
             if (!newSelectedState) {
                 resetFieldValues(param);
             }
-            
+
             setParamSelected(newSelectedState);
             onChange();
         }
     };
 
     return (
-        <div className={helperStyleClass.docListDefault}>
-            <div className={helperStyleClass.listItemMultiLine}>
-                <div className={helperStyleClass.listItemHeader}>
-                    <VSCodeCheckbox
-                        checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
-                        onClick={toggleParamCheck}
-                        className={helperStyleClass.parameterCheckbox}
-                    />
-                    <Typography
-                        variant="body3"
-                        sx={{ margin: '0px 5px' }}
-                    >
-                        {toDisplayName(param.name)}
-                    </Typography>
-                    <Typography
-                        className={helperStyleClass.suggestionDataType}
-                        variant="body3"
-                    >
-                        {param.typeName + getOptionalityLabel(param)}
-                    </Typography>
-                    {param.documentation && (
-                        <Tooltip
-                            content={
-                                <Typography
-                                    className={helperStyleClass.paramTreeDescriptionText}
-                                    variant="body3"
-                                >
-                                    {param.documentation}
-                                </Typography>
-                            }
-                            position="right"
-                            sx={{ maxWidth: '300px', whiteSpace: 'normal', pointerEvents: 'none' }}
-                        >
-                            <Codicon
-                                name="info"
-                                sx={{ marginLeft: '4px' }}
-                            />
-                        </Tooltip>
-                    )}
-                </div>
-            </div>
-        </div>
+        <TreeRow
+            param={param}
+            checked={paramSelected}
+            required={requiredParam}
+            onToggle={toggleParamCheck}
+            type={typeLabel(param)}
+        />
     );
 }

@@ -1,0 +1,45 @@
+{
+  "filePath": "proj/twins.bal",
+  "description": "A member too large to build does not stop a later member from matching",
+  "typeMembers": [
+    {
+      "type": "Big20",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    },
+    {
+      "type": "Pair",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{x: 1}",
+  "output": {
+    "recordConfig": {
+      "fields": [
+        {
+          "name": "x",
+          "typeName": "int",
+          "optional": false,
+          "defaultable": false,
+          "documentation": "",
+          "isRestType": false,
+          "value": "1",
+          "selected": true
+        }
+      ],
+      "hasRestType": false,
+      "name": "Pair",
+      "typeName": "record",
+      "optional": false,
+      "defaultable": false,
+      "isRestType": false,
+      "selected": true
+    },
+    "typeName": "Pair"
+  }
+}

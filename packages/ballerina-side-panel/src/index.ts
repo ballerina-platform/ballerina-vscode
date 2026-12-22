@@ -42,12 +42,13 @@ export * from "./context";
 export { FieldsFormAssist, FormAssist, useAssistParts } from "./components/editors/FieldAssist/FormAssist";
 export { AssistMark, SectionChanges } from "./components/editors/FieldAssist/AssistMark";
 export { DialogFieldAssist } from "./components/editors/FieldAssist/StructuredFieldAssist";
-export { FieldAssistContext, configLiteral } from "./components/editors/FieldAssist/FieldAssist";
+export { FieldAssistContext, FixButton, configLiteral } from "./components/editors/FieldAssist/FieldAssist";
 export { HandedOffContext } from "./components/editors/FieldAssist/Handoff";
-export { AssistActionEntry, AssistAsk, AssistFieldTree, AssistHeaderButton, AssistHostProvider, AssistOrbProvider, useAssistSource } from "./components/editors/FieldAssist/AssistHost";
+export { AssistActionEntry, AssistAsk, AssistFieldTree, AssistHeaderButton, AssistHostProvider, AssistOrbProvider, recordMarkKey, useAssistSource } from "./components/editors/FieldAssist/AssistHost";
+export type { RecordFieldChange } from "./components/editors/FieldAssist/AssistHost";
 export type { FormAssistContext, FormAssistDescription, FormAssistIntro, RunFormAssist } from "./components/editors/FieldAssist/FormAssist";
 
 export * from "./utils/path-validations";
 export * from "./utils/formatMethodName";
-export { FIELD_BORDER, FIELD_RADIUS, FORM_FIELD_GAP } from "./components/editors/MultiModeExpressionEditor/ChipExpressionEditor/constants";
+export { FIELD_BORDER, FIELD_INPUT_GAP, FIELD_RADIUS, FORM_FIELD_GAP } from "./components/editors/MultiModeExpressionEditor/ChipExpressionEditor/constants";
 export * from "./utils/searchWords";

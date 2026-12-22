@@ -32,6 +32,7 @@ import { LineRange } from '@wso2/ballerina-core/lib/interfaces/common';
 import { FormField, HelperpaneOnChangeOptions } from '../Form/types';
 import { ChipExpressionEditorComponent } from './MultiModeExpressionEditor/ChipExpressionEditor/components/ChipExpressionEditor';
 import RecordConfigPreviewEditor from './MultiModeExpressionEditor/RecordConfigPreviewEditor/RecordConfigPreviewEditor';
+import { RecordSummary, RecordSummaryProps } from './RecordSummary/RecordSummary';
 import { ArrayEditorConfig, BooleanEditorConfig, ExpressionModeEditorConfig, MapEditorConfig, NumberExpressionEditorConfig, RawTemplateEditorConfig, SQLExpressionEditorConfig, StringTemplateEditorConfig } from './MultiModeExpressionEditor/Configurations';
 import NumberExpressionEditor from './MultiModeExpressionEditor/NumberExpressionEditor/NumberEditor';
 import { EnumEditor } from './MultiModeExpressionEditor/EnumEditor/EnumEditor';
@@ -89,6 +90,8 @@ export interface ExpressionFieldProps {
     onNormalizeValue?: (value: string) => void;
     onRejectedInput?: () => void;
     disabled?: boolean;
+    /** A record field reads as a summary of its fields when the form can load its value as a record. */
+    recordSummary?: Pick<RecordSummaryProps, 'fieldKey' | 'recordTypeField' | 'loadRecord' | 'invalid'>;
 }
 
 const EditorRibbon = ({ onClick }: { onClick: () => void }) => {
@@ -172,7 +175,8 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
         onLoadingStateChange,
         onNormalizeValue,
         onRejectedInput,
-        disabled
+        disabled,
+        recordSummary
     } = props;
 
     //below editors cannot have input value in record type
@@ -227,7 +231,7 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
         }
     }
     if (inputMode === InputMode.RECORD) {
-        return (
+        const preview = (
             <RecordConfigPreviewEditor
                 value={value}
                 fileName={fileName}
@@ -242,6 +246,9 @@ export const ExpressionField: React.FC<ExpressionFieldProps> = (props: Expressio
                 isInExpandedMode={isInExpandedMode}
             />
         );
+        return recordSummary && !isInExpandedMode
+            ? <RecordSummary {...recordSummary} value={typeof value === 'string' ? value : ''} onOpen={onFocus}>{preview}</RecordSummary>
+            : preview;
     }
     if (inputMode === InputMode.TEXT) {
         return (

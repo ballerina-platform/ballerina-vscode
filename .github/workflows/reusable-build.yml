@@ -77,6 +77,13 @@ on:
         # off token authentication for public repositories.
         required: false
 
+# packages: read lets GITHUB_TOKEN pull the language server's dependencies from
+# GitHub Packages. A called workflow cannot ask for more than its caller grants,
+# so every workflow that calls this one must grant at least these.
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   Build_Stage:
     name: Build repo
@@ -189,6 +196,15 @@ jobs:
         uses: ./.github/actions/fast-tests
         with:
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
+
+      # Loads the built dist/extension.js, which the jest suites above never do (they run
+      # source), and drives its websocket bridge the way the WSO2 Integrator project form does.
+      # Catches bundle-only breakage such as wso2/product-integrator#3135.
+      - name: Smoke-test the extension bundle
+        working-directory: packages/ballerina-extension
+        env:
+          REQUIRE_EXTENSION_BUNDLE: "true"
+        run: node node_modules/jest/bin/jest.js --config jest.bundle.config.js --ci
 
       - name: Type-check test code
         # Test files are excluded from the emitting build and babel/ts-jest don't type-check
@@ -338,13 +354,11 @@ jobs:
           name: VSIX
           path: ./
 
-      # shell: bash — the default shell on a Windows runner is pwsh.
       - name: Place VSIX
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p packages/ballerina-extension/vsix
-          unzip -o VSIX.zip -d packages/ballerina-extension/vsix
-          rm VSIX.zip
+          Expand-Archive -Path VSIX.zip -DestinationPath packages/ballerina-extension/vsix -Force
+          Remove-Item VSIX.zip
 
       - name: Setup Rush
         uses: gigara/setup-rush@7ba3446572d15f5eacc85de383ad9679dfb7223c # v1.2.0
@@ -370,7 +384,7 @@ jobs:
 
   LSTest_Ballerina:
     name: Run Ballerina LS tests (${{ matrix.os }})
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 75 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 90 || 60 }}
     if: ${{ inputs.runLSTests }}
     strategy:
       fail-fast: false
