@@ -280,6 +280,19 @@ describe("ConfigObjectEditor", () => {
         expect(value("address").fields.map((f: any) => f.value)).toEqual(['"My address"', '"Makandana,Kesbewa1"']);
     });
 
+    it("INVARIANT: shows a stored string field as its text, and hands typed text on as a string literal", async () => {
+        // The field showed say \"hi\" for a stored say "hi", and a typed quote ended the literal early.
+        act(() => root.unmount());
+        root = createRoot(container);
+        recordFields = [{ name: "name", typeName: "string", selected: true }];
+        await mount(undefined, '{name = "say \\"hi\\" \\\\ bell\\u0007"}');
+        const input = container.querySelector("input") as HTMLInputElement;
+        expect(input.value).toBe('say "hi" \\ bell\u0007');
+
+        await type('say "bye"');
+        expect(buildRequests[0].type.fields[0].value).toBe('"say \\"bye\\""');
+    });
+
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
         await type("8080");
         act(() => root.unmount()); // discarded mid-build

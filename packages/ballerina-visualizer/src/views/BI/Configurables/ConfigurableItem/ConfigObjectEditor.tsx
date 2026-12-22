@@ -24,6 +24,7 @@ import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Typography } from "@wso2/ui-toolkit";
 import { normalizeIntersections } from "../../HelperPaneNew/Components/RecordConstructView/utils/intersection";
 import { getTomlPlaceholder, minifyRecordValue, toRecordFieldValues, validateTomlValue } from "./utils";
+import { parseStringLiteral, toStringLiteral } from "../../HelperPaneNew/Components/RecordFormView/model";
 
 const EditorContainer = styled.div`
     width: 100%;
@@ -186,7 +187,8 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
         if (isBooleanType) {
             setBoolValue(field.value === true || field.value === 'true');
         } else if (isStringType && field.value !== undefined && field.value !== null) {
-            setFieldValue(field.value.replace(/^"|"$/g, ''));
+            // The field holds a string literal; the box shows the text it stands for, as the value box does
+            setFieldValue(parseStringLiteral(String(field.value)) ?? String(field.value).replace(/^"|"$/g, ''));
         } else if (isArrayType && field.value !== undefined && field.value !== null) {
             // Parse array value
             try {
@@ -254,12 +256,9 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
         let newValue = e.target.value;
         setFieldValue(newValue);
 
-        // If the field type is string, wrap the value with quotes when updating
+        // A string field holds the typed text as a string literal, escaped, quotes and backslashes included
         if (isStringType) {
-            // Add quotes only if not already present
-            if (!/^".*"$/.test(newValue)) {
-                newValue = `"${newValue}"`;
-            }
+            newValue = toStringLiteral(newValue);
         } else if (isNumericType) {
             // For numeric types, don't wrap with quotes
             // No action needed for numeric types; leave newValue unchanged.
