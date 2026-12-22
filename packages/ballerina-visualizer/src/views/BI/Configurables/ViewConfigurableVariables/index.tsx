@@ -501,8 +501,9 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         });
     }, [configVariables, testConfigVariables, isTestsContext]);
 
-    // A value saved to the Config.toml buffer but not to disk is not an edit of this view: it stays, so leaving or
-    // running keeps asking until Save writes it to disk.
+    // A value saved to the Config.toml buffer but not to disk is not an edit of this view: it stays, so switching
+    // environment, or leaving or running while the view is open, keeps asking until Save writes it to disk. Only
+    // while the view is open: Discard on leaving it unmounts the view, and what it knew of that value goes with it.
     const discardPendingEdits = () => {
         setPendingEdits({});
         setSaveFailure('');
