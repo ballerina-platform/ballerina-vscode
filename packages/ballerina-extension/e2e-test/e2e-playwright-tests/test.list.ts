@@ -122,6 +122,25 @@ import docsSendAgentDataEvent from './workflow-docs/durable-agentic-workflow/sen
 import docsGetAgentResult from './workflow-docs/durable-agentic-workflow/get-agent-result.spec';
 import docsGetDataEventResult from './workflow-docs/durable-agentic-workflow/get-data-event-result.spec';
 
+import agentBuilderCreateAgent from './agent-builder/create-agent.spec';
+import agentBuilderAgentNode from './agent-builder/agent-node.spec';
+import agentBuilderTriggers from './agent-builder/agent-triggers.spec';
+import agentBuilderTools from './agent-builder/agent-tools.spec';
+import agentBuilderTriggerTypes from './agent-builder/agent-trigger-types.spec';
+import agentBuilderMemory from './agent-builder/agent-memory.spec';
+import agentBuilderPromptEditor from './agent-builder/prompt-editor.spec';
+import agentBuilderTracing from './agent-builder/agent-tracing.spec';
+import agentBuilderEvaluations from './agent-builder/agent-evaluations.spec';
+import agentBuilderMcpServer from './agent-builder/mcp-server.spec';
+import agentBuilderKnowledgeBase from './agent-builder/knowledge-base.spec';
+import agentBuilderDefinition from './agent-builder/agent-definition.spec';
+import agentBuilderDefinitionDesigner from './agent-builder/agent-definition-designer.spec';
+import agentBuilderEvalsets from './agent-builder/agent-evalsets.spec';
+import agentBuilderChat from './agent-builder/agent-chat.spec';
+import agentBuilderToolSettings from './agent-builder/agent-tool-settings.spec';
+import agentBuilderDeleteAgent from './agent-builder/delete-agent.spec';
+import agentBuilderProjectOverview from './agent-builder/project-overview.spec';
+
 import projectExplorer from './project-explorer/project-explorer.spec';
 
 test.describe.configure({ mode: 'default' });
@@ -302,6 +321,55 @@ test.describe('Ballerina E2E Group 5', { tag: '@group5' }, async () => {
     test.describe(docsSendAgentDataEvent);
     test.describe(docsGetAgentResult);
     test.describe(docsGetDataEventResult);
+});
+
+// Runs in its own VS Code launch with WSO2_PRODUCT_MODE=agent-builder; its specs skip themselves without it.
+test.describe('Agent Builder E2E', { tag: '@agent-builder' }, async () => {
+    // <----Create Agent Test---->
+    test.describe(agentBuilderCreateAgent);
+
+    // <----Agent Node Test---->
+    test.describe(agentBuilderAgentNode);
+
+    // <----Triggers Test---->
+    test.describe(agentBuilderTriggers);
+
+    // <----Tools Test---->
+    test.describe(agentBuilderTools);
+
+    // <----Trigger Types Test---->
+    test.describe(agentBuilderTriggerTypes);
+
+    // <----Memory Stores Test---->
+    test.describe(agentBuilderMemory);
+
+    // <----Prompt Editor Test---->
+    test.describe(agentBuilderPromptEditor);
+
+    // <----Tracing Test---->
+    test.describe(agentBuilderTracing);
+
+    // <----Evaluations Test---->
+    test.describe(agentBuilderEvaluations);
+
+    // <----MCP Server Test---->
+    test.describe(agentBuilderMcpServer);
+
+    // <----Knowledge Base Test---->
+    test.describe(agentBuilderKnowledgeBase);
+
+    // <----Agent Definition Test---->
+    test.describe(agentBuilderDefinition);
+    test.describe(agentBuilderDefinitionDesigner);
+    test.describe(agentBuilderEvalsets);
+    test.describe(agentBuilderChat);
+    test.describe(agentBuilderToolSettings);
+
+    // <----Delete Agent Test---->
+    test.describe(agentBuilderDeleteAgent);
+
+    // <----Project Overview Test---->
+    test.describe(agentBuilderProjectOverview);
 });
 
 test.afterAll(async () => {

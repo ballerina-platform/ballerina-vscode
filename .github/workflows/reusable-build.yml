@@ -284,11 +284,12 @@ jobs:
       BI_E2E_RETRIES: ${{ matrix.group == 'group5' && '1' || '' }}
     if: ${{ inputs.runBalE2ETests }}
     # group5 follows the workflow docs pages; it reports drift but does not block a PR until it is stable on CI.
-    continue-on-error: ${{ matrix.group == 'group5' }}
+    # agent-builder does not block either, until it is stable on CI.
+    continue-on-error: ${{ matrix.group == 'group5' || matrix.group == 'agent-builder' }}
     strategy:
       fail-fast: false
       matrix:
-        group: [group1, group2, group3, group4, group5]
+        group: [group1, group2, group3, group4, group5, agent-builder]
     # The Try It tests run hurl, whose Linux build needs libxml2.so.2; Ubuntu 26.04 only ships libxml2.so.16.
     runs-on: ${{ inputs.runOnAWS && inputs.awsRunnerId || 'ubuntu-24.04' }}
     steps:

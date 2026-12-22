@@ -23,6 +23,12 @@ runs:
       id: platform
       run: echo "label=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
+    # The extension reads its product mode from the environment VS Code launches with.
+    - name: Resolve product mode
+      shell: bash
+      if: inputs.group == 'agent-builder'
+      run: echo "WSO2_PRODUCT_MODE=agent-builder" >> "$GITHUB_ENV"
+
     - name: Check for previous test results
       shell: bash
       if: github.run_attempt > 1

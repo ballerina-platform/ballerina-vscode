@@ -1,0 +1,12 @@
+openapi: 3.0.1
+info: {title: Orders, version: 1.0.0}
+servers: [{url: "http://localhost:9099"}]
+paths:
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: Returns an order
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {description: The order, content: {application/json: {schema: {type: string}}}}
