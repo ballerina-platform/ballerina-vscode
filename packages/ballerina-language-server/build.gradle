@@ -38,7 +38,7 @@ def publicationArtifact = providers.gradleProperty("publicationArtifact")
 
 // Lowest release of each library that has its known vulnerabilities fixed.
 def patchedVersions = [
-        'com.fasterxml.jackson.core:jackson-annotations'              : jacksonDatabindVersion,
+        'com.fasterxml.jackson.core:jackson-annotations'              : jacksonAnnotationsVersion,
         'com.fasterxml.jackson.core:jackson-core'                     : jacksonDatabindVersion,
         'com.fasterxml.jackson.core:jackson-databind'                 : jacksonDatabindVersion,
         'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'    : jacksonDataformatYamlVersion,
