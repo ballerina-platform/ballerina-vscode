@@ -293,6 +293,22 @@ describe("ConfigObjectEditor", () => {
         expect(buildRequests[0].type.fields[0].value).toBe('"say \\"bye\\""');
     });
 
+    it("INVARIANT: keeps a nested field's invalid value reported while its record is collapsed", async () => {
+        act(() => root.unmount());
+        root = createRoot(container);
+        recordFields = [{
+            name: "server", typeName: "record", selected: true,
+            fields: [{ name: "port", typeName: "int", selected: true }],
+        }];
+        await mount();
+        await type("80x");
+        expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+
+        const header = Array.from(container.querySelectorAll("span")).find(el => el.textContent === "server");
+        await act(async () => { header.dispatchEvent(new MouseEvent("click", { bubbles: true })); }); // collapse
+        expect(lastError()).toBe(INVALID_RECORD_FIELD_ERROR);
+    });
+
     it("ends every build it starts, so overlapping builds of a discarded and a new editor balance out", async () => {
         await type("8080");
         act(() => root.unmount()); // discarded mid-build

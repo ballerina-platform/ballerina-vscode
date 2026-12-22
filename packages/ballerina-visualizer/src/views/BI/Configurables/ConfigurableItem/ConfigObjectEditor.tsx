@@ -549,9 +549,10 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                 <ValidationErrorText>{validationError}</ValidationErrorText>
             )}
 
-            {/* Nested fields rendering */}
-            {hasNestedFields && isExpanded && !isArrayType && (
-                <NestedFieldsContainer>
+            {/* Nested fields rendering. Collapsed, they stay mounted but hidden: an invalid field that went away
+                reported itself valid, and Save turned on with the last valid value. */}
+            {hasNestedFields && !isArrayType && (
+                <NestedFieldsContainer style={isExpanded ? undefined : { display: 'none' }}>
                     {field.fields.map((nestedField, index) => (
                         <TypeFieldRenderer
                             key={`${nestedField.name}-${index}`}
