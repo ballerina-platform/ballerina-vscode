@@ -182,6 +182,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
     const isSavingRef = useRef<boolean>(false);
     // Bumped on discard so record editors reload the stored value they had replaced with the edit.
     const [resetToken, setResetToken] = useState<number>(0);
+    const resetTokenRef = useRef<number>(resetToken);
+    resetTokenRef.current = resetToken;
     // The navigation waiting on the unsaved-changes prompt.
     const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
     // Why the last save failed, for the unsaved-changes prompt, which covers the title bar's error icon.
@@ -426,7 +428,11 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
         });
     };
 
-    const handleRecordErrorChange = (category: string, module: string, variable: ConfigVariable, error: string) => {
+    const handleRecordErrorChange = (category: string, module: string, variable: ConfigVariable, error: string, token?: number) => {
+        // From an editor reset by Discard, going away mid-build: its error went with the edits
+        if (token !== undefined && token !== resetTokenRef.current) {
+            return;
+        }
         const key = pendingEditKey(category, module, variableName(variable));
         setRecordErrors(prev => {
             if ((prev[key] ?? '') === error) {
@@ -1367,8 +1373,8 @@ export function ViewConfigurableVariables(props?: ConfigProps) {
                                                                                         handleValueChange(selectedModule.category, selectedModule.module, changed, value, error, isText)}
                                                                                     onBusyChange={(changed, busy) =>
                                                                                         handleBusyChange(selectedModule.category, selectedModule.module, changed, busy)}
-                                                                                    onRecordErrorChange={(changed, error) =>
-                                                                                        handleRecordErrorChange(selectedModule.category, selectedModule.module, changed, error)}
+                                                                                    onRecordErrorChange={(changed, error, token) =>
+                                                                                        handleRecordErrorChange(selectedModule.category, selectedModule.module, changed, error, token)}
                                                                                     recordError={recordErrors[pendingEditKey(selectedModule.category, selectedModule.module, variableName(variable))]}
                                                                                     onDeleteConfigVariable={handleOnDeleteConfigVariable}
                                                                                     onFormSubmit={(savedName, outcome) =>

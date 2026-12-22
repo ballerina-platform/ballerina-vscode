@@ -57,6 +57,7 @@ jest.mock("@wso2/ui-toolkit", () => ({
 import { TestRpcContext } from "../../../../rpcHarness";
 import ConfigObjectEditor, {
     INVALID_RECORD_FIELD_ERROR,
+    LEFT_UNBUILT_RECORD_VALUE_ERROR,
     LEFT_INVALID_RECORD_FIELD_ERROR,
     RECORD_VALUE_GENERATION_ERROR,
     UNREADABLE_RECORD_VALUE_ERROR,
@@ -179,13 +180,29 @@ describe("ConfigObjectEditor", () => {
         expect(container.querySelector("[data-testid='record-value-error']")?.textContent).toBe(RECORD_VALUE_GENERATION_ERROR);
     });
 
-    it("drops a value that finishes building after the editor is gone", async () => {
+    it("INVARIANT: drops a value that finishes building after the editor is gone, and leaves an error in its place", async () => {
+        // A module switch mid-build: the value staged before (808 for 8080) is not what the field last held.
         await type("8080");
         act(() => root.unmount());
+        expect(lastError()).toBe(LEFT_UNBUILT_RECORD_VALUE_ERROR);
         await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
         expect(onChange).not.toHaveBeenCalled();
-        expect(onErrorChange).not.toHaveBeenCalledWith(expect.stringMatching(/./)); // no error of it blocks Save
         root = createRoot(container); // afterEach unmounts again
+    });
+
+    it("leaves no error when it goes away with no build running", async () => {
+        await type("8080");
+        await act(async () => build.resolve({ recordValue: "{port: 8080}" }));
+        act(() => root.unmount());
+        expect(lastError()).toBe("");
+        root = createRoot(container); // afterEach unmounts again
+    });
+
+    it("says why a kept error is there when it was left mid-build", async () => {
+        act(() => root.unmount());
+        root = createRoot(container);
+        await mount(LEFT_UNBUILT_RECORD_VALUE_ERROR);
+        expect(container.querySelector("[data-testid='record-value-error']").textContent).toBe(LEFT_UNBUILT_RECORD_VALUE_ERROR);
     });
 
     it("leaves its error with the view when it goes away with an invalid field", async () => {

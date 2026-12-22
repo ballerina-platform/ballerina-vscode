@@ -157,6 +157,7 @@ interface ObjectEditorProps {
 export const INVALID_RECORD_FIELD_ERROR = 'A field has an invalid value.';
 export const RECORD_VALUE_GENERATION_ERROR = 'Could not prepare the value. Change a field to try again.';
 export const UNREADABLE_RECORD_VALUE_ERROR = 'The value in Config.toml could not be read, so it cannot be edited here. Edit it in Config.toml.';
+export const LEFT_UNBUILT_RECORD_VALUE_ERROR = 'Your last change to this record was still being prepared when you left it, so it was not kept. Change a field to continue, or discard the changes.';
 export const LEFT_INVALID_RECORD_FIELD_ERROR = 'A field held an invalid value when you left this record, and that input was not kept. Change a field to continue, or discard the changes.';
 
 interface TypeFieldRendererProps {
@@ -586,8 +587,15 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     // Cleared once the editor is gone, e.g. remounted when the view discards its edits: a value still being
     // generated then belongs to nothing and must not come back as an edit.
     const mountedRef = useRef<boolean>(true);
+    // Builds started and not yet ended. An editor that goes away mid-build (a module switch or a search hides
+    // its row) drops the result, so it leaves an error with the view instead: the value staged before is not
+    // what the fields last held, and Save must not write it.
+    const pendingBuildsRef = useRef<number>(0);
     useEffect(() => () => {
         mountedRef.current = false;
+        if (pendingBuildsRef.current > 0) {
+            onErrorChangeRef.current?.(LEFT_UNBUILT_RECORD_VALUE_ERROR);
+        }
     }, []);
 
     // Fields holding an invalid value, and whether the last value could not be generated.
@@ -746,6 +754,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
             const generation = ++latestGenerationRef.current;
             const isLatest = () => mountedRef.current && generation === latestGenerationRef.current;
             setGeneratingCount(count => count + 1);
+            pendingBuildsRef.current++;
             onGeneratingChange?.(true);
             try {
                 // The configurable's type (the type the generated value is assigned to) is sent
@@ -783,6 +792,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     setGenerationError(RECORD_VALUE_GENERATION_ERROR);
                 }
             } finally {
+                pendingBuildsRef.current--;
                 if (mountedRef.current) {
                     setGeneratingCount(count => count - 1);
                 }
@@ -847,7 +857,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
             )}
             {!hasReported && keptError && (
                 <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
-                    {LEFT_INVALID_RECORD_FIELD_ERROR}
+                    {keptError === LEFT_UNBUILT_RECORD_VALUE_ERROR ? keptError : LEFT_INVALID_RECORD_FIELD_ERROR}
                 </ValidationErrorText>
             )}
             {(isDisabled || isGenerating) && (

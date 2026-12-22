@@ -130,7 +130,8 @@ interface ConfigurableItemProps {
     /** Reports while the record editor builds a value that is not staged yet, so Save can wait for it. */
     onBusyChange?: (variable: ConfigVariable, busy: boolean) => void;
     /** Reports why the record editor's fields are not what Save would write, '' once they are. */
-    onRecordErrorChange?: (variable: ConfigVariable, error: string) => void;
+    /** resetToken is the one the reporting editor was made with: an editor the view has since reset is stale. */
+    onRecordErrorChange?: (variable: ConfigVariable, error: string, resetToken?: number) => void;
     /** The record error the view holds for this variable, kept when its editor went away with an invalid field. */
     recordError?: string;
     onDeleteConfigVariable?: (index: number) => void;
@@ -371,7 +372,7 @@ export function ConfigurableItem(props: ConfigurableItemProps) {
                     typeValue={configVariable?.properties?.type}
                     onChange={handleRecordValueChange}
                     onGeneratingChange={(busy: boolean) => onBusyChange?.(variable, busy)}
-                    onErrorChange={(error: string) => onRecordErrorChange?.(variable, error)}
+                    onErrorChange={(error: string) => onRecordErrorChange?.(variable, error, resetToken)}
                     keptError={recordError}
                     disabled={isSaving}
                 />}

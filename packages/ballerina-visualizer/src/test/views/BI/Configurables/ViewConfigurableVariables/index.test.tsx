@@ -763,6 +763,21 @@ describe("ViewConfigurableVariables save changes", () => {
         expect(saveButton().disabled).toBe(true);
     });
 
+    it("INVARIANT: keeps Save off for a record editor that went away mid-build, and ignores one Discard reset", async () => {
+        const UNBUILT = "Your last change to this record was still being prepared when you left it, so it was not kept.";
+        await edit("apiKey", '"808"');
+        const { variable, resetToken } = items.apiKey;
+        await act(async () => items.apiKey.onRecordErrorChange(variable, UNBUILT, resetToken)); // a module switch
+        expect(saveButton().disabled).toBe(true);
+
+        await toTests();
+        await click(button("Discard"));
+        expect(items.apiKey.recordError).toBeUndefined();
+        // The editor Discard reset goes away mid-build after the Discard: its error went with the edits
+        await act(async () => items.apiKey.onRecordErrorChange(variable, UNBUILT, resetToken));
+        expect(items.apiKey.recordError).toBeUndefined();
+    });
+
     it("drops a kept record error on Discard", async () => {
         await edit("apiKey", '"secret"');
         await act(async () => items.apiKey.onRecordErrorChange(items.apiKey.variable, "A field has an invalid value."));
