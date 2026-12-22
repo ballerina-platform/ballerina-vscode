@@ -1,0 +1,155 @@
+{
+  "filePath": "proj",
+  "description": "New values: singletons write their literal, int subtypes zero, nil (); a type with no zero value is left out",
+  "type": {
+    "fields": [
+      {
+        "members": [
+          {
+            "typeName": "1",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false,
+            "defaultValue": "1"
+          },
+          {
+            "typeName": "2",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false,
+            "defaultValue": "2"
+          },
+          {
+            "typeName": "3",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": true,
+            "defaultValue": "3"
+          }
+        ],
+        "name": "small",
+        "typeName": "union",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "members": [
+          {
+            "typeName": "GET",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false,
+            "defaultValue": "\"GET\""
+          },
+          {
+            "typeName": "POST",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": true,
+            "defaultValue": "\"POST\""
+          }
+        ],
+        "name": "method",
+        "typeName": "union",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "name": "maxConst",
+        "typeName": "10",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true,
+        "defaultValue": "10"
+      },
+      {
+        "name": "nilOnly",
+        "typeName": "()",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "name": "i8",
+        "typeName": "int:Signed8",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "name": "u16",
+        "typeName": "int:Unsigned16",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "name": "tup",
+        "typeName": "[int, string]",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "name": "fn",
+        "typeName": "function () returns int",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      },
+      {
+        "members": [
+          {
+            "typeName": "HIGH",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          },
+          {
+            "typeName": "MEDIUM",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": true
+          },
+          {
+            "typeName": "LOW",
+            "optional": false,
+            "defaultable": false,
+            "isRestType": false,
+            "selected": false
+          }
+        ],
+        "name": "level",
+        "typeName": "enum",
+        "optional": false,
+        "defaultable": false,
+        "isRestType": false,
+        "selected": true
+      }
+    ],
+    "hasRestType": false,
+    "typeName": "record",
+    "optional": false,
+    "defaultable": false,
+    "isRestType": false,
+    "selected": true
+  },
+  "output": "{\n    small: 3,\n    method: \"POST\",\n    maxConst: 10,\n    nilOnly: (),\n    i8: 0,\n    u16: 0,\n    level: \"MEDIUM\"\n}"
+}

@@ -1,0 +1,15 @@
+{
+  "filePath": "proj/twins.bal",
+  "description": "A member too large to build, with no other member matching, returns the size error",
+  "typeMembers": [
+    {
+      "type": "Big20",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{x: 1}",
+  "errorMsg": "Record config is too large to send. The record type has too many nested fields."
+}

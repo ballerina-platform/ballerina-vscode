@@ -50,6 +50,23 @@ describe("secret-guard", () => {
         expect(shouldWithhold("\"hunter2\"", true)).toBe(true);
         expect(shouldWithhold("{username: \"\", password: \"\"}", true)).toBe(false);
         expect(shouldWithhold("{username: \"\", password: \"hunter2\"}", true)).toBe(true);
+        // A sensitive field's record goes to Copilot unless an entry for a secret holds a value.
+        expect(shouldWithhold("{grant: {clientConfig: {clientId: \"support-app\", issuer: \"https://idp\"}, redirectUri: \"hello\"}}", true)).toBe(false);
+        expect(shouldWithhold("{grant: {clientConfig: {clientId: \"support-app\", clientSecret: \"s3cret\"}}}", true)).toBe(true);
+        expect(shouldWithhold("{token: \"abc123\"}", true)).toBe(true);
+        expect(shouldWithhold("{refreshToken: os:getEnv(\"SF_REFRESH_TOKEN\")}", true)).toBe(false);
+        // Brackets, line breaks and comments between a secret's name and its literal don't hide it.
+        expect(shouldWithhold("{password: (\"demo-value\")}", true)).toBe(true);
+        expect(shouldWithhold("{password: // note\n    \"demo-value\"}", true)).toBe(true);
+        expect(shouldWithhold(`{password:${" ".repeat(100)}"demo-value"}`, true)).toBe(true);
+        expect(shouldWithhold("{url: \"https://idp//x\", clientId: (\"app\")}", true)).toBe(false);
+        // A list or a function call between a secret's name and its literal doesn't hide it either.
+        expect(shouldWithhold("{apiKeys: [\"k1\"]}", true)).toBe(true);
+        expect(shouldWithhold("{token: string:concat(\"abc\", \"def\")}", true)).toBe(true);
+        // A literal whose key can't be found in a sensitive record is withheld.
+        expect(shouldWithhold("{[fieldName]: \"value\"}", true)).toBe(true);
+        expect(shouldWithhold("{scopes: [\"read\", \"write\"]}", false)).toBe(false);
+        expect(redactSecrets("{\"api-key\": (\"k1\"), name: \"n\"}")).toBe("{\"api-key\": (\"<redacted>\"), name: \"n\"}");
         expect(shouldWithhold("anthropicApiKey", true)).toBe(false);
         expect(shouldWithhold("\"localhost\"", false)).toBe(false);
         expect(shouldWithhold("\"sk-abcdefghijklmnopqrstuvwx\"", false)).toBe(true);

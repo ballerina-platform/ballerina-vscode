@@ -102,6 +102,21 @@
         "newText": "configurable string sfSalesBaseUrl = ?;\nconfigurable string sfSalesAuthTokenUrl = ?;\nconfigurable string sfSalesAuthClientId = ?;\nconfigurable string salesforceSecret = ?;\nconfigurable string sfSalesProxyHost = ?;\nconfigurable string sfSalesProxyPassword = ?;\nconfigurable string sfSalesSecureSocketKeyPath = ?;\nconfigurable string sfSalesSecureSocketKeyPassword = ?;"
       }
     ],
+    "new_connection-salesforce/.gitignore": [
+      {
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 0,
+            "character": 0
+          }
+        },
+        "newText": "Config.toml\n"
+      }
+    ],
     "new_connection-salesforce/connections.bal": [
       {
         "range": {

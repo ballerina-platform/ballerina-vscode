@@ -44,6 +44,7 @@ export interface TypeShape {
 
 const OPENERS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "<": ">" };
 const CLOSERS = new Set(Object.values(OPENERS));
+const FUNCTION_QUALIFIERS = new Set(["isolated", "transactional"]);
 
 /** Splits the text on a separator that is not nested in brackets or a string. */
 function splitTopLevel(text: string, separator: string): string[] {
@@ -96,8 +97,12 @@ function unwrap(text: string, open: string, close: string): string | undefined {
 /** Whether the type is a function type, whose return type takes everything written after it, `|error` included. */
 function isFunctionType(type: string): boolean {
     // A bare `function` has no return type, so a suffix written after it, as in `function?`, is its own.
-    // Whitespace is collapsed first so that the pattern needs no repetition inside a repetition.
-    return /^(?:(?:isolated|transactional) )*function ?\(/.test(type.replace(/\s+/g, " "));
+    const paramsAt = type.indexOf("(");
+    if (paramsAt === -1) {
+        return false;
+    }
+    const words = type.slice(0, paramsAt).trimEnd().split(/\s+/);
+    return words.pop() === "function" && words.every((word) => FUNCTION_QUALIFIERS.has(word));
 }
 
 /**

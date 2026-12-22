@@ -25,6 +25,7 @@ import io.ballerina.flowmodelgenerator.core.model.NodeBuilder;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables.Configurable;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.FunctionData;
 import io.ballerina.modelgenerator.commons.FunctionDataBuilder;
@@ -76,6 +77,7 @@ public class EmbeddingProviderBuilder extends CallBuilder {
 
     @Override
     public Map<Path, List<TextEdit>> toSource(SourceBuilder sourceBuilder) {
+        List<Configurable> configurables = useChosenConfigurables(sourceBuilder);
         sourceBuilder.token().keyword(SyntaxKind.FINAL_KEYWORD).stepOut().newVariable();
         sourceBuilder.checkUnlessUnchecked();
         if (GET_DEFAULT_EMBEDDING_PROVIDER_FUNCTION_NAME.equals(sourceBuilder.flowNode.codedata().symbol())) {
@@ -87,6 +89,7 @@ public class EmbeddingProviderBuilder extends CallBuilder {
                 Set.of(Property.VARIABLE_KEY, Property.TYPE_KEY, Property.SCOPE_KEY, Property.CHECK_ERROR_KEY));
         sourceBuilder.textEdit();
         sourceBuilder.acceptImport();
+        NewConnectionBuilder.declareConfigurables(sourceBuilder, configurables);
         return sourceBuilder.build();
     }
 

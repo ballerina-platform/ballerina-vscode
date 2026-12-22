@@ -117,6 +117,21 @@
         "newText": "\nconfigurable string sfSalesAuthClientId1 = ?;\nconfigurable string sfSalesAuthClientSecret = ?;"
       }
     ],
+    "new_connection-salesforce-readd/.gitignore": [
+      {
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 0,
+            "character": 0
+          }
+        },
+        "newText": "Config.toml\n"
+      }
+    ],
     "new_connection-salesforce-readd/Config.toml": [
       {
         "range": {

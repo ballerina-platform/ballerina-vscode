@@ -17,6 +17,7 @@
  */
 
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { once } from "lodash";
 import { AssistFlowChange, ExpressionAssistAction, ExpressionAssistMode, ExpressionAssistResponse, FormAssistQuestion, looksLikeCredential, shouldWithhold } from "@wso2/ballerina-core";
 import { Icon } from "@wso2/ui-toolkit";
 import { S } from "./styles";
@@ -67,7 +68,17 @@ export interface AssistState {
 }
 
 // Lets the field's own toolbar open the helper without threading props through every editor variant.
-export const FieldAssistContext = createContext<{ open: (from?: HTMLElement, draft?: string) => void; isOpen: boolean } | undefined>(undefined);
+export const FieldAssistContext = createContext<{ open: (from?: HTMLElement, draft?: string) => void; isOpen: boolean; fix?: (errors: string[]) => void } | undefined>(undefined);
+
+/** Asks Copilot to fix the errors of a field, from the banner that shows them. */
+export function FixButton({ onClick }: { onClick: () => void }) {
+    return (
+        <S.FixButton type="button" title="Fix with Copilot" onClick={onClick}>
+            <Icon name="wand-magic-sparkles-solid" sx={{ width: "12px", height: "12px" }} iconSx={{ fontSize: "12px" }} />
+            Fix
+        </S.FixButton>
+    );
+}
 
 export function AssistButton({ disabled }: { disabled?: boolean }) {
     const assist = useContext(FieldAssistContext);
@@ -123,6 +134,46 @@ export async function runValueActions(run: RunAssistActions | undefined, actions
         throw new Error("This form can't create configurables yet. Add one from the Data Browser.");
     }
     return run(actions, fieldValue);
+}
+
+/** An item a Copilot value created outside its field, e.g. a configurable, with whether Config.toml holds its value. */
+export interface CreatedItem {
+    name: string;
+    valued: boolean;
+    remove: () => Promise<void>;
+}
+
+/** Carries out the value's actions one at a time, so each item they create can be removed on its own. */
+export async function createForValue(run: RunAssistActions | undefined, actions: ExpressionAssistAction[] | undefined, fieldValue: string): Promise<CreatedItem[]> {
+    const items: CreatedItem[] = [];
+    for (const action of actions ?? []) {
+        const remove = await runValueActions(run, [action], fieldValue);
+        // Once only: a later turn may drop it, and the item's name may then be taken by another.
+        remove && items.push({ name: action.name, valued: !!action.useFieldValue && configLiteral(fieldValue), remove: once(remove) });
+    }
+    return items;
+}
+
+/** Removes the items one after another: each edits config.bal. */
+export async function removeItems(items: CreatedItem[]): Promise<void> {
+    for (const item of items) {
+        await item.remove();
+    }
+}
+
+const names = (expression: string, name: string) =>
+    new RegExp(`(?<![\\w'])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\w)`).test(expression);
+
+/** Removes the items `expression` no longer names, except those whose value Config.toml holds; resolves to the rest. */
+export async function dropReplaced(items: CreatedItem[], expression: string): Promise<CreatedItem[]> {
+    const kept = items.filter((item) => item.valued || names(expression, item.name));
+    await removeItems(items.filter((item) => !kept.includes(item)));
+    return kept;
+}
+
+/** What a field's review created across its turns: the earlier items its value still needs, then this turn's. */
+export async function withCreated(earlier: CreatedItem[] | undefined, made: CreatedItem[], expression: string): Promise<CreatedItem[]> {
+    return [...await dropReplaced(earlier ?? [], expression), ...made];
 }
 
 // Where a field's thread is kept beyond the editor, so a remount, e.g. on a mode switch, keeps it.

@@ -23,6 +23,7 @@ import io.ballerina.flowmodelgenerator.core.model.Codedata;
 import io.ballerina.flowmodelgenerator.core.model.NodeKind;
 import io.ballerina.flowmodelgenerator.core.model.Property;
 import io.ballerina.flowmodelgenerator.core.model.SourceBuilder;
+import io.ballerina.flowmodelgenerator.core.utils.ConnectionConfigurables.Configurable;
 import io.ballerina.flowmodelgenerator.core.utils.FlowNodeUtil;
 import io.ballerina.modelgenerator.commons.CommonUtils;
 import io.ballerina.modelgenerator.commons.FunctionData;
@@ -101,6 +102,7 @@ public class ShortTermMemoryStoreBuilder extends CallBuilder {
 
     @Override
     public Map<Path, List<TextEdit>> toSource(SourceBuilder sourceBuilder) {
+        List<Configurable> configurables = useChosenConfigurables(sourceBuilder);
         sourceBuilder.token().keyword(SyntaxKind.FINAL_KEYWORD).stepOut().newVariable();
 
         // Conditionally add check keyword based on the property
@@ -113,6 +115,7 @@ public class ShortTermMemoryStoreBuilder extends CallBuilder {
                 Set.of(Property.VARIABLE_KEY, Property.TYPE_KEY, Property.SCOPE_KEY, Property.CHECK_ERROR_KEY));
         sourceBuilder.textEdit();
         sourceBuilder.acceptImport();
+        NewConnectionBuilder.declareConfigurables(sourceBuilder, configurables);
         return sourceBuilder.build();
     }
 

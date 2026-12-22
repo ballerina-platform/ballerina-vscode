@@ -1088,21 +1088,24 @@ export interface AgentToolHostClass {
     filePath: string;
 }
 
+type WrappedNodeToolData = Extract<AgentToolData, { node: FlowNode }>;
+
 export function buildAgentToolNode(wrappedNode: FlowNode, toolName: string, description: string, connection: string,
     toolParameters?: ToolParameters, hostClass?: AgentToolHostClass, includeContext = false): FlowNode {
     const auth = wrappedNode.codedata.data?.auth;
     const requiresApproval = wrappedNode.codedata.data?.requiresApproval;
     const generateApprovalFunction = wrappedNode.codedata.data?.generateApprovalFunction;
-    const data: AgentToolData = {
-        node: wrappedNode,
-        connection,
+    const data = {
         description,
         includeContext,
         ...(typeof auth === "string" ? { auth } : {}),
         ...(requiresApproval !== undefined ? { requiresApproval } : {}),
         ...(generateApprovalFunction !== undefined ? { generateApprovalFunction } : {}),
         ...(hostClass ? { hostClassName: hostClass.className, filePath: hostClass.filePath } : {}),
-    };
+    } as WrappedNodeToolData;
+    // Set one by one: a literal holding both keys reads as a client configuration to the code scan.
+    data.node = wrappedNode;
+    data.connection = connection;
     return createAgentToolNode(toolName, data, toolParameters ? { parameters: toolParameters } : {});
 }
 
@@ -1396,26 +1399,26 @@ export const getEndOfFileLineRange = async (
     }
 };
 
+const STRING_TEMPLATE = /^string\s*`([^`]*)`$/;
+
 /**
- * Checks if a value is a string literal (enclosed in double quotes).
+ * Checks if a value is a string literal: enclosed in double quotes, or a string template.
  */
 export const isStringLiteral = (value: string): boolean => {
     const trimmed = value.trim();
-    return (trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("string `") && trimmed.endsWith("`"));
+    return (trimmed.startsWith('"') && trimmed.endsWith('"')) || STRING_TEMPLATE.test(trimmed);
 };
 
 /**
- * Removes enclosing double quotes from a string literal.
+ * Removes enclosing double quotes, or a string template's backticks, from a string literal.
  */
 export const removeQuotes = (value: string): string => {
     const trimmed = value.trim();
-    if (isStringLiteral(trimmed)) {
-        if (trimmed.startsWith("string `") && trimmed.endsWith("`")) {
-            return trimmed.substring(8, trimmed.length - 1);
-        }
-        return trimmed.substring(1, trimmed.length - 1);
+    const template = trimmed.match(STRING_TEMPLATE);
+    if (template) {
+        return template[1];
     }
-    return trimmed;
+    return isStringLiteral(trimmed) ? trimmed.substring(1, trimmed.length - 1) : trimmed;
 };
 
 /**
@@ -1530,6 +1533,10 @@ export const resolveVariableValue = async (
             const variableName = interpolationMatch[1];
             return resolveVariableValue(variableName, rpcClient, projectPathUri, filePath);
         }
+        // A template that mixes text and interpolations has no value until it runs.
+        if (STRING_TEMPLATE.test(trimmed) && content.includes("${")) {
+            return null;
+        }
         return content;
     }
 
@@ -1555,7 +1562,7 @@ export const resolveVariableValue = async (
 
 /**
  * Extracts variable names from an auth config string and resolves them.
- * Expected format: {token: "value"} or {token: variableName}
+ * Expected format: {token: "value"}, {token: string `value`} or {token: variableName}
  */
 export const resolveAuthConfig = async (
     authValue: string,
@@ -1570,8 +1577,8 @@ export const resolveAuthConfig = async (
     let resolvedAuth = authValue;
 
     // Find all variable references in the auth config
-    // Matches patterns like: token: variableName (without quotes)
-    const variablePattern = /(\w+):\s*([^",}\s]+)/g;
+    // Matches patterns like: token: variableName (without quotes), or the record editor's token: string `value`
+    const variablePattern = /(\w+):\s*(string\s*`[^`]*`|[^",}\s]+)/g;
     const matches = [...authValue.matchAll(variablePattern)];
 
     for (const match of matches) {

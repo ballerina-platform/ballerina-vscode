@@ -1023,6 +1023,10 @@ export function AddMcpServer(props: AddMcpServerProps): JSX.Element {
             breakOnManualEdit: false,
             deriveFn: (authValue: unknown) => {
                 const current = httpConfigValueRef.current;
+                // A form that is mounting has no auth value yet, which is not the user clearing it.
+                if (authValue === undefined) {
+                    return current;
+                }
                 const desired = requiresAuth && typeof authValue === "string" ? authValue.trim() : "";
                 const previous = lastSyncedAuthRef.current;
                 lastSyncedAuthRef.current = desired;

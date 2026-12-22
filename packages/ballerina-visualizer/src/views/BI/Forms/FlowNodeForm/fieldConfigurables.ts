@@ -100,6 +100,17 @@ export function withRecordModeOnly(fields: FormField[], recordKeys: ReadonlySet<
     });
 }
 
+/** The nodes whose form makes typed values configurable: a connection, an MCP toolkit, and the AI components. */
+// Keep in sync with SourceGenerator.CONFIGURABLE_CALL_KINDS (plus MCP_TOOL_KIT) in the language server.
+const CONFIGURABLE_NODE_KINDS = new Set([
+    "NEW_CONNECTION", "MCP_TOOL_KIT", "MODEL_PROVIDER", "EMBEDDING_PROVIDER", "VECTOR_STORE", "KNOWLEDGE_BASE",
+    "DATA_LOADER", "CHUNKER", "MEMORY", "SHORT_TERM_MEMORY_STORE"
+]);
+
+export function makesConfigurables(node: FlowNode | undefined): boolean {
+    return CONFIGURABLE_NODE_KINDS.has(node?.codedata?.node);
+}
+
 /** Whether a field's value could be a configurable the connection already uses: a plain name, maybe quoted. */
 export function mayUseConfigurable(value: unknown): boolean {
     const text = typeof value === "string" ? value.trim().replace(/^'/, "") : "";
@@ -107,11 +118,11 @@ export function mayUseConfigurable(value: unknown): boolean {
 }
 
 /**
- * Whether opening a connection's form looks up the configurables it already uses: only an existing connection has
+ * Whether opening a node's form looks up the configurables it already uses: only an existing node has
  * any, and only an argument's value can name one (the connection's own name never does).
  */
 export function mayAdoptConfigurables(node: FlowNode | undefined, fields: FormField[]): boolean {
-    if (node?.codedata?.node !== "NEW_CONNECTION" || node.codedata.isNew === true) {
+    if (!makesConfigurables(node) || node.codedata.isNew === true) {
         return false;
     }
     const properties = (node.properties ?? {}) as Record<string, { codedata?: { kind?: string } } | undefined>;

@@ -32,7 +32,7 @@ jest.mock("@wso2/ballerina-core", () => ({
 
 import type { NodeProperties } from "@wso2/ballerina-core";
 import { loadFixtures } from "@wso2/test-config/fixtures";
-import { convertConnectionConfig } from "../../../components/ConnectionSelector/connectionFormFields";
+import { convertNodePropertiesToFormFields } from "../../../utils/node-property-utils";
 
 interface ConnectionFixture {
     description?: string;
@@ -58,14 +58,14 @@ describe("connection init form field order", () => {
     });
 
     it.each(cases)("%s -> INVARIANT: one field per property, in the order the LS sent them", (_name, fx) => {
-        const keys = convertConnectionConfig(fx.properties).map((field) => field.key);
+        const keys = convertNodePropertiesToFormFields(fx.properties).map((field) => field.key);
         expect(keys).toEqual(Object.keys(fx.properties));
         expect(keys).toEqual(fx.expectedFieldOrder);
     });
 
     // `Form` renders !advanced first, then advanced; neither group may be re-ranked within itself.
     it.each(cases)("%s -> INVARIANT: both render passes keep declaration order", (_name, fx) => {
-        const fields = convertConnectionConfig(fx.properties);
+        const fields = convertNodePropertiesToFormFields(fx.properties);
         const order = (subset: typeof fields) => subset.map((field) => field.key);
         const plain = order(fields.filter((field) => !field.advanced));
         const advanced = order(fields.filter((field) => field.advanced));

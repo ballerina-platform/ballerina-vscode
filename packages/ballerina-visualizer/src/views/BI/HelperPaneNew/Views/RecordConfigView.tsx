@@ -16,47 +16,43 @@
  * under the License.
  */
 
+import React, { useMemo } from "react";
 import { TypeField } from "@wso2/ballerina-core";
 
-import styled from "@emotion/styled";
 import { MemoizedParameterBranch } from "../Components/RecordConstructView/ParameterBranch";
+import { TreeFolded, TreeQuery } from "../Components/RecordConstructView/TreeRow";
 
 interface ConfigureViewProps {
     recordModel: TypeField[];
     onModelChange: (updatedModel: TypeField[]) => void;
+    /** Filter text; fields whose names, or whose nested fields' names, contain it stay listed. */
+    query?: string;
 }
 
-export const LabelContainer = styled.div({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    paddingBottom: '10px'
-});
-
-export const Description = styled.div({
-    color: 'var(--vscode-list-deemphasizedForeground)',
-});
-
-
-
 export function RecordConfigView(props: ConfigureViewProps) {
-    const { recordModel, onModelChange } = props;
+    const { recordModel, onModelChange, query = "" } = props;
+    const folded = useMemo(() => new WeakSet<TypeField>(), []);
+    const root = recordModel[0];
+    // The record is the value; the tree lists its fields, as the form does.
+    const fields = recordModel.length === 1 && root?.typeName === "record" && root.fields?.length > 0 ? root.fields : undefined;
 
-    const handleOnChange = async () => {
+    const handleOnChange = () => {
+        if (fields) {
+            root.selected = true;
+        }
         onModelChange(recordModel);
-    }
+    };
 
     return (
-        <>
-            <LabelContainer>
-                <Description >{`Select fields to construct the record`}</Description>
-            </LabelContainer>
-            <div style={{
-                maxHeight: '450px',
-                overflowY: 'auto'
-            }}>
-                <MemoizedParameterBranch key={JSON.stringify(recordModel)} parameters={recordModel} depth={1} onChange={handleOnChange} />
-            </div>
-        </>
+        <TreeFolded.Provider value={folded}>
+            <TreeQuery.Provider value={query.trim().toLowerCase()}>
+                <MemoizedParameterBranch
+                    key={JSON.stringify(recordModel)}
+                    parameters={fields ?? recordModel}
+                    depth={fields ? 2 : 1}
+                    onChange={handleOnChange}
+                />
+            </TreeQuery.Provider>
+        </TreeFolded.Provider>
     );
 }

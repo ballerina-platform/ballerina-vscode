@@ -48,8 +48,7 @@ import java.util.Map;
  * {@code expressionEditor/visibleVariableTypes}, {@code ballerinaSymbol/*} and {@code ballerinaConnector/*}, whose
  * consumers render an intersection as {@code A & B} by design.
  * <p>
- * Never mutates the input. {@code Type.fromSemanticSymbol} memoizes and hands out shared instances, so an in-place
- * rewrite would corrupt unrelated slots of the tree.
+ * Never mutates the input.
  *
  * @since 1.0.0
  */

@@ -249,7 +249,7 @@ public final class ClassMemberManager {
         Codedata cd = toolKit.codedata();
         Codedata classOwnedCodedata = new Codedata(cd.node(), cd.org(), cd.module(), cd.packageName(),
                 cd.object(), cd.symbol(), cd.version(), classLineRange, cd.sourceCode(), cd.parentSymbol(),
-                cd.resourcePath(), cd.id(), true, cd.isGenerated(), cd.inferredReturnType(), data);
+                cd.resourcePath(), cd.id(), cd.isNew(), cd.isGenerated(), cd.inferredReturnType(), data);
         // Kept in order for the same reason as in localConnection
         return new FlowNode(toolKit.id(), toolKit.metadata(), classOwnedCodedata, toolKit.returning(),
                 toolKit.branches(), new LinkedHashMap<>(toolKit.properties()), toolKit.diagnostics(), toolKit.flags());

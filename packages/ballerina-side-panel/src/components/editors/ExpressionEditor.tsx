@@ -61,10 +61,9 @@ import { useModeSwitcherContext } from "./ModeSwitcherContext";
 import ModeSwitcher from '../ModeSwitcher';
 import { ExpressionField, getEditorConfiguration } from './ExpressionField';
 import { InputMode } from './MultiModeExpressionEditor/ChipExpressionEditor/types';
-import { AssistButton, FieldAssistContext, FieldAssistPanel, Proposal, reviewNote, runValueActions, useFieldAssist } from './FieldAssist/FieldAssist';
+import { AssistButton, FieldAssistContext, FieldAssistPanel, FixButton, Proposal, createForValue, removeItems, reviewNote, runValueActions, useFieldAssist, withCreated } from './FieldAssist/FieldAssist';
 import { AssistCardFrame, reviewFieldChange, reviseInCard, useAssistHost, usePresence } from './FieldAssist/AssistHost';
 import { HostedFieldPanel, replaceEditorText, switchesToExpression, useFieldThread, whenEditorReplaced } from './FieldAssist/StructuredFieldAssist';
-import { S as AssistStyles } from './FieldAssist/styles';
 import { getInputModeFromTypes } from './MultiModeExpressionEditor/ChipExpressionEditor/utils';
 import { ExpandedEditor } from './ExpandedEditor';
 import { SkeletonBase } from '../Skeletons/styles';
@@ -555,8 +554,9 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const writeForReview = async (proposal: Proposal, request: string) => {
         const before = fieldText();
         // A configurable the value names is declared as it lands; Undo removes it with the value.
-        const removeCreated = await runValueActions(props.runAssistActions, proposal.actions, before);
+        const made = await createForValue(props.runAssistActions, proposal.actions, before);
         await applyProposal({ ...proposal, actions: undefined }, false);
+        const created = await withCreated(host?.applied?.marks[markKey]?.created, made, proposal.expression);
         reviewFieldChange(host, markKey, {
             before: display(before),
             after: display(proposal.expression),
@@ -568,7 +568,8 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
             handoff: proposal.flowChange,
             values: { before, after: proposal.expression },
             revert: () => void applyProposal({ expression: before }, false),
-        }, removeCreated);
+            created,
+        }, () => removeItems(made));
         if (expanded) {
             assist.close();
         }
@@ -596,10 +597,7 @@ function useExpressionFieldAssist(props: ExpressionFieldAssistProps) {
     const fixAction = (errorMessages: string[]) => {
         errorsRef.current = errorMessages;
         return assist.available && !(hosted ? hostOpen : assist.open) && (
-            <AssistStyles.FixButton type="button" title="Fix with Copilot" onClick={() => fix(errorMessages)}>
-                <Icon name="wand-magic-sparkles-solid" sx={{ width: "12px", height: "12px" }} iconSx={{ fontSize: "12px" }} />
-                Fix
-            </AssistStyles.FixButton>
+            <FixButton onClick={() => fix(errorMessages)} />
         );
     };
     return { assistContext, assistPanel, fixAction, expandedRevision };
@@ -651,6 +649,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         onRemove,
         handleOnFieldFocus,
         onOpenRecordConfigPage,
+        loadRecordModel,
         targetLineRange,
         fileName,
         helperPaneHeight,
@@ -1016,6 +1015,13 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
         </S.FieldInfoSection>
     ) : null;
 
+    const recordSummary = (hasError: boolean) => recordTypeField && loadRecordModel && onOpenRecordConfigPage ? {
+        fieldKey: key,
+        recordTypeField,
+        loadRecord: loadRecordModel,
+        invalid: hasError || (formDiagnostics ?? []).length > 0,
+    } : undefined;
+
     return (
         <FieldAssistContext.Provider value={assistContext}>
         <FieldProvider
@@ -1163,6 +1169,7 @@ export const ExpressionEditor = (props: ExpressionEditorProps) => {
                                                 }}
                                                 onRejectedInput={() => setNumbersOnly(true)}
                                                 disabled={readOnly}
+                                                recordSummary={recordSummary(!!error)}
                                             />
                                         </div>
                                     </div>

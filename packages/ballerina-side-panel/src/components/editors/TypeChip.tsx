@@ -17,30 +17,7 @@
  */
 
 import React from "react";
-import styled from "@emotion/styled";
-import { ThemeColors } from "@wso2/ui-toolkit";
-
-export const Chip = styled.span({
-    color: ThemeColors.PRIMARY,
-    fontFamily: "monospace",
-    fontSize: "10px",
-    border: `1px solid ${ThemeColors.PRIMARY}`,
-    borderRadius: "999px",
-    padding: "1px 6px",
-    marginLeft: "5px",
-    display: "inline-block",
-    verticalAlign: "middle",
-    userSelect: "none",
-    maxWidth: "120px",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    textTransform: "none",
-    flexShrink: 0,
-    "&::after": {
-        content: "attr(data-type)"
-    }
-});
+import { Chip } from "./FieldTypeChip";
 
 /**
  * A Ballerina type shown as a chip beside a field label, the way `FieldTypeChip` shows a form field's type.
@@ -50,5 +27,5 @@ export const Chip = styled.span({
  * read "Service Base Path*string".
  */
 export function TypeChip({ label }: { label: string }) {
-    return <Chip data-testid="field-type-chip" data-type={label} title={label} />;
+    return <Chip className="field-type-chip" data-testid="field-type-chip" data-type={label} title={label} />;
 }

@@ -62,6 +62,8 @@ export const Label = styled.span<LabelProps>`
 
 export const Slider = styled.div<{ checked: boolean }>`
   position: relative;
+  /* Keeps the labels' z-index from lifting them over popups such as an open dropdown list. */
+  isolation: isolate;
   flex: 1;
   box-sizing: border-box;
   display: grid;

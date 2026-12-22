@@ -1,0 +1,159 @@
+{
+  "description": "An edited Redis connection whose source passes its included ConnectionConfig whole; the user makes the host configurable",
+  "diagram": {
+    "id": "38779",
+    "metadata": {
+      "label": "Redis",
+      "icon": "https://bcentral-packageicons.azureedge.net/images/ballerinax_redis_3.5.1.png"
+    },
+    "codedata": {
+      "node": "NEW_CONNECTION",
+      "org": "ballerinax",
+      "module": "redis",
+      "object": "Client",
+      "symbol": "init",
+      "lineRange": {
+        "fileName": "cache.bal",
+        "startLine": {
+          "line": 2,
+          "offset": 0
+        },
+        "endLine": {
+          "line": 2,
+          "offset": 86
+        }
+      },
+      "version": "3.1.0",
+      "isNew": false
+    },
+    "returning": false,
+    "properties": {
+      "config": {
+        "metadata": {
+          "label": "Config",
+          "description": "configuration for the connector"
+        },
+        "types": [
+          {
+            "fieldType": "RECORD_MAP_EXPRESSION",
+            "ballerinaType": "redis:ConnectionConfig",
+            "typeMembers": [
+              {
+                "type": "ConnectionConfig",
+                "packageInfo": "ballerinax:redis:3.5.1",
+                "packageName": "redis",
+                "kind": "RECORD_TYPE",
+                "selected": true
+              }
+            ],
+            "selected": true
+          },
+          {
+            "fieldType": "EXPRESSION",
+            "ballerinaType": "redis:ConnectionConfig",
+            "selected": false
+          }
+        ],
+        "value": "{connection: {host: \"localhost\", port: 6379}}",
+        "placeholder": "{}",
+        "optional": true,
+        "editable": true,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "kind": "INCLUDED_RECORD",
+          "originalName": "config",
+          "data": {
+            "configurables": {
+              "connection.host": {}
+            }
+          }
+        }
+      },
+      "checkError": {
+        "metadata": {
+          "label": "Check Error",
+          "description": "Terminate on error"
+        },
+        "types": [
+          {
+            "fieldType": "FLAG",
+            "selected": true
+          }
+        ],
+        "value": true,
+        "optional": false,
+        "editable": false,
+        "advanced": true,
+        "hidden": true
+      },
+      "scope": {
+        "metadata": {
+          "label": "Connection Scope",
+          "description": "Scope of the connection, Global or Local"
+        },
+        "types": [
+          {
+            "fieldType": "ENUM",
+            "selected": true
+          }
+        ],
+        "value": "Global",
+        "optional": false,
+        "editable": true,
+        "advanced": true,
+        "hidden": true
+      },
+      "variable": {
+        "metadata": {
+          "label": "Connection Name",
+          "description": "Name of the connection"
+        },
+        "types": [
+          {
+            "fieldType": "IDENTIFIER",
+            "selected": false
+          }
+        ],
+        "value": "cache",
+        "optional": false,
+        "editable": false,
+        "advanced": false,
+        "hidden": false,
+        "codedata": {
+          "lineRange": {
+            "fileName": "connections.bal",
+            "startLine": {
+              "line": 7,
+              "offset": 19
+            },
+            "endLine": {
+              "line": 7,
+              "offset": 30
+            }
+          }
+        }
+      },
+      "type": {
+        "metadata": {
+          "label": "Connection Type",
+          "description": "Type of the variable"
+        },
+        "types": [
+          {
+            "fieldType": "TYPE",
+            "selected": true
+          }
+        ],
+        "value": "redis:Client",
+        "placeholder": "var",
+        "optional": false,
+        "editable": false,
+        "advanced": false,
+        "hidden": true,
+        "codedata": {}
+      }
+    },
+    "flags": 1
+  }
+}

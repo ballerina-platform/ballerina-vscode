@@ -143,6 +143,21 @@
         "newText": "final salesforce:Client sfSales = check new ({baseUrl: sfSalesBaseUrl, auth: {tokenUrl: sfSalesAuthTokenUrl, clientId: clientId, clientSecret: sfSalesAuthClientSecret}});"
       }
     ],
+    "new_connection-salesforce-existing/.gitignore": [
+      {
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 0,
+            "character": 0
+          }
+        },
+        "newText": "Config.toml\n"
+      }
+    ],
     "new_connection-salesforce-existing/config.bal": [
       {
         "range": {
