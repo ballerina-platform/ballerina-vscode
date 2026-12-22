@@ -124,6 +124,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 
 import static io.ballerina.flowmodelgenerator.core.model.Property.CONFIG_VALUE_KEY;
 import static io.ballerina.flowmodelgenerator.core.model.Property.CONFIG_VAR_DOC_KEY;
@@ -161,6 +162,14 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     static final String INVALID_CONFIG_VALUE_ERROR =
             "The value of %s is not valid, so nothing was written to Config.toml.";
     private static final String IMPORT_STMT_TEMPLATE = "%nimport %s/%s;%n";
+    // The numbers Config.toml can hold, as the Configurable Variables view checks them (TOML_INTEGER_PATTERN and
+    // TOML_FLOAT_PATTERN in ConfigurableItem/utils.ts): the two must agree, or a value the view lets through is
+    // refused here.
+    private static final Pattern TOML_INTEGER_PATTERN =
+            Pattern.compile("[+-]?(0|[1-9][0-9_]*|0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+)");
+    private static final Pattern TOML_FLOAT_PATTERN =
+            Pattern.compile("[+-]?((\\d[\\d_]*(\\.\\d[\\d_]*)?([eE][+-]?\\d[\\d_]*)?)|inf|nan)");
+    private static final Pattern TOML_BASIC_STRING_PATTERN = Pattern.compile("\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"");
 
     // TOML and Config Statement Format Constants
     private static final String TOML_KEY_VALUE_FORMAT = "%s = %s";
@@ -1136,7 +1145,9 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     private static String constructConfigTomlStatement(String orgName, String packageName, String moduleName,
                                                        String variableName, String value, boolean sectionHeaderExists) {
         ExpressionNode configValueExpr = NodeParser.parseExpression(value);
-        String tomlValue = getInTomlSyntax(configValueExpr);
+        // Input the parser left out of the expression would be lost
+        String tomlValue = configValueExpr.toSourceCode().trim().equals(value.trim())
+                ? getInTomlSyntax(configValueExpr) : null;
         if (tomlValue == null) {
             throw new IllegalArgumentException(String.format(INVALID_CONFIG_VALUE_ERROR, variableName));
         }
@@ -1157,7 +1168,9 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
     }
 
     /**
-     * Converts a Ballerina {@link ExpressionNode} into its TOML syntax string representation.
+     * Converts a Ballerina {@link ExpressionNode} into its TOML syntax string representation. Only the literals
+     * Config.toml can hold are converted: records, lists, numbers, strings and booleans. Anything else, e.g. {@code
+     * ()} or a function call, is refused rather than written as is.
      *
      * @return the TOML value, or null when the expression, or a part of it, is no value Config.toml can hold
      */
@@ -1204,28 +1217,39 @@ public class ConfigEditorV2Service implements ExtendedLanguageServerService {
                 sbArray.append(CLOSE_BRACKET);
                 return sbArray.toString();
             }
-            case NUMERIC_LITERAL -> {
-                // Strip Ballerina-specific decimal (d/D) and float (f/F) suffixes invalid in TOML
-                String numericValue = configValueExpr.toSourceCode().trim();
-                if (numericValue.endsWith("d") || numericValue.endsWith("D")
-                        || numericValue.endsWith("f") || numericValue.endsWith("F")) {
-                    numericValue = numericValue.substring(0, numericValue.length() - 1);
-                }
-                return numericValue;
+            case NUMERIC_LITERAL, UNARY_EXPRESSION, SIMPLE_NAME_REFERENCE -> {
+                // Read as text, not as Ballerina: TOML numbers such as 1_000, -0o17, inf and nan are no Ballerina
+                // literals, and a stray suffix as in 80ab is part of the text
+                return toTomlNumber(configValueExpr.toSourceCode().trim());
             }
             case STRING_LITERAL -> {
-                return toTomlStringLiteral(configValueExpr.toSourceCode().trim());
+                String literal = configValueExpr.toSourceCode().trim();
+                return TOML_BASIC_STRING_PATTERN.matcher(literal).matches() ? toTomlStringLiteral(literal) : null;
             }
-            case SIMPLE_NAME_REFERENCE, QUALIFIED_NAME_REFERENCE -> {
-                // A bare name, e.g. the My of {name: My address}, is no value Config.toml can hold
-                return null;
+            case BOOLEAN_LITERAL -> {
+                return configValueExpr.toSourceCode().trim();
             }
             default -> {
-                // TODO: Add support for other types if needed
-                // Written as is, an expression that does not parse (e.g. {name: My address}) breaks Config.toml
-                return configValueExpr.hasDiagnostics() ? null : configValueExpr.toSourceCode();
+                return null;
             }
         }
+    }
+
+    /**
+     * The TOML number a Ballerina-written number stands for, or null when it is none. A Ballerina decimal or float
+     * suffix (d/D, f/F) is dropped from a decimal number; a hex number such as {@code 0xFF} keeps its digits.
+     */
+    private static String toTomlNumber(String number) {
+        if (TOML_INTEGER_PATTERN.matcher(number).matches() || TOML_FLOAT_PATTERN.matcher(number).matches()) {
+            return number;
+        }
+        if (number.matches(".*[dDfF]") && !number.matches("[+-]?0[xX].*")) {
+            String withoutSuffix = number.substring(0, number.length() - 1);
+            if (TOML_FLOAT_PATTERN.matcher(withoutSuffix).matches()) {
+                return withoutSuffix;
+            }
+        }
+        return null;
     }
 
     /**
