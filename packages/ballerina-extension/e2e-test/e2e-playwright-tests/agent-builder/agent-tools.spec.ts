@@ -20,7 +20,7 @@ import { expect, test } from '@playwright/test';
 import { addToolParameter, clickText } from '../api-integration/AgentToolApprovalUtils';
 import {
     chooseToolAction, clickButton, fillEditor, initAgentProject, openAgent, openToolOption, toolNode, view,
-    waitForCode, waitForCodeRemoved,
+    waitForCode, waitForCodeRemoved, waitForConfig,
 } from './agentUtils';
 import { MOCK_URL } from './mockServer';
 
@@ -92,6 +92,8 @@ const TOOLS: ToolCase[] = [
             // The name comes from the server, so it shows that the server was reached.
             await expect(view().getByRole('textbox', { name: /^Result/ })).toHaveValue('orderTools', { timeout: 60000 });
             await clickButton('Save');
+            // The URL typed in is saved as a configurable.
+            await waitForConfig(`orderToolsServerUrl = "${MOCK_URL}/mcp"`);
         },
         edit: async () => {
             await chooseToolAction('orderTools', 'edit');
@@ -106,9 +108,11 @@ const TOOLS: ToolCase[] = [
             await waitForCode('findOrder');
             await waitForCodeRemoved('cancelOrder');
         },
-        added: [`final OrderToolsToolkit orderTools = check new ("${MOCK_URL}/mcp");`, 'class OrderToolsToolkit'],
+        added: ['configurable string orderToolsServerUrl = ?;',
+            'final OrderToolsToolkit orderTools = check new (orderToolsServerUrl);', 'class OrderToolsToolkit'],
         edited: ['tools = [orderTools]'],
-        removed: ['orderTools', 'OrderToolsToolkit'],
+        // Its URL's configurable stays: only the ones Agent Manager generates are removed on delete.
+        removed: ['[orderTools]', 'OrderToolsToolkit'],
     },
     {
         option: 'Use Agent',

@@ -17,9 +17,10 @@
  */
 
 import { expect, FrameLocator, Locator, test } from '@playwright/test';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { BI_INTEGRATOR_LABEL, getWebview, initTest, IS_AGENT_BUILDER, page, webviewFrame } from '../utils/helpers';
+import { BI_INTEGRATOR_LABEL, getWebview, initTest, IS_AGENT_BUILDER, newProjectPath, page, webviewFrame } from '../utils/helpers';
 import { clickText, collapseWhitespace, diagramClick, waitForSources } from '../api-integration/AgentToolApprovalUtils';
 import { startMockServer } from './mockServer';
 
@@ -136,4 +137,9 @@ export async function waitForCode(...snippets: string[]): Promise<void> {
 
 export async function waitForCodeRemoved(...snippets: string[]): Promise<void> {
     await waitForSources((source) => snippets.every((snippet) => !source.includes(snippet)), `no ${snippets.join(' or ')}`);
+}
+
+export async function waitForConfig(entry: string): Promise<void> {
+    await expect.poll(() => fs.readFileSync(path.join(newProjectPath, 'Config.toml'), 'utf8'), { timeout: 60000 })
+        .toContain(entry);
 }

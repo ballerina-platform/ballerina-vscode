@@ -21,7 +21,7 @@ import { logStep, page } from '../utils/helpers';
 import { clickText } from '../api-integration/AgentToolApprovalUtils';
 import {
     AGENT, agentNode, chooseMenuItem, clickButton, fillEditor, initAgentProject, openAgent, openAgentMenu,
-    openMemoryMenu, view, waitForCode, waitForCodeRemoved,
+    openMemoryMenu, view, waitForCode, waitForCodeRemoved, waitForConfig,
 } from './agentUtils';
 
 export default function createTests() {
@@ -78,7 +78,10 @@ export default function createTests() {
             await frame.getByRole('textbox', { name: /^Model Provider Name/ }).fill('localModel');
             await clickButton('Save');
             await expect(node).toContainText('localModel', { timeout: 120000 });
-            await waitForCode('model = localModel', 'final ollama:ModelProvider localModel = check new ("llama3.2");');
+            // A required value typed in for a new provider is saved as a configurable.
+            await waitForCode('model = localModel', 'configurable string localModelModelType = ?;',
+                'final ollama:ModelProvider localModel = check new (localModelModelType);');
+            await waitForConfig('localModelModelType = "llama3.2"');
         });
 
         test('Switch back to the default model provider', async () => {
