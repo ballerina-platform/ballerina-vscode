@@ -23,7 +23,7 @@ import { Codicon, Icon } from "@wso2/ui-toolkit";
 import { AgentRunState, AssistFlowChange, ExpressionProperty, FORM_FIX_REQUEST, FormAssistCondition, FormAssistResponse, Imports, webviewAssistantName } from "@wso2/ballerina-core";
 import type { FormField } from "../../Form/types";
 import type { FormAssistDescription } from "./FormAssist";
-import type { FieldThread } from "./FieldAssist";
+import type { CreatedItem, FieldThread } from "./FieldAssist";
 import { FormWriter, describeForm, treeFields, writeFields } from "./formFields";
 import { assistProperty } from "../utils";
 import { S } from "./styles";
@@ -77,6 +77,8 @@ export interface AppliedMark {
     note?: string;
     // The part of the request the value could not do, which the main Copilot can carry on.
     handoff?: AssistFlowChange;
+    // What the field's own Copilot created outside the field across the change's turns, e.g. configurables.
+    created?: CreatedItem[];
 }
 
 export interface FieldThreadHandle {
@@ -546,9 +548,12 @@ export function undoAll(host: AssistHostValue) {
     host.setApplied(undefined);
 }
 
-// The request whose change the user undid reads so in its thread, so the next request does not bring the change back.
 export function markUndone(host: AssistHostValue, key: string, { inField, request }: AppliedMark) {
-    const thread = inField ? host.fieldThread(key) : host.formThread.current;
+    markTurnUndone(inField ? host.fieldThread(key) : host.formThread.current, request);
+}
+
+// The request whose change the user undid reads so in its thread, so the next request does not bring the change back.
+export function markTurnUndone(thread: Pick<FormThread, "history" | "marks"> | undefined, request: string) {
     const index = thread?.history.lastIndexOf(request) ?? -1;
     if (thread && index >= 0) {
         thread.marks.set(index, UNDONE);
@@ -579,6 +584,57 @@ export function reviewFieldChange(host: AssistHostValue | undefined, key: string
     host?.setApplied((current) => withFieldChange(current, key, mark, removeCreated));
     host?.setReviewKey(key);
     host?.close();
+}
+
+/** A change to one field of a record a dialog fills in, reviewed on that field. */
+export interface RecordFieldChange {
+    // The record form field the card shows on; none for the record's value as a whole.
+    path?: string;
+    label: string;
+    before: string;
+    after: string;
+    note?: string;
+    revert: () => void;
+}
+
+/** The review mark of a field in a record a dialog fills in, by the field's path. */
+export const recordMarkKey = (recordKey: string, path: string) => `${recordKey}>${path}`;
+
+// Puts a record's new value up for review field by field; Undo All, or undoing every change, is `undoneAll` as well.
+export function reviewRecordChanges(host: AssistHostValue, key: string, changes: RecordFieldChange[],
+    { request, note, restore, undoneAll }: { request: string; note?: string; restore: () => void; undoneAll: () => void }) {
+    let undoneCount = 0;
+    const marks = Object.fromEntries(changes.map((change, index): [string, AppliedMark] => [
+        change.path === undefined ? key : recordMarkKey(key, change.path),
+        {
+            before: change.before, after: change.after, display: "text", request, label: change.label, revert: change.revert,
+            // Copilot's note is about the whole value, so it reads once.
+            note: [change.note, index === 0 ? note : undefined].filter(Boolean).join(" ") || undefined,
+            undone: () => ++undoneCount === changes.length && undoneAll(),
+        },
+    ]));
+    // The first change on the page scrolls into view, as a form's do.
+    host.reveal.current = Object.keys(marks);
+    host.setApplied({
+        formId: "",
+        changes: { [`field:${key}`]: Object.keys(marks) },
+        marks,
+        revert: (keys) => {
+            // A change kept, or undone on its own, is left as it is: only the rest go back.
+            if (keys.length < changes.length) {
+                keys.forEach((markKey) => {
+                    marks[markKey]?.revert();
+                    marks[markKey]?.undone?.();
+                });
+                return {};
+            }
+            restore();
+            undoneAll();
+            return {};
+        },
+    });
+    host.setReviewKey(undefined);
+    host.close();
 }
 
 export function AssistDock({ onClear, children }: { onClear?: () => void; children: React.ReactNode }) {

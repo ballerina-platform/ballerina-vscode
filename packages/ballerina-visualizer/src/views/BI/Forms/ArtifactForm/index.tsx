@@ -79,7 +79,7 @@ import { FormTypeEditor } from "../../TypeEditor";
 import { getTypeHelper } from "../../TypeHelper";
 import { EXPRESSION_EXTRACTION_REGEX, TypeHelperContext } from "../../../../constants";
 import { getHelperPaneNew } from "../../HelperPaneNew";
-import { ConfigureRecordPage } from "../../HelperPaneNew/Views/RecordConfigModal";
+import { ConfigureRecordPage, RECORD_CONFIG_MODAL_SIZE, recordConfigTitle, recordModelLoader } from "../../HelperPaneNew/Views/RecordConfigModal";
 import { EntryPointTypeCreator } from "../../../../components/EntryPointTypeCreator";
 import React from "react";
 import { BreadcrumbContainer, BreadcrumbItem, BreadcrumbSeparator } from "../FlowNodeForm";
@@ -1167,6 +1167,7 @@ function ArtifactFormContent(props: ArtifactFormProps) {
             onBlur: handleExpressionEditorBlur,
             onCancel: handleExpressionEditorCancel,
             onOpenRecordConfigPage: openRecordConfigPage,
+            loadRecordModel: recordModelLoader(rpcClient, fileName),
             helperPaneOrigin: "vertical" as const,
             helperPaneHeight: "default" as const,
         } satisfies FormExpressionEditorProps;
@@ -1187,6 +1188,7 @@ function ArtifactFormContent(props: ArtifactFormProps) {
         checkTypeDiagnostics,
         nodeCodedata,
         selectedNode,
+        fileName,
     ]);
 
     const handleSubmit = (values: FormValues) => {
@@ -1309,10 +1311,9 @@ function ArtifactFormContent(props: ArtifactFormProps) {
                 recordConfigPageState.recordTypeField &&
                 recordConfigPageState.onChangeCallback && (
                     <DynamicModal
-                        width={800}
-                        height={600}
+                        {...RECORD_CONFIG_MODAL_SIZE}
                         anchorRef={undefined}
-                        title="Record Configuration"
+                        title={recordConfigTitle(fieldsValues.find(f => f.key === recordConfigPageState.fieldKey))}
                         openState={recordConfigPageState.isOpen}
                         setOpenState={(isOpen: boolean) => {
                             if (!isOpen) {

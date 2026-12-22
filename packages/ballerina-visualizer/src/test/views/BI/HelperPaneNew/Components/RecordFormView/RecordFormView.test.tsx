@@ -31,6 +31,7 @@ jest.mock("@wso2/ballerina-core", () => ({
     __esModule: true,
     keywords: [] as string[],
     ...jest.requireActual("@wso2/ballerina-core/lib/utils/optionality-utils"),
+    ...jest.requireActual("@wso2/ballerina-core/lib/utils/ai-utils"),
 }));
 
 // Stubbed so the assertions read plain inputs and selects, not toolkit web components.
@@ -38,9 +39,9 @@ jest.mock("@wso2/ui-toolkit", () => ({
     __esModule: true,
     Codicon: (): null => null,
     ThemeColors: new Proxy({}, { get: () => "#000" }),
-    TextField: ({ id, value, onTextChange, errorMsg, "aria-label": ariaLabel }: any) => (
+    TextField: ({ id, value, onTextChange, errorMsg, placeholder, "aria-label": ariaLabel }: any) => (
         <>
-            <input id={id} data-testid={id} aria-label={ariaLabel} value={value}
+            <input id={id} data-testid={id} aria-label={ariaLabel} value={value} placeholder={placeholder}
                 onChange={(e) => onTextChange(e.target.value)} />
             {errorMsg && <span role="alert">{errorMsg}</span>}
         </>
@@ -55,7 +56,19 @@ jest.mock("@wso2/ui-toolkit", () => ({
 jest.mock("@wso2/ballerina-side-panel", () => ({
     __esModule: true,
     ...jest.requireActual("../../../../../../../../ballerina-side-panel/src/utils/formatMethodName.ts"),
+    // The real config pulls in CodeMirror's ES modules; text mode needs only whether a value is a literal or a template.
+    StringTemplateEditorConfig: class {
+        getIsValueCompatible(value: string) {
+            return !value || /^("(?:[^"\\]|\\.)*"|string `[^`]*`)$/.test(value.trim());
+        }
+    },
     TypeChip: ({ label }: any) => <span data-testid="type-chip">{label}</span>,
+    // The model provider picker lists the project's connections; here it is the value and a way to pick another.
+    NodeReferenceSelectEditor: ({ value, field, onChange }: any) => (
+        <select data-testid={`model-select-${field.key}`} value={value} onChange={(e) => onChange(e.target.value)}>
+            <option value="">-</option><option value="supportModel">supportModel</option><option value="otherModel">otherModel</option>
+        </select>
+    ),
     ModeToggle: ({ primaryLabel, secondaryLabel, secondary, onChange, testId }: any) => (
         <span data-testid={testId} data-secondary={String(secondary)}>
             <button type="button" data-testid={`${testId}-primary`} onClick={() => onChange(false)}>{primaryLabel}</button>
@@ -64,7 +77,9 @@ jest.mock("@wso2/ballerina-side-panel", () => ({
     ),
 }));
 
-import { RecordFormView, ExpressionEditorArgs } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
+import { RecordFormView, ExpressionEditorArgs, ShownFields } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView";
+import { revealField } from "../../../../../../views/BI/HelperPaneNew/Components/RecordFormView/model";
+import { PromptFieldEditorContext } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/PromptFieldEditorContext";
 import { normalizeIntersections } from "../../../../../../views/BI/HelperPaneNew/Components/RecordConstructView/utils/intersection";
 
 declare global {
@@ -112,8 +127,10 @@ describe("RecordFormView", () => {
     let onValueChange: jest.Mock;
     let onStructureChange: jest.Mock;
     let expressionEditors: ExpressionEditorArgs[];
+    let openPromptEditor: jest.Mock | undefined;
 
     beforeEach(() => {
+        openPromptEditor = undefined;
         container = document.createElement("div");
         document.body.appendChild(container);
         root = createRoot(container);
@@ -130,15 +147,17 @@ describe("RecordFormView", () => {
     const render = (record: TypeField) => {
         act(() => {
             root.render(
-                <RecordFormView
-                    record={record}
-                    onValueChange={onValueChange}
-                    onStructureChange={onStructureChange}
-                    renderExpressionEditor={(args) => {
-                        expressionEditors.push(args);
-                        return <textarea data-testid={`expression-${args.id}`} defaultValue={args.value} />;
-                    }}
-                />
+                <PromptFieldEditorContext.Provider value={openPromptEditor && { openPromptEditor }}>
+                    <RecordFormView
+                        record={record}
+                        onValueChange={onValueChange}
+                        onStructureChange={onStructureChange}
+                        renderExpressionEditor={(args) => {
+                            expressionEditors.push(args);
+                            return <textarea data-testid={`expression-${args.id}`} defaultValue={args.value} />;
+                        }}
+                    />
+                </PromptFieldEditorContext.Provider>
             );
         });
     };
@@ -156,6 +175,10 @@ describe("RecordFormView", () => {
 
     const click = (element: HTMLElement) => act(() => { element.click(); });
 
+    /** The editor last drawn for a field, and a value typed into it. */
+    const editorFor = (id: string) => expressionEditors.filter((args) => args.id === id).pop();
+    const typeInEditor = (id: string, value: string) => act(() => { editorFor(id)!.onChange(value); });
+
     describe("over the captured record configs", () => {
         it.each(fixtures.map(({ name, data }) => [name, data] as [string, RecordConfigFixture]))(
             "%s shows every checked field once, and no unchecked one",
@@ -169,6 +192,99 @@ describe("RecordFormView", () => {
                     expect({ field: field.name, count: shown.length }).toEqual({ field: field.name, count: field.selected ? 1 : 0 });
                 });
             });
+    });
+
+    it("gives every field and section a place for its review card, inside it and named by its path, and the record one under the form", () => {
+        act(() => {
+            root.render(
+                <RecordFormView
+                    record={connectionConfig()}
+                    onValueChange={onValueChange}
+                    onStructureChange={onStructureChange}
+                    renderExpressionEditor={() => null}
+                    renderChangeMark={(path) => <i data-mark={path} />}
+                />
+            );
+        });
+        const markIn = (testId: string) => byTestId(testId)?.querySelector(":scope > [data-mark]")?.getAttribute("data-mark");
+        expect(markIn("record-form-section-auth")).toBe("auth");
+        expect(markIn("record-form-field-auth.token")).toBe("auth.token");
+        expect(markIn("record-form-field-timeout")).toBe("timeout");
+        expect(markIn("record-form-field-httpVersion")).toBe("httpVersion");
+        expect(markIn("record-form-section-tags")).toBe("tags");
+        expect(markIn("record-form-changes")).toBe("");
+    });
+
+    describe("a field shown for the first time", () => {
+        // Drawn as the dialog draws it: a new form for each new model, keeping which fields were shown.
+        const shown: ShownFields = { ready: false, paths: new Set() };
+        let revision = 0;
+        const draw = (record: TypeField) => act(() => {
+            root.render(
+                <RecordFormView
+                    key={++revision}
+                    record={record}
+                    shown={shown}
+                    onValueChange={onValueChange}
+                    onStructureChange={onStructureChange}
+                    renderExpressionEditor={() => null}
+                />
+            );
+        });
+        const entering = () => [...container.querySelectorAll("[data-testid=record-form-entering] > *")]
+            .map((element) => (element.matches("[data-testid]") ? element : element.querySelector("[data-testid^=record-form-]"))?.getAttribute("data-testid"));
+        const withForwarded = () => {
+            const record = connectionConfig();
+            record.fields!.find((field) => field.name === "forwarded")!.selected = true;
+            return record;
+        };
+
+        beforeEach(() => {
+            shown.ready = false;
+            shown.paths.clear();
+        });
+
+        it("eases in when a new form adds it, while the fields already shown stay put", () => {
+            draw(connectionConfig());
+            expect(entering()).toEqual([]);
+            draw(withForwarded());
+            expect(entering()).toEqual(["record-form-field-forwarded"]);
+        });
+
+        it("comes into view where it lands, once for a section and not for fields already shown", () => {
+            const scrolled: Element[] = [];
+            const original = HTMLElement.prototype.scrollIntoView;
+            HTMLElement.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
+                expect(options).toMatchObject({ block: "nearest" });
+                scrolled.push(this);
+            };
+            try {
+                const record = connectionConfig();
+                record.fields!.find((field) => field.name === "auth")!.selected = false;
+                draw(record);
+                expect(scrolled).toHaveLength(0);
+                draw(connectionConfig());
+                expect(scrolled.map((element) => element.getAttribute("data-testid"))).toEqual(["record-form-entering"]);
+                expect(scrolled[0].querySelector("[data-testid=record-form-section-auth]")).not.toBeNull();
+            } finally {
+                HTMLElement.prototype.scrollIntoView = original;
+            }
+        });
+
+        it("eases in as one section with its fields, not each of them", () => {
+            const record = connectionConfig();
+            record.fields!.find((field) => field.name === "auth")!.selected = false;
+            draw(record);
+            draw(connectionConfig());
+            expect(entering()).toEqual(["record-form-section-auth"]);
+        });
+
+        it("shows at once when the form opens again, e.g. back from the code view", () => {
+            draw(connectionConfig());
+            act(() => root.render(<></>));
+            draw(withForwarded());
+            expect(entering()).toEqual([]);
+        });
     });
 
     it("labels a field as the side panel does, with its name as the tooltip", () => {
@@ -190,6 +306,43 @@ describe("RecordFormView", () => {
         expect(byTestId("record-form-mode-auth")).toBeNull();
     });
 
+    it("collapses a section to its heading, and opens it again when a field is ticked under it", () => {
+        const record = connectionConfig();
+        render(record);
+        click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+        expect(byTestId("record-form-section-auth")).not.toBeNull();
+        expect(byTestId("record-form-field-auth.token")).toBeNull();
+        click(container.querySelector("[aria-label='Expand Auth']") as HTMLElement);
+        expect(byTestId("record-form-field-auth.token")).not.toBeNull();
+
+        click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+        record.fields![0].fields!.push({ typeName: "string", name: "scope", selected: true });
+        render(record);
+        expect(byTestId("record-form-field-auth.scope")).not.toBeNull();
+    });
+
+    it("scrolls to a field named in the tree, and leaves the form where it is for one under a collapsed section", () => {
+        const scrolled: Element[] = [];
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions | boolean) {
+            expect(options).toMatchObject({ block: "start" });
+            scrolled.push(this);
+        };
+        try {
+            const record = connectionConfig();
+            const token = record.fields![0].fields![0];
+            render(record);
+            act(() => revealField(token));
+            expect(scrolled.map((element) => element.firstElementChild?.getAttribute("data-testid"))).toEqual(["record-form-field-auth.token"]);
+
+            click(container.querySelector("[aria-label='Collapse Auth']") as HTMLElement);
+            act(() => revealField(token));
+            expect(scrolled).toHaveLength(1);
+        } finally {
+            HTMLElement.prototype.scrollIntoView = original;
+        }
+    });
+
     it("names a section by its field, not its record type, while its fields keep their types", () => {
         render(connectionConfig());
         const chips = Array.from(container.querySelectorAll('[data-testid="type-chip"]')).map((chip) => chip.textContent);
@@ -198,17 +351,21 @@ describe("RecordFormView", () => {
         expect(chips).toContain("string[]");
     });
 
-    it("writes typed text as a string literal", () => {
+    it("types text in the text editor, which writes what it holds", () => {
         const record = connectionConfig();
         render(record);
-        typeInto(byTestId("record-form-baseUrl")!, "https://api.example.com/v1");
-        expect(record.fields![1].value).toBe("\"https://api.example.com/v1\"");
+        expect(editorFor("baseUrl")?.text).toBe(true);
+        typeInEditor("baseUrl", "string `https://api.example.com/v1`");
+        expect(record.fields![1].value).toBe("string `https://api.example.com/v1`");
         expect(onValueChange).toHaveBeenCalled();
     });
 
-    it("shows a literal as its text, not its source", () => {
-        render(connectionConfig());
-        expect((byTestId("record-form-auth.token") as HTMLInputElement).value).toBe("abc");
+    it("opens a string literal or a string template as text", () => {
+        const record = connectionConfig();
+        record.fields![1].value = "string `${host}/v1`";
+        render(record);
+        expect(editorFor("auth.token")).toMatchObject({ text: true, value: "\"abc\"" });
+        expect(editorFor("baseUrl")).toMatchObject({ text: true, value: "string `${host}/v1`" });
     });
 
     it("does not write a number that does not parse, and says why", () => {
@@ -248,7 +405,7 @@ describe("RecordFormView", () => {
         render(record);
         click(byTestId("record-form-mode-baseUrl-primary")!);
         expect(record.fields![1].value).toBe("");
-        expect(byTestId("record-form-baseUrl")).not.toBeNull();
+        expect(editorFor("baseUrl")).toMatchObject({ text: true, value: "" });
     });
 
     it("selects one name of a choice", () => {
@@ -296,6 +453,156 @@ describe("RecordFormView", () => {
         expect(proxy.members!.some((member) => member.selected)).toBe(false);
     });
 
+    it("shows a record holding an expression of its own as that expression", () => {
+        const address: TypeField = {
+            typeName: "record", name: "address", selected: true, value: "homeAddress",
+            fields: [{ typeName: "string", name: "street" }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [address] });
+        expect(byTestId("record-form-section-address")).toBeNull();
+        expect(expressionEditors.find((args) => args.id === "address")?.value).toBe("homeAddress");
+    });
+
+    it("edits a union of a value and a list with the editor of the type picked for it", () => {
+        const scopes: TypeField = {
+            typeName: "union", name: "scopes", selected: true,
+            members: [
+                { typeName: "string" },
+                { typeName: "array", memberType: { typeName: "string" }, selected: true,
+                    elements: [{ typeName: "string", value: "\"a\"", selected: true }] },
+            ],
+        };
+        const record: TypeField = { typeName: "record", name: "Config", selected: true, fields: [scopes] };
+        render(record);
+        const picker = byTestId("record-form-member-scopes") as HTMLSelectElement;
+        expect(Array.from(picker.options).map((option) => option.text)).toEqual(["string", "string[]"]);
+        expect(byTestId("record-form-item-scopes[0]")).not.toBeNull();
+        typeInto(picker, "string");
+        render(record);
+        expect(scopes.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        expect(byTestId("record-form-section-scopes")).toBeNull();
+        expect(byTestId("record-form-field-scopes")).not.toBeNull();
+    });
+
+    it("tells two list types of a union apart", () => {
+        const lists: TypeField = {
+            typeName: "union", name: "lists", selected: true,
+            members: [
+                { typeName: "array", memberType: { typeName: "int" }, selected: true, elements: [] },
+                { typeName: "array", memberType: { typeName: "string" } },
+            ],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [lists] });
+        typeInto(byTestId("record-form-member-lists")!, "string[]");
+        expect(lists.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("shows () picked for an optional record as its type picker, with nothing to fill in", () => {
+        const keepAlive: TypeField = {
+            typeName: "union", name: "keepAlive", selected: true,
+            members: [
+                { typeName: "()", selected: true },
+                { typeName: "record", name: "KeepAliveConfig", fields: [{ typeName: "int", name: "idle", selected: true }] },
+            ],
+        };
+        render({ typeName: "record", name: "Options", selected: true, fields: [keepAlive] });
+        expect((byTestId("record-form-member-keepAlive") as HTMLSelectElement).value).toBe("()");
+        expect(byTestId("record-form-field-keepAlive.idle")).toBeNull();
+        expect(container.textContent).not.toContain("Select its fields");
+    });
+
+    it("shows () picked for a nilable value as an empty input that reads None", () => {
+        const host: TypeField = { typeName: "union", name: "host", selected: true, members: [{ typeName: "string" }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [host] });
+        expect(editorFor("host")).toMatchObject({ value: "", text: true, placeholder: "None" });
+    });
+
+    it("picks None when a nilable number is emptied, and the number when one is typed", () => {
+        const count: TypeField = { typeName: "union", name: "count", selected: true, value: "", members: [{ typeName: "int" }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [count] });
+        const input = byTestId("record-form-count") as HTMLInputElement;
+        expect(input.placeholder).toBe("None");
+        typeInto(input, "5");
+        expect(count.value).toBe("5");
+        expect(count.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        typeInto(input, "");
+        expect(count.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("offers None after the names of a nilable set of constants", () => {
+        const color: TypeField = { typeName: "union", typeInfo: { name: "ProbeColor", orgName: "test", moduleName: "probe" }, members: [{ typeName: "RED" }, { typeName: "GREEN" }] };
+        const field: TypeField = { typeName: "union", name: "color", selected: true, members: [color, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [field] });
+        const select = byTestId("record-form-color") as HTMLSelectElement;
+        expect(Array.from(select.options).map((option) => option.textContent)).toEqual(["RED", "GREEN", "None"]);
+        expect(select.value).toBe("()");
+        typeInto(select, "GREEN");
+        expect(field.members!.map((member) => !!member.selected)).toEqual([true, false]);
+        expect(color.members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("names nil None in a nilable boolean and in a record's type picker", () => {
+        const flag: TypeField = { typeName: "union", name: "flag", selected: true, members: [{ typeName: "boolean" }, { typeName: "()", selected: true }] };
+        const proxy: TypeField = { typeName: "union", name: "proxy", selected: true, members: [
+            { typeName: "record", name: "ProxyConfig", typeInfo: { name: "ProxyConfig", orgName: "ballerina", moduleName: "http" }, fields: [] }, { typeName: "()", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [flag, proxy] });
+        expect((byTestId("record-form-flag") as HTMLSelectElement).options[0].textContent).toBe("None");
+        expect(Array.from((byTestId("record-form-member-proxy") as HTMLSelectElement).options).map((o) => o.textContent))
+            .toEqual(["Proxy Config", "None"]);
+    });
+
+    it("offers no type to pick for a value that may be left out", () => {
+        const host: TypeField = { typeName: "union", name: "host", selected: true, members: [{ typeName: "string" }, { typeName: "()" }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [host] });
+        expect(byTestId("record-form-field-host")).not.toBeNull();
+        expect(byTestId("record-form-member-host")).toBeNull();
+    });
+
+    const aiField = (name: string, type: string, value?: string): TypeField => ({
+        typeName: "object", name, selected: true, optional: true, value,
+        typeInfo: { orgName: "ballerina", moduleName: "ai", name: type } as any,
+    });
+
+    it("edits an ai:Prompt as a prompt, with the Prompt Editor a click away", () => {
+        openPromptEditor = jest.fn();
+        const prompt = aiField("prompt", "Prompt", "`Summarize the chat.`");
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [prompt] });
+        expect(editorFor("prompt")).toMatchObject({ prompt: true, value: "`Summarize the chat.`" });
+
+        click(Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Open in Prompt Editor"))!);
+        expect(openPromptEditor).toHaveBeenCalledWith(prompt, expect.any(Function));
+        // The Prompt Editor writes the field, then says so: the record is written again and the field shows the edit.
+        prompt.value = "`Summarize it briefly.`";
+        act(() => openPromptEditor!.mock.calls[0][1]());
+        expect(onValueChange).toHaveBeenCalled();
+        expect(editorFor("prompt")?.value).toBe("`Summarize it briefly.`");
+    });
+
+    it("writes an ai:Prompt that is no raw template as an expression", () => {
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [aiField("prompt", "Prompt", "defaultPrompt")] });
+        expect(editorFor("prompt")?.prompt).toBe(false);
+        expect(container.textContent).not.toContain("Open in Prompt Editor");
+    });
+
+    it("picks an ai:ModelProvider from the project's model providers, or writes it as an expression", () => {
+        const model = aiField("model", "ModelProvider", "supportModel");
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [model] });
+        typeInto(byTestId("model-select-model")!, "otherModel");
+        expect(model.value).toBe("otherModel");
+
+        click(byTestId("record-form-mode-model-secondary")!);
+        render({ typeName: "record", name: "Overflow", selected: true, fields: [model] });
+        expect(byTestId("model-select-model")).toBeNull();
+        expect(editorFor("model")?.value).toBe("otherModel");
+    });
+
+    it("opens an ai:ModelProvider on the default model provider as a pick, not an expression", () => {
+        render({ typeName: "record", name: "Overflow", selected: true,
+            fields: [aiField("model", "ModelProvider", "check ai:getDefaultModelProvider()")] });
+        expect(byTestId("model-select-model")).not.toBeNull();
+        expect(editorFor("model")).toBeUndefined();
+    });
+
     it("adds and removes values of a list", () => {
         const record = connectionConfig();
         render(record);
@@ -304,8 +611,8 @@ describe("RecordFormView", () => {
         expect(tags.elements).toHaveLength(1);
         expect(onStructureChange).toHaveBeenCalledTimes(1);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "gift");
-        expect(tags.elements![0].value).toBe("\"gift\"");
+        typeInEditor("tags[0]", "string `gift`");
+        expect(tags.elements![0].value).toBe("string `gift`");
         click(container.querySelector("[aria-label='Remove value 1']") as HTMLElement);
         expect(tags.elements).toHaveLength(0);
     });
@@ -347,12 +654,22 @@ describe("RecordFormView", () => {
         const tags = record.fields![6];
         click(byTestId("record-form-add-tags")!);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "gift");
+        typeInEditor("tags[0]", "string `gift`");
         click(byTestId("record-form-mode-tags-secondary")!);
         expect(byTestId("expression-tags")).not.toBeNull();
         click(byTestId("record-form-mode-tags-primary")!);
-        expect(tags.elements!.map((element) => element.value)).toEqual(["\"gift\""]);
-        expect((byTestId("record-form-tags[0]") as HTMLInputElement).value).toBe("gift");
+        expect(tags.elements!.map((element) => element.value)).toEqual(["string `gift`"]);
+        expect(editorFor("tags[0]")).toMatchObject({ text: true, value: "string `gift`" });
+    });
+
+    it("writes the expression typed for a list rather than an empty list of items", () => {
+        const record = connectionConfig();
+        render(record);
+        const tags = record.fields![6];
+        click(byTestId("record-form-mode-tags-secondary")!);
+        typeInEditor("tags", "otherTags");
+        expect(tags.elements).toBeUndefined();
+        expect(tags.value).toBe("otherTags");
     });
 
     it("writes a list item of a nilable number as a number", () => {
@@ -368,6 +685,97 @@ describe("RecordFormView", () => {
         expect(counts.elements![0].value).toBe("5");
     });
 
+    /** `(MetadataFilters|MetadataFilter)[]`: the LS sends the recursive `MetadataFilters` as a bare reference. */
+    const metadataFilters = (elements: TypeField[]): TypeField => ({
+        typeName: "array", name: "filters", selected: true, elements,
+        memberType: {
+            typeName: "union",
+            members: [
+                { name: "MetadataFilters", typeInfo: { orgName: "ballerina", moduleName: "ai", name: "MetadataFilters" } } as TypeField,
+                metadataFilter(),
+            ],
+        },
+    });
+    const metadataFilter = (key?: string): TypeField => ({
+        typeName: "record", name: "MetadataFilter", typeInfo: { orgName: "ballerina", moduleName: "ai", name: "MetadataFilter" },
+        fields: [{ typeName: "string", name: "key", selected: true, value: key }],
+    });
+
+    it("edits each item of a list of a union with the editor of the item's own type", () => {
+        const filters = metadataFilters([
+            { ...metadataFilter("\"tag\""), selected: true },
+            { name: "MetadataFilters", value: "{filters: []}", selected: true } as TypeField,
+        ]);
+        render({ typeName: "record", name: "MetadataFilters", selected: true, fields: [filters] });
+        expect(editorFor("filters[0].key")?.value).toBe("\"tag\"");
+        expect(editorFor("filters[0]")).toBeUndefined();
+        expect(editorFor("filters[1]")?.value).toBe("{filters: []}");
+    });
+
+    it("adds an item of the type picked beside Add, the pick itself no edit", () => {
+        const filters = metadataFilters([]);
+        render({ typeName: "record", name: "MetadataFilters", selected: true, fields: [filters] });
+        const picker = byTestId("record-form-member-filters-item") as HTMLSelectElement;
+        expect(Array.from(picker.options).map((option) => option.text)).toEqual(["Metadata Filters", "Metadata Filter"]);
+        typeInto(picker, "MetadataFilter");
+        expect(onStructureChange).not.toHaveBeenCalled();
+        click(byTestId("record-form-add-filters")!);
+        expect(filters.elements!.map((element) => element.name)).toEqual(["MetadataFilter"]);
+        expect(filters.memberType!.members!.some((member) => member.selected)).toBe(false);
+    });
+
+    it("offers no type to pick beside Add for a list of constants", () => {
+        const colors: TypeField = {
+            typeName: "array", name: "colors", selected: true, elements: [],
+            memberType: { typeName: "union", members: [{ typeName: "\"RED\"" }, { typeName: "\"BLUE\"" }] },
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [colors] });
+        expect(byTestId("record-form-member-colors-item")).toBeNull();
+        expect(byTestId("record-form-add-colors")!.textContent).toContain("Add value");
+    });
+
+    it("edits the items of a nested list as a list of their own", () => {
+        const nested: TypeField = {
+            typeName: "array", name: "nested", selected: true, memberType: { typeName: "array", memberType: { typeName: "string" } },
+            elements: [{ typeName: "array", memberType: { typeName: "string" }, selected: true,
+                elements: [{ typeName: "string", value: "\"a\"", selected: true }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [nested] });
+        expect(editorFor("nested[0][0]")?.value).toBe("\"a\"");
+    });
+
+    it("picks a () item's type in its card, and adds an item of an optional record as that record", () => {
+        const basic = (): TypeField => ({ typeName: "record", name: "Basic", fields: [{ typeName: "string", name: "name" }] });
+        const list: TypeField = {
+            typeName: "array", name: "list", selected: true, memberType: { typeName: "union", members: [basic(), { typeName: "()" }] },
+            elements: [{ typeName: "union", value: "()", selected: true, members: [basic(), { typeName: "()", selected: true }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [list] });
+        expect((byTestId("record-form-member-list[0]") as HTMLSelectElement).value).toBe("()");
+        click(byTestId("record-form-add-list")!);
+        render({ typeName: "record", name: "Config", selected: true, fields: [list] });
+        expect(byTestId("record-form-field-list[1].name")).not.toBeNull();
+    });
+
+    it("picks an enum list's items from a dropdown", () => {
+        const levels: TypeField = {
+            typeName: "array", name: "levels", selected: true,
+            memberType: { typeName: "enum", members: [{ typeName: "LOW" }, { typeName: "HIGH" }] },
+            elements: [{ typeName: "enum", selected: true, members: [{ typeName: "LOW", selected: true }, { typeName: "HIGH" }] }],
+        };
+        render({ typeName: "record", name: "Config", selected: true, fields: [levels] });
+        typeInto(byTestId("record-form-levels[0]")!, "HIGH");
+        expect(levels.elements![0].members!.map((member) => !!member.selected)).toEqual([false, true]);
+    });
+
+    it("lets an enum take an expression, starting from the name it held", () => {
+        const level: TypeField = { typeName: "enum", name: "level", selected: true, members: [{ typeName: "LOW" }, { typeName: "HIGH", selected: true }] };
+        render({ typeName: "record", name: "Config", selected: true, fields: [level] });
+        click(byTestId("record-form-mode-level-secondary")!);
+        expect(level.value).toBe("\"HIGH\"");
+        expect(level.members!.some((member) => member.selected)).toBe(false);
+    });
+
     it("shows the value that moves up when an earlier one is removed", () => {
         const record = connectionConfig();
         render(record);
@@ -376,11 +784,11 @@ describe("RecordFormView", () => {
         render(record);
         click(byTestId("record-form-add-tags")!);
         render(record);
-        typeInto(byTestId("record-form-tags[0]")!, "a");
-        typeInto(byTestId("record-form-tags[1]")!, "b");
+        typeInEditor("tags[0]", "\"a\"");
+        typeInEditor("tags[1]", "\"b\"");
         click(container.querySelector("[aria-label='Remove value 1']") as HTMLElement);
         render(record);
         expect(tags.elements!.map((element) => element.value)).toEqual(["\"b\""]);
-        expect((byTestId("record-form-tags[0]") as HTMLInputElement).value).toBe("b");
+        expect(editorFor("tags[0]")?.value).toBe("\"b\"");
     });
 });

@@ -46,7 +46,7 @@ import {
 import { CompletionItem } from "@wso2/ui-toolkit";
 
 import { getHelperPaneNew } from "../../../HelperPaneNew";
-import { ConfigureRecordPage } from "../../../HelperPaneNew/Views/RecordConfigModal";
+import { ConfigureRecordPage, RECORD_CONFIG_MODAL_SIZE, recordConfigTitle, recordModelLoader } from "../../../HelperPaneNew/Views/RecordConfigModal";
 import DynamicModal from "../../../../../components/Modal";
 import { EXPRESSION_EXTRACTION_REGEX } from "../../../../../constants";
 import { calculateExpressionOffsets, convertBalCompletion, removeDuplicateDiagnostics, updateLineRange } from "../../../../../utils/bi";
@@ -483,9 +483,10 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                 setFilteredCompletions([]);
             },
             onOpenRecordConfigPage: openRecordConfigPage,
+            loadRecordModel: recordModelLoader(rpcClient, filePath ?? ""),
         }) as unknown as FormExpressionEditorProps, [
             filteredCompletions, handleRetrieveCompletions, debouncedDiagnostics, handleGetHelperPane, rpcClient,
-            openRecordConfigPage, handleCompletionItemSelect,
+            openRecordConfigPage, handleCompletionItemSelect, filePath,
         ]);
 
         const formContextValue = useMemo(() => ({
@@ -559,10 +560,9 @@ export const AnnotationExpressionField = forwardRef<AnnotationExpressionFieldHan
                     && recordConfigPageState.recordTypeField
                     && recordConfigPageState.onChangeCallback && (
                         <DynamicModal
-                            width={800}
-                            height={600}
+                            {...RECORD_CONFIG_MODAL_SIZE}
                             anchorRef={undefined}
-                            title="Record Configuration"
+                            title={recordConfigTitle(field)}
                             openState={recordConfigPageState.isOpen}
                             setOpenState={(isOpen: boolean) => {
                                 if (!isOpen) {
