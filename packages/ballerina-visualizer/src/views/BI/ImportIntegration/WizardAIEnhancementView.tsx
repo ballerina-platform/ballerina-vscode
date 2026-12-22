@@ -403,6 +403,29 @@ export function WizardAIEnhancementView({ projectCount, isMultiProject, onFinish
     const [progress, setProgress] = useState<MigrationProgressEvent | null>(null);
     const [loginMethod, setLoginMethod] = useState<LoginMethod>("none");
 
+    // The Choreo Cloud sign-in is not offered everywhere — not in the cloud editor, unless
+    // `WSO2_COPILOT_CLOUD_SIGNIN` turns it on — and where it is not, this panel offers
+    // the person's own AI providers alone, as the Copilot sign-in view does. Asked over `wsClient`
+    // and not the panel RPC: this view also runs embedded, where only the ws bridge is provided.
+    // It starts hidden and is only shown once the host has said so.
+    const [offerCloudSignIn, setOfferCloudSignIn] = useState(false);
+
+    useEffect(() => {
+        let current = true;
+        wsClient.isCopilotCloudSignInAvailable()
+            .then((available) => {
+                if (current) {
+                    setOfferCloudSignIn(available === true);
+                }
+            })
+            .catch(() => {
+                // Left hidden: the person's own providers are offered either way.
+            });
+        return () => {
+            current = false;
+        };
+    }, [wsClient]);
+
     // Anthropic credentials
     const [anthropicApiKey, setAnthropicApiKey] = useState("");
     // AWS Bedrock credentials
@@ -850,15 +873,17 @@ export function WizardAIEnhancementView({ projectCount, isMultiProject, onFinish
                             </SignInMessage>
                             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                                 <div style={{ display: "flex", gap: "8px" }}>
-                                    <ActionButton variant="primary" onClick={handleSignIn}>
-                                        <span className="codicon codicon-account" />
-                                        Login using Choreo Integration Platform
-                                    </ActionButton>
+                                    {offerCloudSignIn && (
+                                        <ActionButton variant="primary" onClick={handleSignIn}>
+                                            <span className="codicon codicon-account" />
+                                            Login using Choreo Integration Platform
+                                        </ActionButton>
+                                    )}
                                     <ActionButton variant="secondary" onClick={onFinish}>
                                         Skip and Done
                                     </ActionButton>
                                 </div>
-                                <SignInDivider>or</SignInDivider>
+                                {offerCloudSignIn && <SignInDivider>or</SignInDivider>}
                                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                                     <TextLinkButton onClick={() => { setLoginMethod("anthropic"); setSignInError(undefined); }}>
                                         Enter your Anthropic API key

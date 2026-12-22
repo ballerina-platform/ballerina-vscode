@@ -32,6 +32,7 @@ import {
     signInWithAwsBedrock,
     signInWithVertexAI,
 } from "../features/ai/migration/orchestrator";
+import { isCopilotTokenExchangeAvailable, isPlatformExtensionAvailable } from "../utils/ai/auth";
 import { CommonRpcManager } from "../rpc-managers/common/rpc-manager";
 import { LangClientRpcManager } from "../rpc-managers/lang-client/rpc-manager";
 import { MigrateIntegrationRpcManager } from "../rpc-managers/migrate-integration/rpc-manager";
@@ -343,6 +344,9 @@ export class DefaultServer {
 
         // ── AI enhancement auth (orchestrator functions, called directly) ──
         this.register("checkAIAuth", () => isAIAuthenticated());
+        // Both facts in one answer, unlike the panel's RPC: the wizard either offers the button or
+        // does not, having no install prompt to send anyone to.
+        this.register("isCopilotCloudSignInAvailable", () => isPlatformExtensionAvailable() && isCopilotTokenExchangeAvailable());
         this.register("triggerAICopilotSignIn", () => signInForAI());
         this.register("triggerAnthropicKeySignIn", (p) => signInWithAnthropicKey(p.apiKey));
         this.register("triggerAwsBedrockSignIn", (p) => signInWithAwsBedrock(p));
