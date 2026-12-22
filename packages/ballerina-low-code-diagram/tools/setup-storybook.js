@@ -7,6 +7,7 @@ const {
     cp,
     writeFile,
     existsSync,
+    readdirSync,
     writeFileSync
 } = require("fs");
 const path = require("path");
@@ -75,6 +76,14 @@ function startLS() {
     });
 }
 
+/** The Ballerina files the stories can read: those of this package's sources and of the dev project. */
+function listStoryFiles() {
+    return [path.join(__dirname, "..", "src"), process.env.LOW_CODE_DEV_PROJECT_PATH]
+        .filter((root) => root && existsSync(root))
+        .flatMap((root) => readdirSync(root, { recursive: true }).map((file) => path.resolve(root, file)))
+        .filter((file) => file.endsWith(".bal"));
+}
+
 function startVSCodeMockServer() {
     const app = express();
     app.use((req, res, next) => {
@@ -83,21 +92,16 @@ function startVSCodeMockServer() {
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         next();
     });
-    // The stories read only the files of this package and of the dev project.
-    const servedRoots = [path.join(__dirname, ".."), process.env.LOW_CODE_DEV_PROJECT_PATH]
-        .filter(Boolean)
-        .map((root) => path.resolve(root) + path.sep);
     app.get('/file/*', (req, res) => {
-        // Express has already decoded the path.
-        const filePath = path.resolve(req.params[0]);
-        const root = servedRoots.find((servedRoot) => filePath.startsWith(servedRoot));
-        if (!root) {
-            res.status(403).send('Forbidden');
+        // Only a path taken from the listing is opened, never the requested one.
+        const requested = path.resolve(req.params[0]);
+        const file = listStoryFiles().find((storyFile) => storyFile === requested);
+        if (!file) {
+            res.status(404).send('File not found');
             return;
         }
 
-        // With a root, sendFile itself refuses a path that leaves it.
-        res.sendFile(filePath.slice(root.length), { root }, (err) => {
+        res.sendFile(file, { dotfiles: 'allow' }, (err) => {
             if (err && !res.headersSent) {
                 res.status(404).send('File not found');
             }
