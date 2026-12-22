@@ -122,6 +122,11 @@ import docsSendAgentDataEvent from './workflow-docs/durable-agentic-workflow/sen
 import docsGetAgentResult from './workflow-docs/durable-agentic-workflow/get-agent-result.spec';
 import docsGetDataEventResult from './workflow-docs/durable-agentic-workflow/get-data-event-result.spec';
 
+import agentBuilderCreateAgent from './agent-builder/create-agent.spec';
+import agentBuilderAgentNode from './agent-builder/agent-node.spec';
+import agentBuilderTriggers from './agent-builder/agent-triggers.spec';
+import agentBuilderTools from './agent-builder/agent-tools.spec';
+
 import projectExplorer from './project-explorer/project-explorer.spec';
 
 test.describe.configure({ mode: 'default' });
@@ -302,6 +307,21 @@ test.describe('Ballerina E2E Group 5', { tag: '@group5' }, async () => {
     test.describe(docsSendAgentDataEvent);
     test.describe(docsGetAgentResult);
     test.describe(docsGetDataEventResult);
+});
+
+// Runs in its own VS Code launch with WSO2_PRODUCT_MODE=agent-builder; its specs skip themselves without it.
+test.describe('Agent Builder E2E', { tag: '@agent-builder' }, async () => {
+    // <----Create Agent Test---->
+    test.describe(agentBuilderCreateAgent);
+
+    // <----Agent Node Test---->
+    test.describe(agentBuilderAgentNode);
+
+    // <----Triggers Test---->
+    test.describe(agentBuilderTriggers);
+
+    // <----Tools Test---->
+    test.describe(agentBuilderTools);
 });
 
 test.afterAll(async () => {

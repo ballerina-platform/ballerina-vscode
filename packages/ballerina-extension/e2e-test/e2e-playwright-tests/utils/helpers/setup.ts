@@ -566,7 +566,7 @@ export async function toggleNotifications(disable: boolean) {
     const ariaLabel = await notificationStatus.getAttribute('aria-label');
     if ((ariaLabel !== "Do Not Disturb" && disable) || (ariaLabel === "Do Not Disturb" && !disable)) {
         console.log("Toggling notifications");
-        await page.executePaletteCommand("Notifications: Toggle Do Not Disturb Mode");
+        await runPaletteCommand(page.page, 'Notifications: Toggle Do Not Disturb Mode');
         console.log("Toggled notifications");
     }
     console.log("Finished");

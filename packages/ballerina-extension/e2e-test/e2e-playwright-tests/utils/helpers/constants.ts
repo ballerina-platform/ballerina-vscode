@@ -16,7 +16,9 @@
  * under the License.
  */
 
-export const BI_INTEGRATOR_LABEL = 'Choreo Integrator';
+// VS Code inherits the test process's environment, so the mode the suite runs in is the mode the app opens in.
+export const IS_AGENT_BUILDER = process.env.WSO2_PRODUCT_MODE === 'agent-builder';
+export const BI_INTEGRATOR_LABEL = IS_AGENT_BUILDER ? 'Choreo Agent Builder' : 'Choreo Integrator';
 // The activity-bar entry belongs to the separately installed Integrator extension, which still reads
 // "WSO2 Integrator" until a rebranded build of it is the one under test, so match either name.
 export const WI_ACTIVITY_LABELS = ['Choreo Integrator', 'WSO2 Integrator'];
