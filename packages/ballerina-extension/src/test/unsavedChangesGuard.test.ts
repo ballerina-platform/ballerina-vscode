@@ -93,8 +93,10 @@ describe("UnsavedChangesGuard", () => {
     it("asks one question at a time and drops an action that arrives meanwhile", async () => {
         guard.setUnsavedChanges(true);
         const first = guard.confirm("navigate");
+        reveal.mockClear();
         await expect(guard.confirm("run")).resolves.toBe(false);
         expect(ask).toHaveBeenCalledTimes(1);
+        expect(reveal).toHaveBeenCalledTimes(1); // the panel comes forward with the open question
 
         answer({ proceed: true, hasUnsavedChanges: false });
         await expect(first).resolves.toBe(true);

@@ -65,6 +65,8 @@ export class UnsavedChangesGuard {
             return Promise.resolve(true);
         }
         if (this.settlePending) {
+            // Brought forward, so the open question is seen and answered first
+            deps.reveal();
             return Promise.resolve(false);
         }
         return new Promise<boolean>((resolve) => {
