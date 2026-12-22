@@ -17,6 +17,7 @@
  */
 package io.ballerina.flowmodelgenerator.extension.modelprovidermanager;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -29,6 +30,7 @@ import org.testng.annotations.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.StreamSupport;
 
 /**
@@ -55,13 +57,38 @@ public class ModelProviderConfigurablesTest extends AbstractConfigurablesTest {
 
     @Test
     public void aRootAnchoredEntryStillGetsTheUnanchoredOne() throws IOException {
+        JsonArray edits = gitignoreEdits("/Config.toml\n");
+        Assert.assertEquals(edits.size(), 1, "/Config.toml leaves tests/Config.toml tracked");
+        Assert.assertEquals(edits.get(0).getAsJsonObject().get("newText").getAsString().strip(), "Config.toml");
+    }
+
+    @Test
+    public void aLaterNegationGetsTheEntryAfterIt() throws IOException {
+        JsonObject edit = gitignoreEdits("Config.toml\n!/Config.toml").get(0).getAsJsonObject();
+        JsonObject start = edit.getAsJsonObject("range").getAsJsonObject("start");
+        Assert.assertEquals(start.get("line").getAsInt(), 1);
+        Assert.assertEquals(start.get("character").getAsInt(), "!/Config.toml".length());
+        Assert.assertTrue(edit.get("newText").getAsString().lines().toList().containsAll(List.of("", "Config.toml")),
+                "the entry is on a line of its own");
+    }
+
+    @Test
+    public void anEntryAfterTheNegationIsLeftAlone() throws IOException {
+        Assert.assertTrue(gitignoreEdits("!/Config.toml\nConfig.toml\n").isEmpty());
+    }
+
+    /**
+     * The edits a save makes to a .gitignore with the given content.
+     */
+    private JsonArray gitignoreEdits(String content) throws IOException {
         Path gitignore = Path.of(filePath()).resolve(".gitignore");
-        Files.writeString(gitignore, "/Config.toml\n");
+        Files.writeString(gitignore, content);
         try {
-            JsonObject textEdits = getResponse(new FlowModelSourceGeneratorRequest(filePath(), formNode()))
-                    .getAsJsonObject("textEdits");
-            Assert.assertEquals(newText(textEdits, ".gitignore").strip(), "Config.toml",
-                    "/Config.toml leaves tests/Config.toml tracked");
+            return getResponse(new FlowModelSourceGeneratorRequest(filePath(), formNode()))
+                    .getAsJsonObject("textEdits").entrySet().stream()
+                    .filter(entry -> entry.getKey().endsWith(".gitignore"))
+                    .map(entry -> entry.getValue().getAsJsonArray())
+                    .findFirst().orElseGet(JsonArray::new);
         } finally {
             Files.delete(gitignore);
         }

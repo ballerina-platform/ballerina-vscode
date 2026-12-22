@@ -113,7 +113,7 @@ import { createRequestGate } from "../../../../utils/request-gate";
 import IfForm from "../IfForm";
 import { ConnectionConfigurationPopup } from "../../Connection/ConnectionConfigurationPopup";
 import { createPortal } from "react-dom";
-import { cloneDeep, debounce, isEqual } from "lodash";
+import { cloneDeep, debounce, isEqual, mapValues } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
 import {
     clearHiddenDependentValues,
@@ -910,6 +910,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
         formImportsRef.current = getImportsForFormFields(sortedFields);
         // An adoption still in flight belongs to the node that was open, whatever this one is.
         adoptRequestRef.current++;
+        adoptedFieldsRef.current = [];
         setAdoptingConfigurables(false);
         if (mayAdoptConfigurables(node, sortedFields)) {
             void adoptFieldConfigurables(node, sortedFields);
@@ -1292,6 +1293,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
     // Opening an existing connection: its configurables' values are read before the form shows them.
     const [adoptingConfigurables, setAdoptingConfigurables] = useState(false);
     const adoptRequestRef = useRef(0);
+    const adoptedFieldsRef = useRef<FormField[]>([]);
 
     /**
      * Opening an existing connection: a field that uses a configurable shows its value from Config.toml, with "Make
@@ -1316,6 +1318,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                 return;
             }
             fieldConfigurables.adopt(adopted.choices, response);
+            adoptedFieldsRef.current = adopted.fields.filter((field) => field.key in adopted.choices);
             retypedForRef.current = Object.fromEntries(adopted.fields.map((field) => [field.key, field.value]));
             setBaseFields(adopted.fields);
         } catch (error) {
@@ -1416,6 +1419,13 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
         });
         return { ...flowNode, properties };
     };
+
+    /** A node with the configurable names its fields show put back to the values they stand for. */
+    const withValuesForNames = (flowNode: FlowNode): FlowNode => ({
+        ...flowNode,
+        properties: mapValues(flowNode.properties, (property, key) =>
+            property && { ...property, value: withConfigurableValues(key, property.value) }) as NodeProperties
+    });
 
     /** Lets the record editor of a connection's field make its values configurable; nothing for other forms. */
     const recordConfigurablesFor = (fieldKey: string): RecordConfigurablesSupport | undefined => {
@@ -2703,20 +2713,79 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
         />
     );
 
+    const recordConfigDialog = recordConfigPageState.isOpen &&
+        recordConfigPageState.fieldKey &&
+        recordConfigPageState.recordTypeField &&
+        recordConfigPageState.onChangeCallback && (
+            <DynamicModal
+                width={800}
+                height={600}
+                anchorRef={undefined}
+                title="Record Configuration"
+                openState={recordConfigPageState.isOpen}
+                setOpenState={(isOpen: boolean) => {
+                    if (!isOpen) {
+                        closeRecordConfigPage();
+                    }
+                }}
+                closeOnBackdropClick={true}
+                closeButtonIcon="minimize"
+            >
+                <ConfigureRecordPage
+                    fileName={fileName}
+                    targetLineRange={updateLineRange(targetLineRange, expressionOffsetRef.current)}
+                    onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
+                        latestRecordValueRef.current[recordConfigPageState.fieldKey!] = value;
+                        recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
+                    }}
+                    currentValue={recordConfigPageState.currentValue || ""}
+                    recordTypeField={recordConfigPageState.recordTypeField}
+                    onClose={closeRecordConfigPage}
+                    getHelperPane={handleGetHelperPane}
+                    field={fields.find(f => f.key === recordConfigPageState.fieldKey)}
+                    triggerCharacters={TRIGGER_CHARACTERS}
+                    configurables={recordConfigurablesFor(recordConfigPageState.fieldKey)}
+                    formContext={{
+                        expressionEditor: expressionEditor,
+                        popupManager: popupManager,
+                        nodeInfo: {
+                            kind: node.codedata.node
+                        },
+                        onCreateNode: handleCreateNodeInModal,
+                        onRequestCreateConnection: handleRequestCreateConnection
+                    }}
+                />
+            </DynamicModal>
+        );
+
     // handle vector knowledge base form
     if (node?.codedata.node === "KNOWLEDGE_BASE") {
+        // Its fields are read when it mounts, so it waits for the configurables an existing one uses.
+        if (adoptingConfigurables) {
+            return <FormSkeleton />;
+        }
         return (
+            <>
             <KnowledgeBaseForm
                 key={assistSeed?.key}
                 fileName={fileName}
                 node={assistSeed?.node ?? node}
-                onChange={trackFormValues}
+                adoptedFields={assistSeed ? undefined : adoptedFieldsRef.current}
+                onChange={(fieldKey, value, allValues) => {
+                    trackFormValues(fieldKey, value, allValues);
+                    latestFormValuesRef.current = allValues;
+                    fieldConfigurables.schedulePreview(fieldKey);
+                }}
+                renderFieldFooter={fieldConfigurables.renderFieldFooter}
+                saveBlocked={saveBlocked}
+                commitRename={fieldConfigurables.commitRename}
                 injectedComponents={[{ component: formAssist, index: 0 }]}
                 targetLineRange={trackedTargetLineRange}
                 renameLog={renameLogRef.current}
                 expressionEditor={expressionEditor}
                 showProgressIndicator={showProgressIndicator}
-                onSubmit={onSubmit}
+                onSubmit={(knowledgeBase, ...rest) =>
+                    onSubmit(withConfigurableChoices(withValuesForNames(knowledgeBase)), ...rest)}
                 openSubPanel={openSubPanel}
                 updatedExpressionField={updatedExpressionField}
                 resetUpdatedExpressionField={resetUpdatedExpressionField}
@@ -2726,6 +2795,8 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                 onCreateNode={handleCreateNodeInModal}
                 footerActionButton={footerActionButton}
             />
+            {recordConfigDialog}
+            </>
         );
     }
 
@@ -2842,50 +2913,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                         </div>
                     </DynamicModal>)
                 }
-                {recordConfigPageState.isOpen &&
-                    recordConfigPageState.fieldKey &&
-                    recordConfigPageState.recordTypeField &&
-                    recordConfigPageState.onChangeCallback && (
-                        <DynamicModal
-                            width={800}
-                            height={600}
-                            anchorRef={undefined}
-                            title="Record Configuration"
-                            openState={recordConfigPageState.isOpen}
-                            setOpenState={(isOpen: boolean) => {
-                                if (!isOpen) {
-                                    closeRecordConfigPage();
-                                }
-                            }}
-                            closeOnBackdropClick={true}
-                            closeButtonIcon="minimize"
-                        >
-                            <ConfigureRecordPage
-                                fileName={fileName}
-                                targetLineRange={updateLineRange(targetLineRange, expressionOffsetRef.current)}
-                                onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
-                                    latestRecordValueRef.current[recordConfigPageState.fieldKey!] = value;
-                                    recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
-                                }}
-                                currentValue={recordConfigPageState.currentValue || ""}
-                                recordTypeField={recordConfigPageState.recordTypeField}
-                                onClose={closeRecordConfigPage}
-                                getHelperPane={handleGetHelperPane}
-                                field={fields.find(f => f.key === recordConfigPageState.fieldKey)}
-                                triggerCharacters={TRIGGER_CHARACTERS}
-                                configurables={recordConfigurablesFor(recordConfigPageState.fieldKey)}
-                                formContext={{
-                                    expressionEditor: expressionEditor,
-                                    popupManager: popupManager,
-                                    nodeInfo: {
-                                        kind: node.codedata.node
-                                    },
-                                    onCreateNode: handleCreateNodeInModal,
-                                    onRequestCreateConnection: handleRequestCreateConnection
-                                }}
-                            />
-                        </DynamicModal>
-                    )}
+                {recordConfigDialog}
             </EditorContext.Provider>
         );
     }
@@ -3042,50 +3070,7 @@ const FlowNodeFormContent = forwardRef<FormHandle, FlowNodeFormProps>(function F
                     </div>
                 </DynamicModal>
             ))}
-            {recordConfigPageState.isOpen &&
-                recordConfigPageState.fieldKey &&
-                recordConfigPageState.recordTypeField &&
-                recordConfigPageState.onChangeCallback && (
-                    <DynamicModal
-                        width={800}
-                        height={600}
-                        anchorRef={undefined}
-                        title="Record Configuration"
-                        openState={recordConfigPageState.isOpen}
-                        setOpenState={(isOpen: boolean) => {
-                            if (!isOpen) {
-                                closeRecordConfigPage();
-                            }
-                        }}
-                        closeOnBackdropClick={true}
-                        closeButtonIcon="minimize"
-                    >
-                        <ConfigureRecordPage
-                            fileName={fileName}
-                            targetLineRange={updateLineRange(targetLineRange, expressionOffsetRef.current)}
-                            onChange={(value: string, isRecordConfigureChange: boolean, isUserEdit?: boolean, imports?: Imports) => {
-                                latestRecordValueRef.current[recordConfigPageState.fieldKey!] = value;
-                                recordConfigPageState.onChangeCallback!(value, isUserEdit, imports);
-                            }}
-                            currentValue={recordConfigPageState.currentValue || ""}
-                            recordTypeField={recordConfigPageState.recordTypeField}
-                            onClose={closeRecordConfigPage}
-                            getHelperPane={handleGetHelperPane}
-                            field={fields.find(f => f.key === recordConfigPageState.fieldKey)}
-                            triggerCharacters={TRIGGER_CHARACTERS}
-                            configurables={recordConfigurablesFor(recordConfigPageState.fieldKey)}
-                            formContext={{
-                                expressionEditor: expressionEditor,
-                                popupManager: popupManager,
-                                nodeInfo: {
-                                    kind: node.codedata.node
-                                },
-                                onCreateNode: handleCreateNodeInModal,
-                                onRequestCreateConnection: handleRequestCreateConnection
-                            }}
-                        />
-                    </DynamicModal>
-                )}
+            {recordConfigDialog}
         </EditorContext.Provider>
     );
 });

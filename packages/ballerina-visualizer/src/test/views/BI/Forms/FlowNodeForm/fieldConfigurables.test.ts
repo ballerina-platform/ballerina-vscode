@@ -273,13 +273,13 @@ describe("which forms make typed values configurable", () => {
         expect(makesConfigurables(undefined)).toBe(false);
     });
 
-    it("an existing MCP toolkit opens with its values as written", () => {
-        const toolkit = {
-            codedata: { node: "MCP_TOOL_KIT", isNew: false },
+    it.each(["MCP_TOOL_KIT", "KNOWLEDGE_BASE"])("an existing %s looks up the configurables it uses", (kind) => {
+        const existing = {
+            codedata: { node: kind, isNew: false },
             properties: { serverUrl: { value: "githubMcpServerUrl", codedata: { kind: "REQUIRED" } } },
         } as unknown as FlowNode;
-        expect(mayAdoptConfigurables(toolkit, [{ key: "serverUrl", value: "githubMcpServerUrl" } as FormField]))
-            .toBe(false);
+        expect(mayAdoptConfigurables(existing, [{ key: "serverUrl", value: "githubMcpServerUrl" } as FormField]))
+            .toBe(true);
     });
 });
 

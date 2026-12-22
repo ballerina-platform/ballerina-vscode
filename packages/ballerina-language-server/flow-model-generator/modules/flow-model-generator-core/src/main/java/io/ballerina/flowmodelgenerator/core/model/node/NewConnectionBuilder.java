@@ -53,6 +53,8 @@ import io.ballerina.toml.semantic.ast.TomlLongValueNode;
 import io.ballerina.toml.semantic.ast.TomlStringValueNode;
 import io.ballerina.toml.semantic.ast.TomlValueNode;
 import io.ballerina.tools.text.LinePosition;
+import io.ballerina.tools.text.TextDocument;
+import io.ballerina.tools.text.TextDocuments;
 import org.ballerinalang.langserver.LSClientLogger;
 import org.ballerinalang.langserver.commons.BallerinaCompilerApi;
 import org.ballerinalang.langserver.commons.workspace.WorkspaceManager;
@@ -409,11 +411,10 @@ public class NewConnectionBuilder extends CallBuilder {
     }
 
     private static void ignoreConfigToml(SourceBuilder sourceBuilder, Path gitignore) {
+        String content = "";
         try {
-            // Only the unanchored pattern also covers tests/Config.toml.
-            if (Files.exists(gitignore) && Files.readAllLines(gitignore).stream().map(String::strip)
-                    .anyMatch(ConfigTomlKeys.CONFIG_TOML::equals)) {
-                return;
+            if (Files.exists(gitignore)) {
+                content = Files.readString(gitignore);
             }
         } catch (IOException e) {
             if (sourceBuilder.lsClientLogger != null) {
@@ -421,8 +422,25 @@ public class NewConnectionBuilder extends CallBuilder {
             }
             return;
         }
-        sourceBuilder.addTextEdit(gitignore, new TextEdit(CommonUtils.toRange(LinePosition.from(0, 0)),
-                ConfigTomlKeys.CONFIG_TOML + System.lineSeparator()));
+        if (ignoresConfigToml(content)) {
+            return;
+        }
+        // The last matching pattern wins, so the entry goes at the end, after any negation.
+        TextDocument document = TextDocuments.from(content);
+        LinePosition end = document.linePositionFrom(content.length());
+        String separator = end.offset() == 0 ? "" : System.lineSeparator();
+        sourceBuilder.addTextEdit(gitignore, new TextEdit(CommonUtils.toRange(end),
+                separator + ConfigTomlKeys.CONFIG_TOML + System.lineSeparator()));
+    }
+
+    /**
+     * Whether the last of the unanchored Config.toml entries, the only ones that also cover tests/Config.toml, has no
+     * negation after it.
+     */
+    private static boolean ignoresConfigToml(String gitignore) {
+        List<String> patterns = gitignore.lines().map(String::stripTrailing).toList();
+        int entry = patterns.lastIndexOf(ConfigTomlKeys.CONFIG_TOML);
+        return entry >= 0 && patterns.stream().skip(entry).noneMatch(pattern -> pattern.startsWith("!"));
     }
 
     /**

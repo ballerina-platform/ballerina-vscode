@@ -118,12 +118,11 @@ export function mayUseConfigurable(value: unknown): boolean {
 }
 
 /**
- * Whether opening a connection's form looks up the configurables it already uses: only an existing connection has
+ * Whether opening a node's form looks up the configurables it already uses: only an existing node has
  * any, and only an argument's value can name one (the connection's own name never does).
  */
 export function mayAdoptConfigurables(node: FlowNode | undefined, fields: FormField[]): boolean {
-    // Adopting re-reads the form's fields, which drops the auth an MCP toolkit's form derives from httpConfig.
-    if (node?.codedata?.node !== "NEW_CONNECTION" || node.codedata.isNew === true) {
+    if (!makesConfigurables(node) || node.codedata.isNew === true) {
         return false;
     }
     const properties = (node.properties ?? {}) as Record<string, { codedata?: { kind?: string } } | undefined>;

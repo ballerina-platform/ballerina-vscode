@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 
@@ -24,6 +24,7 @@ import { CodeData, EditorConfig, FlowNode, getPrimaryInputType, LineRange, Recor
 import {
     FormValues,
     ExpressionFormField,
+    FieldFooterRenderer,
     FormExpressionEditorProps,
     Form,
     FormField,
@@ -43,9 +44,6 @@ import {
 } from "../form-utils";
 import { SidePanelView } from "../../FlowDiagram/PanelManager";
 import { ConnectionKind } from "../../../../components/ConnectionSelector";
-import { useModalStack } from "../../../../Context";
-import DynamicModal from "../../../../components/Modal";
-import { ConfigureRecordPage } from "../../HelperPaneNew/Views/RecordConfigModal";
 
 const DEFAULT_CHUNKER_VALUE = "ai:AUTO";
 
@@ -105,6 +103,12 @@ interface KnowledgeBaseFormProps {
     injectedComponents?: { component: ReactNode; index: number }[];
     /** The host's log of in-place renames: the node is saved with its range moved by them. */
     renameLog?: IdentifierRenameLog;
+    /** The fields that open on the value of a configurable the node already uses. */
+    adoptedFields?: FormField[];
+    renderFieldFooter?: FieldFooterRenderer;
+    saveBlocked?: boolean;
+    /** Applies a configurable's rename still being typed; false when the user has to settle it before saving. */
+    commitRename?: () => boolean;
 }
 
 export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
@@ -123,11 +127,14 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         onChange,
         injectedComponents,
         renameLog,
-        onCreateNode
+        onCreateNode,
+        adoptedFields,
+        renderFieldFooter,
+        saveBlocked,
+        commitRename
     } = props;
 
     const { rpcClient } = useRpcContext();
-    const { addModal, closeModal, popModal } = useModalStack();
     // A rename the log could not follow leaves the node's range unreliable: saving waits until the form reopens.
     const rangeTrusted = useTrustedRange(renameLog, targetLineRange);
     const [knowledgeBaseFields, setKnowledgeBaseFields] = useState<FormField[]>([]);
@@ -136,13 +143,6 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     const [knowledgeBaseFormValues, setKnowledgeBaseFormValues] = useState<FormValues>({});
     const [saving, setSaving] = useState<boolean>(false);
     const [recordTypeFields, setRecordTypeFields] = useState<RecordTypeField[]>([]);
-    const [recordConfigPageState, setRecordConfigPageState] = useState<{
-        isOpen: boolean;
-        fieldKey?: string;
-        currentValue?: string;
-        recordTypeField?: RecordTypeField;
-        onChangeCallback?: (value: string, isUserEdit?: boolean) => void;
-    }>({ isOpen: false });
 
     useEffect(() => {
         initializeForm();
@@ -212,6 +212,11 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         const actionFields = ["vectorStore", "embeddingModel", "chunker"];
         fields.forEach((field) => {
             const originalName = field?.codedata?.originalName;
+            const adopted = adoptedFields?.find((candidate) => candidate.key === field.key);
+            if (adopted) {
+                field.value = adopted.value;
+                field.types = adopted.types;
+            }
             if (actionFields.includes(originalName)) {
                 field.type = "ACTION_EXPRESSION";
                 field.types = [{ fieldType: "ACTION_EXPRESSION", selected: true }, { fieldType: "EXPRESSION", selected: false }];
@@ -259,7 +264,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
     };
 
     const handleSubmit = async () => {
-        if (renameLog && !renameLog.isTrusted(targetLineRange)) {
+        if ((renameLog && !renameLog.isTrusted(targetLineRange)) || commitRename?.() === false) {
             return;
         }
         try {
@@ -274,32 +279,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
         }
     };
 
-    const openRecordConfigPage = useCallback((
-        fieldKey: string,
-        currentValue: string,
-        recordTypeField: RecordTypeField,
-        onChangeCallback: (value: string, isUserEdit?: boolean) => void
-    ) => {
-        setRecordConfigPageState({ isOpen: true, fieldKey, currentValue, recordTypeField, onChangeCallback });
-    }, []);
-
-    const closeRecordConfigPage = () => {
-        setRecordConfigPageState({ isOpen: false });
-    };
-
-    const popupManager = {
-        addPopup: addModal,
-        removeLastPopup: popModal,
-        closePopup: closeModal,
-    };
-
-    const formExpressionEditor = useMemo(
-        () => ({ ...expressionEditor, onOpenRecordConfigPage: openRecordConfigPage }),
-        [expressionEditor, openRecordConfigPage]
-    );
-
     return (
-        <>
         <S.Container footerActionButton={footerActionButton}>
             <S.ScrollableContent>
                 <S.Content>
@@ -311,7 +291,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 fileName={fileName}
                                 targetLineRange={targetLineRange}
                                 selectedNode={node.codedata.node}
-                                expressionEditor={formExpressionEditor}
+                                expressionEditor={expressionEditor}
                                 recordTypeFields={recordTypeFields}
                                 openSubPanel={openSubPanel}
                                 subPanelView={subPanelView}
@@ -321,7 +301,7 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 nestedForm={!footerActionButton}
                                 footerActionButton={footerActionButton}
                                 onSubmit={handleSubmit}
-                                disableSaveButton={!isFormValid || !rangeTrusted}
+                                disableSaveButton={!isFormValid || !rangeTrusted || saveBlocked}
                                 saveBlockedReason={rangeTrusted ? undefined : UNTRUSTED_RANGE_MESSAGE}
                                 isSaving={showProgressIndicator || saving}
                                 onChange={(fieldKey, value, allValues) => {
@@ -333,51 +313,13 @@ export function KnowledgeBaseForm(props: KnowledgeBaseFormProps) {
                                 }}
                                 injectedComponents={injectedComponents}
                                 onCreateNode={onCreateNode}
+                                renderFieldFooter={renderFieldFooter}
                             />
                         </S.FormWrapper>
                     )}
                 </S.Content>
             </S.ScrollableContent>
         </S.Container>
-        {recordConfigPageState.isOpen &&
-            recordConfigPageState.fieldKey &&
-            recordConfigPageState.recordTypeField &&
-            recordConfigPageState.onChangeCallback && (
-                <DynamicModal
-                    width={800}
-                    height={600}
-                    anchorRef={undefined}
-                    title="Record Configuration"
-                    openState={recordConfigPageState.isOpen}
-                    setOpenState={(isOpen: boolean) => {
-                        if (!isOpen) {
-                            closeRecordConfigPage();
-                        }
-                    }}
-                    closeOnBackdropClick={true}
-                    closeButtonIcon="minimize"
-                >
-                    <ConfigureRecordPage
-                        fileName={fileName}
-                        targetLineRange={targetLineRange}
-                        onChange={(value: string, _isRecordConfigureChange: boolean, isUserEdit?: boolean) => {
-                            recordConfigPageState.onChangeCallback!(value, isUserEdit);
-                        }}
-                        currentValue={recordConfigPageState.currentValue || ""}
-                        recordTypeField={recordConfigPageState.recordTypeField}
-                        onClose={closeRecordConfigPage}
-                        getHelperPane={expressionEditor.getHelperPane}
-                        field={knowledgeBaseFields.find((f) => f.key === recordConfigPageState.fieldKey)}
-                        triggerCharacters={expressionEditor.triggerCharacters}
-                        formContext={{
-                            expressionEditor: formExpressionEditor,
-                            popupManager: popupManager,
-                            nodeInfo: { kind: node.codedata.node },
-                        }}
-                    />
-                </DynamicModal>
-            )}
-        </>
     );
 }
 

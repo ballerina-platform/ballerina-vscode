@@ -178,10 +178,34 @@ public class AgentDefinitionConnectionTest extends AbstractLSTest {
                 generated);
     }
 
+    @Test
+    public void testExistingClassOwnedMcpToolKitKeepsUnchosenLiterals() throws IOException {
+        JsonObject node = mcpToolKitNode();
+        node.getAsJsonObject("codedata").addProperty("isNew", false);
+        JsonObject serverUrl = property("\"http://localhost:8080\"", "REQUIRED");
+        JsonObject choices = new JsonObject();
+        choices.add("", new JsonObject());
+        JsonObject data = new JsonObject();
+        data.add("configurables", choices);
+        serverUrl.getAsJsonObject("codedata").add("data", data);
+        node.getAsJsonObject("properties").add("serverUrl", serverUrl);
+        node.getAsJsonObject("properties").add("auth", includedField("auth", "{token: \"t\"}"));
+
+        String generated = saveMcpToolKit(node, "agents_with_mcp_tools.bal", 2, 29);
+        Assert.assertTrue(generated.contains(
+                "self.weatherMcp = check new (weatherMcpServerUrl, auth = {token: \"t\"});"), generated);
+        Assert.assertTrue(generated.contains("configurable string weatherMcpServerUrl = ?;"), generated);
+        Assert.assertFalse(generated.contains("weatherMcpAuthToken"), generated);
+    }
+
     private String saveMcpToolKit(JsonObject node) throws IOException {
-        Path sourcePath = sourceDir.resolve("agent_definition_connection/agents.bal").toAbsolutePath();
+        return saveMcpToolKit(node, "agents.bal", 3, 15);
+    }
+
+    private String saveMcpToolKit(JsonObject node, String file, int startLine, int endLine) throws IOException {
+        Path sourcePath = sourceDir.resolve("agent_definition_connection/" + file).toAbsolutePath();
         SaveClassMemberRequest request = new SaveClassMemberRequest(sourcePath.toString(), node,
-                LineRange.from("agents.bal", LinePosition.from(3, 0), LinePosition.from(15, 1)));
+                LineRange.from(file, LinePosition.from(startLine, 0), LinePosition.from(endLine, 1)));
         JsonObject response = getResponse(request, "flowDesignService/saveClassMember");
         Map<String, List<TextEdit>> edits = gson.fromJson(response.getAsJsonObject("textEdits"), TEXT_EDITS_TYPE);
         return edits.values().stream().flatMap(List::stream).map(TextEdit::getNewText)
