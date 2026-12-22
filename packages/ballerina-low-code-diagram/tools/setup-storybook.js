@@ -11,7 +11,6 @@ const {
 } = require("fs");
 const path = require("path");
 const express = require('express');
-const fs = require('fs');
 
 function setupDevBalProject() {
     const projectRoot = path.join(__dirname, "..");
@@ -89,17 +88,18 @@ function startVSCodeMockServer() {
         .filter(Boolean)
         .map((root) => path.resolve(root) + path.sep);
     app.get('/file/*', (req, res) => {
-        const filePath = path.resolve(decodeURIComponent(req.params[0]));
-        if (!servedRoots.some((root) => filePath.startsWith(root))) {
+        // Express has already decoded the path.
+        const filePath = path.resolve(req.params[0]);
+        const root = servedRoots.find((servedRoot) => filePath.startsWith(servedRoot));
+        if (!root) {
             res.status(403).send('Forbidden');
             return;
         }
 
-        fs.readFile(filePath, 'utf8', (err, data) => {
-            if (err) {
+        // With a root, sendFile itself refuses a path that leaves it.
+        res.sendFile(filePath.slice(root.length), { root }, (err) => {
+            if (err && !res.headersSent) {
                 res.status(404).send('File not found');
-            } else {
-                res.send(data);
             }
         });
     });
