@@ -154,13 +154,69 @@ export class DataMapper {
 
 }
 
+// Samples which frame has focus, its focused element and whether the command palette is shown, every 100 ms,
+// and keeps a line each time that changes.
+function recordFocus(): { stop: () => Promise<string[]> } {
+    const lines: string[] = [];
+    const started = Date.now();
+    let last = '';
+    let running = true;
+    const sample = async () => {
+        const parts: string[] = [];
+        const palette = await page.page.locator('.quick-input-widget').first().isVisible().catch(() => false);
+        parts.push(`palette=${palette ? 'shown' : 'hidden'}`);
+        for (const frame of page.page.frames()) {
+            const focus = await frame.evaluate(() => {
+                if (!document.hasFocus()) {
+                    return undefined;
+                }
+                const el = document.activeElement as HTMLElement | null;
+                if (!el) {
+                    return 'none';
+                }
+                const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+                const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
+                return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${cls ? '.' + cls : ''}${label ? ` "${label.slice(0, 60)}"` : ''}`;
+            }).catch(() => undefined);
+            if (focus) {
+                parts.push(`${frame === page.page.mainFrame() ? 'workbench' : `frame(${frame.name() || frame.url().slice(0, 60)})`}: ${focus}`);
+            }
+        }
+        const line = parts.join(' | ');
+        if (line !== last) {
+            lines.push(`  +${Date.now() - started}ms ${line}`);
+            last = line;
+        }
+    };
+    const loop = (async () => {
+        while (running && Date.now() - started < 60000) {
+            await sample();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    })();
+    return {
+        stop: async () => {
+            running = false;
+            await loop;
+            return lines;
+        },
+    };
+}
+
 export namespace FileUtils {
 
     export async function updateProjectFileSync(sourceFile: string, targetFile: string) {
         const sourcePath = path.join(dmDataDir, sourceFile);
         const targetPath = path.join(newProjectPath, targetFile);
         // Keep VS Code working copies synced before external disk write to avoid save/unsavable prompts.
-        await runPaletteCommand(page.page, 'File: Save All');
+        const focusLog = recordFocus();
+        try {
+            await runPaletteCommand(page.page, 'File: Save All');
+        } catch (error) {
+            console.log(`[palette-focus] "File: Save All" failed; focus changes since the shortcut:\n${(await focusLog.stop()).join('\n')}`);
+            throw error;
+        }
+        await focusLog.stop();
         // A palette left open means the save did not run; writing the file now would bring the prompts back.
         const closed = await page.page.locator('.quick-input-widget')
             .waitFor({ state: 'hidden', timeout: 10000 }).then(() => true, () => false);
