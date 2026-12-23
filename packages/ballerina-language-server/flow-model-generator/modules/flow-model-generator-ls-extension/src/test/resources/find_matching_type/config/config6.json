@@ -22,9 +22,8 @@
                   "typeName": "string",
                   "optional": false,
                   "defaultable": false,
-                  "documentation": "",
+                  "documentation": "The KeyStore file path",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 },
                 {
@@ -32,9 +31,8 @@
                   "typeName": "string",
                   "optional": false,
                   "defaultable": false,
-                  "documentation": "",
+                  "documentation": "The KeyStore password",
                   "isRestType": false,
-                  "value": "",
                   "selected": false
                 }
               ],
@@ -60,7 +58,7 @@
                   "typeName": "string",
                   "optional": false,
                   "defaultable": false,
-                  "documentation": "",
+                  "documentation": "A file containing the certificate",
                   "isRestType": false,
                   "value": "\"\"",
                   "selected": true
@@ -70,7 +68,7 @@
                   "typeName": "string",
                   "optional": false,
                   "defaultable": false,
-                  "documentation": "",
+                  "documentation": "A file containing the private key in PKCS8 format",
                   "isRestType": false,
                   "value": "\"\"",
                   "selected": true
@@ -80,7 +78,7 @@
                   "typeName": "string",
                   "optional": true,
                   "defaultable": false,
-                  "documentation": "",
+                  "documentation": "Password of the private key if it is encrypted",
                   "isRestType": false,
                   "selected": false
                 }
@@ -150,7 +148,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "",
+                      "documentation": "The TrustStore file path",
                       "isRestType": false,
                       "selected": false
                     },
@@ -159,7 +157,7 @@
                       "typeName": "string",
                       "optional": false,
                       "defaultable": false,
-                      "documentation": "",
+                      "documentation": "The TrustStore password",
                       "isRestType": false,
                       "selected": false
                     }

@@ -1,0 +1,15 @@
+{
+  "filePath": "proj",
+  "description": "Rejects an unknown field in a nilable nested record",
+  "typeMembers": [
+    {
+      "type": "Site",
+      "packageInfo": "org:source:0.3.0",
+      "packageName": "source",
+      "kind": "RECORD_TYPE",
+      "selected": false
+    }
+  ],
+  "expr": "{code: \"\", address: {unknownField: 1}}",
+  "output": {}
+}

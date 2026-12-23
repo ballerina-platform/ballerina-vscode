@@ -567,6 +567,10 @@ public class TypesManagerService implements ExtendedLanguageServerService {
             RecordConfigResponse response = new RecordConfigResponse();
             try {
                 String expression = request.expr();
+                // The first candidate the value completes wins; failing that, the first one it matches partially,
+                // so a value still missing required fields opens for the user to complete.
+                Type best = null;
+                String bestName = null;
                 for (PropertyTypeMemberInfo memberInfo : request.typeMembers()) {
                     try {
                         FindTypeRequest.TypePackageInfo info = FindTypeRequest.TypePackageInfo
@@ -577,12 +581,17 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                         if (typeSymbol.isEmpty()) {
                             continue;
                         }
-                        Type type = TypeSymbolAnalyzerFromTypeModel.analyze(typeSymbol.get(), expression,
-                                semanticModel);
-                        if (type != null && type.selected) {
-                            type.name = memberInfo.type();
-                            serializeRecordConfig(type, response);
-                            response.setTypeName(memberInfo.type());
+                        TypeSymbolAnalyzerFromTypeModel.Match match = TypeSymbolAnalyzerFromTypeModel.match(
+                                typeSymbol.get(), expression, semanticModel, true);
+                        Type type = match.type();
+                        if (type == null || !type.selected) {
+                            continue;
+                        }
+                        if (best == null || match.complete()) {
+                            best = type;
+                            bestName = memberInfo.type();
+                        }
+                        if (match.complete()) {
                             break;
                         }
                     } catch (OutOfMemoryError oom) {
@@ -591,6 +600,13 @@ public class TypesManagerService implements ExtendedLanguageServerService {
                     } catch (Throwable ignored) {
                     }
                 }
+                if (best != null) {
+                    best.name = bestName;
+                    serializeRecordConfig(best, response);
+                    response.setTypeName(bestName);
+                }
+            } catch (OutOfMemoryError oom) {
+                response.setError(new RuntimeException(RECORD_CONFIG_ERROR_MESSAGE, oom));
             } catch (Throwable e) {
                 response.setError(e);
             }

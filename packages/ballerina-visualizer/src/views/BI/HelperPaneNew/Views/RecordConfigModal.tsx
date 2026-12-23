@@ -54,6 +54,7 @@ export interface RecordConfigurablesSupport {
     newConnection: boolean;
 }
 import { PromptFieldEditorContext } from "../Components/RecordConstructView/PromptFieldEditorContext";
+import { KeepSelectionContext } from "../Components/RecordConstructView/KeepSelectionContext";
 import { useForm } from "react-hook-form";
 import { debounce, isEqual } from "lodash";
 import ReactMarkdown from "react-markdown";
@@ -335,6 +336,8 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
     const { rpcClient } = useRpcContext();
 
     const [recordModel, setRecordModel] = useState<TypeField[]>([]);
+    // Whether recordModel was read from an existing value rather than built for a new one
+    const [isModelFromSource, setIsModelFromSource] = useState<boolean>(false);
     const recordModelRef = useRef<TypeField[]>([]);
     // Package coordinates of the currently selected record type, captured when building the
     // getRecordConfig request and reused for the generateValue (getRecordSource) call so the
@@ -622,6 +625,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                     ...normalizeIntersections(newRecordModel)
                 };
 
+                setIsModelFromSource(true);
                 setRecordModel([recordConfig]);
                 recordModelRef.current = [recordConfig];
                 setSelectedMemberName(newRecordModel.name);
@@ -718,6 +722,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                 };
 
                 const newModel = [recordConfig];
+                setIsModelFromSource(false);
                 setRecordModel(newModel);
                 recordModelRef.current = newModel;
 
@@ -785,6 +790,7 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                 }
 
                 const newModel = [recordConfig];
+                setIsModelFromSource(false);
                 setRecordModel(newModel);
                 recordModelRef.current = newModel;
 
@@ -1421,10 +1427,12 @@ export function ConfigureRecordPage(props: ConfigureRecordPageProps) {
                             <PromptFieldEditorContext.Provider
                                 value={{ openPromptEditor: (param, onChange) => setPromptEditTarget({ param, onChange }) }}
                             >
-                                <RecordConfigView
-                                    recordModel={recordModel}
-                                    onModelChange={handleTreeModelChange}
-                                />
+                                <KeepSelectionContext.Provider value={isModelFromSource}>
+                                    <RecordConfigView
+                                        recordModel={recordModel}
+                                        onModelChange={handleTreeModelChange}
+                                    />
+                                </KeepSelectionContext.Provider>
                             </PromptFieldEditorContext.Provider>
                         ) : !isLoading ? (
                             <Typography variant="body3">Record construction assistance is unavailable. Please switch to Expression mode.</Typography>

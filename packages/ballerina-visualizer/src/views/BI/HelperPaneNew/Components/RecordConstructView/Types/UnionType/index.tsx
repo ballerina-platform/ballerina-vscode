@@ -22,6 +22,7 @@ import { TypeField, toDisplayName } from "@wso2/ballerina-core";
 import { Codicon, Dropdown, Tooltip, Typography } from "@wso2/ui-toolkit";
 
 import { TypeProps } from "../../ParameterBranch";
+import { useKeepSelection } from "../../KeepSelectionContext";
 import { useHelperPaneStyles } from "../../styles";
 import { ParameterBranch } from "../../ParameterBranch";
 import { getOptionalityLabel, getSelectedUnionMember, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
@@ -32,13 +33,16 @@ export default function UnionType(props: TypeProps) {
     const helperStyleClass = useHelperPaneStyles();
 
     const requiredParam = isRequiredParam(param) && depth > 1; // Only apply required param logic after depth 1
-    if (requiredParam) {
+    const keepSelection = useKeepSelection();
+    if (requiredParam && !keepSelection) {
         param.selected = true;
     }
     const memberTypes = param.members?.map((field, index) => ({ id: index.toString(), value: getUnionParamName(field) }));
     const initSelectedMember = getSelectedUnionMember(param);
 
-    const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
+    const [paramSelected, setParamSelected] = useState(param.selected || (requiredParam && !keepSelection));
+    // A required field that is present cannot be removed; one that is absent can still be added.
+    const lockedParam = requiredParam && paramSelected;
     const [selectedMemberType, setSelectedMemberType] = useState(getUnionParamName(initSelectedMember));
     const [parameter, setParameter] = useState<TypeField>(initSelectedMember);
     const isInitialized = useRef(false);
@@ -170,6 +174,9 @@ export default function UnionType(props: TypeProps) {
     };
 
     const toggleParamCheck = () => {
+        if (lockedParam) {
+            return;
+        }
         const newSelectedState = !paramSelected;
         param.selected = newSelectedState;
 
@@ -213,7 +220,7 @@ export default function UnionType(props: TypeProps) {
                 <div className={helperStyleClass.listItemHeader}>
                     <VSCodeCheckbox
                         checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
+                        {...(lockedParam && { disabled: true })}
                         onClick={toggleParamCheck}
                         className={helperStyleClass.parameterCheckbox}
                         data-testid="arg-check"

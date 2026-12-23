@@ -22,6 +22,7 @@ import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
 import { Codicon, Tooltip, Typography } from "@wso2/ui-toolkit";
 
 import { TypeProps } from "../../ParameterBranch";
+import { useKeepSelection } from "../../KeepSelectionContext";
 import { useHelperPaneStyles } from "../../styles";
 import { MemoizedParameterBranch } from "../../ParameterBranch";
 import { getOptionalityLabel, isRequiredParam, updateFieldsSelection, resetFieldValues } from "../../utils";
@@ -30,14 +31,17 @@ export default function RecordType(props: TypeProps) {
     const { param, depth, onChange } = props;
     const helperStyleClass = useHelperPaneStyles();
     const requiredParam = isRequiredParam(param) && depth > 1; // Only apply required param logic after depth 1
-    if (requiredParam) {
+    const keepSelection = useKeepSelection();
+    if (requiredParam && !keepSelection) {
         param.selected = true;
     }
 
-    const [paramSelected, setParamSelected] = useState(param.selected || requiredParam);
+    const [paramSelected, setParamSelected] = useState(param.selected || (requiredParam && !keepSelection));
+    // A required field that is present cannot be removed; one that is absent can still be added.
+    const lockedParam = requiredParam && paramSelected;
 
     const toggleParamCheck = () => {
-        if (!requiredParam) {
+        if (!lockedParam) {
             const newSelectedState = !paramSelected;
             param.selected = newSelectedState;
 
@@ -62,7 +66,7 @@ export default function RecordType(props: TypeProps) {
                 <div className={helperStyleClass.listItemHeader}>
                     <VSCodeCheckbox
                         checked={paramSelected}
-                        {...(requiredParam && { disabled: true })}
+                        {...(lockedParam && { disabled: true })}
                         onClick={toggleParamCheck}
                         className={helperStyleClass.parameterCheckbox}
                     />

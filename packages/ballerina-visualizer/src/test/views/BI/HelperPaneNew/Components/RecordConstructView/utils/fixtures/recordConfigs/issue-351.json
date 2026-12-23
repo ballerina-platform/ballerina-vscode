@@ -1,0 +1,319 @@
+{
+  "description": "typesManager/findMatchingType for `Checkout` opened on `{ref: \"c1\", payment: {id: \"p1\", splits: [{number: \"4111\"}]}}` (product-integrator#351): `payment.method`, a required union, is absent",
+  "recordConfig": {
+    "fields": [
+      {
+        "name": "ref",
+        "typeName": "string",
+        "optional": false,
+        "defaultable": false,
+        "documentation": "",
+        "isRestType": false,
+        "value": "\"c1\"",
+        "selected": true
+      },
+      {
+        "fields": [
+          {
+            "name": "id",
+            "typeName": "string",
+            "optional": false,
+            "defaultable": false,
+            "documentation": "",
+            "isRestType": false,
+            "value": "\"p1\"",
+            "selected": true
+          },
+          {
+            "members": [
+              {
+                "fields": [
+                  {
+                    "name": "number",
+                    "typeName": "string",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  }
+                ],
+                "hasRestType": false,
+                "name": "Card",
+                "typeName": "record",
+                "optional": false,
+                "typeInfo": {
+                  "name": "Card",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              {
+                "fields": [
+                  {
+                    "name": "amount",
+                    "typeName": "decimal",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  }
+                ],
+                "hasRestType": false,
+                "name": "Cash",
+                "typeName": "record",
+                "optional": false,
+                "typeInfo": {
+                  "name": "Cash",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              }
+            ],
+            "name": "method",
+            "typeName": "union",
+            "optional": false,
+            "defaultable": false,
+            "documentation": "",
+            "isRestType": false,
+            "selected": false
+          },
+          {
+            "memberType": {
+              "members": [
+                {
+                  "fields": [
+                    {
+                      "name": "number",
+                      "typeName": "string",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "selected": false
+                    }
+                  ],
+                  "hasRestType": false,
+                  "name": "Card",
+                  "typeName": "record",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Card",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                {
+                  "fields": [
+                    {
+                      "name": "amount",
+                      "typeName": "decimal",
+                      "optional": false,
+                      "defaultable": false,
+                      "documentation": "",
+                      "isRestType": false,
+                      "selected": false
+                    }
+                  ],
+                  "hasRestType": false,
+                  "name": "Cash",
+                  "typeName": "record",
+                  "optional": false,
+                  "typeInfo": {
+                    "name": "Cash",
+                    "orgName": "org",
+                    "moduleName": "source",
+                    "version": "0.3.0"
+                  },
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                }
+              ],
+              "typeName": "union",
+              "optional": false,
+              "defaultable": false,
+              "isRestType": false,
+              "selected": false
+            },
+            "elements": [
+              {
+                "members": [
+                  {
+                    "fields": [
+                      {
+                        "name": "number",
+                        "typeName": "string",
+                        "optional": false,
+                        "defaultable": false,
+                        "documentation": "",
+                        "isRestType": false,
+                        "value": "\"4111\"",
+                        "selected": true
+                      }
+                    ],
+                    "hasRestType": false,
+                    "name": "Card",
+                    "typeName": "record",
+                    "optional": false,
+                    "typeInfo": {
+                      "name": "Card",
+                      "orgName": "org",
+                      "moduleName": "source",
+                      "version": "0.3.0"
+                    },
+                    "defaultable": false,
+                    "isRestType": false,
+                    "selected": true
+                  },
+                  {
+                    "fields": [
+                      {
+                        "name": "amount",
+                        "typeName": "decimal",
+                        "optional": false,
+                        "defaultable": false,
+                        "documentation": "",
+                        "isRestType": false,
+                        "selected": false
+                      }
+                    ],
+                    "hasRestType": false,
+                    "name": "Cash",
+                    "typeName": "record",
+                    "optional": false,
+                    "typeInfo": {
+                      "name": "Cash",
+                      "orgName": "org",
+                      "moduleName": "source",
+                      "version": "0.3.0"
+                    },
+                    "defaultable": false,
+                    "isRestType": false,
+                    "value": "",
+                    "selected": false
+                  }
+                ],
+                "typeName": "union",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": true
+              }
+            ],
+            "name": "splits",
+            "typeName": "array",
+            "optional": true,
+            "defaultable": false,
+            "documentation": "",
+            "isRestType": false,
+            "selected": true
+          },
+          {
+            "members": [
+              {
+                "fields": [
+                  {
+                    "name": "street",
+                    "typeName": "string",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  },
+                  {
+                    "name": "city",
+                    "typeName": "string",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  },
+                  {
+                    "name": "country",
+                    "typeName": "string",
+                    "optional": false,
+                    "defaultable": false,
+                    "documentation": "",
+                    "isRestType": false,
+                    "selected": false
+                  }
+                ],
+                "hasRestType": false,
+                "name": "Address",
+                "typeName": "record",
+                "optional": false,
+                "typeInfo": {
+                  "name": "Address",
+                  "orgName": "org",
+                  "moduleName": "source",
+                  "version": "0.3.0"
+                },
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              },
+              {
+                "paramType": {
+                  "typeName": "string",
+                  "optional": false,
+                  "defaultable": false,
+                  "isRestType": false,
+                  "selected": false
+                },
+                "typeName": "map",
+                "optional": false,
+                "defaultable": false,
+                "isRestType": false,
+                "selected": false
+              }
+            ],
+            "name": "extra",
+            "typeName": "union",
+            "optional": true,
+            "defaultable": false,
+            "documentation": "",
+            "isRestType": false,
+            "selected": false
+          }
+        ],
+        "hasRestType": false,
+        "name": "payment",
+        "typeName": "record",
+        "optional": false,
+        "typeInfo": {
+          "name": "Payment",
+          "orgName": "org",
+          "moduleName": "source",
+          "version": "0.3.0"
+        },
+        "defaultable": false,
+        "documentation": "",
+        "isRestType": false,
+        "selected": true
+      }
+    ],
+    "hasRestType": false,
+    "name": "Checkout",
+    "typeName": "record",
+    "optional": false,
+    "defaultable": false,
+    "isRestType": false,
+    "selected": true
+  }
+}
