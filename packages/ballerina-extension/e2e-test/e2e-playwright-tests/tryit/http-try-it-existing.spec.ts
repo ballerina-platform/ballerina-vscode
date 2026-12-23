@@ -69,6 +69,40 @@ async function runAllNotebookCells(): Promise<void> {
     await runPaletteCommand(page.page, 'Notebook: Run All');
 }
 
+/**
+ * Diagnostic: logs, every 500 ms, whether the webview shows the Service Designer with its resources, the designer's
+ * "No resources found" state or another view, each time that changes. Remove with the fix.
+ */
+let designerWatch: ReturnType<typeof setInterval> | undefined;
+function watchDesigner(): void {
+    if (designerWatch) {
+        return;
+    }
+    const started = Date.now();
+    let last = '';
+    let busy = false;
+    designerWatch = setInterval(async () => {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        try {
+            const webview = await getWebView().catch(() => undefined);
+            const text = webview ? await webview.locator('body').innerText({ timeout: 2000 }).catch(() => '<unreadable>') : '<no webview>';
+            const view = text.includes('No resources found') ? 'designer with no resources'
+                : text.includes('Resources') && text.includes('secure') ? 'designer with resources'
+                    : `other view: ${text.replace(/\s+/g, ' ').slice(0, 80)}`;
+            if (view !== last) {
+                console.log(`  [designer-watch +${((Date.now() - started) / 1000).toFixed(1)}s] ${view}`);
+                last = view;
+            }
+        } finally {
+            busy = false;
+        }
+    }, 500);
+    designerWatch.unref();
+}
+
 export default function createTests() {
     test.describe.serial('HTTP Try It Existing Service Tests', {}, async () => {
         initTest(true, true, undefined, undefined, PROJECT_TEMPLATE);
@@ -83,6 +117,7 @@ export default function createTests() {
             // The Overview's architecture diagram shows the pre-existing service; its Service Designer
             // already has the Try It button, so nothing is authored first.
             await openServiceDesigner(webview);
+            watchDesigner();
 
             const { hurl } = await tryItAutoRun(webview, path.join(newProjectPath, 'target', 'TryIt.hurl'), `${BASE_URL}/greeting`);
             logStep('Verify the generated TryIt.hurl request cell');
@@ -202,12 +237,22 @@ export default function createTests() {
         // isn't, the click races against the debug-session's own auto-start
         // hook, which calls Try It generically and produces the full
         // multi-resource notebook instead of a scoped one.
-        test('Try It from a resource\'s own menu is scoped to just that resource', async () => {
+        test('Try It from a resource\'s own menu is scoped to just that resource', async ({ }, testInfo) => {
             const webview = await getWebView();
 
             logStep('Navigate to the secure resource\'s flow diagram');
             const serviceNodeLink = webview.getByText('HTTP Service - /', { exact: false }).first();
-            await serviceNodeLink.waitFor({ state: 'visible', timeout: 30000 });
+            await serviceNodeLink.waitFor({ state: 'visible', timeout: 30000 }).catch(async (error) => {
+                // Diagnostic: what the webview shows instead of the project overview. Remove with the fix.
+                const text = await webview.locator('body').innerText({ timeout: 5000 }).catch(() => '<unreadable>');
+                const tabs = await page.page.locator('.tabs-container .tab').evaluateAll((els) =>
+                    els.map((el) => el.getAttribute('aria-label')?.split(',')[0])).catch(() => []);
+                console.log(`[try-resource-view] tabs=${JSON.stringify(tabs)} webview text:\n`
+                    + text.replace(/\n{2,}/g, '\n').slice(0, 1500));
+                await testInfo.attach('webview-instead-of-overview', { body: await page.page.screenshot(), contentType: 'image/png' })
+                    .catch(() => undefined);
+                throw error;
+            });
             await domClick(serviceNodeLink);
             await page.page.waitForTimeout(2000);
             const secureRow = webview.getByText('secure', { exact: false }).first();
@@ -265,6 +310,11 @@ export default function createTests() {
             });
             expect(response.status).toBe(200);
             expect(response.body).toContain('"header":"X-Api-Key"');
+        });
+
+        test.afterAll(() => {
+            clearInterval(designerWatch);
+            designerWatch = undefined;
         });
     });
 }
