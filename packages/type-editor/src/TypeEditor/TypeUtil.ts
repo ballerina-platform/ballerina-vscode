@@ -277,10 +277,10 @@ export const nextAvailableName = (existingNames: (string | undefined)[]): string
 export const identifierKey = (name: string | undefined): string => toDisplayName((name ?? "").trim());
 
 /**
- * The positions of the items whose key another item also has; every item of a clash is included, not only the later
- * ones. An item with an empty key never clashes, as a missing name is the field's own error.
+ * The clashes among the items: each group holds, in order, the positions of the items that share a key. An item with
+ * an empty key never clashes, as a missing name is the field's own error.
  */
-export const findDuplicateIndexes = <T>(items: T[], keyOf: (item: T) => string | undefined): Set<number> => {
+export const findDuplicateGroups = <T>(items: T[], keyOf: (item: T) => string | undefined): number[][] => {
     const positionsByKey = new Map<string, number[]>();
     items.forEach((item, index) => {
         const key = keyOf(item);
@@ -288,14 +288,48 @@ export const findDuplicateIndexes = <T>(items: T[], keyOf: (item: T) => string |
             positionsByKey.set(key, [...(positionsByKey.get(key) ?? []), index]);
         }
     });
-    const duplicates = new Set<number>();
-    positionsByKey.forEach((positions) => {
-        if (positions.length > 1) {
-            positions.forEach((position) => duplicates.add(position));
-        }
-    });
-    return duplicates;
+    return [...positionsByKey.values()].filter((positions) => positions.length > 1);
 };
+
+/**
+ * The positions of the items whose key another item also has; every item of a clash is included, not only the later
+ * ones. An item with an empty key never clashes, as a missing name is the field's own error.
+ */
+export const findDuplicateIndexes = <T>(items: T[], keyOf: (item: T) => string | undefined): Set<number> =>
+    new Set(findDuplicateGroups(items, keyOf).flat());
+
+/** How a row of a clash shows it: the message under the row, or a red outline with the message on hover. */
+export type DuplicateDisplay = "message" | "hint";
+
+/**
+ * How each row of each clash shows it. Every clash shows its message under one row, so the reason Save is disabled is
+ * always on screen: the row being edited when it is in the clash, otherwise the clash's first row. The other rows of
+ * the clash are outlined and show the message on hover, so the rows below them do not move.
+ */
+export const duplicateErrorDisplay = (groups: number[][], activeIndex?: number): Map<number, DuplicateDisplay> => {
+    const display = new Map<number, DuplicateDisplay>();
+    groups.forEach((positions) => {
+        const shown = activeIndex !== undefined && positions.includes(activeIndex) ? activeIndex : positions[0];
+        positions.forEach((position) => display.set(position, position === shown ? "message" : "hint"));
+    });
+    return display;
+};
+
+/** The props a name field takes for how its row shows a clash, as {@link duplicateErrorDisplay} gives it. */
+export const duplicateNameErrorProps = (
+    message: string | undefined,
+    display: DuplicateDisplay | undefined
+): { errorMsg?: string; errorHint?: string } =>
+    display === "message" ? { errorMsg: message } : { errorHint: display === "hint" ? message : undefined };
+
+/**
+ * The row being edited after the name of the row at `index` takes focus or is changed (callers do not call it for a
+ * change to another part of a row, such as its type). It moves to that row only when the row's name clashes, so
+ * focusing a unique name leaves the message on the clash the user was working on. `duplicates` are the clashing
+ * positions after the change.
+ */
+export const nextActiveIndex = (current: number | undefined, index: number, duplicates: Set<number>): number | undefined =>
+    duplicates.has(index) ? index : current;
 
 /** The positions of the names another name in the list repeats, compared as Ballerina compares identifiers. */
 export const findDuplicateNames = (names: (string | undefined)[]): Set<number> =>
@@ -335,6 +369,17 @@ export const duplicateFunctionMessage = (fn: TypeFunctionModel, where: string): 
  * deleted, so an error the deleted row reported does not stay behind on the row that takes its place.
  */
 export const withoutIndex = <T>(items: T[], index: number): T[] => [...items.slice(0, index), ...items.slice(index + 1)];
+
+/**
+ * Where a row pointer such as the active row is once the row at `deleted` is removed: a row after it moves up by one,
+ * and the deleted row itself is gone.
+ */
+export const indexAfterDelete = (index: number | undefined, deleted: number): number | undefined => {
+    if (index === undefined || index === deleted) {
+        return undefined;
+    }
+    return index > deleted ? index - 1 : index;
+};
 
 /** Whether a field's type is a record written in place (`record { ... } address`), which has fields of its own. */
 export const isInlineRecord = (type: string | Type | undefined): type is Type =>

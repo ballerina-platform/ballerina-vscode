@@ -32,16 +32,22 @@ import {
 import { TypeField } from './TypeField';
 import { IdentifierField } from './IdentifierField';
 import {
+    duplicateErrorDisplay,
     duplicateFunctionMessage,
+    duplicateNameErrorProps,
     duplicateNameMessage,
+    findDuplicateGroups,
     findDuplicateIndexes,
     functionKey,
     identifierKey,
+    indexAfterDelete,
+    nextActiveIndex,
     isGraphQLScalarType,
     nextAvailableName,
     typeToSource,
     withoutIndex
 } from './TypeUtil';
+import { useActiveRow } from "./useActiveRow";
 
 namespace S {
     export const Container = styled.div`
@@ -207,6 +213,10 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     const [paramFieldErrors, setParamFieldErrors] = useState({ session: 0, name: false, type: false });
     // A GraphQL field's Returns Error choice, kept per field while its type is empty, as there is no type to hold it.
     const [returnsErrorWhileEmpty, setReturnsErrorWhileEmpty] = useState<boolean[]>([]);
+    // The method being edited: the last method whose name took focus or was changed (its name or accessor) while it
+    // clashed. Every method in a clash is outlined; each clash shows its message under this method if it is in the
+    // clash, otherwise under the clash's first method, and on hover on the others.
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
     const readFieldReturnType = (func: TypeFunctionModel, index: number) => {
         const source = returnTypeSource(func);
@@ -234,11 +244,16 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
 
     // Two methods with one name (for a resource method, one accessor and name) do not compile. Worked out from the
     // methods on every change, so it holds as soon as a name is typed and after a method is deleted.
-    const duplicateFunctionIndexes = useMemo(
-        () => findDuplicateIndexes(type.functions ?? [], functionKey),
+    const duplicateFunctionGroups = useMemo(
+        () => findDuplicateGroups(type.functions ?? [], functionKey),
         [type.functions]
     );
-    const hasDuplicateFunctions = duplicateFunctionIndexes.size > 0;
+    const duplicateFunctionIndexes = useMemo(() => new Set(duplicateFunctionGroups.flat()), [duplicateFunctionGroups]);
+    const hasDuplicateFunctions = duplicateFunctionGroups.length > 0;
+    const duplicateDisplay = useMemo(
+        () => duplicateErrorDisplay(duplicateFunctionGroups, activeIndex),
+        [duplicateFunctionGroups, activeIndex]
+    );
 
     // The fields validate after a delay, so a report can arrive once their session is over (the form was closed, or
     // opened for another parameter). Such a report is dropped, so it cannot disable Save for the parameter now open.
@@ -308,6 +323,11 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             ...updates,
             imports: currentImports.current
         };
+        // Only a change to what a method clashes on (its name, or a resource method's accessor) can move the message.
+        if (functionKey(updatedFunctions[index]) !== functionKey(type.functions[index])) {
+            const duplicates = findDuplicateIndexes(updatedFunctions, functionKey);
+            setActiveIndex(prev => nextActiveIndex(prev, index, duplicates));
+        }
 
         onChange({
             ...type,
@@ -345,6 +365,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         const updatedFunctions = (type.functions || []).filter((_, i) => i !== index);
         setReturnsErrorWhileEmpty(prev => prev.filter((_, i) => i !== index));
         setValidationErrors(prev => withoutIndex(prev, index));
+        setActiveIndex(prev => indexAfterDelete(prev, index));
         // The methods after it move up: keep their expanded state and the parameter form with them, and close the
         // form if its own method is the one deleted.
         setExpandedFunctions(prev => prev.filter(i => i !== index).map(i => i > index ? i - 1 : i));
@@ -482,11 +503,15 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             rootType={type}
                             isGraphql={isGraphql}
                             onValidationError={(hasError) => handleValidationError(index, true, hasError)}
-                            errorMsg={duplicateFunctionIndexes.has(index)
-                                ? (isGraphql
-                                    ? duplicateNameMessage("Field", func.name, "object")
-                                    : duplicateFunctionMessage(func, "type"))
-                                : undefined}
+                            onFocus={() => setActiveIndex(prev => nextActiveIndex(prev, index, duplicateFunctionIndexes))}
+                            {...duplicateNameErrorProps(
+                                duplicateDisplay.has(index)
+                                    ? (isGraphql
+                                        ? duplicateNameMessage("Field", func.name, "object")
+                                        : duplicateFunctionMessage(func, "type"))
+                                    : undefined,
+                                duplicateDisplay.get(index)
+                            )}
                             placeholder="Name"
                         />
                         {isGraphql ? (

@@ -21,7 +21,18 @@ import { TextField, Button, Codicon } from "@wso2/ui-toolkit";
 import styled from "@emotion/styled";
 import { Type, Member } from "@wso2/ballerina-core";
 import { IdentifierField } from "./IdentifierField";
-import { duplicateNameMessage, findDuplicateNames, withoutIndex } from "./TypeUtil";
+import {
+    duplicateErrorDisplay,
+    duplicateNameMessage,
+    duplicateNameErrorProps,
+    findDuplicateGroups,
+    findDuplicateNames,
+    identifierKey,
+    indexAfterDelete,
+    nextActiveIndex,
+    withoutIndex
+} from "./TypeUtil";
+import { useActiveRow } from "./useActiveRow";
 
 namespace S {
     export const Container = styled.div`
@@ -97,6 +108,10 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
     const [expandedFunctions, setExpandedFunctions] = useState<number[]>([]);
     const [notEnoughMembers, setNotEnoughMembers] = useState<boolean>(false);
     const [fieldValidationErrors, setFieldValidationErrors] = useState<boolean[]>([]);
+    // The member being edited: the last member whose name took focus or was changed while it clashed. Every member in
+    // a clash is outlined; each clash shows its message under this member if it is in the clash, otherwise under the
+    // clash's first member, and on hover on the others.
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
     // Initialize with at least one member if none exist
     useEffect(() => {
@@ -144,11 +159,16 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
 
     // Two members with one name do not compile. Worked out from the members on every change, so it holds as soon as
     // a name is typed and after a member is deleted.
-    const duplicateMemberIndexes = useMemo(
-        () => findDuplicateNames((type.members ?? []).map((member) => member.name)),
+    const duplicateMemberGroups = useMemo(
+        () => findDuplicateGroups((type.members ?? []).map((member) => member.name), identifierKey),
         [type.members]
     );
-    const hasDuplicateMembers = duplicateMemberIndexes.size > 0;
+    const duplicateMemberIndexes = useMemo(() => new Set(duplicateMemberGroups.flat()), [duplicateMemberGroups]);
+    const hasDuplicateMembers = duplicateMemberGroups.length > 0;
+    const duplicateDisplay = useMemo(
+        () => duplicateErrorDisplay(duplicateMemberGroups, activeIndex),
+        [duplicateMemberGroups, activeIndex]
+    );
 
     // Combine all validation errors and notify parent, from one place so no error is reported from stale state
     useEffect(() => {
@@ -187,6 +207,8 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
             ...updatedMembers[index],
             name
         };
+        const duplicates = findDuplicateNames(updatedMembers.map((member) => member.name));
+        setActiveIndex(prev => nextActiveIndex(prev, index, duplicates));
 
         onChange({
             ...type,
@@ -198,6 +220,7 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
         const updatedMembers = type.members.filter((_, i) => i !== index);
         // The members after it move up; drop the deleted member's entry so its error does not land on the one below.
         setFieldValidationErrors(prev => withoutIndex(prev, index));
+        setActiveIndex(prev => indexAfterDelete(prev, index));
         onChange({
             ...type,
             members: updatedMembers
@@ -247,9 +270,13 @@ export function EnumEditor({ type, onChange, onValidationError }: EnumEditorProp
                                 rootType={type}
                                 autoFocus={true}
                                 onValidationError={(hasError) => onFieldValidation(index, hasError)}
-                                errorMsg={duplicateMemberIndexes.has(index)
-                                    ? duplicateNameMessage("Member", member.name, "enum")
-                                    : undefined}
+                                onFocus={() => setActiveIndex(prev => nextActiveIndex(prev, index, duplicateMemberIndexes))}
+                                {...duplicateNameErrorProps(
+                                    duplicateDisplay.has(index)
+                                        ? duplicateNameMessage("Member", member.name, "enum")
+                                        : undefined,
+                                    duplicateDisplay.get(index)
+                                )}
                             />
                         </div>
                         <Button

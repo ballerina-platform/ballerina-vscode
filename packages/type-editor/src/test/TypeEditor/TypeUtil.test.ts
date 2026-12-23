@@ -32,10 +32,16 @@ jest.mock("@wso2/ballerina-core", () => ({
 
 import type { Member, Type, TypeFunctionModel } from "@wso2/ballerina-core";
 import {
+    duplicateErrorDisplay,
     duplicateFunctionMessage,
+    duplicateNameErrorProps,
     duplicateNameMessage,
+    findDuplicateGroups,
     findDuplicateNames,
     functionKey,
+    identifierKey,
+    indexAfterDelete,
+    nextActiveIndex,
     nextAvailableName,
     typeToSource,
     withoutIndex
@@ -204,6 +210,57 @@ describe("findDuplicateNames", () => {
         }
     );
 
+    // Every row a test can have as the one being edited: none, and each position.
+    const withActiveRows = DUPLICATE_CORPUS.flatMap((names) =>
+        [undefined, ...names.map((_, i) => i)].map((active) => [JSON.stringify(names), active, names] as const));
+
+    // INVARIANT: every clash shows its message under exactly one of its rows, so the reason Save is disabled is always
+    // on screen; its other rows are outlined (hint), and a row outside any clash shows nothing.
+    it.each(withActiveRows)("INVARIANT: %s with row %s being edited shows each clash's message once", (_l, active, names) => {
+        const groups = findDuplicateGroups(names, identifierKey);
+        const display = duplicateErrorDisplay(groups, active);
+        groups.forEach((group) => {
+            expect(group.filter((i) => display.get(i) === "message")).toHaveLength(1);
+            expect(group.every((i) => display.has(i))).toBe(true);
+        });
+        expect([...display.keys()].sort((x, y) => x - y)).toEqual([...findDuplicateNames(names)].sort((x, y) => x - y));
+    });
+
+    // INVARIANT: the message is under the row being edited when it is in the clash, otherwise under the clash's first row.
+    it.each(withActiveRows)("INVARIANT: %s with row %s being edited puts the message on that row or the first", (_l, active, names) => {
+        const display = duplicateErrorDisplay(findDuplicateGroups(names, identifierKey), active);
+        findDuplicateGroups(names, identifierKey).forEach((group) => {
+            const expected = active !== undefined && group.includes(active) ? active : group[0];
+            expect(display.get(expected)).toBe("message");
+        });
+    });
+
+    // The issue's cases, with the rows that show the message and the rows that are only outlined.
+    it.each(issue3139.displays.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+        const display = duplicateErrorDisplay(findDuplicateGroups(c.names, identifierKey), c.active ?? undefined);
+        const rowsWith = (kind: string) => [...display].filter(([, d]) => d === kind).map(([i]) => i).sort((x, y) => x - y);
+        expect(rowsWith("message")).toEqual([...c.message].sort((x, y) => x - y));
+        expect(rowsWith("hint")).toEqual([...c.hint].sort((x, y) => x - y));
+    });
+
+    it.each([
+        ["shown under the row", "clash", "message", { errorMsg: "clash" }],
+        ["outlined, on hover", "clash", "hint", { errorHint: "clash" }],
+        ["a row outside any clash", undefined, undefined, { errorHint: undefined }],
+    ] as const)("%s", (_label, message, display, expected) => {
+        expect(duplicateNameErrorProps(message, display)).toEqual(expected);
+    });
+
+    // The row being edited moves only to a row whose name clashes.
+    it.each([
+        ["focus on a clashing row moves it there", 0, 2, [1, 2], 2],
+        ["focus on a unique name keeps it", 1, 0, [1, 2], 1],
+        ["a rename that creates a clash moves it there", undefined, 3, [0, 3], 3],
+        ["a rename that ends no clash keeps it", 2, 0, [], 2],
+    ] as const)("%s", (_label, current, index, duplicates, expected) => {
+        expect(nextActiveIndex(current, index, new Set(duplicates))).toBe(expected);
+    });
+
     it("names the identifier in its plain form", () => {
         expect(duplicateNameMessage("Field", "'name1", "record")).toBe("Field 'name1' is already used in this record.");
     });
@@ -236,6 +293,19 @@ describe("functionKey", () => {
     ])("names %j as %s", (func, expected) => {
         expect(duplicateFunctionMessage(func, "type")).toBe(expected);
     });
+});
+
+describe("indexAfterDelete", () => {
+    // INVARIANT: after a delete, the pointer names the same row it named before, or none if that row was deleted.
+    it.each([undefined, 0, 1, 2, 3].flatMap((active) => [0, 1, 2, 3].map((deleted) => [active, deleted] as const)))(
+        "INVARIANT: row %s still points at its row after row %i is deleted",
+        (active, deleted) => {
+            const rows = ["r0", "r1", "r2", "r3"];
+            const after = indexAfterDelete(active, deleted);
+            const expected = active === undefined || active === deleted ? undefined : rows[active];
+            expect(after === undefined ? undefined : withoutIndex(rows, deleted)[after]).toBe(expected);
+        }
+    );
 });
 
 describe("withoutIndex", () => {

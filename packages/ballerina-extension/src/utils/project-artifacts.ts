@@ -16,13 +16,13 @@
  * under the License.
  */
 import * as vscode from "vscode";
-import * as fs from "fs";
 import { URI, Utils } from "vscode-uri";
 import { ARTIFACT_TYPE, Artifacts, ArtifactsNotification, BaseArtifact, DIRECTORY_MAP, EVENT_TYPE, IconDescriptor, isPathInside, isSamePath, MACHINE_VIEW, PROJECT_KIND, ProjectInfo, ProjectStructure, ProjectStructureArtifactResponse, ProjectStructureResponse, resolveBrandIcon, resolveKindDefaultIcon, SHARED_COMMANDS, toIconDescriptor } from "@wso2/ballerina-core";
 import { openView, StateMachine } from "../stateMachine";
 import { ExtendedLangClient } from "../core/extended-language-client";
 import { ArtifactsUpdated, ArtifactNotificationHandler } from "./project-artifacts-handler";
 import { isLibraryProject } from "./config";
+import { resolveArtifactFilePath } from "./artifact-file-path";
 
 // Tracks projects whose artifacts could not be fetched (e.g., the initial load raced with a
 // missing-module pull and the compilation failed). Used to recover with a full rebuild once
@@ -124,7 +124,9 @@ async function buildProjectArtifactsStructure(
     console.log("designArtifacts", designArtifacts);
     if (designArtifacts?.artifacts) {
         failedArtifactProjects.delete(projectPath);
-        traverseComponents(designArtifacts.artifacts, projectPath, result);
+        // Awaited, so the structure returned has every artifact entry, not only those added before the local
+        // connectors request returned.
+        await traverseComponents(designArtifacts.artifacts, projectPath, result);
         await populateLocalConnectors(projectPath, result);
     } else {
         // The artifact fetch failed (e.g., compilation error while modules are being pulled).
@@ -420,12 +422,7 @@ async function getComponents(
 }
 
 async function getEntryValue(artifact: BaseArtifact, projectPath: string, icon: string, moduleName?: string) {
-    let targetFile = Utils.joinPath(URI.file(projectPath), artifact.location.fileName).fsPath;
-    // The LS reports only the file name, so a file in the `generated` directory resolves like the LS's PathUtil does
-    const generatedFile = Utils.joinPath(URI.file(projectPath), "generated", artifact.location.fileName).fsPath;
-    if (!fs.existsSync(targetFile) && fs.existsSync(generatedFile)) {
-        targetFile = generatedFile;
-    }
+    const targetFile = resolveArtifactFilePath(projectPath, artifact.location.fileName);
     const entryValue: ProjectStructureArtifactResponse = {
         id: artifact.id,
         name: artifact.name,

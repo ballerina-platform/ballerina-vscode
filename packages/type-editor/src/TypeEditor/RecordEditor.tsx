@@ -21,7 +21,20 @@ import { Member, Type } from '@wso2/ballerina-core';
 import { Codicon } from '@wso2/ui-toolkit';
 import { Button } from '@wso2/ui-toolkit';
 import { FieldEditor } from './FieldEditor';
-import { duplicateNameMessage, findDuplicateNames, isInlineRecord, nextAvailableName, withoutIndex } from './TypeUtil';
+import {
+    duplicateErrorDisplay,
+    duplicateNameErrorProps,
+    duplicateNameMessage,
+    findDuplicateGroups,
+    findDuplicateNames,
+    identifierKey,
+    indexAfterDelete,
+    nextActiveIndex,
+    isInlineRecord,
+    nextAvailableName,
+    withoutIndex
+} from './TypeUtil';
+import { useActiveRow } from "./useActiveRow";
 import styled from '@emotion/styled';
 
 
@@ -60,6 +73,10 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     const [validationErrors, setValidationErrors] = useState<FieldValidationError[]>([{ identifier: false, type: false }]);
     // One entry per field, as each inline record reports on its own; one shared flag let a valid record clear another's error.
     const [nestedRecordErrors, setNestedRecordErrors] = useState<boolean[]>([]);
+    // The field being edited: the last field whose name took focus or was changed while it clashed. Every field in a
+    // clash is outlined; each clash shows its message under this field if it is in the clash, otherwise under the
+    // clash's first field, and on hover on the others.
+    const [activeIndex, setActiveIndex] = useActiveRow(type.name);
 
 
     const handleFieldValidation = (functionIndex: number, isIdentifier: boolean, hasError: boolean) => {
@@ -95,11 +112,16 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
 
     // Worked out from the fields on every change, not reported by each row, so it holds as soon as a name is typed,
     // after a field is deleted, and for a type that already has a repeated field when it is opened.
-    const duplicateFieldIndexes = useMemo(
-        () => findDuplicateNames(type.members.map((member) => member.name)),
+    const duplicateFieldGroups = useMemo(
+        () => findDuplicateGroups(type.members.map((member) => member.name), identifierKey),
         [type.members]
     );
-    const hasDuplicateFields = duplicateFieldIndexes.size > 0;
+    const duplicateFieldIndexes = useMemo(() => new Set(duplicateFieldGroups.flat()), [duplicateFieldGroups]);
+    const hasDuplicateFields = duplicateFieldGroups.length > 0;
+    const duplicateDisplay = useMemo(
+        () => duplicateErrorDisplay(duplicateFieldGroups, activeIndex),
+        [duplicateFieldGroups, activeIndex]
+    );
 
     useEffect(() => {
         // Check if any field has validation errors, repeats a sibling's name, or has a nested record error
@@ -109,6 +131,15 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
         const hasAnyError = hasAnyFieldError || hasDuplicateFields || hasRecordError;
         onValidationError?.(hasAnyError);
     }, [validationErrors, hasDuplicateFields, nestedRecordErrors, type.members, onValidationError]);
+
+    const fieldNameErrorProps = (index: number, member: Member) => {
+        const display = duplicateDisplay.get(index);
+        const { errorMsg, errorHint } = duplicateNameErrorProps(
+            display ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record") : undefined,
+            display
+        );
+        return { nameError: errorMsg, nameErrorHint: errorHint };
+    };
 
     const addMember = () => {
         const newMemberName = nextAvailableName(type.members.map((member) => member.name));
@@ -129,6 +160,11 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
     const handleMemberChange = (index: number) => (member: Member) => {
         const newMembers = [...type.members];
         newMembers[index] = member;
+        // Only a name change can move the message: editing a field's type or description leaves it where it is.
+        if (identifierKey(member.name) !== identifierKey(type.members[index]?.name)) {
+            const duplicates = findDuplicateNames(newMembers.map((field) => field.name));
+            setActiveIndex(prev => nextActiveIndex(prev, index, duplicates));
+        }
         onChange({ ...type, members: newMembers });
     }
 
@@ -137,6 +173,7 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
         // The rows after it move up; drop the deleted row's entries so its errors do not land on the row below.
         setValidationErrors(prev => withoutIndex(prev, index));
         setNestedRecordErrors(prev => withoutIndex(prev, index));
+        setActiveIndex(prev => indexAfterDelete(prev, index));
         onChange({ ...type, members: newMembers });
     }
 
@@ -163,9 +200,8 @@ export const RecordEditor = forwardRef<{ addMember: () => void }, RecordEditorPr
                         onValidationError={onValidationError}
                         onFieldValidation={(isIdentifier, hasError) => handleFieldValidation(index, isIdentifier, hasError)}
                         onRecordValidation={handleNestedRecordError(index)}
-                        nameError={duplicateFieldIndexes.has(index)
-                            ? duplicateNameMessage("Field", member.name, isGraphql ? "object" : "record")
-                            : undefined}
+                        onNameFocus={() => setActiveIndex(prev => nextActiveIndex(prev, index, duplicateFieldIndexes))}
+                        {...fieldNameErrorProps(index, member)}
                     />
                 </>
             ))}

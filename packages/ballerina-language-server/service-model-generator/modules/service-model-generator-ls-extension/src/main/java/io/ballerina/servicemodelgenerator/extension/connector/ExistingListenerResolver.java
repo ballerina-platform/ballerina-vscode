@@ -27,27 +27,20 @@ import io.ballerina.compiler.syntax.tree.FunctionArgumentNode;
 import io.ballerina.compiler.syntax.tree.ListenerDeclarationNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
-import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
 import io.ballerina.compiler.syntax.tree.NewExpressionNode;
 import io.ballerina.compiler.syntax.tree.Node;
-import io.ballerina.compiler.syntax.tree.NonTerminalNode;
 import io.ballerina.compiler.syntax.tree.PositionalArgumentNode;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
 import io.ballerina.compiler.syntax.tree.TypeCastExpressionNode;
-import io.ballerina.projects.Document;
-import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Project;
 import io.ballerina.servicemodelgenerator.extension.model.Codedata;
 import io.ballerina.servicemodelgenerator.extension.model.PropertyType;
 import io.ballerina.servicemodelgenerator.extension.model.Value;
 import io.ballerina.servicemodelgenerator.extension.util.ListenerUtil;
 import io.ballerina.servicemodelgenerator.extension.util.Utils;
-import io.ballerina.tools.diagnostics.Location;
-import io.ballerina.tools.text.TextRange;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -983,23 +976,10 @@ public final class ExistingListenerResolver {
                                                                    Map<String, VariableSymbol> listenerSymbolsByName,
                                                                    Project project) {
         VariableSymbol listenerSymbol = listenerSymbolsByName.get(listenerName);
-        if (listenerSymbol == null || listenerSymbol.getLocation().isEmpty()) {
+        if (listenerSymbol == null) {
             return null;
         }
-        Location location = listenerSymbol.getLocation().get();
-        Path path = project.sourceRoot().resolve(location.lineRange().fileName());
-        DocumentId documentId = project.documentId(path);
-        Document document = project.currentPackage().getDefaultModule().document(documentId);
-        if (document == null) {
-            return null;
-        }
-        ModulePartNode rootNode = document.syntaxTree().rootNode();
-        TextRange range = TextRange.from(location.textRange().startOffset(), location.textRange().length());
-        NonTerminalNode node = rootNode.findNode(range);
-        while (node != null && !(node instanceof ListenerDeclarationNode)) {
-            node = node.parent();
-        }
-        return (ListenerDeclarationNode) node;
+        return ListenerUtil.findListenerDeclaration(listenerSymbol, project).orElse(null);
     }
 
 }

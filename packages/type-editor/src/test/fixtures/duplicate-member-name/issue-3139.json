@@ -4,33 +4,168 @@
   "cases": [
     {
       "name": "the second field renamed to the first one's name",
-      "names": ["name1", "name1"],
-      "clashes": [0, 1]
+      "names": [
+        "name1",
+        "name1"
+      ],
+      "clashes": [
+        0,
+        1
+      ]
     },
     {
       "name": "a quoted name and its plain form",
-      "names": ["name1", "'name1"],
-      "clashes": [0, 1]
+      "names": [
+        "name1",
+        "'name1"
+      ],
+      "clashes": [
+        0,
+        1
+      ]
     },
     {
       "name": "an escaped name and its plain form",
-      "names": ["issue\\-number", "issue-number"],
-      "clashes": [0, 1]
+      "names": [
+        "issue\\-number",
+        "issue-number"
+      ],
+      "clashes": [
+        0,
+        1
+      ]
     },
     {
       "name": "a later field renamed to an earlier one's name",
-      "names": ["name1", "name2", "name1"],
-      "clashes": [0, 2]
+      "names": [
+        "name1",
+        "name2",
+        "name1"
+      ],
+      "clashes": [
+        0,
+        2
+      ]
     },
     {
       "name": "names that differ only in case",
-      "names": ["id", "Id"],
+      "names": [
+        "id",
+        "Id"
+      ],
       "clashes": []
     },
     {
       "name": "two fields left without a name",
-      "names": ["", ""],
+      "names": [
+        "",
+        ""
+      ],
       "clashes": []
+    }
+  ],
+  "displayDescription": "How the rows of each clash show it, for the row being edited (active, or null for none). Each clash shows its message under one row: the active row when it is in the clash, otherwise the clash's first row. Its other rows are outlined, with the message on hover.",
+  "displays": [
+    {
+      "name": "a type opened with a repeated name",
+      "names": [
+        "name1",
+        "name1"
+      ],
+      "active": null,
+      "message": [
+        0
+      ],
+      "hint": [
+        1
+      ]
+    },
+    {
+      "name": "the second field renamed to the first one's name",
+      "names": [
+        "name1",
+        "name1"
+      ],
+      "active": 1,
+      "message": [
+        1
+      ],
+      "hint": [
+        0
+      ]
+    },
+    {
+      "name": "the first field focused after the clash",
+      "names": [
+        "name1",
+        "name1"
+      ],
+      "active": 0,
+      "message": [
+        0
+      ],
+      "hint": [
+        1
+      ]
+    },
+    {
+      "name": "the row being edited is not in the clash",
+      "names": [
+        "name0",
+        "name1",
+        "name1"
+      ],
+      "active": 0,
+      "message": [
+        1
+      ],
+      "hint": [
+        2
+      ]
+    },
+    {
+      "name": "two clashes, one with the row being edited",
+      "names": [
+        "a",
+        "b",
+        "a",
+        "b"
+      ],
+      "active": 2,
+      "message": [
+        2,
+        1
+      ],
+      "hint": [
+        0,
+        3
+      ]
+    },
+    {
+      "name": "three rows with one name, the middle being edited",
+      "names": [
+        "a",
+        "a",
+        "a"
+      ],
+      "active": 1,
+      "message": [
+        1
+      ],
+      "hint": [
+        0,
+        2
+      ]
+    },
+    {
+      "name": "no clash",
+      "names": [
+        "a",
+        "b"
+      ],
+      "active": 0,
+      "message": [],
+      "hint": []
     }
   ]
 }

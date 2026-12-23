@@ -18,6 +18,7 @@
 
 import { getGraphqlNameError, toDisplayName, Type } from "@wso2/ballerina-core";
 import { TextField } from "@wso2/ui-toolkit/lib/components/TextField/TextField";
+import { Tooltip } from "@wso2/ui-toolkit/lib/components/Tooltip/Tooltip";
 import React, { ChangeEvent, forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { useRpcContext } from '@wso2/ballerina-rpc-client';
 import { URI, Utils } from "vscode-uri";
@@ -40,7 +41,19 @@ interface IdentifierFieldProps {
      * error; the parent counts it in its own validation, as it is not reported through onValidationError.
      */
     errorMsg?: string;
+    /**
+     * An error the parent finds but does not show under the field, such as a clash with the field being edited: the
+     * field is outlined in red and the message shows on hover, so the rows below do not move. Like errorMsg, the
+     * parent counts it in its own validation.
+     */
+    errorHint?: string;
+    /** Called when the field takes focus, e.g. so the parent knows which row is being edited. */
+    onFocus?: () => void;
 }
+
+const ERROR_BORDER = "var(--vscode-inputValidation-errorBorder)";
+// The tooltip's wrapper is an inline-block with a pointer cursor; the field keeps the block layout and cursor it had.
+const TOOLTIP_CONTAINER_SX = { display: "block", cursor: "auto" };
 
 export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps>((props, ref) => {
     const {
@@ -53,7 +66,9 @@ export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps
         autoFocus,
         isGraphql,
         endAdornment,
-        errorMsg
+        errorMsg,
+        errorHint,
+        onFocus
     } = props;
 
     const [internalErrorMsg, setInternalErrorMsg] = useState<string>("");
@@ -144,22 +159,35 @@ export const IdentifierField = forwardRef<HTMLInputElement, IdentifierFieldProps
     };
 
     const handleOnFocus = (e: React.ChangeEvent<HTMLInputElement>) => {
+        onFocus?.();
         validateIdentifierName(e.target.value);
     }
 
+    const shownError = errorMsg || internalErrorMsg;
+    // The toolkit's text field has no error state, so its border colours are set to the error colour. Its shadow
+    // styles read them as CSS variables, which the field inherits from its own style.
+    const errorOutline = shownError || errorHint
+        ? { "--dropdown-border": ERROR_BORDER, "--focus-border": ERROR_BORDER }
+        : undefined;
+
+    // Always wrapped, as adding or removing the wrapper would remount the field and drop its focus. An empty
+    // content shows no tooltip.
     return (
-        <TextField
-            ref={ref}
-            data-testid="identifier-field"
-            value={text}
-            onChange={handleChange}
-            onBlur={handleOnBlur}
-            onFocus={handleOnFocus}
-            placeholder={placeholder}
-            errorMsg={errorMsg || internalErrorMsg}
-            label={label}
-            autoFocus={autoFocus}
-            inputProps={endAdornment ? { endAdornment } : undefined}
-        />
+        <Tooltip content={errorHint && !shownError ? errorHint : ""} containerSx={TOOLTIP_CONTAINER_SX}>
+            <TextField
+                ref={ref}
+                data-testid="identifier-field"
+                value={text}
+                onChange={handleChange}
+                onBlur={handleOnBlur}
+                onFocus={handleOnFocus}
+                placeholder={placeholder}
+                errorMsg={shownError}
+                label={label}
+                autoFocus={autoFocus}
+                inputProps={endAdornment ? { endAdornment } : undefined}
+                textFieldSx={errorOutline}
+            />
+        </Tooltip>
     );
 });

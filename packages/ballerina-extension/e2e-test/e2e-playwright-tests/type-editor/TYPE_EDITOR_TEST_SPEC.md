@@ -765,15 +765,18 @@ The following test IDs should be added for better testability:
 4. Click on the "Add Field" button twice
 5. Verify the field names are "name1", "name2"
 6. Rename the second field to "name1"
-7. **Verify the error:** both fields show "Field 'name1' is already used in this record."
+7. **Verify the error:** both name boxes are outlined in red; the message "Field 'name1' is already used in this record." is shown under the second (edited) field only
 8. **Verify Save:** the "Save" button is disabled
-9. Rename the second field back to "name2"
-10. Verify the error is gone and the "Save" button is enabled
-11. Click on "Save" button
-12. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
-13. **Verify the source generated:** the record declares `name1` and `name2`
+9. Hover over the first field's name: the same message shows as a tooltip, and nothing below it moves
+10. Click into the first field's name
+11. **Verify the error:** the message is now under the first field only, both stay outlined, and the "Save" button is still disabled
+12. Rename the second field back to "name2"
+13. Verify the outlines and the message are gone and the "Save" button is enabled
+14. Click on "Save" button
+15. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
+16. **Verify the source generated:** the record declares `name1` and `name2`
 
-**Expected Result:** A field cannot be saved with a name another field of the same record already has. The same check applies to enum members, service class methods (a resource method clashes on accessor and name) and method parameters; it is covered by unit tests, not this scenario.
+**Expected Result:** A field cannot be saved with a name another field of the same record already has. Every field in a clash is outlined in red. Each clash shows its message under one field, the field being edited if it is in the clash, otherwise the clash's first field (as for a type opened with a repeated name), and as a tooltip on the others, so the form does not shift. Focusing a unique name or editing another field's type leaves the message where it is. Enum members and service class methods (a resource method clashes on accessor and name) are flagged the same way. A method parameter is flagged differently: the parameter list shows names as plain text, so only the open parameter form's name field shows the message, and its Save is disabled. These are covered by unit tests, not this scenario.
 
 ---
 

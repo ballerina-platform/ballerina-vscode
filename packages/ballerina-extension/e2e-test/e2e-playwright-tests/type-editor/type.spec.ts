@@ -328,8 +328,9 @@ export default function createTests() {
          * name another field already has was accepted: the name check only asked
          * the language server whether the name is a valid identifier, so Save
          * stayed enabled and the type was written with a duplicate field
-         * ($CompilationError$). The editor now flags every field with a repeated
-         * name and keeps Save disabled until the clash is fixed.
+         * ($CompilationError$). The editor now outlines every field in a clash
+         * in red, shows the message under the field being edited (on hover on
+         * the others), and keeps Save disabled until the clash is fixed.
          */
         test('Repeated Field Name Is Flagged and Blocks Save', async ({ }, testInfo) => {
             const testAttempt = testInfo.retry + 1;
@@ -353,13 +354,21 @@ export default function createTests() {
             await typeUtils.setLastFieldName('name1');
             await expect.poll(() => typeUtils.recordFieldNames()).toEqual(['name1', 'name1']);
 
-            logStep('Verifying both fields are flagged and Save is disabled');
-            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.", 60000, 2);
+            logStep('Verifying both fields are outlined, the message is under the edited one, and Save is disabled');
+            await expect.poll(() => typeUtils.outlinedFieldNames()).toEqual([0, 1]);
+            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.", 60000, 1);
+            await typeUtils.verifySaveEnabled(panel, false);
+
+            logStep('Focusing the first field: the message moves to it and is still shown once');
+            await typeUtils.focusFieldName(0);
+            await typeUtils.verifyFieldDiagnostic(panel, "Field 'name1' is already used in this record.", 60000, 1);
+            await expect.poll(() => typeUtils.outlinedFieldNames()).toEqual([0, 1]);
             await typeUtils.verifySaveEnabled(panel, false);
 
             logStep('Renaming the second field back to name2');
             await typeUtils.setLastFieldName('name2');
             await typeUtils.verifyNoFieldDiagnostic(panel);
+            await expect.poll(() => typeUtils.outlinedFieldNames()).toEqual([]);
             await typeUtils.verifySaveEnabled(panel, true);
 
             logStep(`Saving ${recordName}`);
