@@ -111,6 +111,7 @@ import { ConnectionConfigurationPopup } from "../../Connection/ConnectionConfigu
 import { createPortal } from "react-dom";
 import { cloneDeep, debounce, isEqual } from "lodash";
 import { debounceByKey } from "../../../../utils/debounceByKey";
+import { saveVerdict } from "../../../../utils/node-level-errors";
 import {
     clearHiddenDependentValues,
     dependentKeys,
@@ -242,6 +243,18 @@ interface FlowNodeFormProps {
     customValidator?: (fieldKey: string, value: any, allValues: FormValues) => string | undefined; // Custom validation function for form fields
     defaultExpandAdvanced?: boolean;
     onConnectionCreated?: () => void; // Notified when a connection (e.g. model provider) is created from a field
+    /**
+     * Set by a host that reopens a node saved with a node-level error (one about where the node sits, such as a
+     * `check` its function cannot return; wso2/product-integrator#282), so the error can be fixed with AI on the saved
+     * source. The form then saves such a node instead of blocking Save. Only errors the form cannot fix are saved this
+     * way (see isSavableNodeError); other node-level errors, and all of them without this option, block Save.
+     */
+    saveWithNodeErrors?: boolean;
+    /**
+     * Set by the host when the node shown is one it reopened after saving it with a node-level error. The form then
+     * says the step was saved; a node opened any other way, or a save the form refused, says nothing of the kind.
+     */
+    savedWithNodeErrors?: boolean;
 }
 
 // How many times, and how far apart, the connection is looked for after a configurable's rename edited its source.
@@ -313,6 +326,19 @@ const ActionButton = styled(Button)`
     display: flex;
     align-items: center;
     gap: 4px;
+`;
+
+const NodeErrorActions = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: 100%;
+`;
+
+const NodeErrorNote = styled.span`
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
 `;
 
 const DiagnosticsActionContent = styled.span`
@@ -398,6 +424,9 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
 
     const [baseFields, setBaseFields] = useState<FormField[]>([]);
     const [formDiagnostics, setFormDiagnostics] = useState<DiagnosticMessage[]>([]);
+    // The node-level errors the last validation let through to Save, stamped on the submitted node so the host
+    // knows to reopen it (see saveWithNodeErrors).
+    const submittedNodeErrorsRef = useRef<DiagnosticMessage[]>([]);
     const [isAiUserAuthenticated, setIsAiUserAuthenticated] = useState(false);
     const formImportsRef = useRef<FormImports>({});
 
@@ -957,6 +986,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 return;
             }
             const updatedNode = mergeFormDataWithFlowNode(data, targetLineRange, dirtyFields);
+            // The stamp is the host's only sign to reopen the node, so the diagnostics the node was opened with
+            // (it is a copy of the node, errors and all) are not passed on.
+            updatedNode.diagnostics = submittedNodeErrorsRef.current.length > 0
+                ? { hasDiagnostics: true, diagnostics: submittedNodeErrorsRef.current }
+                : undefined;
             const editorConfig = data["editorConfig"];
             onSubmit(updatedNode, editorConfig, formImportsRef.current);
         }
@@ -1008,6 +1042,11 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             autoSubmit: true,
         });
     }, [canFixFormDiagnostics, diagnosticsTargetRange, fileName, formDiagnostics, rpcClient]);
+
+    // A node saved with a node-level error is reopened on its source (wso2/product-integrator#282), so Fix with AI
+    // finds the step in the file, where the unsaved node had no source to fix. Only the host knows it reopened it.
+    const showsSavedNodeErrors = !!props.savedWithNodeErrors &&
+        formDiagnostics.some((diagnostic) => diagnostic?.severity === "ERROR");
 
     const buildValidationData = (data: FormValues): FormValues => {
         const expressionFieldKeys = fields
@@ -1767,11 +1806,6 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
         });
     };
 
-    const hasNodeErrorMessages = (nodeWithDiagnostics: FlowNode | null): boolean =>
-        (nodeWithDiagnostics?.diagnostics?.diagnostics ?? []).some(
-            (diagnostic) => diagnostic?.severity === "ERROR" && Boolean(diagnostic?.message?.trim())
-        );
-
     const handleFormValidation = async (data: FormValues, dirtyFields?: any): Promise<boolean> => {
         // A task naming nobody is refused when the source is generated, which is after the save has
         // left the panel. Catching it here keeps the panel open with what was typed.
@@ -1786,6 +1820,7 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
             rpcClient.getCommonRpcClient().showErrorMessage({ message: audienceError.message });
             return false;
         }
+        submittedNodeErrorsRef.current = [];
         if (node && targetLineRange && !skipFormValidation) {
             const validationData = buildValidationData(data);
             const updatedNode = mergeFormDataWithFlowNode(validationData, targetLineRange, dirtyFields);
@@ -1796,12 +1831,15 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                 setDiagnosticsToFields(data, nodeWithDiagnostics);
             }
 
-            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message. Node-level errors also block,
-            // since a call-wide error sits only on the node and the banner shows it.
-            if (nodeWithDiagnostics?.diagnostics?.hasDiagnostics &&
-                (hasPropertyDiagnosticMessages(nodeWithDiagnostics) || hasNodeErrorMessages(nodeWithDiagnostics))) {
-                return false
+            // HACK: Ignore top-level hasDiagnostics when LS sends no diagnostic message. A field error blocks Save;
+            // a node-level error (e.g. a `check` its function cannot return) blocks it too unless the host saves the
+            // node and reopens it for Fix with AI (wso2/product-integrator#282).
+            const verdict = saveVerdict(nodeWithDiagnostics,
+                hasPropertyDiagnosticMessages(nodeWithDiagnostics), !!props.saveWithNodeErrors);
+            if (!verdict.save) {
+                return false;
             }
+            submittedNodeErrorsRef.current = verdict.nodeErrors;
         }
         return true;
     };
@@ -2787,14 +2825,19 @@ export const FlowNodeForm = forwardRef<FormExpressionEditorRef, FlowNodeFormProp
                     renameLog={renameLogRef.current}
                     formDiagnostics={formDiagnostics}
                     formDiagnosticsAction={formDiagnostics.length > 0 ? (
-                        <Tooltip content={formDiagnosticsFixTooltip}>
-                            <span style={{ display: "block" }}>
-                                <ActionButton onClick={handleFixFormDiagnostics} disabled={!canFixFormDiagnostics} appearance='primary'>
-                                <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
-                                Fix with AI
-                            </ActionButton>
-                            </span>
-                        </Tooltip>
+                        <NodeErrorActions>
+                            {showsSavedNodeErrors && (
+                                <NodeErrorNote>Saved, but this step has an error.</NodeErrorNote>
+                            )}
+                            <Tooltip content={formDiagnosticsFixTooltip}>
+                                <span style={{ display: "block" }}>
+                                    <ActionButton onClick={handleFixFormDiagnostics} disabled={!canFixFormDiagnostics} appearance='primary'>
+                                    <Icon name="bi-ai-agent" sx={{ width: 16, height: 16, fontSize: 16, marginRight: 8 }} />
+                                    Fix with AI
+                                </ActionButton>
+                                </span>
+                            </Tooltip>
+                        </NodeErrorActions>
                     ) : undefined}
                     projectPath={projectPath}
                     selectedNode={node.codedata.node}
