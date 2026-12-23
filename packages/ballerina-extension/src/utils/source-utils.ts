@@ -72,7 +72,9 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
         const applyTomlEdits = async () => {
             for (const { fileUri, edits } of tomlEdits) {
                 for (const edit of edits) {
-                    await applyBallerinaTomlEdit(fileUri, edit);
+                    if (!(await applyBallerinaTomlEdit(fileUri, edit))) {
+                        throw new Error(`Could not apply the edits to ${path.basename(fileUri.fsPath)}.`);
+                    }
                 }
             }
         };
@@ -140,10 +142,11 @@ export async function updateSourceCode(updateSourceCodeRequest: UpdateSourceCode
 
         // If modificationRequests is empty, return empty array
         if (Object.keys(modificationRequests).length === 0) {
+            // Before the batch is cancelled: an edit that fails leaves it to the catch below, which cancels it once.
+            await applyTomlEdits();
             if (!skipUndoRedoStack) {
                 batchManager?.cancelBatchOperation();
             }
-            await applyTomlEdits();
             StateMachine.setReadyMode();
             return [];
         }

@@ -16,6 +16,9 @@
  * under the License.
  */
 
+import { getPrimaryInputType, Property } from "@wso2/ballerina-core";
+import { toStringLiteral } from "../../HelperPaneNew/Components/RecordFormView/model";
+
 const TOML_STRING_PATTERN = /^"([^"\\\n\r]|\\(["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*"$/;
 const TOML_INVALID_ESCAPE_PATTERN = /^(?:[^\\]|\\(?:["\\bfnrt]|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*\\([\s\S]?)/;
 const TOML_INTEGER_PATTERN = /^[+-]?(0|[1-9][0-9_]*|0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+)$/;
@@ -333,4 +336,333 @@ export const getConfigurableErrorMessages = (variable?: ConfigurableDiagnosticSo
         .filter((diagnostic) => diagnostic?.severity === "ERROR" && diagnostic?.message?.trim())
         .map((diagnostic) => diagnostic.message.trim());
     return Array.from(new Set(messages));
+};
+
+// Whether a configurable of this type is edited with the record editor, which checks its own fields.
+export const isRecordConfigType = (type: Property | undefined): boolean => {
+    const typeMembers = getPrimaryInputType(type?.types)?.typeMembers;
+    if (!typeMembers?.length) {
+        return false;
+    }
+    const recordType = typeMembers.find(m => type?.value.toString().includes(m.type));
+    return recordType?.kind === 'RECORD_TYPE';
+};
+
+// Whether a configurable update's response carries edits, i.e. whether the value was written. The language server
+// can report an error and still send edits, which the extension applies, so errorMsg alone does not say.
+export const hasTextEdits = (response?: { textEdits?: Record<string, unknown[] | undefined> }): boolean =>
+    Object.values(response?.textEdits ?? {}).some(edits => edits?.length > 0);
+
+// No value: the language server writes nothing for it when Config.toml has none either.
+export const isEmptyConfigValue = (value: string) => value.trim() === '' || value.trim() === '""';
+
+/** What one value's save came to, from the response to its update. */
+export interface SaveOutcome {
+    /** The edit leaves the pending edits: written, or nothing to write. */
+    saved: boolean;
+    /** The value was written to Config.toml (in the editor, at least). */
+    written: boolean;
+    /** Why the save failed. */
+    error?: string;
+    /** A problem reported with a value written all the same, e.g. a syntax error elsewhere in Config.toml. */
+    warning?: string;
+}
+
+/**
+ * Classifies the response to one configurable value's update.
+ *
+ * Edits that reached the editor but not the disk (`saveErrorMsg`) leave the pending edits, as sending them again
+ * would apply them twice, but the save failed. A refused update, or one that wrote nothing without a reason (e.g.
+ * Config.toml could not be created), keeps its edit. Only clearing a value Config.toml never held legitimately
+ * writes nothing.
+ */
+export const classifySaveResponse = (
+    response: { textEdits?: Record<string, unknown[] | undefined>; errorMsg?: unknown; saveErrorMsg?: string } | undefined,
+    edit: { name: string; value: string }
+): SaveOutcome => {
+    const written = hasTextEdits(response);
+    const errorMsg = response?.errorMsg ? String(response.errorMsg) : undefined;
+    if (written && response?.saveErrorMsg) {
+        return { saved: true, written, error: response.saveErrorMsg, warning: errorMsg };
+    }
+    if (written) {
+        return { saved: true, written, warning: errorMsg };
+    }
+    if (errorMsg) {
+        return { saved: false, written, error: errorMsg };
+    }
+    if (!isEmptyConfigValue(edit.value)) {
+        return { saved: false, written, error: `Could not write ${edit.name} to Config.toml` };
+    }
+    return { saved: true, written };
+};
+
+/** A number as it is written, e.g. `1_000`, `0xFF` or `1.5f`: read as a JS number it could lose digits. */
+class RecordNumber {
+    constructor(readonly text: string) { }
+}
+
+type RecordLiteral = string | RecordNumber | boolean | RecordLiteral[] | { [key: string]: RecordLiteral };
+
+const RECORD_INTEGER_PATTERN = /^([+-]?)(0x[0-9a-f]+|0o[0-7]+|0b[01]+|\d+)$/i;
+
+/**
+ * Whether two numbers, each written in TOML or Ballerina, are the same number. An integer is compared as a BigInt,
+ * as Ballerina ints are 64-bit; any other number as a float, without the Ballerina d or f suffix of a decimal one.
+ */
+const sameRecordNumber = (a: string, b: string): boolean => {
+    const asInteger = (text: string) => {
+        const match = RECORD_INTEGER_PATTERN.exec(text.replace(/_/g, ''));
+        return match ? (match[1] === '-' ? -BigInt(match[2]) : BigInt(match[2])) : undefined;
+    };
+    const asFloat = (text: string) => {
+        const plain = text.replace(/_/g, '');
+        return Number(/^[+-]?0x/i.test(plain) ? NaN : plain.replace(/[dDfF]$/, '').replace(/^([+-]?)inf$/, '$1Infinity'));
+    };
+    const left = asInteger(a);
+    const right = asInteger(b);
+    if (left !== undefined && right !== undefined) {
+        return left === right;
+    }
+    const leftFloat = asFloat(a);
+    const rightFloat = asFloat(b);
+    return leftFloat === rightFloat || (Number.isNaN(leftFloat) && Number.isNaN(rightFloat) && a === b);
+};
+
+/**
+ * Reads a record value written either as a TOML inline table (`{name = "app", port = 80}`, what Config.toml
+ * holds) or as a Ballerina mapping (`{name:"app",port:80}`, what the record editor generates).
+ *
+ * @returns the value, or undefined when it is not one this reads
+ */
+const parseRecordLiteral = (text: string): RecordLiteral | undefined => {
+    let pos = 0;
+    const skipSpace = () => {
+        while (pos < text.length && /\s/.test(text[pos])) {
+            pos++;
+        }
+    };
+    const fail = (): never => {
+        throw new Error(`Unexpected input at ${pos}`);
+    };
+    const readString = (): string => {
+        const quote = text[pos++];
+        let out = '';
+        while (pos < text.length && text[pos] !== quote) {
+            if (quote === '"' && text[pos] === '\\') {
+                const escape = text[pos + 1];
+                if (escape in SIMPLE_ESCAPES) {
+                    out += SIMPLE_ESCAPES[escape];
+                    pos += 2;
+                } else if (escape === 'u' && text[pos + 2] === '{') {
+                    // Ballerina's \u{1F600}
+                    const end = text.indexOf('}', pos + 3);
+                    const codePoint = end > pos + 3 ? parseInt(text.slice(pos + 3, end), 16) : NaN;
+                    if (Number.isNaN(codePoint)) {
+                        fail();
+                    }
+                    out += String.fromCodePoint(codePoint);
+                    pos = end + 1;
+                } else if (escape === 'u' || escape === 'U') {
+                    const length = escape === 'u' ? 4 : 8;
+                    out += String.fromCodePoint(parseInt(text.slice(pos + 2, pos + 2 + length), 16));
+                    pos += 2 + length;
+                } else {
+                    fail();
+                }
+            } else {
+                out += text[pos++];
+            }
+        }
+        if (text[pos] !== quote) {
+            fail();
+        }
+        pos++;
+        return out;
+    };
+    const readKey = (): string => {
+        skipSpace();
+        // A TOML literal key closes with ' ('type' = 1); a Ballerina quoted field name only opens with it ('type: 1)
+        const isLiteralKey = text[pos] === "'" && /^'[^'=:]*'/.test(text.slice(pos));
+        if (text[pos] === '"' || isLiteralKey) {
+            return readString();
+        }
+        if (text[pos] === "'") {
+            pos++;
+        }
+        const start = pos;
+        while (pos < text.length && /[A-Za-z0-9_\-]/.test(text[pos])) {
+            pos++;
+        }
+        return pos > start ? text.slice(start, pos) : fail();
+    };
+    const readValue = (): RecordLiteral => {
+        skipSpace();
+        const char = text[pos];
+        if (char === '{') {
+            pos++;
+            const record: { [key: string]: RecordLiteral } = {};
+            skipSpace();
+            while (text[pos] !== '}') {
+                const key = readKey();
+                skipSpace();
+                if (text[pos] !== '=' && text[pos] !== ':') {
+                    fail();
+                }
+                pos++;
+                record[key] = readValue();
+                skipSpace();
+                if (text[pos] === ',') {
+                    pos++;
+                    skipSpace();
+                } else if (text[pos] !== '}') {
+                    fail();
+                }
+            }
+            pos++;
+            return record;
+        }
+        if (char === '[') {
+            pos++;
+            const list: RecordLiteral[] = [];
+            skipSpace();
+            while (text[pos] !== ']') {
+                list.push(readValue());
+                skipSpace();
+                if (text[pos] === ',') {
+                    pos++;
+                    skipSpace();
+                } else if (text[pos] !== ']') {
+                    fail();
+                }
+            }
+            pos++;
+            return list;
+        }
+        if (char === '"' || char === "'") {
+            return readString();
+        }
+        const start = pos;
+        while (pos < text.length && !/[\s,}\]]/.test(text[pos])) {
+            pos++;
+        }
+        const word = text.slice(start, pos);
+        if (word === 'true' || word === 'false') {
+            return word === 'true';
+        }
+        // Kept as written; it only has to read as a number. A Ballerina float or decimal can carry an f or d
+        // suffix, which a hex number's digits are not; TOML allows _ between digits, inf and nan.
+        const plain = word.replace(/_/g, '');
+        const isNumber = RECORD_INTEGER_PATTERN.test(plain) || /^[+-]?(inf|nan)$/.test(plain)
+            || !Number.isNaN(Number(plain.replace(/[dDfF]$/, '')));
+        return word !== '' && isNumber ? new RecordNumber(word) : fail();
+    };
+    try {
+        const value = readValue();
+        skipSpace();
+        return pos === text.length ? value : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+const sameRecordLiteral = (a: RecordLiteral, b: RecordLiteral): boolean => {
+    if (a instanceof RecordNumber || b instanceof RecordNumber) {
+        return a instanceof RecordNumber && b instanceof RecordNumber && sameRecordNumber(a.text, b.text);
+    }
+    if (typeof a !== 'object' || typeof b !== 'object') {
+        return a === b;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameRecordLiteral(item, b[i]));
+    }
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(key => key in b && sameRecordLiteral(a[key], b[key]));
+};
+
+/**
+ * Whether two record values are the same value, whichever way each is written: the record editor generates a
+ * Ballerina mapping, while Config.toml holds a TOML inline table. A value either side cannot read counts as
+ * different, so an edit is never dropped on a guess.
+ */
+export const isSameRecordValue = (a: string, b: string): boolean => {
+    if (a === b) {
+        return true;
+    }
+    const left = parseRecordLiteral(a);
+    const right = parseRecordLiteral(b);
+    return left !== undefined && right !== undefined && sameRecordLiteral(left, right);
+};
+
+/**
+ * Reads a stored record value into the values its editor's fields hold. A string field holds a Ballerina string
+ * literal, at any depth: nested records included, as the record editor hands them on as they are. A number keeps
+ * the text it is written with, and an array is its source text, as the array editor holds it.
+ *
+ * @returns the field values by name, or undefined when the value is not one this reads
+ */
+export const toRecordFieldValues = (text: string): { [key: string]: unknown } | undefined => {
+    // An array is handed on as source text, as the array editor writes it (JSON.stringify of its items): the
+    // value generator reads every field value as text, and an array object made it write `ports: 80` or fail.
+    const toArrayItem = (item: RecordLiteral): string => {
+        if (item instanceof RecordNumber) {
+            return item.text;
+        }
+        if (Array.isArray(item)) {
+            return `[${item.map(toArrayItem).join(',')}]`;
+        }
+        if (typeof item === 'object') {
+            return `{${Object.entries(item).map(([key, member]) => `${JSON.stringify(key)}:${toArrayItem(member)}`).join(',')}}`;
+        }
+        return JSON.stringify(item);
+    };
+    const toFieldValue = (value: RecordLiteral): unknown => {
+        if (typeof value === 'string') {
+            return toStringLiteral(value);
+        }
+        if (value instanceof RecordNumber) {
+            return value.text;
+        }
+        if (Array.isArray(value)) {
+            return toArrayItem(value);
+        }
+        if (typeof value !== 'object') {
+            return value;
+        }
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toFieldValue(item)]));
+    };
+    const value = parseRecordLiteral(text);
+    return value !== undefined && typeof value === 'object' && !Array.isArray(value)
+        ? toFieldValue(value) as { [key: string]: unknown }
+        : undefined;
+};
+
+/**
+ * The record editor's generated value on one line: whitespace between tokens goes, but text inside a string literal
+ * stays as it is (a "Main St, Colombo" field kept its space). A space between two words is kept as one.
+ */
+export const minifyRecordValue = (value: string): string => {
+    let out = '';
+    let pendingSpace = false;
+    for (let i = 0; i < value.length; i++) {
+        const char = value[i];
+        if (char === '"') {
+            let end = i + 1;
+            while (end < value.length && value[end] !== '"') {
+                end += value[end] === '\\' ? 2 : 1;
+            }
+            out += (pendingSpace && /\w$/.test(out) ? ' ' : '') + value.slice(i, end + 1);
+            pendingSpace = false;
+            i = end;
+        } else if (/\s/.test(char)) {
+            pendingSpace = true;
+        } else {
+            if (pendingSpace && /\w$/.test(out) && /\w/.test(char)) {
+                out += ' ';
+            }
+            pendingSpace = false;
+            out += char;
+        }
+    }
+    return out;
 };

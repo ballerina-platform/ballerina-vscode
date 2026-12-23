@@ -149,7 +149,11 @@ import {
     SourceEditResponse,
     TextEdit,
     UpdateConfigVariableRequestV2,
+    UpdateConfigVariablesBatchRequestV2,
+    UpdateConfigVariablesBatchResponseV2,
     UpdateConfigVariableResponseV2,
+    SaveConfigTomlFilesRequest,
+    SaveConfigTomlFilesResponse,
     UpdateImportsRequest,
     UpdateImportsResponse,
     UpdateRecordConfigRequest,
@@ -202,7 +206,7 @@ import {
 import { DebugProtocol } from "vscode-debugprotocol";
 import { selectIntegrationType as pickIntegrationType } from "../../features/devant/integration-type";
 import { extension } from "../../BalExtensionContext";
-import { notifyCurrentWebview } from "../../RPCLayer";
+import { notifyCurrentWebview, suppressWebviewNotifications } from "../../RPCLayer";
 import { getOldBackendUrl } from "../../features/ai/utils";
 import { fetchWithAuth } from "../../features/ai/utils/ai-client";
 import { getCurrentBIProject } from "../../features/config-generator/configGenerator";
@@ -230,6 +234,7 @@ import { buildProjectsStructure } from "../../utils/project-artifacts";
 import { updateSourceCode } from "../../utils/source-utils";
 import { getView } from "../../utils/state-machine-utils";
 import { isLibraryProject } from "../../utils/config";
+import { saveTomlFiles, updateConfigVariable, updateConfigVariablesInTurn } from "../../utils/config-toml-save";
 import { platformExtManagerReady } from "../platform-ext/router";
 import { openAIPanelWithPrompt } from "../../views/ai-panel/aiMachine";
 import { getCurrentBallerinaProject, getCurrentProjectRoot } from "../../utils/project-utils";
@@ -1169,30 +1174,54 @@ export class BiDiagramRpcManager implements BIDiagramAPI {
         }) as ConfigVariableResponse;
     }
 
+    // Always settles, with errorMsg on failure; see updateConfigVariable.
     async updateConfigVariablesV2(params: UpdateConfigVariableRequestV2): Promise<UpdateConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: UpdateConfigVariableRequestV2 = params;
-            if (!fs.existsSync(params.configFilePath)) {
-                // Create config.bal if it doesn't exist
-                writeBallerinaFileDidOpen(params.configFilePath, "\n");
-            }
-            const response = await StateMachine.langClient().updateConfigVariablesV2(req) as UpdateConfigVariableResponseV2;
-            await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' });
-            resolve(response);
+        return updateConfigVariable(params, {
+            ensureSourceFile: (request) => {
+                if (!fs.existsSync(request.configFilePath)) {
+                    // Create config.bal if it doesn't exist. Synchronous, so a file it cannot create fails the
+                    // update before the language server is asked for edits; no artifact update is waited for.
+                    writeBallerinaFileDidOpenTemp(request.configFilePath, "\n");
+                }
+            },
+            requestUpdate: async (request) =>
+                await StateMachine.langClient().updateConfigVariablesV2(request) as UpdateConfigVariableResponseV2,
+            applyEdits: (textEdits) => updateSourceCode({ textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Update' }),
         });
     }
 
+    // Writes the Configurable Variables view's edits as one save. Each write's notification is dropped meanwhile,
+    // not replayed: the view reloads once when this resolves.
+    async updateConfigVariablesV2Batch(params: UpdateConfigVariablesBatchRequestV2): Promise<UpdateConfigVariablesBatchResponseV2> {
+        const releaseNotifications = suppressWebviewNotifications();
+        try {
+            const results = await updateConfigVariablesInTurn(params.updates ?? [], update => this.updateConfigVariablesV2(update));
+            return { results };
+        } finally {
+            releaseNotifications();
+        }
+    }
+
+    // Saves the .toml files an update reached in the editor but not on disk; see SaveConfigTomlFilesRequest.
+    async saveConfigTomlFiles(params: SaveConfigTomlFilesRequest): Promise<SaveConfigTomlFilesResponse> {
+        const errors = await saveTomlFiles(params.paths ?? []);
+        return errors.length > 0 ? { errorMsg: errors.join("\n") } : {};
+    }
+
+    // Always settles, with errorMsg and no edits on failure, as updateConfigVariablesV2 does.
     async deleteConfigVariableV2(params: DeleteConfigVariableRequestV2): Promise<DeleteConfigVariableResponseV2> {
-        return new Promise(async (resolve) => {
-            const req: DeleteConfigVariableRequestV2 = params;
+        try {
             if (!fs.existsSync(params.configFilePath)) {
                 // Create config.bal if it doesn't exist
                 writeBallerinaFileDidOpen(params.configFilePath, "\n");
             }
-            const response = await StateMachine.langClient().deleteConfigVariableV2(req) as DeleteConfigVariableResponseV2;
+            const response = await StateMachine.langClient().deleteConfigVariableV2(params) as DeleteConfigVariableResponseV2;
             await updateSourceCode({ textEdits: response.textEdits, artifactData: { artifactType: DIRECTORY_MAP.CONFIGURABLE }, description: 'Config Variable Deletion' });
-            resolve(response);
-        });
+            return response;
+        } catch (error) {
+            console.error(">>> Error deleting config variable", error);
+            return { textEdits: {}, errorMsg: error instanceof Error ? error.message : String(error) };
+        }
     }
 
     async getConfigVariableNodeTemplate(params: GetConfigVariableNodeTemplateRequest): Promise<BINodeTemplateResponse> {
@@ -2897,3 +2926,4 @@ export async function getBallerinaFiles(dir: string): Promise<string[]> {
     }
     return files;
 }
+

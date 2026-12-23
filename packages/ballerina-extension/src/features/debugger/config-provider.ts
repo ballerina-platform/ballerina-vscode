@@ -62,6 +62,7 @@ import { Disposable } from 'monaco-languageclient';
 import { getCurrentProjectRoot, selectBallerinaProjectForDebugging } from '../../utils/project-utils';
 import { BallerinaProjectComponents, BIGetEnclosedFunctionRequest, EVENT_TYPE, MainFunctionParamsResponse, isPathInside } from '@wso2/ballerina-core';
 import { openView, StateMachine } from '../../stateMachine';
+import { claimDebugWithoutSaving, DEBUG_HIT_UNSAVED_EDITS_MESSAGE, forgetDebugSession, holdViewForUnsavedEdits } from './debug-hit-unsaved-edits';
 import { waitForBallerinaService } from '../tryit/utils';
 import { BreakpointManager } from './breakpoint-manager';
 import { notifyBreakpointChange } from '../../RPCLayer';
@@ -406,9 +407,11 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
         return {
             onWillStartSession() {
                 new BreakpointManager();
+                claimDebugWithoutSaving(session);
             },
 
             onWillStopSession() {
+                forgetDebugSession(session.id);
                 // clear the active breakpoint
                 BreakpointManager.getInstance().setActiveBreakpoint(undefined);
                 notifyBreakpointChange();
@@ -486,7 +489,15 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
                         BreakpointManager.getInstance().setActiveBreakpoint(clientBreakpoint);
 
                         if (isWebviewPresent) {
-                            await handleDebugHitVisualization(uri, clientBreakpoint);
+                            const { hold, inform } = holdViewForUnsavedEdits(session.id);
+                            if (hold) {
+                                if (inform) {
+                                    window.showInformationMessage(DEBUG_HIT_UNSAVED_EDITS_MESSAGE);
+                                }
+                                notifyBreakpointChange();
+                            } else {
+                                await handleDebugHitVisualization(uri, clientBreakpoint);
+                            }
                         }
                     } else if (msg.command === "continue" || msg.command === "next" || msg.command === "stepIn" || msg.command === "stepOut") {
                         // clear the active breakpoint
@@ -536,7 +547,8 @@ class BallerinaDebugAdapterTrackerFactory implements DebugAdapterTrackerFactory 
 }
 
 async function handleDebugHitVisualization(uri: Uri, clientBreakpoint: DebugProtocol.StackFrame) {
-    const newContext = StateMachine.context();
+    // A copy: openView may ask about unsaved edits first, and Cancel there must leave the current context as it is
+    const newContext = { ...StateMachine.context() };
 
     // Check if breakpoint is in a different package
     if (!isPathInside(newContext.projectPath, uri.fsPath)) {

@@ -23,7 +23,8 @@ import { GetRecordConfigRequest, Property, TypeField, RecordSourceGenRequest, Re
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { Codicon, Typography } from "@wso2/ui-toolkit";
 import { normalizeIntersections } from "../../HelperPaneNew/Components/RecordConstructView/utils/intersection";
-import { getTomlPlaceholder, validateTomlValue } from "./utils";
+import { getTomlPlaceholder, minifyRecordValue, toRecordFieldValues, validateTomlValue } from "./utils";
+import { parseStringLiteral, toStringLiteral } from "../../HelperPaneNew/Components/RecordFormView/model";
 
 const EditorContainer = styled.div`
     width: 100%;
@@ -139,17 +140,37 @@ interface ObjectEditorProps {
     typeValue: Property;
     onChange: (value: string) => void;
     disabled?: boolean;
+    /** Reports while a field change is being turned into the record value, which onChange then delivers. */
+    onGeneratingChange?: (generating: boolean) => void;
+    /**
+     * Reports why the value last delivered through onChange is not what the fields show, '' once it is again:
+     * a field holds an invalid value, which is never delivered, or the value could not be generated.
+     */
+    onErrorChange?: (error: string) => void;
+    /**
+     * The error the view still holds for this value from an earlier editor, e.g. one left with an invalid field
+     * when the user switched module. That field's input went with it, so the error stands until a field changes.
+     */
+    keptError?: string;
 }
+
+export const INVALID_RECORD_FIELD_ERROR = 'A field has an invalid value.';
+export const RECORD_VALUE_GENERATION_ERROR = 'Could not prepare the value. Change a field to try again.';
+export const UNREADABLE_RECORD_VALUE_ERROR = 'The value in Config.toml could not be read, so it cannot be edited here. Edit it in Config.toml.';
+export const LEFT_UNBUILT_RECORD_VALUE_ERROR = 'Your last change to this record was still being prepared when you left it, so it was not kept. Change a field to continue, or discard the changes.';
+export const LEFT_INVALID_RECORD_FIELD_ERROR = 'A field held an invalid value when you left this record, and that input was not kept. Change a field to continue, or discard the changes.';
 
 interface TypeFieldRendererProps {
     field: TypeField;
     level: number;
     onFieldChange: (field: TypeField, newValue: any) => void;
+    /** Reports the field's validation error, '' when it is valid or gone. */
+    onValidityChange?: (field: TypeField, error: string) => void;
     disabled?: boolean;
 }
 
 function TypeFieldRenderer(props: TypeFieldRendererProps) {
-    const { field, level, onFieldChange, disabled } = props;
+    const { field, level, onFieldChange, onValidityChange, disabled } = props;
     const [isExpanded, setIsExpanded] = useState<boolean>(true);
     const [fieldValue, setFieldValue] = useState<string>(field.value !== undefined && field.value !== null ? String(field.value) : '');
     const [boolValue, setBoolValue] = useState<boolean>(field.value === true || field.value === 'true');
@@ -168,7 +189,8 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
         if (isBooleanType) {
             setBoolValue(field.value === true || field.value === 'true');
         } else if (isStringType && field.value !== undefined && field.value !== null) {
-            setFieldValue(field.value.replace(/^"|"$/g, ''));
+            // The field holds a string literal; the box shows the text it stands for, as the value box does
+            setFieldValue(parseStringLiteral(String(field.value)) ?? String(field.value).replace(/^"|"$/g, ''));
         } else if (isArrayType && field.value !== undefined && field.value !== null) {
             // Parse array value
             try {
@@ -201,6 +223,13 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
         }
     }, [isArrayType, field.value]);
 
+    // An invalid input is shown but never handed on, so the editor is told about it separately.
+    const fieldError = validationError || Object.values(arrayValidationErrors).find(Boolean) || '';
+    useEffect(() => {
+        onValidityChange?.(field, fieldError);
+    }, [fieldError]);
+    useEffect(() => () => onValidityChange?.(field, ''), []);
+
     const hasNestedFields = field.fields && field.fields.length > 0;
     const isRecordType = field.typeName === 'record';
 
@@ -229,12 +258,9 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
         let newValue = e.target.value;
         setFieldValue(newValue);
 
-        // If the field type is string, wrap the value with quotes when updating
+        // A string field holds the typed text as a string literal, escaped, quotes and backslashes included
         if (isStringType) {
-            // Add quotes only if not already present
-            if (!/^".*"$/.test(newValue)) {
-                newValue = `"${newValue}"`;
-            }
+            newValue = toStringLiteral(newValue);
         } else if (isNumericType) {
             // For numeric types, don't wrap with quotes
             // No action needed for numeric types; leave newValue unchanged.
@@ -371,7 +397,8 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                 {field.optional && (
                     <OptionalLabel>(Optional)</OptionalLabel>
                 )}
-                {!field.optional && !field.defaultable && field.typeName !== "record" && (field.value === undefined || field.value === null || field.value === '' || field.value === '[]') && (
+                {/* Marks a field that must be given a value; it stays once a value is typed or saved */}
+                {!field.optional && !field.defaultable && field.typeName !== "record" && (
                     <RequiredLabel>(Required)</RequiredLabel>
                 )}
                 {field.defaultable && (
@@ -414,7 +441,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                                                 style={{
                                                     width: '100%'
                                                 }}
-                                                onChange={(e: any) => handleArrayItemChange(index, e.target.value)}
+                                                onInput={(e: any) => handleArrayItemChange(index, e.target.value)}
                                                 placeholder={getTomlPlaceholder(memberTypeName || '')}
                                             />
                                             {arrayValidationErrors[index] && (
@@ -429,7 +456,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                                                 style={{
                                                     width: '100%'
                                                 }}
-                                                onChange={(e: any) => handleArrayItemChange(index, e.target.value)}
+                                                onInput={(e: any) => handleArrayItemChange(index, e.target.value)}
                                                 placeholder={`Item ${index + 1}${memberTypeName ? ` (${memberTypeName})` : ''}`}
                                             />
                                             {arrayValidationErrors[index] && (
@@ -482,7 +509,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleNumericChange}
+                    onInput={handleNumericChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -499,7 +526,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleValueChange}
+                    onInput={handleValueChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -516,7 +543,7 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                         width: '100%',
                         maxWidth: '400px'
                     }}
-                    onChange={handleValueChange}
+                    onInput={handleValueChange}
                     placeholder={getTomlPlaceholder(field.typeName || '', field.defaultValue)}
                 />
             )}
@@ -524,15 +551,17 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
                 <ValidationErrorText>{validationError}</ValidationErrorText>
             )}
 
-            {/* Nested fields rendering */}
-            {hasNestedFields && isExpanded && !isArrayType && (
-                <NestedFieldsContainer>
+            {/* Nested fields rendering. Collapsed, they stay mounted but hidden: an invalid field that went away
+                reported itself valid, and Save turned on with the last valid value. */}
+            {hasNestedFields && !isArrayType && (
+                <NestedFieldsContainer style={isExpanded ? undefined : { display: 'none' }}>
                     {field.fields.map((nestedField, index) => (
                         <TypeFieldRenderer
                             key={`${nestedField.name}-${index}`}
                             field={nestedField}
                             level={level + 1}
                             onFieldChange={onFieldChange}
+                            onValidityChange={onValidityChange}
                             disabled={disabled}
                         />
                     ))}
@@ -543,15 +572,68 @@ function TypeFieldRenderer(props: TypeFieldRendererProps) {
 }
 
 export function ConfigObjectEditor(props: ObjectEditorProps) {
-    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled } = props;
+    const { fileName, configValue, typeValue, onChange, disabled: parentDisabled, onGeneratingChange, onErrorChange, keptError } = props;
 
     const [recordConfig, setRecordConfig] = useState<TypeField | null>(null);
     // Package coordinates of the configurable's type, captured when building the getRecordConfig
     // request and reused for the generateValue (getRecordSource) call so the backend can resolve imports.
     const codedataRef = useRef<RecordSourceGenRequest["codedata"]>(undefined);
     const [isLoading, setIsLoading] = useState<boolean>(true);
-    const [isSaving, setIsSaving] = useState<boolean>(false);
+    // Values being generated. Only the latest one's result is used: a field changes on every keystroke, and an
+    // earlier request can answer after a later one.
+    const [generatingCount, setGeneratingCount] = useState<number>(0);
+    const latestGenerationRef = useRef<number>(0);
     const [error, setError] = useState<string>('');
+    // Cleared once the editor is gone, e.g. remounted when the view discards its edits: a value still being
+    // generated then belongs to nothing and must not come back as an edit.
+    const mountedRef = useRef<boolean>(true);
+    // Builds started and not yet ended. An editor that goes away mid-build (a module switch or a search hides
+    // its row) drops the result, so it leaves an error with the view instead: the value staged before is not
+    // what the fields last held, and Save must not write it.
+    const pendingBuildsRef = useRef<number>(0);
+    // The fields Config.toml holds a value for.
+    const storedFieldsRef = useRef(new Set<TypeField>());
+    useEffect(() => () => {
+        mountedRef.current = false;
+        if (pendingBuildsRef.current > 0) {
+            onErrorChangeRef.current?.(LEFT_UNBUILT_RECORD_VALUE_ERROR);
+        }
+    }, []);
+
+    // Fields holding an invalid value, and whether the last value could not be generated.
+    const fieldErrorsRef = useRef(new Map<TypeField, string>());
+    const [hasInvalidField, setHasInvalidField] = useState<boolean>(false);
+    const [generationError, setGenerationError] = useState<string>('');
+    const handleFieldValidity = (field: TypeField, fieldError: string) => {
+        if (fieldError) {
+            fieldErrorsRef.current.set(field, fieldError);
+        } else {
+            fieldErrorsRef.current.delete(field);
+        }
+        setHasInvalidField(fieldErrorsRef.current.size > 0);
+    };
+    const valueError = generationError || (hasInvalidField ? INVALID_RECORD_FIELD_ERROR : '');
+    const onErrorChangeRef = useRef(onErrorChange);
+    onErrorChangeRef.current = onErrorChange;
+    // Reported when it changes, and never on unmount: an editor that goes away with an invalid field (a module
+    // switch or a search hides its row) leaves its error with the view, so Save cannot write the last valid value
+    // in its place. A new editor starts with no invalid field and so does not report that, as it would clear the
+    // kept error; until it reports, the kept error is shown instead.
+    const [hasReported, setHasReported] = useState<boolean>(false);
+    const isFirstReportRef = useRef<boolean>(true);
+    const reportError = (error: string) => {
+        setHasReported(true);
+        onErrorChangeRef.current?.(error);
+    };
+    useEffect(() => {
+        if (isFirstReportRef.current) {
+            isFirstReportRef.current = false;
+            if (!valueError) {
+                return;
+            }
+        }
+        reportError(valueError);
+    }, [valueError]);
 
     const { rpcClient } = useRpcContext();
 
@@ -567,6 +649,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
     const loadRecordConfig = async () => {
         setIsLoading(true);
         setError('');
+        storedFieldsRef.current = new Set();
         try {
             const typeInfo = getPrimaryInputType(typeValue.types)?.typeMembers?.find(m => typeValue.value.toString().includes(m.type));
             if (!typeInfo) {
@@ -611,26 +694,18 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                 }
                 setAllValuesTrue(configWithName);
 
-                // If there's an existing config value, parse it and merge with recordConfig
+                // If there's an existing config value, read it into the fields. Its strings stay string literals
+                // at every depth: a nested field handed on unquoted made the generated value invalid TOML.
                 if (configValue) {
-                    try {
-                        let parsedValue: any;
-                        if (typeof configValue === 'string') {
-                            // Attempt to fix JSON if it is JavaScript-style (unquoted keys)
-                            const fixedJson = configValue.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-                            parsedValue = JSON.parse(fixedJson);
-                            // Check if there are string values that are not wrapped in quotes
-                            Object.keys(parsedValue).forEach(key => {
-                                if (typeof parsedValue[key] === 'string' && !/^".*"$/.test(parsedValue[key])) {
-                                    parsedValue[key] = `"${parsedValue[key]}"`;
-                                }
-                            });
-                        } else {
-                            parsedValue = configValue;
-                        }
+                    const parsedValue = typeof configValue === 'string' ? toRecordFieldValues(configValue) : configValue;
+                    if (parsedValue) {
                         mergeValuesIntoConfig(configWithName, parsedValue);
-                    } catch (e) {
-                        console.error('Error parsing config value:', e);
+                    } else {
+                        // Not the value itself, which can be a secret. Its fields would show empty, and the next
+                        // edit would save them over the stored value: the record is not editable here.
+                        console.error('Error parsing the stored config value');
+                        setError(UNREADABLE_RECORD_VALUE_ERROR);
+                        return;
                     }
                 }
 
@@ -644,10 +719,15 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         }
     };
 
+    // A cleared string field holds "", which would be written as name = "": it is left out, as if never filled,
+    // unless Config.toml holds a value for it.
+    const isClearedNewString = (field: TypeField) => field.value === '""' && !storedFieldsRef.current.has(field);
+
     const withOnlyFilledFields = (config: TypeField): TypeField => {
         const clone = { ...config };
         if (clone.fields) {
             clone.fields = clone.fields
+                .filter(field => !isClearedNewString(field))
                 .map(withOnlyFilledFields)
                 .filter(f => {
                     if (f.fields && f.fields.length > 0) return true;
@@ -665,6 +745,7 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                         mergeValuesIntoConfig(field, values[field.name]);
                     } else {
                         field.value = values[field.name];
+                        storedFieldsRef.current.add(field);
                     }
                 }
             });
@@ -675,9 +756,15 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         // Update the field value in the recordConfig
         field.value = newValue;
 
-        // Generate source code from the updated recordConfig
+        // Generate source code from the updated recordConfig. The fields stay enabled meanwhile: a field disabled
+        // under the user's click would drop its focus, and the next keystroke has to reach it. The view keeps Save
+        // off until the value is generated, so a stale one is never saved.
         if (recordConfig) {
-            setIsSaving(true);
+            const generation = ++latestGenerationRef.current;
+            const isLatest = () => mountedRef.current && generation === latestGenerationRef.current;
+            setGeneratingCount(count => count + 1);
+            pendingBuildsRef.current++;
+            onGeneratingChange?.(true);
             try {
                 // The configurable's type (the type the generated value is assigned to) is sent
                 // as the optional typeConstraint so the backend can derive the correct value.
@@ -689,25 +776,36 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     ...(codedataRef.current ? { codedata: codedataRef.current } : {})
                 };
                 const response: RecordSourceGenResponse = await rpcClient.getBIDiagramRpcClient().getRecordSource(request);
-                console.log('>>> recordSourceResponse', response);
-
+                if (!isLatest()) {
+                    return;
+                }
                 if (response.recordValue !== undefined) {
-                    // Format the recordValue as a minified single line JSON-like string
+                    setGenerationError('');
+                    if (fieldErrorsRef.current.size === 0) {
+                        // Every field holds a valid value again, so an error kept from an earlier editor is over
+                        reportError('');
+                    }
+                    // Format the recordValue as a minified single line, its strings as they are
                     if (response.recordValue && typeof response.recordValue === 'string') {
-                        // Remove newlines and unnecessary whitespaces between tokens
-                        const formattedValue = response.recordValue
-                            .replace(/[\n\r]/g, '')      // remove newlines
-                            .replace(/\s*([\{\}\[\]:,])\s*/g, '$1') // remove spaces around JSON tokens
-                            .replace(/\s{2,}/g, '');    // remove multiple spaces
-                        onChange(formattedValue);
+                        onChange(minifyRecordValue(response.recordValue));
                     } else {
                         onChange(response.recordValue);
                     }
+                } else {
+                    // The language server reports a value it could not build with an errorMessage and no value
+                    setGenerationError(RECORD_VALUE_GENERATION_ERROR);
                 }
             } catch (err) {
                 console.error('Error generating record source:', err);
+                if (isLatest()) {
+                    setGenerationError(RECORD_VALUE_GENERATION_ERROR);
+                }
             } finally {
-                setIsSaving(false);
+                pendingBuildsRef.current--;
+                if (mountedRef.current) {
+                    setGeneratingCount(count => count - 1);
+                }
+                onGeneratingChange?.(false);
             }
         }
     };
@@ -738,7 +836,8 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
         );
     }
 
-    const isDisabled = parentDisabled || isSaving;
+    const isDisabled = !!parentDisabled;
+    const isGenerating = generatingCount > 0;
 
     return (
         <EditorContainer style={{ position: 'relative', opacity: isDisabled ? 0.6 : 1 }}>
@@ -755,11 +854,22 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                         field={field}
                         level={0}
                         onFieldChange={handleFieldChange}
+                        onValidityChange={handleFieldValidity}
                         disabled={isDisabled}
                     />
                 ))}
             </div>
-            {isDisabled && (
+            {generationError && (
+                <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
+                    {generationError}
+                </ValidationErrorText>
+            )}
+            {!hasReported && keptError && (
+                <ValidationErrorText style={{ marginLeft: '16px' }} data-testid="record-value-error">
+                    {keptError === LEFT_UNBUILT_RECORD_VALUE_ERROR ? keptError : LEFT_INVALID_RECORD_FIELD_ERROR}
+                </ValidationErrorText>
+            )}
+            {(isDisabled || isGenerating) && (
                 <div style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -769,8 +879,13 @@ export function ConfigObjectEditor(props: ObjectEditorProps) {
                     color: 'var(--vscode-descriptionForeground)',
                     fontSize: '12px'
                 }}>
-                    <span className="codicon codicon-loading codicon-modifier-spin" style={{ fontSize: '14px' }} />
-                    Updating...
+                    {/* No label: nothing is written here, and a label read like a save in progress. */}
+                    <span
+                        className="codicon codicon-loading codicon-modifier-spin"
+                        style={{ fontSize: '14px' }}
+                        aria-label="Preparing value"
+                        data-testid="record-value-busy"
+                    />
                 </div>
             )}
         </EditorContainer>

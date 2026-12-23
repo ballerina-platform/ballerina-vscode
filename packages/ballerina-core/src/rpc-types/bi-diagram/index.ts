@@ -93,6 +93,10 @@ import {
     OpenAPIClientDeleteResponse,
     OpenConfigTomlRequest,
     UpdateConfigVariableRequestV2,
+    UpdateConfigVariablesBatchRequestV2,
+    UpdateConfigVariablesBatchResponseV2,
+    SaveConfigTomlFilesRequest,
+    SaveConfigTomlFilesResponse,
     GetConfigVariableNodeTemplateRequest,
     UpdateConfigVariableResponseV2,
     DeleteConfigVariableResponseV2,
@@ -186,6 +190,8 @@ export interface BIDiagramAPI {
     getDataMapperCompletions: (params: ExpressionCompletionsRequest) => Promise<ExpressionCompletionsResponse>;
     getConfigVariablesV2: (params: ConfigVariableRequest) => Promise<ConfigVariableResponse>;
     updateConfigVariablesV2: (params: UpdateConfigVariableRequestV2) => Promise<UpdateConfigVariableResponseV2>;
+    updateConfigVariablesV2Batch: (params: UpdateConfigVariablesBatchRequestV2) => Promise<UpdateConfigVariablesBatchResponseV2>;
+    saveConfigTomlFiles: (params: SaveConfigTomlFilesRequest) => Promise<SaveConfigTomlFilesResponse>;
     deleteConfigVariableV2: (params: DeleteConfigVariableRequestV2) => Promise<DeleteConfigVariableResponseV2>;
     getConfigVariableNodeTemplate: (params: GetConfigVariableNodeTemplateRequest) => Promise<BINodeTemplateResponse>;
     getModuleNodes: () => Promise<BIModuleNodesResponse>;

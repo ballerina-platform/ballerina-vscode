@@ -19,7 +19,7 @@
 import { HistoryEntry } from "../../history";
 import { ProjectStructureArtifactResponse, UpdatedArtifactsResponse } from "../../interfaces/bi";
 import { ColorThemeKind } from "../../state-machine-types";
-import { AddToUndoStackRequest, HandleApprovalPopupCloseRequest, JoinProjectPathRequest, JoinProjectPathResponse, NavigateReviewModeRequest, OpenViewRequest, ReopenApprovalViewRequest, UndoRedoStateResponse, SaveEvalThreadRequest, SaveEvalThreadResponse, GoBackRequest, GoHomeRequest } from "./interfaces";
+import { AddToUndoStackRequest, HandleApprovalPopupCloseRequest, JoinProjectPathRequest, JoinProjectPathResponse, NavigateReviewModeRequest, OpenViewRequest, ReopenApprovalViewRequest, UndoRedoStateResponse, SaveEvalThreadRequest, SaveEvalThreadResponse, GoBackRequest, GoHomeRequest, SetUnsavedChangesRequest } from "./interfaces";
 
 export interface VisualizerAPI {
     openView: (params: OpenViewRequest) => void;
@@ -28,6 +28,7 @@ export interface VisualizerAPI {
     goBack: (params: GoBackRequest) => void;
     goHome: (params: GoHomeRequest) => void;
     goSelected: (index: number) => void;
+    setUnsavedChanges: (params: SetUnsavedChangesRequest) => void;
     undo: (count: number) => Promise<string>;
     redo: (count: number) => Promise<string>;
     addToUndoStack: (params: AddToUndoStackRequest) => void;

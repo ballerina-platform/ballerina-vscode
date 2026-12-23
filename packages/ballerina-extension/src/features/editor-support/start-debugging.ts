@@ -19,6 +19,7 @@
 import { debug, DebugConfiguration, DebugSession, Uri, workspace } from "vscode";
 import { randomUUID } from "crypto";
 import { constructDebugConfig } from "../debugger";
+import { DEBUG_WITHOUT_SAVING_FIELD } from "../debugger/debug-hit-unsaved-edits";
 
 export interface StartDebuggingOptions {
     // Debug the package's tests instead of running the package.
@@ -30,6 +31,8 @@ export interface StartDebuggingOptions {
     // The caller has already checked the configurables, so starting the session does not
     // check (and ask about missing values) a second time.
     configurablesChecked?: boolean;
+    // The user chose "Debug Without Saving" for this launch.
+    withoutSaving?: boolean;
 }
 
 // The launch configuration both functions start: a flag set here reaches every run.
@@ -38,6 +41,9 @@ async function buildLaunchConfig(uri: Uri, options: StartDebuggingOptions): Prom
     debugConfig.suggestTryit = options.suggestTryit ?? false;
     debugConfig.noDebug = options.noDebug ?? false;
     debugConfig.configurablesChecked = options.configurablesChecked ?? false;
+    if (options.withoutSaving) {
+        debugConfig[DEBUG_WITHOUT_SAVING_FIELD] = true;
+    }
     return debugConfig;
 }
 
