@@ -23,6 +23,7 @@ import * as helpers from './utils/helpers';
 import { extensionsFolder, newProjectPath, zipProjectSnapshot } from './utils/helpers';
 import { downloadExtensionFromMarketplace } from '@wso2/playwright-vscode-tester';
 import { descendants, killProcessTree } from './utils/helpers/processTree';
+import { logWindowsGuiResources } from './utils/helpers/guiResources';
 import fs from 'fs';
 import path from 'path';
 const videosFolder = path.join(__dirname, '..', 'test-resources', 'videos');
@@ -384,6 +385,7 @@ test.afterAll(async () => {
     // so tearing Electron down here is safe and does not interfere with
     // retries.
     if (helpers.vscode) {
+        logWindowsGuiResources('before terminating VS Code');
         console.log('🛑 Terminating VS Code Electron app...');
         try {
             // process() throws once the app has already gone; the reap below still has to run then.
