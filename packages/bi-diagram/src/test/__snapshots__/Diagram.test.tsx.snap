@@ -86,6 +86,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -100,6 +101,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -111,6 +113,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -171,6 +174,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -188,6 +192,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -204,6 +209,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -291,6 +297,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -308,6 +315,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -324,6 +332,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -411,6 +420,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -428,6 +438,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -444,6 +455,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -548,6 +560,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -565,6 +578,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-4"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -581,6 +595,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -648,6 +663,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -665,6 +681,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-5"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -681,6 +698,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -748,6 +766,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -765,6 +784,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-6"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -781,6 +801,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -848,6 +869,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -865,6 +887,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-9"
                   data-testid="link-add-button-7"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -881,6 +904,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1050,6 +1074,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
                   class="css-33"
                 >
                   <div
+                    aria-hidden="true"
                     class="css-34"
                   >
                     <div
@@ -1157,6 +1182,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -1260,6 +1286,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-53"
               >
                 <div
@@ -1348,6 +1375,7 @@ exports[`BI Diagram - Snapshot Tests renders AI agent flow correctly: ai-agent-f
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-53"
               >
                 <div
@@ -1609,6 +1637,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -1623,6 +1652,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -1634,6 +1664,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -1694,6 +1725,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1711,6 +1743,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1727,6 +1760,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1794,6 +1828,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1811,6 +1846,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1827,6 +1863,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1894,6 +1931,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1911,6 +1949,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1927,6 +1966,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -1994,6 +2034,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2011,6 +2052,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-3"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2027,6 +2069,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2094,6 +2137,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2111,6 +2155,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-4"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2127,6 +2172,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2194,6 +2240,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2211,6 +2258,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-5"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2227,6 +2275,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2294,6 +2343,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2311,6 +2361,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-6"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2327,6 +2378,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2414,6 +2466,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2431,6 +2484,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-7"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2447,6 +2501,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2534,6 +2589,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2551,6 +2607,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2567,6 +2624,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2634,6 +2692,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2651,6 +2710,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-9"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2667,6 +2727,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2734,6 +2795,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2751,6 +2813,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2767,6 +2830,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2948,6 +3012,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2965,6 +3030,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-13"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -2981,6 +3047,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3068,6 +3135,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3085,6 +3153,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-14"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3101,6 +3170,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3168,6 +3238,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3185,6 +3256,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-15"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3201,6 +3273,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3268,6 +3341,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3285,6 +3359,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-16"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3301,6 +3376,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3462,6 +3538,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3479,6 +3556,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-19"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3495,6 +3573,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3562,6 +3641,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3579,6 +3659,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-20"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3595,6 +3676,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3662,6 +3744,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3679,6 +3762,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-21"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3695,6 +3779,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3762,6 +3847,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3779,6 +3865,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-22"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3795,6 +3882,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3936,6 +4024,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3953,6 +4042,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-25"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -3969,6 +4059,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4036,6 +4127,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4053,6 +4145,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-26"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4069,6 +4162,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4136,6 +4230,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4153,6 +4248,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-27"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4169,6 +4265,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4236,6 +4333,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4253,6 +4351,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-28"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4269,6 +4368,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4336,6 +4436,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4353,6 +4454,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-29"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4369,6 +4471,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4436,6 +4539,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4453,6 +4557,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-30"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4469,6 +4574,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4556,6 +4662,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4573,6 +4680,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-31"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4589,6 +4697,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4676,6 +4785,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4693,6 +4803,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-32"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4709,6 +4820,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4813,6 +4925,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4830,6 +4943,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-34"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4846,6 +4960,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4913,6 +5028,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4930,6 +5046,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-35"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -4946,6 +5063,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5033,6 +5151,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5050,6 +5169,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-36"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5066,6 +5186,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5133,6 +5254,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5150,6 +5272,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-37"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5166,6 +5289,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5307,6 +5431,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5324,6 +5449,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-40"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5340,6 +5466,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5407,6 +5534,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5424,6 +5552,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-41"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5440,6 +5569,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5507,6 +5637,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5524,6 +5655,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-42"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5540,6 +5672,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5607,6 +5740,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5624,6 +5758,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-43"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5640,6 +5775,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5707,6 +5843,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5724,6 +5861,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-9"
                   data-testid="link-add-button-44"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5740,6 +5878,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -5871,6 +6010,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6009,6 +6149,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6105,6 +6246,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6193,6 +6335,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6304,6 +6447,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 class="css-14"
               >
                 <div
+                  aria-hidden="true"
                   class="css-41"
                 >
                   <div
@@ -6445,6 +6589,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -6640,6 +6785,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6745,6 +6891,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -6849,6 +6996,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -6935,6 +7083,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -7034,6 +7183,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-63"
                 >
                   <div
+                    aria-hidden="true"
                     class="css-64"
                   >
                     <div
@@ -7156,6 +7306,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                   class="css-63"
                 >
                   <div
+                    aria-hidden="true"
                     class="css-64"
                   >
                     <div
@@ -7519,6 +7670,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -7702,6 +7854,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -7805,6 +7958,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -7891,6 +8045,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -7973,6 +8128,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -8076,6 +8232,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-26"
               >
                 <div
@@ -8230,6 +8387,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-88"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8246,6 +8404,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   data-testid="empty-node-add-button-3"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8262,6 +8421,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-89"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8327,6 +8487,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-88"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8343,6 +8504,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   data-testid="empty-node-add-button-5"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8359,6 +8521,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-89"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8472,6 +8635,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-88"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8488,6 +8652,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   data-testid="empty-node-add-button-8"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8504,6 +8669,7 @@ exports[`BI Diagram - Snapshot Tests renders all nodes flow correctly: all-nodes
                 <svg
                   class="css-89"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8802,6 +8968,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -8816,6 +8983,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -8827,6 +8995,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -8887,6 +9056,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8904,6 +9074,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8920,6 +9091,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -8987,6 +9159,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9004,6 +9177,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9020,6 +9194,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9107,6 +9282,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9124,6 +9300,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9140,6 +9317,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9207,6 +9385,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9224,6 +9403,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-3"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9240,6 +9420,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9381,6 +9562,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9398,6 +9580,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-6"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9414,6 +9597,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9837,6 +10021,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9854,6 +10039,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-15"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9870,6 +10056,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9937,6 +10124,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9954,6 +10142,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-16"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -9970,6 +10159,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10037,6 +10227,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10054,6 +10245,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-17"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10070,6 +10262,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10137,6 +10330,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10154,6 +10348,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-18"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10170,6 +10365,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10237,6 +10433,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10254,6 +10451,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-19"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10270,6 +10468,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10337,6 +10536,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10354,6 +10554,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-20"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10370,6 +10571,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10437,6 +10639,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10454,6 +10657,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-21"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10470,6 +10674,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10537,6 +10742,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10554,6 +10760,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                   class="css-9"
                   data-testid="link-add-button-22"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10570,6 +10777,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -10728,6 +10936,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-29"
               >
                 <div
@@ -10819,6 +11028,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 class="css-14"
               >
                 <div
+                  aria-hidden="true"
                   class="css-37"
                 >
                   <div
@@ -10960,6 +11170,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -11063,6 +11274,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-29"
               >
                 <div
@@ -11147,6 +11359,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-15"
               >
                 <div
@@ -11346,6 +11559,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 class="css-14"
               >
                 <div
+                  aria-hidden="true"
                   class="css-37"
                 >
                   <div
@@ -11489,6 +11703,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-29"
               >
                 <div
@@ -11577,6 +11792,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
               class="css-14"
             >
               <div
+                aria-hidden="true"
                 class="css-29"
               >
                 <div
@@ -11754,6 +11970,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-62"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11770,6 +11987,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   data-testid="empty-node-add-button-4"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11786,6 +12004,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-63"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11830,6 +12049,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-62"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11846,6 +12066,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   data-testid="empty-node-add-button-5"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11862,6 +12083,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-63"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11906,6 +12128,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-62"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11922,6 +12145,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   data-testid="empty-node-add-button-6"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -11938,6 +12162,7 @@ exports[`BI Diagram - Snapshot Tests renders complex flow correctly: complex-flo
                 <svg
                   class="css-63"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12087,6 +12312,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -12101,6 +12327,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -12112,6 +12339,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -12172,6 +12400,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12189,6 +12418,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12205,6 +12435,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12272,6 +12503,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12289,6 +12521,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12305,6 +12538,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12372,6 +12606,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12389,6 +12624,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12405,6 +12641,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12537,6 +12774,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with diagnostics correctly: fl
               class="css-13"
             >
               <div
+                aria-hidden="true"
                 class="css-25"
               >
                 <div
@@ -12783,6 +13021,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -12797,6 +13036,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -12808,6 +13048,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -12942,6 +13183,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12959,6 +13201,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -12975,6 +13218,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13159,6 +13403,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                 <svg
                   class="css-32"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13175,6 +13420,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                 <svg
                   data-testid="empty-node-add-button-1"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13191,6 +13437,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with error handler correctly: 
                 <svg
                   class="css-33"
                   height="20"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="20"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13298,6 +13545,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -13312,6 +13560,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -13323,6 +13572,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -13383,6 +13633,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13400,6 +13651,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13416,6 +13668,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13483,6 +13736,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13500,6 +13754,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                   class="css-9"
                   data-testid="link-add-button-1"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13516,6 +13771,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13583,6 +13839,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13600,6 +13857,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                   class="css-9"
                   data-testid="link-add-button-2"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13616,6 +13874,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -13775,6 +14034,7 @@ exports[`BI Diagram - Snapshot Tests renders flow with suggestions correctly: fl
               class="css-13"
             >
               <div
+                aria-hidden="true"
                 class="css-28"
               >
                 <div
@@ -13978,6 +14238,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
   >
     <div
       class="css-1"
+      role="button"
     >
       <div
         class="css-2"
@@ -13992,6 +14253,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
     >
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -14003,6 +14265,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
       </div>
       <div
         class="css-1"
+        role="button"
       >
         <div
           class="css-2"
@@ -14063,6 +14326,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
                 <svg
                   class="css-8"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -14080,6 +14344,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
                   class="css-9"
                   data-testid="link-add-button-undefined"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"
@@ -14096,6 +14361,7 @@ exports[`BI Diagram - Snapshot Tests renders start flow correctly: start-flow 1`
                 <svg
                   class="css-10"
                   height="24"
+                  role="button"
                   viewBox="0 0 24 24"
                   width="24"
                   xmlns="http://www.w3.org/2000/svg"

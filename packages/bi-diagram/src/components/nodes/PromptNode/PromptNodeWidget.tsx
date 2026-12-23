@@ -442,7 +442,7 @@ export function PromptNodeWidget(props: PromptNodeWidgetProps) {
                 )}
                 <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                 <NodeStyles.Row>
-                    <NodeStyles.Icon onClick={handleOnClick}>
+                    <NodeStyles.Icon onClick={handleOnClick} aria-hidden="true">
                         <NodeIcon type={model.node.codedata.node} size={24} />
                     </NodeStyles.Icon>
                     <NodeStyles.Row>

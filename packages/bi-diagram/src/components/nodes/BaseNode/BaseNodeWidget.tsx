@@ -471,7 +471,7 @@ export function BaseNodeWidget(props: BaseNodeWidgetProps) {
             )}
             <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
             <NodeStyles.Row>
-                <NodeStyles.Icon onClick={handleOnClick}>
+                <NodeStyles.Icon onClick={handleOnClick} aria-hidden="true">
                     <div style={{ position: "relative", display: "flex" }}>
                         <NodeIcon
                             type={model.node.codedata.node}
@@ -513,6 +513,7 @@ export function BaseNodeWidget(props: BaseNodeWidgetProps) {
                         {canViewFunction && (
                             <Tooltip content="View function flow">
                                 <NodeStyles.MenuButton
+                                    aria-label="View function flow"
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
                                     onClick={handleOnViewFunctionClick}
@@ -528,6 +529,7 @@ export function BaseNodeWidget(props: BaseNodeWidgetProps) {
                         {canOpenDataMapper && (
                             <Tooltip content="View data mapper">
                                 <NodeStyles.MenuButton
+                                    aria-label="View data mapper"
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
                                     onClick={handleOnOpenDataMapperClick}
@@ -544,6 +546,7 @@ export function BaseNodeWidget(props: BaseNodeWidgetProps) {
                             ref={setMenuButtonElement}
                             buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                             appearance="icon"
+                            aria-label="Node actions"
                             onClick={handleOnMenuClick}
                         >
                             <MoreVertIcon />
@@ -559,6 +562,7 @@ export function BaseNodeWidget(props: BaseNodeWidgetProps) {
                             borderRadius: 0,
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
+                        onClose={() => setMenuPos(null)}
                     >
                         <Menu>
                             <>

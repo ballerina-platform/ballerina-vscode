@@ -313,6 +313,7 @@ export function ErrorNodeWidget(props: ErrorNodeWidgetProps) {
             <NodeStyles.Row>
                 <NodeStyles.Column>
                     <NodeStyles.Box
+                        aria-label="Error Handler"
                         onClick={handleOnClick}
                         onMouseEnter={() => setIsHovered(true)}
                         onMouseLeave={() => setIsHovered(false)}
@@ -347,6 +348,7 @@ export function ErrorNodeWidget(props: ErrorNodeWidgetProps) {
                         ref={setMenuButtonElement}
                         buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                         appearance="icon"
+                        aria-label="Node actions"
                         onClick={handleOnMenuClick}
                     >
                         <MoreVertIcon />
@@ -366,6 +368,7 @@ export function ErrorNodeWidget(props: ErrorNodeWidgetProps) {
                             borderRadius: 0,
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
+                        onClose={() => setMenuPos(null)}
                     >
                         <Menu>
                             <>

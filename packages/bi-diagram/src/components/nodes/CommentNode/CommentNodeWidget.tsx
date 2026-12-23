@@ -40,6 +40,7 @@ import { MoreVertIcon } from "../../../resources";
 import { getDiffContainerStyles, getDiffTitleStyles } from "../../../utils/node";
 import { FlowNode } from "../../../utils/types";
 import { useDiagramContext } from "../../DiagramContext";
+import { useCloseOnEscape } from "../../ViewportPopup";
 
 export namespace NodeStyles {
     export type NodeStyleProp = {
@@ -213,6 +214,8 @@ export function CommentNodeWidget(props: CommentNodeWidgetProps) {
         setIsHovered(false);
     };
 
+    useCloseOnEscape(isMenuOpen, handleOnMenuClose);
+
     const menuItems: Item[] = [
         {
             id: "edit",
@@ -250,7 +253,7 @@ export function CommentNodeWidget(props: CommentNodeWidgetProps) {
                             <NodeStyles.Description style={getDiffTitleStyles(model.node)}>{model.node.metadata.description || "..."}</NodeStyles.Description>
                         </Tooltip>
                     </NodeStyles.Header>
-                    <NodeStyles.StyledButton disabled={readOnly} appearance="icon" onClick={handleOnMenuClick}>
+                    <NodeStyles.StyledButton disabled={readOnly} appearance="icon" aria-label="Node actions" onClick={handleOnMenuClick}>
                         <MoreVertIcon />
                     </NodeStyles.StyledButton>
                     <Popover

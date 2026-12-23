@@ -262,7 +262,7 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
 
     return (
         <>
-            <IconBtn color={getDiagnosticColor(triggerSeverity)} onClick={handleOnDiagnosticsClick}>
+            <IconBtn color={getDiagnosticColor(triggerSeverity)} onClick={handleOnDiagnosticsClick} aria-label="Show diagnostics">
                 <Icon name={getDiagnosticIconName(triggerSeverity)} sx={{ width: 20, height: 20 }} />
             </IconBtn>
             {isDiagnosticsOpen && popupPos && createPortal(
@@ -274,6 +274,7 @@ export function DiagnosticsPopUp(props: DiagnosticsPopUpProps) {
                         boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
+                    onClose={() => setPopupPos(null)}
                 >
                     <PopupContainer>
                         <ul>

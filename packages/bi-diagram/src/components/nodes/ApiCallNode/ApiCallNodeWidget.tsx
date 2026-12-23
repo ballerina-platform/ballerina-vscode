@@ -458,7 +458,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                 )}
                 <NodeStyles.TopPortWidget port={model.getPort("in")!} engine={engine} />
                 <NodeStyles.Row>
-                    <NodeStyles.Icon onClick={handleOnClick}>
+                    <NodeStyles.Icon onClick={handleOnClick} aria-hidden="true">
                         <NodeIcon
                             type={model.node.codedata.node}
                             {...(["persist", "Database"].includes((model.node.properties?.connection?.metadata?.data as NodeMetadata)?.connectorType) && {
@@ -480,6 +480,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                                 ref={setMenuButtonElement}
                                 buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                 appearance="icon"
+                                aria-label="Node actions"
                                 onClick={handleOnMenuClick}
                             >
                                 <MoreVertIcon />
@@ -498,6 +499,7 @@ export function ApiCallNodeWidget(props: ApiCallNodeWidgetProps) {
                                 borderRadius: 0,
                             }}
                             onMouseDown={(e) => e.stopPropagation()}
+                            onClose={() => setMenuPos(null)}
                         >
                             <Menu>
                                 <>

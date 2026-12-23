@@ -221,6 +221,8 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
                             height="24"
                             viewBox="0 0 24 24"
                             onClick={handleAddComment}
+                            role="button"
+                            aria-label="Add comment"
                             onMouseEnter={() => setIsCommentButtonHovered(true)}
                             onMouseLeave={() => setIsCommentButtonHovered(false)}
                             css={css`
@@ -244,6 +246,8 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
                             height="24"
                             viewBox="0 0 24 24"
                             onClick={handleAddNode}
+                            role="button"
+                            aria-label="Add node"
                             onMouseEnter={() => setIsNodeButtonHovered(true)}
                             onMouseLeave={() => setIsNodeButtonHovered(false)}
                             css={css`
@@ -265,6 +269,8 @@ export const NodeLinkWidget: React.FC<NodeLinkWidgetProps> = ({ link, engine }) 
                             height="24"
                             viewBox="0 0 24 24"
                             onClick={isUserAuthenticated ? handleAddPrompt : undefined}
+                            role="button"
+                            aria-label={isUserAuthenticated ? "Generate with AI" : undefined}
                             onMouseEnter={() => setIsPromptButtonHovered(true)}
                             onMouseLeave={() => setIsPromptButtonHovered(false)}
                             css={css`

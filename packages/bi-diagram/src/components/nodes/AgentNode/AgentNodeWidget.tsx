@@ -54,6 +54,7 @@ import { MarkdownWithTooltip } from "../AgentMarkdownTooltip";
 import { getAgentNodeContainerHeight } from "../AgentWidget/agentNodeLayout";
 import { useAgentNodeController } from "../AgentWidget/useAgentNodeController";
 import { ApprovalBadge } from "../AgentWidget/ApprovalBadge";
+import { useCloseOnEscape } from "../../ViewportPopup";
 
 export namespace NodeStyles {
     export const Node = styled.div<{ readOnly: boolean }>`
@@ -744,6 +745,10 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
         setMemoryMenuAnchorEl(null);
     };
 
+    useCloseOnEscape(isMenuOpen, handleOnMenuClose);
+    useCloseOnEscape(isToolMenuOpen, handleToolMenuClose);
+    useCloseOnEscape(isMemoryMenuOpen, handleMemoryMenuClose);
+
     const onChatWithAgent = () => {
         agentNode?.onChatWithAgent?.(model.node);
         setAnchorEl(null);
@@ -947,6 +952,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                     ref={setMenuButtonElement}
                                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                     appearance="icon"
+                                    aria-label="Node actions"
                                     onClick={handleOnMenuClick}
                                 >
                                     <MoreVertIcon />
@@ -1005,6 +1011,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                             ref={setMemoryMenuButtonElement}
                                             buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                                             appearance="icon"
+                                            aria-label="Memory actions"
                                             onClick={handleOnMemoryMenuClick}
                                         >
                                             <MoreVertIcon />
@@ -1284,6 +1291,7 @@ export function AgentNodeWidget(props: AgentNodeWidgetProps) {
                                         <NodeStyles.MenuButton
                                             appearance="icon"
                                             className="tool-menu-button"
+                                            aria-label="Tool actions"
                                             onClick={(e) => handleToolMenuClick(e, tool)}
                                             css={css`
                                                 flex-shrink: 0;

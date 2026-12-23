@@ -173,7 +173,7 @@ export function MatchNodeWidget(props: MatchNodeWidgetProps) {
             onContextMenu={!readOnly ? handleOnContextMenu : undefined}
         >
             <NodeStyles.Row>
-                <NodeStyles.Column onClick={handleOnClick}>
+                <NodeStyles.Column onClick={handleOnClick} aria-hidden="true">
                     {hasBreakpoint && (
                         <div
                             style={{
@@ -248,6 +248,7 @@ export function MatchNodeWidget(props: MatchNodeWidgetProps) {
                     ref={setMenuButtonElement}
                     buttonSx={readOnly ? { cursor: "not-allowed" } : {}}
                     appearance="icon"
+                    aria-label="Node actions"
                     onClick={handleOnMenuClick}
                 >
                     <MoreVertIcon />
@@ -261,6 +262,7 @@ export function MatchNodeWidget(props: MatchNodeWidgetProps) {
                             borderRadius: 0,
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
+                        onClose={() => setMenuPos(null)}
                     >
                         <Menu>
                             <>
