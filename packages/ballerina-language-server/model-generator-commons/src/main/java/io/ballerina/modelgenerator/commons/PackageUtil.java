@@ -34,6 +34,7 @@ import io.ballerina.projects.PackageVersion;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.ProjectEnvironmentBuilder;
 import io.ballerina.projects.ProjectKind;
+import io.ballerina.projects.SemanticVersion;
 import io.ballerina.projects.bala.BalaProject;
 import io.ballerina.projects.directory.BuildProject;
 import io.ballerina.projects.environment.PackageMetadataResponse;
@@ -104,6 +105,10 @@ public class PackageUtil {
         return BallerinaCompilerApi.getInstance().getBalaBuildOptions(CommonUtil.TEST_OFFLINE);
     }
 
+    private static BuildOptions offlineBalaBuildOptions() {
+        return BallerinaCompilerApi.getInstance().getBalaBuildOptions(true);
+    }
+
     /**
      * Per-thread "sample project" used purely as a resolver environment for standalone module
      * lookups (the project itself is an empty in-memory package; only its {@link PackageResolver}
@@ -146,6 +151,14 @@ public class PackageUtil {
     private static final ThreadLocal<PackageRepository> LOCAL_REPOSITORY =
             ThreadLocal.withInitial(() -> BallerinaUserHome.from(
                     getSampleProject().projectEnvironmentContext().environment()).localPackageRepository());
+
+    /**
+     * The repository of packages pulled from Ballerina Central, per thread for the same reason as
+     * {@link #LOCAL_REPOSITORY}. Queried offline, it lists only the versions already in the central cache.
+     */
+    private static final ThreadLocal<PackageRepository> CENTRAL_REPOSITORY =
+            ThreadLocal.withInitial(() -> BallerinaUserHome.from(
+                    getSampleProject().projectEnvironmentContext().environment()).remotePackageRepository());
 
     private static final String PULLING_THE_MODULE_MESSAGE = "Pulling the module '%s' from the central";
     private static final String MODULE_PULLING_FAILED_MESSAGE = "Failed to pull the module: %s";
@@ -215,9 +228,13 @@ public class PackageUtil {
     }
 
     private static Optional<Package> loadBalaPackage(Path balaPath) {
+        return loadBalaPackage(balaPath, balaBuildOptions());
+    }
+
+    private static Optional<Package> loadBalaPackage(Path balaPath, BuildOptions buildOptions) {
         ProjectEnvironmentBuilder defaultBuilder = ProjectEnvironmentBuilder.getDefaultBuilder();
         defaultBuilder.addCompilationCacheFactory(TempDirCompilationCache::from);
-        BalaProject balaProject = BalaProject.loadProject(defaultBuilder, balaPath, balaBuildOptions());
+        BalaProject balaProject = BalaProject.loadProject(defaultBuilder, balaPath, buildOptions);
         return Optional.ofNullable(balaProject.currentPackage());
     }
 
@@ -350,6 +367,10 @@ public class PackageUtil {
     /**
      * Compiles a BALA package, clearing and reloading once for each dependency whose cached BIR cannot be loaded.
      * The compiler reuses a dependency's cached BIR even when it was built against other dependency versions.
+     * <p>
+     * A package that still fails is reloaded once more with the offline build options, if it was not built with them:
+     * the versions baked into a bala can be missing locally and unreachable offline, and their SOFT locking resolves
+     * them to the versions held locally instead.
      *
      * @param pkg the package to compile
      * @return the compiled package, which is a reloaded instance after a retry; callers must use it instead of
@@ -363,11 +384,20 @@ public class PackageUtil {
                 getCompilation(current);
                 return current;
             } catch (RuntimeException e) {
-                if (current.project().kind() != ProjectKind.BALA_PROJECT
-                        || !clearFailedBirCache(e, current.project(), clearedPackages)) {
+                if (current.project().kind() != ProjectKind.BALA_PROJECT) {
                     throw e;
                 }
-                current = loadBalaPackage(current.project().sourceRoot()).orElseThrow(() -> e);
+                BuildOptions buildOptions;
+                if (clearFailedBirCache(e, current.project(), clearedPackages)) {
+                    buildOptions = current.project().buildOptions();
+                } else if (!current.project().buildOptions().offlineBuild()) {
+                    LOGGER.log(Level.WARNING, String.format("Cannot compile %s; reloading it with the offline "
+                            + "build options", current.project().sourceRoot()), e);
+                    buildOptions = offlineBalaBuildOptions();
+                } else {
+                    throw e;
+                }
+                current = loadBalaPackage(current.project().sourceRoot(), buildOptions).orElseThrow(() -> e);
             }
         }
     }
@@ -573,6 +603,47 @@ public class PackageUtil {
         // resolver; the bala load uses a fresh environment per call (see loadBalaPackage).
         return memoizedSampleBala(OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, version, null),
                 () -> resolveOfflineModuleBala(org, name, version)).flatMap(PackageUtil::loadBalaPackage);
+    }
+
+    /**
+     * Loads the newest locally held version of a package that is compatible with {@code requestedVersion}, and
+     * builds it offline, for when the requested version cannot be pulled. A version the compiler deems incompatible
+     * (another major, or below 1.0.0 another minor) is never taken, as its API may not match what the user's code
+     * expects. The build is offline too: its SOFT locking resolves the bala's transitive dependencies to the versions
+     * held locally, as the versions baked into the bala may be missing as well.
+     *
+     * @param org              the package's organization
+     * @param name             the package name
+     * @param requestedVersion the version that could not be pulled
+     * @return the package, or {@code Optional.empty()} when no compatible version of it is available locally
+     */
+    public static Optional<Package> getLocalModulePackage(String org, String name, String requestedVersion) {
+        return newestLocalCompatibleVersion(org, name, SemanticVersion.from(requestedVersion))
+                .flatMap(version -> memoizedSampleBala(
+                        OFFLINE_RESOLUTION_KEY_PREFIX + sampleResolutionKey(org, name, version, null),
+                        () -> resolveOfflineModuleBala(org, name, version)))
+                .flatMap(balaPath -> loadBalaPackage(balaPath, offlineBalaBuildOptions()));
+    }
+
+    /**
+     * The candidates are the versions in the central cache, which can be listed, and the newest version the resolver
+     * finds offline, which also covers the packages the distribution bundles. The local repository is left out: the
+     * resolver reaches it only for a request that names it.
+     */
+    private static Optional<String> newestLocalCompatibleVersion(String org, String name,
+                                                                 SemanticVersion requested) {
+        ResolutionRequest request = ResolutionRequest.from(
+                PackageDescriptor.from(PackageOrg.from(org), PackageName.from(name)));
+        Stream<SemanticVersion> cached = CENTRAL_REPOSITORY.get()
+                .getPackageVersions(request, ResolutionOptions.builder().setOffline(true).build()).stream()
+                .map(PackageVersion::value);
+        Stream<SemanticVersion> newest = Optional.ofNullable(cachedVersion(org, name))
+                .map(SemanticVersion::from).stream();
+        return Stream.concat(cached, newest)
+                .filter(version -> requested.compareTo(version)
+                        != SemanticVersion.VersionCompatibilityResult.INCOMPATIBLE)
+                .reduce((first, second) -> second.greaterThan(first) ? second : first)
+                .map(SemanticVersion::toString);
     }
 
     private static Optional<Path> resolveOfflineModuleBala(String org, String name, String version) {

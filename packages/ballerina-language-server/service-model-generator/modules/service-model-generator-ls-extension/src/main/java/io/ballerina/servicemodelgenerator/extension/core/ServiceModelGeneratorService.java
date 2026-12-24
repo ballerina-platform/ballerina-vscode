@@ -352,9 +352,10 @@ public class ServiceModelGeneratorService implements ExtendedLanguageServerServi
                                 FTPListenerUtil.adjustFtpListenerModelForDeprecatedMode(
                                         listenerModel, request.removeDeprecated(), semanticModel.get(), document);
                             }
+                            // The model's version, as a local fallback may stand in for the requested one
                             PlatformDependencyEditUtil.overlayDriverDependencies(listenerModel,
                                     request.codedata().getOrgName(), request.codedata().getModuleName(),
-                                    request.codedata().getVersion(), project);
+                                    listenerModel.getVersion(), project);
                             return new ListenerModelResponse(listenerModel);
                         })
                         .orElseGet(() -> ConnectorUpgradeAdvisor.checkResolvedVersion(
