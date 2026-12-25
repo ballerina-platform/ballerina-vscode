@@ -21,6 +21,7 @@
             "label": "menu/[int year]",
             "isServiceFunction": true,
             "accessor": "get",
+            "isExpressionBodied": true,
             "return": "Menu"
           }
         },
@@ -40,6 +41,49 @@
           "sourceCode": "resource function get menu/[int year]() returns Menu => {year, modified: \"\", items: []};"
         },
         "returning": false,
+        "flags": 0
+      },
+      {
+        "id": "43615",
+        "metadata": {
+          "label": "Return",
+          "description": "Value of '{year, modified: \"\", items: []}'"
+        },
+        "codedata": {
+          "node": "RETURN",
+          "lineRange": {
+            "fileName": "http_api_event_node.bal",
+            "startLine": {
+              "line": 10,
+              "offset": 60
+            },
+            "endLine": {
+              "line": 10,
+              "offset": 91
+            }
+          },
+          "sourceCode": "{year, modified: \"\", items: []}"
+        },
+        "returning": true,
+        "properties": {
+          "expression": {
+            "metadata": {
+              "label": "Expression",
+              "description": "Return value"
+            },
+            "types": [
+              {
+                "fieldType": "ACTION_OR_EXPRESSION",
+                "selected": true
+              }
+            ],
+            "value": "{year, modified: \"\", items: []}",
+            "optional": true,
+            "editable": true,
+            "advanced": false,
+            "hidden": false
+          }
+        },
         "flags": 0
       }
     ],

@@ -756,6 +756,27 @@ The following test IDs should be added for better testability:
 
 ---
 
+### 26. A repeated field name is flagged and blocks Save (Description: product-integrator#3139)
+
+**Steps:**
+1. Navigate to Type Editor
+2. Click on the "Add Type" button, then "Create from scratch"
+3. Enter a record name (e.g., "RepeatedName1"), Kind "Record"
+4. Click on the "Add Field" button twice
+5. Verify the field names are "name1", "name2"
+6. Rename the second field to "name1"
+7. **Verify the error:** both fields show "Field 'name1' is already used in this record."
+8. **Verify Save:** the "Save" button is disabled
+9. Rename the second field back to "name2"
+10. Verify the error is gone and the "Save" button is enabled
+11. Click on "Save" button
+12. **Verify the diagram:** the type node is shown and does not contain `$CompilationError$`
+13. **Verify the source generated:** the record declares `name1` and `name2`
+
+**Expected Result:** A field cannot be saved with a name another field of the same record already has. The same check applies to enum members, service class methods (a resource method clashes on accessor and name) and method parameters; it is covered by unit tests, not this scenario.
+
+---
+
 ## Notes
 
 - All test scenarios should verify both source code generation and diagram visualization at the end

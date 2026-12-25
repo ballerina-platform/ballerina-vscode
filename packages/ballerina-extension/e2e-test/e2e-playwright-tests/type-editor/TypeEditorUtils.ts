@@ -814,10 +814,12 @@ export class TypeEditorUtils {
     /**
      * Diagnostics render through TextField's `errorMsg` -> `ErrorBanner` in the
      * ui-toolkit, which carries no data-testid (and lives in `submodules/`, out
-     * of scope to change). The warning codicon is its only stable marker.
+     * of scope to change). Its codicon is its only stable marker: the banner
+     * draws `codicon-error`, and `codicon-warning` is kept for any field that
+     * shows a warning instead.
      */
     private fieldDiagnostics(panel: Locator): Locator {
-        return panel.locator('div:has(> i.codicon-warning)');
+        return panel.locator('div:has(> i.codicon-error), div:has(> i.codicon-warning)');
     }
 
     private async diagnosticTexts(panel: Locator): Promise<string[]> {
@@ -831,20 +833,22 @@ export class TypeEditorUtils {
      * Validation is debounced 250ms and then round-trips to the language
      * server, and the banner can briefly show the message for an intermediate
      * keystroke, so wait for the settled text rather than the first message
-     * that appears.
+     * that appears. With `count`, wait until exactly that many rows show it.
      */
-    async verifyFieldDiagnostic(panel: Locator, message: string, timeout: number = 60000): Promise<void> {
+    async verifyFieldDiagnostic(panel: Locator, message: string, timeout: number = 60000, count?: number): Promise<void> {
         const deadline = Date.now() + timeout;
         let texts: string[] = [];
         while (Date.now() < deadline) {
             texts = await this.diagnosticTexts(panel);
-            if (texts.includes(message)) {
+            const shown = texts.filter((text) => text === message).length;
+            if (count === undefined ? shown > 0 : shown === count) {
                 return;
             }
             await this.page.waitForTimeout(500);
         }
         throw new Error(
-            `expected diagnostic ${JSON.stringify(message)} in the type editor, got ${JSON.stringify(texts)}`
+            `expected diagnostic ${JSON.stringify(message)}${count === undefined ? '' : ` on ${count} rows`} in the type editor, `
+            + `got ${JSON.stringify(texts)}`
         );
     }
 
@@ -862,6 +866,19 @@ export class TypeEditorUtils {
             await this.page.waitForTimeout(500);
         }
         throw new Error(`expected no diagnostic in the type editor, got ${JSON.stringify(texts)}`);
+    }
+
+    /**
+     * Wait until the panel's Save button is enabled or disabled. The bottom
+     * Save is the type's own; a second one shows only while the type name is
+     * being edited. It is a `vscode-button`, which carries `disabled` as an
+     * attribute, so the attribute is read as well as the accessible state.
+     */
+    async verifySaveEnabled(panel: Locator, enabled: boolean, timeout: number = 10000): Promise<void> {
+        const save = panel.locator('[data-testid="type-create-save"]').last();
+        await this.waitForElement(save);
+        await expect.poll(async () => !(await save.isDisabled().catch(() => true))
+            && (await save.getAttribute('disabled').catch(() => null)) === null, { timeout }).toBe(enabled);
     }
 
     /**

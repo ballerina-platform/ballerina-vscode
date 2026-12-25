@@ -1,0 +1,406 @@
+{
+  "description": "wso2/product-integrator#568: the same fork after its wait (and everything after it) is deleted, so the fork is the last statement. Taken from fork-then-wait.json with the nodes after the fork removed.",
+  "flowModel": {
+    "fileName": "fork.bal",
+    "nodes": [
+      {
+        "id": "37821",
+        "metadata": {
+          "label": "Start",
+          "data": {
+            "kind": "Function",
+            "label": "basicAlternateWait",
+            "isServiceFunction": false,
+            "return": "string|error"
+          }
+        },
+        "codedata": {
+          "node": "EVENT_START",
+          "lineRange": {
+            "fileName": "fork.bal",
+            "startLine": {
+              "line": 4,
+              "offset": 51
+            },
+            "endLine": {
+              "line": 21,
+              "offset": 1
+            }
+          },
+          "sourceCode": "// Wait with alternate wait\nfunction basicAlternateWait() returns string|error {\n    fork {\n        worker A returns string|error {\n            return \"A\";\n        }\n\n        worker B returns string|error {\n            return \"B\";\n        }\n\n        worker C returns string|error {\n            return \"C\";\n        }\n    }\n\n    string|error result = wait A | B | C;\n    return result;\n}"
+        },
+        "returning": false,
+        "flags": 0
+      },
+      {
+        "id": "37205",
+        "metadata": {
+          "label": "Fork",
+          "description": "Create parallel workers"
+        },
+        "codedata": {
+          "node": "FORK",
+          "lineRange": {
+            "fileName": "fork.bal",
+            "startLine": {
+              "line": 5,
+              "offset": 4
+            },
+            "endLine": {
+              "line": 17,
+              "offset": 5
+            }
+          },
+          "sourceCode": "fork {\n        worker A returns string|error {\n            return \"A\";\n        }\n\n        worker B returns string|error {\n            return \"B\";\n        }\n\n        worker C returns string|error {\n            return \"C\";\n        }\n    }"
+        },
+        "returning": false,
+        "branches": [
+          {
+            "label": "A",
+            "kind": "WORKER",
+            "codedata": {
+              "node": "WORKER",
+              "lineRange": {
+                "fileName": "fork.bal",
+                "startLine": {
+                  "line": 6,
+                  "offset": 8
+                },
+                "endLine": {
+                  "line": 8,
+                  "offset": 9
+                }
+              },
+              "sourceCode": "worker A returns string|error {\n            return \"A\";\n        }"
+            },
+            "repeatable": "ONE_OR_MORE",
+            "properties": {
+              "variable": {
+                "metadata": {
+                  "label": "Worker Name",
+                  "description": "Name of the worker"
+                },
+                "types": [
+                  {
+                    "fieldType": "IDENTIFIER",
+                    "selected": true
+                  }
+                ],
+                "value": "A",
+                "optional": false,
+                "editable": false,
+                "advanced": false,
+                "hidden": false,
+                "codedata": {
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 6,
+                      "offset": 15
+                    },
+                    "endLine": {
+                      "line": 6,
+                      "offset": 16
+                    }
+                  }
+                }
+              },
+              "type": {
+                "metadata": {
+                  "label": "Return Type",
+                  "description": "Type of the return value"
+                },
+                "types": [
+                  {
+                    "fieldType": "TYPE",
+                    "selected": true
+                  }
+                ],
+                "value": "string|error",
+                "optional": true,
+                "editable": true,
+                "advanced": false,
+                "hidden": false
+              }
+            },
+            "children": [
+              {
+                "id": "39083",
+                "metadata": {
+                  "label": "Return",
+                  "description": "Value of '\"A\"'"
+                },
+                "codedata": {
+                  "node": "RETURN",
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 7,
+                      "offset": 12
+                    },
+                    "endLine": {
+                      "line": 7,
+                      "offset": 23
+                    }
+                  },
+                  "sourceCode": "return \"A\";"
+                },
+                "returning": true,
+                "properties": {
+                  "expression": {
+                    "metadata": {
+                      "label": "Expression",
+                      "description": "Return value"
+                    },
+                    "types": [
+                      {
+                        "fieldType": "ACTION_OR_EXPRESSION",
+                        "selected": true
+                      }
+                    ],
+                    "value": "\"A\"",
+                    "optional": true,
+                    "editable": true,
+                    "advanced": false,
+                    "hidden": false
+                  }
+                },
+                "flags": 0
+              }
+            ]
+          },
+          {
+            "label": "B",
+            "kind": "WORKER",
+            "codedata": {
+              "node": "WORKER",
+              "lineRange": {
+                "fileName": "fork.bal",
+                "startLine": {
+                  "line": 10,
+                  "offset": 8
+                },
+                "endLine": {
+                  "line": 12,
+                  "offset": 9
+                }
+              },
+              "sourceCode": "worker B returns string|error {\n            return \"B\";\n        }"
+            },
+            "repeatable": "ONE_OR_MORE",
+            "properties": {
+              "variable": {
+                "metadata": {
+                  "label": "Worker Name",
+                  "description": "Name of the worker"
+                },
+                "types": [
+                  {
+                    "fieldType": "IDENTIFIER",
+                    "selected": true
+                  }
+                ],
+                "value": "B",
+                "optional": false,
+                "editable": false,
+                "advanced": false,
+                "hidden": false,
+                "codedata": {
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 10,
+                      "offset": 15
+                    },
+                    "endLine": {
+                      "line": 10,
+                      "offset": 16
+                    }
+                  }
+                }
+              },
+              "type": {
+                "metadata": {
+                  "label": "Return Type",
+                  "description": "Type of the return value"
+                },
+                "types": [
+                  {
+                    "fieldType": "TYPE",
+                    "selected": true
+                  }
+                ],
+                "value": "string|error",
+                "optional": true,
+                "editable": true,
+                "advanced": false,
+                "hidden": false
+              }
+            },
+            "children": [
+              {
+                "id": "43051",
+                "metadata": {
+                  "label": "Return",
+                  "description": "Value of '\"B\"'"
+                },
+                "codedata": {
+                  "node": "RETURN",
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 11,
+                      "offset": 12
+                    },
+                    "endLine": {
+                      "line": 11,
+                      "offset": 23
+                    }
+                  },
+                  "sourceCode": "return \"B\";"
+                },
+                "returning": true,
+                "properties": {
+                  "expression": {
+                    "metadata": {
+                      "label": "Expression",
+                      "description": "Return value"
+                    },
+                    "types": [
+                      {
+                        "fieldType": "ACTION_OR_EXPRESSION",
+                        "selected": true
+                      }
+                    ],
+                    "value": "\"B\"",
+                    "optional": true,
+                    "editable": true,
+                    "advanced": false,
+                    "hidden": false
+                  }
+                },
+                "flags": 0
+              }
+            ]
+          },
+          {
+            "label": "C",
+            "kind": "WORKER",
+            "codedata": {
+              "node": "WORKER",
+              "lineRange": {
+                "fileName": "fork.bal",
+                "startLine": {
+                  "line": 14,
+                  "offset": 8
+                },
+                "endLine": {
+                  "line": 16,
+                  "offset": 9
+                }
+              },
+              "sourceCode": "worker C returns string|error {\n            return \"C\";\n        }"
+            },
+            "repeatable": "ONE_OR_MORE",
+            "properties": {
+              "variable": {
+                "metadata": {
+                  "label": "Worker Name",
+                  "description": "Name of the worker"
+                },
+                "types": [
+                  {
+                    "fieldType": "IDENTIFIER",
+                    "selected": true
+                  }
+                ],
+                "value": "C",
+                "optional": false,
+                "editable": false,
+                "advanced": false,
+                "hidden": false,
+                "codedata": {
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 14,
+                      "offset": 15
+                    },
+                    "endLine": {
+                      "line": 14,
+                      "offset": 16
+                    }
+                  }
+                }
+              },
+              "type": {
+                "metadata": {
+                  "label": "Return Type",
+                  "description": "Type of the return value"
+                },
+                "types": [
+                  {
+                    "fieldType": "TYPE",
+                    "selected": true
+                  }
+                ],
+                "value": "string|error",
+                "optional": true,
+                "editable": true,
+                "advanced": false,
+                "hidden": false
+              }
+            },
+            "children": [
+              {
+                "id": "47019",
+                "metadata": {
+                  "label": "Return",
+                  "description": "Value of '\"C\"'"
+                },
+                "codedata": {
+                  "node": "RETURN",
+                  "lineRange": {
+                    "fileName": "fork.bal",
+                    "startLine": {
+                      "line": 15,
+                      "offset": 12
+                    },
+                    "endLine": {
+                      "line": 15,
+                      "offset": 23
+                    }
+                  },
+                  "sourceCode": "return \"C\";"
+                },
+                "returning": true,
+                "properties": {
+                  "expression": {
+                    "metadata": {
+                      "label": "Expression",
+                      "description": "Return value"
+                    },
+                    "types": [
+                      {
+                        "fieldType": "ACTION_OR_EXPRESSION",
+                        "selected": true
+                      }
+                    ],
+                    "value": "\"C\"",
+                    "optional": true,
+                    "editable": true,
+                    "advanced": false,
+                    "hidden": false
+                  }
+                },
+                "flags": 0
+              }
+            ]
+          }
+        ],
+        "flags": 0
+      }
+    ],
+    "connections": []
+  }
+}

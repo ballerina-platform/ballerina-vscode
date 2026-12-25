@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Imports, Type, TypeFunctionModel } from '@wso2/ballerina-core';
 import { Codicon, Button, TextField, LinkButton, CheckBox } from '@wso2/ui-toolkit';
 import styled from '@emotion/styled';
@@ -31,7 +31,17 @@ import {
 } from '@wso2/ballerina-side-panel';
 import { TypeField } from './TypeField';
 import { IdentifierField } from './IdentifierField';
-import { isGraphQLScalarType, nextAvailableName, typeToSource } from './TypeUtil';
+import {
+    duplicateFunctionMessage,
+    duplicateNameMessage,
+    findDuplicateIndexes,
+    functionKey,
+    identifierKey,
+    isGraphQLScalarType,
+    nextAvailableName,
+    typeToSource,
+    withoutIndex
+} from './TypeUtil';
 
 namespace S {
     export const Container = styled.div`
@@ -190,9 +200,11 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         isGraphqlId: false
     });
     const [editingParamIndex, setEditingParamIndex] = useState<number | null>(null);
-    const [paramNameError, setParamNameError] = useState<string>('');
 
     const [validationErrors, setValidationErrors] = useState<FunctionValidationError[]>([{ identifier: false, type: false }]);
+    // The open parameter form's own field errors. Kept here and reported through the effect below, as a report sent
+    // straight to the parent is overwritten when the effect runs again. Each opening of the form is a new session.
+    const [paramFieldErrors, setParamFieldErrors] = useState({ session: 0, name: false, type: false });
     // A GraphQL field's Returns Error choice, kept per field while its type is empty, as there is no type to hold it.
     const [returnsErrorWhileEmpty, setReturnsErrorWhileEmpty] = useState<boolean[]>([]);
 
@@ -216,13 +228,52 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             } else {
                 newErrors[functionIndex] = { ...newErrors[functionIndex], type: hasError };
             }
-
-            // Check if any function has either type or identifier errors
-            const hasAnyError = newErrors.some(error => error.identifier || error.type);
-            onValidationError?.(hasAnyError);
             return newErrors;
         });
     };
+
+    // Two methods with one name (for a resource method, one accessor and name) do not compile. Worked out from the
+    // methods on every change, so it holds as soon as a name is typed and after a method is deleted.
+    const duplicateFunctionIndexes = useMemo(
+        () => findDuplicateIndexes(type.functions ?? [], functionKey),
+        [type.functions]
+    );
+    const hasDuplicateFunctions = duplicateFunctionIndexes.size > 0;
+
+    // The fields validate after a delay, so a report can arrive once their session is over (the form was closed, or
+    // opened for another parameter). Such a report is dropped, so it cannot disable Save for the parameter now open.
+    const reportParamFieldError = (field: "name" | "type") => {
+        const session = paramFieldErrors.session;
+        return (hasError: boolean) => setParamFieldErrors(prev =>
+            prev.session !== session || prev[field] === hasError ? prev : { ...prev, [field]: hasError });
+    };
+
+    // The parameter form is on screen only while its method is there and expanded. A collapsed method keeps its
+    // draft, which shows again on expand, but its errors do not count while they cannot be seen.
+    const isParamFormShown = showParameterForm !== null
+        && expandedFunctions.includes(showParameterForm)
+        && type.functions?.[showParameterForm] !== undefined;
+
+    // A parameter name the open form's method already has, other than the parameter being edited.
+    const paramNameError = (() => {
+        const name = identifierKey(parameterForm.name);
+        if (!isParamFormShown || !name) {
+            return '';
+        }
+        const taken = (type.functions[showParameterForm].parameters ?? [])
+            .some((param, paramIndex) => paramIndex !== editingParamIndex && identifierKey(String(param.name)) === name);
+        return taken
+            ? duplicateNameMessage(isGraphql ? "Argument" : "Parameter", parameterForm.name, isGraphql ? "field" : "method")
+            : '';
+    })();
+    const hasParamFormError = isParamFormShown && (paramFieldErrors.name || paramFieldErrors.type || paramNameError !== '');
+
+    useEffect(() => {
+        // Check if any function has either type or identifier errors, repeats a sibling's name, or the parameter
+        // form on screen has an invalid field or a name its method already has
+        const hasAnyError = validationErrors.some(error => error && (error.identifier || error.type));
+        onValidationError?.(hasAnyError || hasDuplicateFunctions || hasParamFormError);
+    }, [validationErrors, hasDuplicateFunctions, hasParamFormError, onValidationError]);
 
     const toggleFunctionExpand = (index: number) => {
         setExpandedFunctions(prev =>
@@ -293,6 +344,16 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
     const deleteFunction = (index: number) => {
         const updatedFunctions = (type.functions || []).filter((_, i) => i !== index);
         setReturnsErrorWhileEmpty(prev => prev.filter((_, i) => i !== index));
+        setValidationErrors(prev => withoutIndex(prev, index));
+        // The methods after it move up: keep their expanded state and the parameter form with them, and close the
+        // form if its own method is the one deleted.
+        setExpandedFunctions(prev => prev.filter(i => i !== index).map(i => i > index ? i - 1 : i));
+        if (showParameterForm === index) {
+            setShowParameterForm(null);
+            setEditingParamIndex(null);
+        } else if (showParameterForm !== null && showParameterForm > index) {
+            setShowParameterForm(showParameterForm - 1);
+        }
         onChange({
             ...type,
             functions: updatedFunctions
@@ -316,6 +377,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
             setEditingParamIndex(null);
         }
+        setParamFieldErrors(prev => ({ session: prev.session + 1, name: false, type: false }));
         setShowParameterForm(functionIndex);
     };
 
@@ -363,7 +425,6 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
         setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
         setShowParameterForm(null);
         setEditingParamIndex(null);
-        setParamNameError(''); // Clear any error message
     };
 
     const deleteParameter = (functionIndex: number, paramIndex: number) => {
@@ -376,6 +437,18 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
             ...currentFunction,
             parameters: updatedParameters
         };
+
+        // The form edits a parameter by its index: close it if that parameter is deleted, and move it up with the
+        // parameter when one before it is deleted, so it is not checked against, or saved over, another parameter.
+        if (showParameterForm === functionIndex && editingParamIndex !== null) {
+            if (paramIndex === editingParamIndex) {
+                setShowParameterForm(null);
+                setEditingParamIndex(null);
+                setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
+            } else if (paramIndex < editingParamIndex) {
+                setEditingParamIndex(editingParamIndex - 1);
+            }
+        }
 
         onChange({
             ...type,
@@ -409,6 +482,11 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             rootType={type}
                             isGraphql={isGraphql}
                             onValidationError={(hasError) => handleValidationError(index, true, hasError)}
+                            errorMsg={duplicateFunctionIndexes.has(index)
+                                ? (isGraphql
+                                    ? duplicateNameMessage("Field", func.name, "object")
+                                    : duplicateFunctionMessage(func, "type"))
+                                : undefined}
                             placeholder="Name"
                         />
                         {isGraphql ? (
@@ -522,13 +600,15 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                             )}
 
                             {showParameterForm === index && (
-                                <S.ParameterForm>
+                                // A new session mounts new fields, whose reports carry that session.
+                                <S.ParameterForm key={paramFieldErrors.session}>
                                     <IdentifierField
                                         value={parameterForm.name}
                                         onChange={(newName) => setParameterForm(prev => ({ ...prev, name: newName }))}
                                         rootType={type}
                                         isGraphql={isGraphql}
-                                        onValidationError={onValidationError}
+                                        onValidationError={reportParamFieldError('name')}
+                                        errorMsg={paramNameError || undefined}
                                         placeholder={isGraphql ? "Argument Name" : "Parameter Name"}
                                     />
                                     <TypeField
@@ -539,7 +619,7 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         onUpdateImports={(imports) => handleUpdateParameterImports(imports)}
                                         placeholder={isGraphql ? "Argument Type" : "Parameter Type"}
                                         rootType={type}
-                                        onValidationError={onValidationError}
+                                        onValidationError={reportParamFieldError('type')}
                                         modifiers={isGraphql ? GRAPHQL_FIELD_MODIFIERS : VALUE_TYPE_MODIFIERS}
                                         nonNullToggle={isGraphql}
                                     />
@@ -560,14 +640,13 @@ export function ClassEditor({ type, onChange, isGraphql, onValidationError }: Cl
                                         <Button onClick={() => {
                                             setShowParameterForm(null);
                                             setParameterForm({ name: '', type: '', defaultValue: '', imports: {}, isGraphqlId: false });
-                                            setParamNameError('');
                                         }}>
                                             Cancel
                                         </Button>
                                         <Button
                                             appearance="primary"
                                             onClick={() => handleParameterSave(index)}
-                                            disabled={!parameterForm.name || !parameterForm.type || paramNameError !== ''}
+                                            disabled={!parameterForm.name || !parameterForm.type || hasParamFormError}
                                         >
                                             Save
                                         </Button>

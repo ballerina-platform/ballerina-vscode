@@ -61,3 +61,19 @@ CVE-2026-144291
 CVE-2026-141399
 CVE-2026-141400
 CVE-2026-141401
+
+# parse5@7.3.0 — DoS via malformed Unicode surrogate input. Fixed only in 8.1.1,
+# which is ESM-only; no 7.x backport. Its consumers ask for parse5 ^7: jsdom 20
+# (jest-environment-jsdom, tests only), which require()s it and cannot load 8.x,
+# cheerio (@vscode/vsce, packaging only) and hast-util-raw 9 (rehype-raw in the
+# visualizer's Markdown rendering). Remove once those consumers move to parse5 8
+# or a 7.x fix is published.
+CVE-2026-133245
+
+# cron-parser@4.9.0 — heap exhaustion when parsing a crafted cron expression.
+# Fixed only in 5.10.1, which changed the parsing API; node-schedule (latest
+# 2.1.2) asks for ^4 and calls the 4.x API, so it cannot be forced onto 5. The
+# extension passes node-schedule only fixed cron strings (git-status.ts and
+# telemetry/activator.ts), never user input. Remove once node-schedule moves to
+# cron-parser 5 or a 4.x fix is published.
+CVE-2026-137058

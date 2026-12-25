@@ -19,7 +19,7 @@
 // The visualizer state machine's dependency-check routing, kept apart from stateMachine.ts so it can be unit tested.
 
 import { TransitionConfig } from 'xstate';
-import { normalizeProjectPath } from '@wso2/ballerina-core';
+import { normalizeProjectPath, ProjectDiagnosticsResponse } from '@wso2/ballerina-core';
 
 export type DependencyCheckResult = 'compatible' | 'blocked';
 
@@ -33,6 +33,23 @@ export interface DependencyCheckContext {
 /** The root the visualizer checks: its workspace when there is one, so the overview and every member are covered. */
 export function getVisualizerCheckRoot(context: DependencyCheckContext): string | undefined {
     return normalizeProjectPath(context.workspacePath || context.projectPath) || undefined;
+}
+
+/** The root the startup build resolves: the package, or on the workspace overview the whole workspace. */
+export function getMissingDependencyRoot(context: DependencyCheckContext): string | undefined {
+    return context.projectPath || context.workspacePath;
+}
+
+/** Whether the project diagnostics report a module that has not been pulled yet. */
+export function hasMissingModules(diagnostics: ProjectDiagnosticsResponse): boolean {
+    const hasMissingModuleDiagnostics = !!diagnostics.errorDiagnosticMap &&
+        Object.values(diagnostics.errorDiagnosticMap).some(fileDiagnostics =>
+            fileDiagnostics.some(diagnostic => diagnostic.message.includes('cannot resolve module'))
+        );
+    // A missing dependency of a cached module fails the whole compilation, so it comes back as errorMsg.
+    // Matches the compiler's exception text, so a reworded message breaks this check.
+    const hasMissingModuleError = !!diagnostics.errorMsg?.includes('cannot resolve module');
+    return hasMissingModuleDiagnostics || hasMissingModuleError;
 }
 
 /** Whether entering a view should run the check: on every navigation with a root, so a lock changed since is seen. */

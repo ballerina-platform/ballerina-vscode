@@ -72,6 +72,7 @@ import {
     convertKnowledgeBaseCategoriesToSidePanelCategories
 } from "../../../utils/bi";
 import { findCurrentIntegrationCategory } from "../../../utils/function-category";
+import { isExpressionBodiedFlow, isFlowReadOnly } from "../../../utils/flow-read-only";
 import { pollActivityList } from "./activityRefresh";
 import { InPlaceRenameTracker } from "./formRefresh";
 import { useDraftNodeManager } from "./hooks/useDraftNodeManager";
@@ -112,6 +113,7 @@ import { errorMessageOf } from "../Connection/DevantConnections/utils";
 import { CloudKnowledgeBasePage as DevantLegacyKnowledgeBasePage } from "../Connection/DevantLegacyConnections/CloudKnowledgeBasePage";
 import { prepareDevantKnowledgeBase as prepareDevantLegacyKnowledgeBase } from "../Connection/DevantLegacyConnections/devant-kb-utils";
 import { hasDevantProject } from "../Connection/DevantLegacyConnections/utils";
+import { findSavedNode, hasNodeLevelErrors, isTemplateFor } from "../../../utils/node-level-errors";
 
 const Container = styled.div`
     width: 100%;
@@ -214,6 +216,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     const [breakpointInfo, setBreakpointInfo] = useState<BreakpointInfo>();
     const [selectedConnectionKind, setSelectedConnectionKind] = useState<ConnectionKind>();
     const [selectedNodeId, setSelectedNodeId] = useState<string>();
+    // The node whose form was reopened after a save with a node-level error; its form says the step was saved.
+    const [reopenedNodeId, setReopenedNodeId] = useState<string>();
     const [importingConn, setImportingConn] = useState<ConnectionListItem>();
     const [projectOrg, setProjectOrg] = useState<string>("");
     const visualizerLocationRef = useRef<VisualizerLocation>();
@@ -235,6 +239,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     const isMountedRef = useRef(true);
     const selectedNodeRef = useRef<FlowNode>();
+    // A node the form saved with a node-level error, to reopen once its save lands, and the flow's nodes before the
+    // save, to tell how far the save moved them (see reopenSavedNodeWithErrors).
+    const savedNodeWithErrorsRef = useRef<{ node: FlowNode; before?: FlowNode[] } | undefined>(undefined);
     const nodeTemplateRef = useRef<FlowNode>();
     // The "WSO2 Cloud Knowledge Base" box node captured on click; its codedata drives the create flows.
     const cloudKbNodeRef = useRef<AvailableNode>();
@@ -1014,6 +1021,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                                     renameTrackerRef.current.replaceSelected(currentSelectedNode, updatedSelectedNode);
                                     selectedNodeRef.current = updatedSelectedNode;
                                     setSelectedNodeId(updatedSelectedNode.id);
+                                    // A node id follows its range: a reopened node keeps its mark when it moves.
+                                    setReopenedNodeId((reopened) =>
+                                        reopened === currentSelectedNode.id ? updatedSelectedNode.id : reopened);
                                 }
                             }
                             updateAgentModelTypes(model?.flowModel);
@@ -1265,6 +1275,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
 
     const resetNodeSelectionStates = () => {
         setShowSidePanel(false);
+        setReopenedNodeId(undefined);
         setSidePanelView(SidePanelView.NODE_LIST);
         childWorkflowKindRef.current = null;
         durableAgentObjectVarRef.current = null;
@@ -1841,6 +1852,9 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     }, [searchText, debouncedSearch]);
 
     const updateArtifactLocation = async (artifacts: UpdatedArtifactsResponse) => {
+        // Taken first, so a creation flow that returns early below cannot leave it for a later save.
+        const savedNodeWithErrors = savedNodeWithErrorsRef.current;
+        savedNodeWithErrorsRef.current = undefined;
         await rpcClient.getVisualizerRpcClient().updateCurrentArtifactLocation(artifacts);
 
         if (isCreatingNewModelProvider.current) {
@@ -1883,7 +1897,77 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             await handleActivityAdded((artifacts.artifacts?.find((a: any) => a.isNew) as any)?.name);
             return;
         }
+        if (savedNodeWithErrors
+                && await reopenSavedNodeWithErrors(savedNodeWithErrors.node, savedNodeWithErrors.before)) {
+            return;
+        }
         closeSidePanelAndFetchUpdatedFlowModel();
+    };
+
+    /**
+     * Swaps the form, still showing the submitted node while it saves, to the node as saved, so its node-level error
+     * shows on the saved source and Fix with AI can find the step there. It costs one flow-model fetch, whose model
+     * also redraws the canvas, and reuses the form's template when it is the saved node's kind. Answers false, for
+     * the caller to close the panel as usual, when the saved node cannot be found or no longer has an error. Answers
+     * true, and leaves the panel alone, when the user closed it or moved on while the reopen waited, whether the
+     * reopen then succeeds or fails: reopening would bring back a panel they dismissed, and closing would close the
+     * one they moved to.
+     */
+    const reopenSavedNodeWithErrors = async (submitted: FlowNode, before?: FlowNode[]): Promise<boolean> => {
+        const navEpoch = panelNavEpochRef.current;
+        const superseded = () => panelNavEpochRef.current !== navEpoch;
+        // A failure leaves the caller to close the panel, but not one the user has since closed or moved on from.
+        const fail = () => superseded();
+        try {
+            const response = await rpcClient.getBIDiagramRpcClient().getFlowModel({});
+            const flowModel = response?.flowModel;
+            if (!flowModel?.nodes) {
+                return fail();
+            }
+            // The canvas shows the saved step now, without waiting for the refresh the save triggers. The saved
+            // model takes the place of the draft the add drew, so the draft is done: left open, closing the panel
+            // would restore the flow from before the add.
+            updateAgentModelTypes(flowModel);
+            setModel(flowModel);
+            completeDraft();
+            if (superseded()) {
+                return true;
+            }
+            const saved = findSavedNode(flowModel.nodes, submitted, before);
+            if (!saved?.diagnostics?.hasDiagnostics) {
+                return fail();
+            }
+            // The flow model may flag the node without its messages; the ones the form saved it with stand in.
+            if (!hasNodeLevelErrors(saved)) {
+                saved.diagnostics = submitted.diagnostics;
+            }
+            const template = isTemplateFor(nodeTemplateRef.current, saved)
+                ? nodeTemplateRef.current
+                : (await rpcClient.getBIDiagramRpcClient().getNodeTemplate({
+                    position: saved.codedata.lineRange.startLine,
+                    filePath: model.fileName,
+                    id: saved.codedata,
+                }))?.flowNode;
+            if (superseded()) {
+                return true;
+            }
+            if (!template) {
+                return fail();
+            }
+            topNodeRef.current = undefined;
+            changeTargetRange(saved.codedata.lineRange);
+            nodeTemplateRef.current = template;
+            selectedNodeRef.current = saved;
+            setSelectedNodeId(saved.id);
+            setReopenedNodeId(saved.id);
+            showEditForm.current = true;
+            setSidePanelView(SidePanelView.FORM);
+            setShowSidePanel(true);
+            return true;
+        } catch (error) {
+            console.error(">>> Could not reopen the node saved with errors", error);
+            return fail();
+        }
     };
 
     const handleOnSelectNode = (nodeId: string, metadata?: any, fileName?: string) => {
@@ -2667,7 +2751,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                         await rpcClient.getAIAgentRpcClient().configureDefaultModelProvider(providerKind);
                     }
                     if (noFormSubmitOptions) {
-                        selectedNodeRef.current = undefined;
+                        // A node the form saved with a node-level error is reopened on its source rather than
+                        // closed, so the error can be fixed there (wso2/product-integrator#282). Until then the
+                        // form keeps showing it as submitted, rather than going blank while it saves.
+                        const reopensSavedNode = hasNodeLevelErrors(nodeToSubmit);
+                        selectedNodeRef.current = reopensSavedNode ? nodeToSubmit : undefined;
+                        savedNodeWithErrorsRef.current = reopensSavedNode
+                            ? { node: nodeToSubmit, before: model?.nodes }
+                            : undefined;
                         await updateArtifactLocation(response);
                     }
                     if (options?.closeSidePanel) {
@@ -4141,6 +4232,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
     };
 
     const flowModel = originalModel && suggestedModel ? suggestedModel : model;
+    const isExpressionBodied = isExpressionBodiedFlow(flowModel);
 
     // Hide "Chat" button on agent nodes when already inside a chat agent service's flow diagram
     // (chat or decision — the language server reports this kind for every resource of an
@@ -4241,11 +4333,14 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 getFunctionLocation: handleGetFunctionLocation,
             },
             breakpointInfo,
-            // Any open side panel dims and locks the canvas, exactly like the node-edit
-            // flow — the agent capability panels set no selectedNodeId, so they key off
-            // showSidePanel.
-            readOnly: showProgressSpinner || showProgressIndicator || hasDraft || selectedNodeId !== undefined
-                || showSidePanel,
+            readOnly: isFlowReadOnly({
+                showProgressSpinner,
+                showProgressIndicator,
+                hasDraft,
+                hasSelectedNode: selectedNodeId !== undefined,
+                showSidePanel,
+                isExpressionBodied,
+            }),
             overlay: {
                 visible: selectedNodeId !== undefined || topNodeRef.current !== undefined || hasDraft
                     || showSidePanel,
@@ -4269,6 +4364,7 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
             isUserAuthenticated,
             entrypointContext,
             showSidePanel,
+            isExpressionBodied,
         ]
     );
 
@@ -4327,6 +4423,8 @@ export function BIFlowDiagram(props: BIFlowDiagramProps) {
                 onAddDataLoader={handleOnAddNewDataLoader}
                 onAddChunker={handleOnAddNewChunker}
                 onSubmitForm={handleOnFormSubmit}
+                saveWithNodeErrors
+                savedWithNodeErrors={reopenedNodeId !== undefined && reopenedNodeId === selectedNodeId}
                 showProgressIndicator={showProgressIndicator}
                 onDiscardSuggestions={onDiscardSuggestions}
                 onSubPanel={handleSubPanel}
