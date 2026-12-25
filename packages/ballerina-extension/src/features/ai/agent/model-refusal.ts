@@ -31,13 +31,16 @@ export const MODEL_REFUSAL_ERROR_NAME = 'ModelRefusalError';
  * The error a turn ends with when the model declines (`finishReason: 'content-filter'`). It goes
  * through the stream-error path, so partial work is kept and the reason shows in the chat.
  */
-export function createModelRefusalError(stopDetails: RefusalStopDetails | undefined): Error {
+export function createModelRefusalError(
+    stopDetails: RefusalStopDetails | undefined,
+    retryHint = 'Rephrase the request or add context about what you are building, then try again.'
+): Error {
     const category = stopDetails?.category ? ` (category: ${stopDetails.category})` : '';
     const explanation = stopDetails?.explanation?.trim();
     const error = new Error(
         `The model declined to continue this request${category}.`
         + (explanation ? ` ${explanation}` : '')
-        + ' Rephrase the request or add context about what you are building, then try again.'
+        + ` ${retryHint}`
     );
     error.name = MODEL_REFUSAL_ERROR_NAME;
     return error;
