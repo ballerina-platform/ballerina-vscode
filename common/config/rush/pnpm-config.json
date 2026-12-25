@@ -168,6 +168,8 @@
       // the serveStatic path disclosure (CVE-2026-111757), and to 4.13.16 for
       // the csrf(), validator('form'), mount(), RegExpRouter and css advisories.
       "hono@>=4 <5": "4.13.16",
+      // Security fix: CVE-2026-93750 (Vary wildcard), via got's cacheable-request.
+      "http-cache-semantics@<4.3.0": "4.3.0",
       "http-proxy": "1.18.1",
       // Security fix: rehype-katex@7 asks for ^0.16, which has no fix.
       "katex@<0.18.2": "0.18.2",
