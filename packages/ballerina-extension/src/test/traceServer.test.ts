@@ -107,6 +107,7 @@ describe("trace server request checks", () => {
         ["a host that is not a valid name", { Host: "[" }],
         ["another origin", { Host: `localhost:${PORT}`, Origin: "https://evil.example" }],
         ["an opaque origin", { Host: `localhost:${PORT}`, Origin: "null" }],
+        ["an empty origin", { Host: `localhost:${PORT}`, Origin: "" }],
     ])("refuses to store or return traces for %s", async (_case, headers) => {
         expect((await post(headers)).status).toBe(403);
         expect(TraceServer.getTraces()).toHaveLength(0);

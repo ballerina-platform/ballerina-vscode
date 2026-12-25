@@ -98,7 +98,7 @@ function isLoopbackUrl(url: string): boolean {
 // rebinding). Host and Origin then name the website, so refuse any request where they are not loopback.
 app.use((req, res, next) => {
     const { host, origin } = req.headers;
-    if (!isLoopbackUrl(`http://${host}`) || (origin && !isLoopbackUrl(origin))) {
+    if (!isLoopbackUrl(`http://${host}`) || (origin !== undefined && !isLoopbackUrl(origin))) {
         res.status(403).json({ error: 'Forbidden' });
         return;
     }
