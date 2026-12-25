@@ -77,3 +77,16 @@ CVE-2026-133245
 # telemetry/activator.ts), never user input. Remove once node-schedule moves to
 # cron-parser 5 or a 4.x fix is published.
 CVE-2026-137058
+
+# domutils@3.2.2 — denial of service (memory exhaustion, uncontrolled recursion
+# and quadratic-time processing). Fixed only in 4.1.0, which is ESM-only; no 3.x
+# backport. Its consumers ask for domutils ^3 (cheerio, cheerio-select,
+# css-select 5 and htmlparser2 10, all via cheerio in @vscode/vsce, packaging
+# only). The extension's own code does not import any of them. Remove once
+# @vscode/vsce moves to a cheerio that uses domutils 4 or a 3.x fix is published.
+CVE-2026-145158
+CVE-2026-145164
+CVE-2026-145165
+CVE-2026-145166
+CVE-2026-145167
+CVE-2026-145168
