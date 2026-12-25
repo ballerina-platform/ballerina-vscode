@@ -220,6 +220,61 @@ describe("open-file", () => {
         expect(showError).toHaveBeenCalledWith("File url is not valid.");
     });
 
+    // A link that names both sources downloads the gist, so the repository link must not vouch for it.
+    it("refuses a gist from any other owner when the link also names an allowed repository file", async () => {
+        mockedAxiosGet.mockImplementation((url: string) => Promise.resolve(url.startsWith("https://api.github.com/")
+            ? { data: { owner: { login: "someone-else" }, files: { "hello.bal": { raw_url: "https://raw/hello.bal" } } } }
+            : serveFile("downloaded")));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), "abc123", "hello.bal", "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
+        expect(fs.existsSync(path.join(tmp, "hello.bal"))).toBe(false);
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
+    });
+
+    it.each(["abc123/def456", "../users/someone-else", "abc123?page=1"])("refuses %s as a gist ID", async (gist) => {
+        await handleOpenFile(asExtension(makeExtension(tmp)), gist, "hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
+    });
+
+    // Backslashes separate folders on Windows only, but are refused everywhere.
+    it.each([
+        ["a parent folder", "../project/main.bal"],
+        ["a subfolder", "project/main.bal"],
+        ["a parent folder with backslashes", "..\\project\\main.bal"],
+        ["a Windows drive", "C:main.bal"],
+        ["an absolute path", "/project/main.bal"],
+    ])("refuses a file name with %s", async (_case, file) => {
+        const downloads = path.join(tmp, "downloads");
+        const existing = path.join(tmp, "project", "main.bal");
+        fs.mkdirSync(downloads);
+        fs.mkdirSync(path.dirname(existing));
+        fs.writeFileSync(existing, "original");
+        mockedAxiosGet.mockImplementation(() => Promise.resolve(serveFile("downloaded")));
+
+        await handleOpenFile(asExtension(makeExtension(downloads)), null, file, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+        expect(fs.readdirSync(downloads)).toEqual([]);
+        expect(showError).toHaveBeenCalledWith("File name is not valid.");
+    });
+
+    it("keeps an existing file when the download request fails", async () => {
+        const existing = path.join(tmp, "hello.bal");
+        fs.writeFileSync(existing, "original");
+        mockedAxiosGet.mockRejectedValue(new Error("Request failed with status code 404"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
+        // A write stream truncates the file when it opens, which can be after the handler returns.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+    });
+
     it("refuses a file that is not a .bal file", async () => {
         await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/README.md");
 

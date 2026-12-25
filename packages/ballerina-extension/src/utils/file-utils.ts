@@ -47,6 +47,8 @@ interface ProgressMessage {
 const ALLOWED_ORG_LIST = ['ballerina-platform', 'ballerina-guides', 'ballerinax', 'wso2'];
 const GIT_DOMAIN = "github.com";
 const GIST_OWNER = "ballerina-github-bot";
+// An ID only: a "/" would make the gist API request read another resource.
+const GIST_ID_PATTERN = /^[0-9a-f]+$/i;
 const NEXT_STARTING_UP_FILE = "next-starting-up-file";
 const REPO_LOCATIONS = "repository-locations";
 
@@ -58,7 +60,6 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
     const selectedPath = ballerinaExtInstance.getFileDownloadPath() || defaultDownloadsPath;
     await updateDirectoryPath(selectedPath);
     let validDomain = false;
-    let validGist = false;
     let validRepo = false;
     // Domain verification for git file download
     const resolvedFile = repoFileUrl ? resolveGitHubUrl(repoFileUrl) : undefined;
@@ -85,15 +86,27 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
 
         try {
             if (fileName.endsWith('.bal')) {
+                // The name comes from the link, so it must not lead out of the download folder. The win32 variant
+                // recognizes both separators and drive letters on every platform.
+                if (path.win32.basename(fileName) !== fileName) {
+                    window.showErrorMessage(`File name is not valid.`);
+                    return;
+                }
                 let rawFileLink = resolvedFile && getGitHubRawFileUrl(resolvedFile.href);
+                // The check has to cover the source that is downloaded: with a gist in the link, that is the gist.
+                let validSource = validRepo;
                 if (gist) {
+                    if (!GIST_ID_PATTERN.test(gist)) {
+                        window.showErrorMessage(`File url is not valid.`);
+                        return;
+                    }
                     const response = await axios.get(`https://api.github.com/gists/${gist}`);
                     const gistDetails = response.data;
                     rawFileLink = gistDetails.files[fileName].raw_url;
                     const responseOwner = gistDetails.owner.login;
-                    validGist = GIST_OWNER === responseOwner;
+                    validSource = GIST_OWNER === responseOwner;
                 }
-                if (validGist || validRepo) {
+                if (validSource) {
                     await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
                     isSuccess = true;
                     return;
@@ -182,7 +195,6 @@ async function cloneRepo(repoUrl: string, selectedPath: string, specificFileName
 }
 
 async function downloadFile(url, filePath, progressCallback) {
-    const writer = fs.createWriteStream(filePath);
     let totalBytes = 0;
     try {
         const response = await axios.get(url, {
@@ -195,6 +207,8 @@ async function downloadFile(url, filePath, progressCallback) {
                 }
             }
         });
+        // Opening the stream empties an existing file, so open it only once the request has succeeded.
+        const writer = fs.createWriteStream(filePath);
         response.data.pipe(writer);
         await new Promise<void>((resolve, reject) => {
             writer.on('finish', () => {
