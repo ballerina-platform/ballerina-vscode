@@ -266,6 +266,7 @@ describe("open-file", () => {
     it("keeps an existing file when the download request fails", async () => {
         const existing = path.join(tmp, "hello.bal");
         fs.writeFileSync(existing, "original");
+        showInfo.mockImplementation(pick("Replace"));
         mockedAxiosGet.mockRejectedValue(new Error("Request failed with status code 404"));
 
         await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
@@ -273,6 +274,41 @@ describe("open-file", () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
 
         expect(fs.readFileSync(existing, "utf8")).toBe("original");
+    });
+
+    it("replaces an existing file when the user picks Replace", async () => {
+        const existing = path.join(tmp, "hello.bal");
+        fs.writeFileSync(existing, "original");
+        showInfo.mockImplementation(pick("Replace"));
+        mockedAxiosGet.mockResolvedValue(serveFile("downloaded"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(showInfo).toHaveBeenCalledWith("Replace the existing file?",
+            { detail: expect.stringContaining(existing), modal: true }, { title: "Replace" });
+        expect(fs.readFileSync(existing, "utf8")).toBe("downloaded");
+    });
+
+    it("keeps an existing file and downloads nothing when the user cancels", async () => {
+        const existing = path.join(tmp, "hello.bal");
+        fs.writeFileSync(existing, "original");
+        showInfo.mockResolvedValue(undefined);
+        mockedAxiosGet.mockResolvedValue(serveFile("downloaded"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+        expect(showInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not ask to replace an existing file when the source is refused", async () => {
+        fs.writeFileSync(path.join(tmp, "main.bal"), "original");
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/jclark/semtype/blob/master/main.bal");
+
+        expect(showInfo).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
     });
 
     it("refuses a file that is not a .bal file", async () => {

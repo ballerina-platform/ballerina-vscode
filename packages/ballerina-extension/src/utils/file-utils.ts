@@ -107,6 +107,15 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
                     validSource = GIST_OWNER === responseOwner;
                 }
                 if (validSource) {
+                    if (existsSync(filePath)) {
+                        const replace: MessageItem = { title: "Replace" };
+                        const details = `The file “${filePath}” already exists. Its contents will be lost.`;
+                        const result = await window.showInformationMessage("Replace the existing file?", { detail: details, modal: true }, replace);
+                        if (result !== replace) {
+                            sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_OPEN_FILE_CANCELED, CMP_OPEN_VSCODE_URL);
+                            return;
+                        }
+                    }
                     await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
                     isSuccess = true;
                     return;
