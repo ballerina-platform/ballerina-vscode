@@ -21,9 +21,10 @@
 // download is written to a temp directory.
 
 import * as fs from "fs";
+import * as http from "http";
+import { AddressInfo } from "net";
 import * as os from "os";
 import * as path from "path";
-import { Readable } from "stream";
 
 jest.mock("vscode", () => {
     const actual = jest.requireActual("vscode");
@@ -148,7 +149,7 @@ describe("URI routing", () => {
 
 describe("open-file", () => {
     function serveFile(content: string) {
-        return { data: Readable.from([content]) };
+        return { data: Buffer.from(content) };
     }
 
     it("downloads a gist file published by the Ballerina bot and offers to open it", async () => {
@@ -158,7 +159,7 @@ describe("open-file", () => {
 
         await handleOpenFile(asExtension(makeExtension(tmp)), "abc123", "hello.bal");
 
-        expect(mockedAxiosGet).toHaveBeenCalledWith("https://raw/hello.bal", expect.objectContaining({ responseType: "stream" }));
+        expect(mockedAxiosGet).toHaveBeenCalledWith("https://raw/hello.bal", expect.anything());
         expect(fs.readFileSync(path.join(tmp, "hello.bal"), "utf8")).toBe("public function main() {}\n");
         expect(showInfo).toHaveBeenCalledWith("Would you like to open the downloaded file?", { modal: true }, expect.anything(), expect.anything());
         expect(showError).not.toHaveBeenCalled();
@@ -263,17 +264,50 @@ describe("open-file", () => {
         expect(showError).toHaveBeenCalledWith("File name is not valid.");
     });
 
-    it("keeps an existing file when the download request fails", async () => {
-        const existing = path.join(tmp, "hello.bal");
-        fs.writeFileSync(existing, "original");
-        showInfo.mockImplementation(pick("Replace"));
-        mockedAxiosGet.mockRejectedValue(new Error("Request failed with status code 404"));
+    describe("when the download fails", () => {
+        const fileUrl = "https://github.com/wso2/samples/blob/main/hello.bal";
+        let existing: string;
+        beforeEach(() => {
+            existing = path.join(tmp, "hello.bal");
+            fs.writeFileSync(existing, "original");
+            showInfo.mockImplementation(pick("Replace"));
+        });
 
-        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
-        // A write stream truncates the file when it opens, which can be after the handler returns.
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // One error, and neither the success message nor the offer to open the file.
+        function expectOnlyAnError() {
+            expect(fs.readFileSync(existing, "utf8")).toBe("original");
+            expect(showError).toHaveBeenCalledTimes(1);
+            expect(showError).toHaveBeenCalledWith(expect.stringContaining("Failed to download file"));
+            expect(showInfo).toHaveBeenCalledTimes(1);
+            expect(showInfo).toHaveBeenCalledWith("Replace the existing file?", expect.anything(), expect.anything());
+        }
 
-        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+        it("reports a failed request and keeps the existing file", async () => {
+            mockedAxiosGet.mockRejectedValue(new Error("Request failed with status code 404"));
+
+            await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
+
+            expectOnlyAnError();
+        });
+
+        // The real axios and a local server, since how a dropped connection surfaces depends on both.
+        it("reports a connection dropped partway and keeps the existing file", async () => {
+            const server = http.createServer((_req, res) => {
+                res.writeHead(200, { "Content-Length": "1000" });
+                res.write("partial", () => setTimeout(() => res.destroy(), 20));
+            });
+            await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+            try {
+                const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+                mockedAxiosGet.mockImplementation((_url: string, config) => jest.requireActual("axios").get(url, { ...config, proxy: false }));
+
+                await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
+
+                expectOnlyAnError();
+            } finally {
+                server.close();
+            }
+        });
     });
 
     it("replaces an existing file when the user picks Replace", async () => {

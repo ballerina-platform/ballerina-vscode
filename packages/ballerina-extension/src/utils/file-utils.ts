@@ -116,8 +116,7 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
                             return;
                         }
                     }
-                    await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
-                    isSuccess = true;
+                    isSuccess = await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
                     return;
                 } else {
                     window.showErrorMessage(`File url is not valid.`);
@@ -204,35 +203,17 @@ async function cloneRepo(repoUrl: string, selectedPath: string, specificFileName
 }
 
 async function downloadFile(url, filePath, progressCallback) {
-    let totalBytes = 0;
-    try {
-        const response = await axios.get(url, {
-            responseType: 'stream',
-            onDownloadProgress: (progressEvent) => {
-                totalBytes = progressEvent.total;
-                const progress = (progressEvent.loaded / totalBytes) * 100;
-                if (progressCallback) {
-                    progressCallback(progress);
-                }
+    // Write only a complete download, so a failed one leaves an existing file as it was.
+    const response = await axios.get(url, {
+        responseType: 'arraybuffer',
+        onDownloadProgress: (progressEvent) => {
+            const progress = (progressEvent.loaded / progressEvent.total) * 100;
+            if (progressCallback) {
+                progressCallback(progress);
             }
-        });
-        // Opening the stream empties an existing file, so open it only once the request has succeeded.
-        const writer = fs.createWriteStream(filePath);
-        response.data.pipe(writer);
-        await new Promise<void>((resolve, reject) => {
-            writer.on('finish', () => {
-                writer.close();
-                resolve();
-            });
-
-            writer.on('error', (error) => {
-                reject(error);
-            });
-        });
-    } catch (error) {
-        window.showErrorMessage(`File download failed.`, error);
-        throw error;
-    }
+        }
+    });
+    await fs.promises.writeFile(filePath, response.data);
 }
 
 async function selectFileDownloadPath() {
@@ -254,7 +235,7 @@ async function updateDirectoryPath(newlySelectedFolder) {
     await config.update(FILE_DOWNLOAD_PATH, newlySelectedFolder, ConfigurationTarget.Global);
 }
 
-async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, cancelled: boolean) {
+async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, cancelled: boolean): Promise<boolean> {
     const handleProgress = (progressPercentage) => {
         progress.report({ message: "Downloading file...", increment: progressPercentage });
     };
@@ -264,8 +245,10 @@ async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: str
         await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
     } catch (error) {
         window.showErrorMessage(`Failed to download file: ${error}`);
+        return false;
     }
     progress.report({ message: "Download finished" });
+    return true;
 }
 
 async function openFileInVSCode(ballerinaExtInstance: BallerinaExtension, filePath: string): Promise<void> {
