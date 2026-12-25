@@ -129,7 +129,7 @@
       // shipped in the built extension.
       "@hono/node-server": "2.1.6",
       "@tootallnate/once": "3.0.1",
-      "axios@<1.20.0": "1.20.0",
+      "axios@<1.22.0": "1.22.0",
       "body-parser@>=1 <2": "1.20.9",
       "body-parser@>=2 <3": "2.4.0",
       "braces": "3.0.3",
@@ -166,8 +166,9 @@
       // cache-key confusion, parseBody() memory exhaustion, toSSG() path fix),
       // to 4.13.7 for the hono/jsx XSS (CVE-2026-93981), and to 4.13.11 for
       // the serveStatic path disclosure (CVE-2026-111757), and to 4.13.16 for
-      // the csrf(), validator('form'), mount(), RegExpRouter and css advisories.
-      "hono@>=4 <5": "4.13.16",
+      // the csrf(), validator('form'), mount(), RegExpRouter and css advisories,
+      // and to 4.13.26 for the AWS Lambda Host header (CVE-2026-154431).
+      "hono@>=4 <5": "4.13.26",
       // Security fix: CVE-2026-93750 (Vary wildcard), via got's cacheable-request.
       "http-cache-semantics@<4.3.0": "4.3.0",
       "http-proxy": "1.18.1",
