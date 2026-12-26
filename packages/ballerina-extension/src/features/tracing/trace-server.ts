@@ -84,6 +84,27 @@ let servers: ReturnType<typeof app.listen>[] = [];
 const IPV4_LOOPBACK = '127.0.0.1';
 const IPV6_LOOPBACK = '::1';
 
+const LOOPBACK_HOSTNAMES = ['localhost', IPV4_LOOPBACK, `[${IPV6_LOOPBACK}]`];
+
+function isLoopbackUrl(url: string): boolean {
+    try {
+        return LOOPBACK_HOSTNAMES.includes(new URL(url).hostname);
+    } catch {
+        return false;
+    }
+}
+
+// A website can point its own host name at 127.0.0.1 and reach the server through the user's browser (DNS
+// rebinding). Host and Origin then name the website, so refuse any request where they are not loopback.
+app.use((req, res, next) => {
+    const { host, origin } = req.headers;
+    if (!isLoopbackUrl(`http://${host}`) || (origin !== undefined && !isLoopbackUrl(origin))) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+    }
+    next();
+});
+
 // Parse both JSON and Protobuf
 app.use(express.json());
 app.use(express.raw({ type: 'application/x-protobuf', limit: '10mb' }));
