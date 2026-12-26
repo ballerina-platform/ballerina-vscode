@@ -21,9 +21,10 @@
 // download is written to a temp directory.
 
 import * as fs from "fs";
+import * as http from "http";
+import { AddressInfo } from "net";
 import * as os from "os";
 import * as path from "path";
-import { Readable } from "stream";
 
 jest.mock("vscode", () => {
     const actual = jest.requireActual("vscode");
@@ -148,7 +149,7 @@ describe("URI routing", () => {
 
 describe("open-file", () => {
     function serveFile(content: string) {
-        return { data: Readable.from([content]) };
+        return { data: Buffer.from(content) };
     }
 
     it("downloads a gist file published by the Ballerina bot and offers to open it", async () => {
@@ -158,7 +159,7 @@ describe("open-file", () => {
 
         await handleOpenFile(asExtension(makeExtension(tmp)), "abc123", "hello.bal");
 
-        expect(mockedAxiosGet).toHaveBeenCalledWith("https://raw/hello.bal", expect.objectContaining({ responseType: "stream" }));
+        expect(mockedAxiosGet).toHaveBeenCalledWith("https://raw/hello.bal", expect.anything());
         expect(fs.readFileSync(path.join(tmp, "hello.bal"), "utf8")).toBe("public function main() {}\n");
         expect(showInfo).toHaveBeenCalledWith("Would you like to open the downloaded file?", { modal: true }, expect.anything(), expect.anything());
         expect(showError).not.toHaveBeenCalled();
@@ -217,6 +218,130 @@ describe("open-file", () => {
         await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
 
         expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
+    });
+
+    // A link that names both sources downloads the gist, so the repository link must not vouch for it.
+    it("refuses a gist from any other owner when the link also names an allowed repository file", async () => {
+        mockedAxiosGet.mockImplementation((url: string) => Promise.resolve(url.startsWith("https://api.github.com/")
+            ? { data: { owner: { login: "someone-else" }, files: { "hello.bal": { raw_url: "https://raw/hello.bal" } } } }
+            : serveFile("downloaded")));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), "abc123", "hello.bal", "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
+        expect(fs.existsSync(path.join(tmp, "hello.bal"))).toBe(false);
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
+    });
+
+    it.each(["abc123/def456", "../users/someone-else", "abc123?page=1"])("refuses %s as a gist ID", async (gist) => {
+        await handleOpenFile(asExtension(makeExtension(tmp)), gist, "hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(showError).toHaveBeenCalledWith("File url is not valid.");
+    });
+
+    // Backslashes separate folders on Windows only, but are refused everywhere.
+    it.each([
+        ["a parent folder", "../project/main.bal"],
+        ["a subfolder", "project/main.bal"],
+        ["a parent folder with backslashes", "..\\project\\main.bal"],
+        ["a Windows drive", "C:main.bal"],
+        ["an absolute path", "/project/main.bal"],
+    ])("refuses a file name with %s", async (_case, file) => {
+        const downloads = path.join(tmp, "downloads");
+        const existing = path.join(tmp, "project", "main.bal");
+        fs.mkdirSync(downloads);
+        fs.mkdirSync(path.dirname(existing));
+        fs.writeFileSync(existing, "original");
+        mockedAxiosGet.mockImplementation(() => Promise.resolve(serveFile("downloaded")));
+
+        await handleOpenFile(asExtension(makeExtension(downloads)), null, file, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+        expect(fs.readdirSync(downloads)).toEqual([]);
+        expect(showError).toHaveBeenCalledWith("File name is not valid.");
+    });
+
+    describe("when the download fails", () => {
+        const fileUrl = "https://github.com/wso2/samples/blob/main/hello.bal";
+        let existing: string;
+        beforeEach(() => {
+            existing = path.join(tmp, "hello.bal");
+            fs.writeFileSync(existing, "original");
+            showInfo.mockImplementation(pick("Replace"));
+        });
+
+        // One error, and neither the success message nor the offer to open the file.
+        function expectOnlyAnError() {
+            expect(fs.readFileSync(existing, "utf8")).toBe("original");
+            expect(showError).toHaveBeenCalledTimes(1);
+            expect(showError).toHaveBeenCalledWith(expect.stringContaining("Failed to download file"));
+            expect(showInfo).toHaveBeenCalledTimes(1);
+            expect(showInfo).toHaveBeenCalledWith("Replace the existing file?", expect.anything(), expect.anything());
+        }
+
+        it("reports a failed request and keeps the existing file", async () => {
+            mockedAxiosGet.mockRejectedValue(new Error("Request failed with status code 404"));
+
+            await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
+
+            expectOnlyAnError();
+        });
+
+        // The real axios and a local server, since how a dropped connection surfaces depends on both.
+        it("reports a connection dropped partway and keeps the existing file", async () => {
+            const server = http.createServer((_req, res) => {
+                res.writeHead(200, { "Content-Length": "1000" });
+                res.write("partial", () => setTimeout(() => res.destroy(), 20));
+            });
+            await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+            try {
+                const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+                mockedAxiosGet.mockImplementation((_url: string, config) => jest.requireActual("axios").get(url, { ...config, proxy: false }));
+
+                await handleOpenFile(asExtension(makeExtension(tmp)), null, null, fileUrl);
+
+                expectOnlyAnError();
+            } finally {
+                server.close();
+            }
+        });
+    });
+
+    it("replaces an existing file when the user picks Replace", async () => {
+        const existing = path.join(tmp, "hello.bal");
+        fs.writeFileSync(existing, "original");
+        showInfo.mockImplementation(pick("Replace"));
+        mockedAxiosGet.mockResolvedValue(serveFile("downloaded"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(showInfo).toHaveBeenCalledWith("Replace the existing file?",
+            { detail: expect.stringContaining(existing), modal: true }, { title: "Replace" });
+        expect(fs.readFileSync(existing, "utf8")).toBe("downloaded");
+    });
+
+    it("keeps an existing file and downloads nothing when the user cancels", async () => {
+        const existing = path.join(tmp, "hello.bal");
+        fs.writeFileSync(existing, "original");
+        showInfo.mockResolvedValue(undefined);
+        mockedAxiosGet.mockResolvedValue(serveFile("downloaded"));
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/wso2/samples/blob/main/hello.bal");
+
+        expect(mockedAxiosGet).not.toHaveBeenCalled();
+        expect(fs.readFileSync(existing, "utf8")).toBe("original");
+        expect(showInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not ask to replace an existing file when the source is refused", async () => {
+        fs.writeFileSync(path.join(tmp, "main.bal"), "original");
+
+        await handleOpenFile(asExtension(makeExtension(tmp)), null, null, "https://github.com/jclark/semtype/blob/master/main.bal");
+
+        expect(showInfo).not.toHaveBeenCalled();
         expect(showError).toHaveBeenCalledWith("File url is not valid.");
     });
 

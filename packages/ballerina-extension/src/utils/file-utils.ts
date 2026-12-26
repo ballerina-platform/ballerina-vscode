@@ -47,6 +47,8 @@ interface ProgressMessage {
 const ALLOWED_ORG_LIST = ['ballerina-platform', 'ballerina-guides', 'ballerinax', 'wso2'];
 const GIT_DOMAIN = "github.com";
 const GIST_OWNER = "ballerina-github-bot";
+// An ID only: a "/" would make the gist API request read another resource.
+const GIST_ID_PATTERN = /^[0-9a-f]+$/i;
 const NEXT_STARTING_UP_FILE = "next-starting-up-file";
 const REPO_LOCATIONS = "repository-locations";
 
@@ -58,7 +60,6 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
     const selectedPath = ballerinaExtInstance.getFileDownloadPath() || defaultDownloadsPath;
     await updateDirectoryPath(selectedPath);
     let validDomain = false;
-    let validGist = false;
     let validRepo = false;
     // Domain verification for git file download
     const resolvedFile = repoFileUrl ? resolveGitHubUrl(repoFileUrl) : undefined;
@@ -85,17 +86,37 @@ export async function handleOpenFile(ballerinaExtInstance: BallerinaExtension, g
 
         try {
             if (fileName.endsWith('.bal')) {
+                // The name comes from the link, so it must not lead out of the download folder. The win32 variant
+                // recognizes both separators and drive letters on every platform.
+                if (path.win32.basename(fileName) !== fileName) {
+                    window.showErrorMessage(`File name is not valid.`);
+                    return;
+                }
                 let rawFileLink = resolvedFile && getGitHubRawFileUrl(resolvedFile.href);
+                // The check has to cover the source that is downloaded: with a gist in the link, that is the gist.
+                let validSource = validRepo;
                 if (gist) {
+                    if (!GIST_ID_PATTERN.test(gist)) {
+                        window.showErrorMessage(`File url is not valid.`);
+                        return;
+                    }
                     const response = await axios.get(`https://api.github.com/gists/${gist}`);
                     const gistDetails = response.data;
                     rawFileLink = gistDetails.files[fileName].raw_url;
                     const responseOwner = gistDetails.owner.login;
-                    validGist = GIST_OWNER === responseOwner;
+                    validSource = GIST_OWNER === responseOwner;
                 }
-                if (validGist || validRepo) {
-                    await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
-                    isSuccess = true;
+                if (validSource) {
+                    if (existsSync(filePath)) {
+                        const replace: MessageItem = { title: "Replace" };
+                        const details = `The file “${filePath}” already exists. Its contents will be lost.`;
+                        const result = await window.showInformationMessage("Replace the existing file?", { detail: details, modal: true }, replace);
+                        if (result !== replace) {
+                            sendTelemetryEvent(ballerinaExtInstance, TM_EVENT_OPEN_FILE_CANCELED, CMP_OPEN_VSCODE_URL);
+                            return;
+                        }
+                    }
+                    isSuccess = await handleDownloadFile(rawFileLink, filePath, progress, cancelled);
                     return;
                 } else {
                     window.showErrorMessage(`File url is not valid.`);
@@ -182,34 +203,17 @@ async function cloneRepo(repoUrl: string, selectedPath: string, specificFileName
 }
 
 async function downloadFile(url, filePath, progressCallback) {
-    const writer = fs.createWriteStream(filePath);
-    let totalBytes = 0;
-    try {
-        const response = await axios.get(url, {
-            responseType: 'stream',
-            onDownloadProgress: (progressEvent) => {
-                totalBytes = progressEvent.total;
-                const progress = (progressEvent.loaded / totalBytes) * 100;
-                if (progressCallback) {
-                    progressCallback(progress);
-                }
+    // Write only a complete download, so a failed one leaves an existing file as it was.
+    const response = await axios.get(url, {
+        responseType: 'arraybuffer',
+        onDownloadProgress: (progressEvent) => {
+            const progress = (progressEvent.loaded / progressEvent.total) * 100;
+            if (progressCallback) {
+                progressCallback(progress);
             }
-        });
-        response.data.pipe(writer);
-        await new Promise<void>((resolve, reject) => {
-            writer.on('finish', () => {
-                writer.close();
-                resolve();
-            });
-
-            writer.on('error', (error) => {
-                reject(error);
-            });
-        });
-    } catch (error) {
-        window.showErrorMessage(`File download failed.`, error);
-        throw error;
-    }
+        }
+    });
+    await fs.promises.writeFile(filePath, response.data);
 }
 
 async function selectFileDownloadPath() {
@@ -231,7 +235,7 @@ async function updateDirectoryPath(newlySelectedFolder) {
     await config.update(FILE_DOWNLOAD_PATH, newlySelectedFolder, ConfigurationTarget.Global);
 }
 
-async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, cancelled: boolean) {
+async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: string, progress: Progress<ProgressMessage>, cancelled: boolean): Promise<boolean> {
     const handleProgress = (progressPercentage) => {
         progress.report({ message: "Downloading file...", increment: progressPercentage });
     };
@@ -241,8 +245,10 @@ async function handleDownloadFile(rawFileLink: string, defaultDownloadsPath: str
         await downloadFile(rawFileLink, defaultDownloadsPath, handleProgress);
     } catch (error) {
         window.showErrorMessage(`Failed to download file: ${error}`);
+        return false;
     }
     progress.report({ message: "Download finished" });
+    return true;
 }
 
 async function openFileInVSCode(ballerinaExtInstance: BallerinaExtension, filePath: string): Promise<void> {
