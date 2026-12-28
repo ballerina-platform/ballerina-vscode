@@ -163,8 +163,18 @@ export default function createTests() {
             const panel = frame.getByTestId('side-panel');
             const exprCm = panel.locator('.cm-content').last();
             await exprCm.click({ force: true });
-            await page.page.waitForTimeout(800);
-            await frame.getByText('Functions', { exact: true }).first().click({ force: true });
+            // The editor opens the helper pane when it gains focus, which it does not report while the window
+            // itself is unfocused (seen on the Windows runner). Its helper button opens the pane either way. The button
+            // toggles, so it is matched by the title it has only while the pane is closed: a pane that focus opened
+            // in the meantime is left open.
+            const functions = frame.getByText('Functions', { exact: true }).first();
+            if (!await functions.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+                logStep('The helper pane did not open on focus; opening it with its Open Helper Panel button');
+                await panel.getByTitle('Open Helper Panel', { exact: true }).last()
+                    .click({ force: true, timeout: 5000 }).catch(() => undefined);
+                await functions.waitFor({ state: 'visible', timeout: 15000 });
+            }
+            await functions.click({ force: true });
             await page.page.waitForTimeout(800);
             const search = frame.getByRole('textbox', { name: 'Text field' }).last();
             await search.click({ force: true });
