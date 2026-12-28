@@ -27,6 +27,19 @@
 import { workspace } from "vscode";
 import type { ConfigurableRenameEditsRequest, ConfigurableRenameEditsResponse } from "@wso2/ballerina-core";
 import { configTomlRenameEdits, saveOpenConfigTomls } from "../rpc-managers/bi-diagram/configurable-rename";
+import { COMPETING_SAVE_WAIT_MS } from "../features/ai/utils/project/unsaved-documents";
+
+// A save that fails waits for any other save of the document to finish; the wait is skipped on fake timers.
+async function afterCompetingSaveWait<T>(run: () => Promise<T>): Promise<T> {
+    jest.useFakeTimers();
+    try {
+        const result = run();
+        await jest.advanceTimersByTimeAsync(COMPETING_SAVE_WAIT_MS);
+        return await result;
+    } finally {
+        jest.useRealTimers();
+    }
+}
 
 type OpenDocument = { fileName: string; isDirty: boolean; save: jest.Mock<Promise<boolean>, []> };
 
@@ -78,7 +91,7 @@ describe("configTomlRenameEdits", () => {
     it("INVARIANT: refuses, without asking for edits, when an open Config.toml can't be saved", async () => {
         setOpenDocuments([open("/project/Config.toml", true, false)]);
         const fetchEdits = jest.fn(async (): Promise<ConfigurableRenameEditsResponse> => ({ textEdits: {} }));
-        expect(await configTomlRenameEdits(REQUEST, fetchEdits))
+        expect(await afterCompetingSaveWait(() => configTomlRenameEdits(REQUEST, fetchEdits)))
             .toEqual({ error: "Config.toml has unsaved changes that could not be saved." });
         expect(fetchEdits).not.toHaveBeenCalled();
     });

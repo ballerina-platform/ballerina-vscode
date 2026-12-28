@@ -1333,8 +1333,8 @@ export async function createBIAutomation(params: ComponentRequest): Promise<Crea
                 });
             }
         }
-        openView(EVENT_TYPE.OPEN_VIEW, { documentUri: functionFile, position });
-        history.clear();
+        // Once the view is open: the user may still be deciding whether to leave unsaved edits behind
+        void openView(EVENT_TYPE.OPEN_VIEW, { documentUri: functionFile, position }).then((opened) => opened && history.clear());
         resolve({ response: true, error: "" });
     });
 }
@@ -1357,8 +1357,8 @@ export async function createBIFunction(params: ComponentRequest): Promise<Create
                 targetPosition = member.position;
             }
         });
-        openView(EVENT_TYPE.OPEN_VIEW, { documentUri: targetFile, position: targetPosition });
-        history.clear();
+        // Once the view is open: the user may still be deciding whether to leave unsaved edits behind
+        void openView(EVENT_TYPE.OPEN_VIEW, { documentUri: targetFile, position: targetPosition }).then((opened) => opened && history.clear());
         resolve({ response: true, error: "" });
     });
 }

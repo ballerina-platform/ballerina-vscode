@@ -22,6 +22,7 @@ import { ConfigVariable, EVENT_TYPE, FlowNode, MACHINE_VIEW } from '@wso2/baller
 import { useRpcContext } from "@wso2/ballerina-rpc-client";
 import { PanelContainer, FormValues } from '@wso2/ballerina-side-panel';
 import FlowNodeForm from '../../Forms/FlowNodeForm';
+import { hasTextEdits } from '../ConfigurableItem/utils';
 import { useState } from 'react';
 
 namespace S {
@@ -33,6 +34,13 @@ namespace S {
     `;
 }
 
+/** What went wrong with a submitted edit, for the view to show, since the form closes either way. */
+export interface EditOutcome {
+    error?: string;
+    /** The .toml files the edit reached in the editor but not on disk. */
+    unsavedTomlPaths?: string[];
+}
+
 export interface ConfigFormProps {
     isOpen: boolean;
     onClose?: () => void;
@@ -41,7 +49,8 @@ export interface ConfigFormProps {
     filename: string;
     packageName: string;
     moduleName: string;
-    onSubmit?: () => void;
+    /** Called once the form is submitted, with the variable's name as saved when the update succeeded. */
+    onSubmit?: (savedName?: string, outcome?: EditOutcome) => void;
 }
 
 export function EditForm(props: ConfigFormProps) {
@@ -66,13 +75,29 @@ export function EditForm(props: ConfigFormProps) {
             };
         }
 
+        let savedName: string | undefined;
+        let outcome: EditOutcome = {};
         await rpcClient.getBIDiagramRpcClient().updateConfigVariablesV2({
             configFilePath: props.filename,
             configVariable: data,
             packageName: props.packageName,
             moduleName: props.moduleName,
+        }).then((response) => {
+            // Edits applied with a warning (e.g. a syntax error elsewhere in Config.toml) are a rename all the same.
+            const applied = hasTextEdits(response);
+            if (applied || !response?.errorMsg) {
+                savedName = String(data?.properties?.variable?.value ?? '');
+            }
+            const errors = [response?.saveErrorMsg, response?.errorMsg ? String(response.errorMsg) : undefined]
+                .filter(Boolean);
+            outcome = {
+                error: errors.length > 0 ? errors.join('\n') : undefined,
+                unsavedTomlPaths: applied && response?.saveErrorMsg
+                    ? Object.keys(response.textEdits).filter(path => path.endsWith('.toml'))
+                    : undefined,
+            };
         }).finally(() => {
-            onSubmit();
+            onSubmit?.(savedName, outcome);
         });
         setIsSaving(false);
         onClose();

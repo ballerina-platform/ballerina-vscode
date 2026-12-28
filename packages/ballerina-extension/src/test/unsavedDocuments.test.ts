@@ -20,7 +20,24 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { workspace } from "./__mocks__/vscode";
-import { hasUnsavedChanges, saveIfUnsaved, saveUnsavedDocuments } from "../features/ai/utils/project/unsaved-documents";
+import {
+    COMPETING_SAVE_WAIT_MS,
+    hasUnsavedChanges,
+    saveIfUnsaved,
+    saveUnsavedDocuments
+} from "../features/ai/utils/project/unsaved-documents";
+
+// A save that fails waits for any other save of the document to finish; the wait is skipped on fake timers.
+async function afterCompetingSaveWait<T>(run: () => Promise<T>): Promise<T> {
+    jest.useFakeTimers();
+    try {
+        const result = run();
+        await jest.advanceTimersByTimeAsync(COMPETING_SAVE_WAIT_MS);
+        return await result;
+    } finally {
+        jest.useRealTimers();
+    }
+}
 
 type MockDocument = (typeof workspace.textDocuments)[number] & { save: jest.Mock };
 
@@ -78,7 +95,7 @@ describe("saveUnsavedDocuments", () => {
     it("returns the files that could not be saved", async () => {
         workspace.textDocuments = [documentFor(at("main.bal"), { saves: false }), documentFor(at("types.bal"))];
 
-        expect(await saveUnsavedDocuments(ws)).toEqual([at("main.bal")]);
+        expect(await afterCompetingSaveWait(() => saveUnsavedDocuments(ws))).toEqual([at("main.bal")]);
     });
 
     it("treats a document saved in the meantime as saved", async () => {
@@ -106,7 +123,7 @@ describe("saveUnsavedDocuments", () => {
         document.save.mockRejectedValue(new Error("disk full"));
         workspace.textDocuments = [document, documentFor(at("types.bal"))];
 
-        expect(await saveUnsavedDocuments(ws)).toEqual([at("main.bal")]);
+        expect(await afterCompetingSaveWait(() => saveUnsavedDocuments(ws))).toEqual([at("main.bal")]);
     });
 });
 
@@ -155,6 +172,6 @@ describe("saveIfUnsaved", () => {
     it("is false when the file stays unsaved", async () => {
         workspace.textDocuments = [documentFor(at("main.bal"), { saves: false })];
 
-        expect(await saveIfUnsaved(at("main.bal"))).toBe(false);
+        expect(await afterCompetingSaveWait(() => saveIfUnsaved(at("main.bal")))).toBe(false);
     });
 });

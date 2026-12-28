@@ -26,6 +26,8 @@ import {
     goBack,
     goHome,
     goSelected,
+    setUnsavedChanges,
+    SetUnsavedChangesRequest,
     handleApprovalPopupClose,
     HandleApprovalPopupCloseRequest,
     HistoryEntry,
@@ -57,6 +59,7 @@ export function registerVisualizerRpcHandlers(messenger: Messenger) {
     messenger.onRequest(getHistory, () => rpcManger.getHistory());
     messenger.onNotification(addToHistory, (args: HistoryEntry) => rpcManger.addToHistory(args));
     messenger.onNotification(goBack, (args: GoBackRequest) => rpcManger.goBack(args));
+    messenger.onNotification(setUnsavedChanges, (args: SetUnsavedChangesRequest) => rpcManger.setUnsavedChanges(args));
     messenger.onNotification(goHome, (args: GoHomeRequest) => rpcManger.goHome(args));
     messenger.onNotification(goSelected, (args: number) => rpcManger.goSelected(args));
     messenger.onRequest(undo, (count: number) => rpcManger.undo(count));

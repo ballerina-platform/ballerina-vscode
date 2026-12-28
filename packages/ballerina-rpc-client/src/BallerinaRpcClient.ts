@@ -77,7 +77,10 @@ import {
     McpLoadErrorsDTO,
     agentsMdFileInfoChanged,
     AgentsMdFileInfoDTO,
-    evaluationHistoryUpdated
+    evaluationHistoryUpdated,
+    confirmUnsavedChanges,
+    ConfirmUnsavedChangesRequest,
+    ConfirmUnsavedChangesResponse
 } from "@wso2/ballerina-core";
 import { LangClientRpcClient } from "./rpc-clients/lang-client/rpc-client";
 import { LibraryBrowserRpcClient } from "./rpc-clients/library-browser/rpc-client";
@@ -124,6 +127,7 @@ export class BallerinaRpcClient {
     private _agentsMdFileInfoChangedCallbacks = new Set<(state: AgentsMdFileInfoDTO) => void>();
     private _projectContentUpdatedCallbacks = new Set<(state: boolean) => void>();
     private _evaluationHistoryUpdatedCallbacks = new Set<() => void>();
+    private _confirmUnsavedChangesHandler: ((params: ConfirmUnsavedChangesRequest) => Promise<ConfirmUnsavedChangesResponse>) | undefined;
 
     constructor() {
         this.messenger = new Messenger(vscode);
@@ -169,6 +173,26 @@ export class BallerinaRpcClient {
         this.messenger.onNotification(evaluationHistoryUpdated, () => {
             this._evaluationHistoryUpdatedCallbacks.forEach((callback) => callback());
         });
+        // One handler for the webview, as vscode-messenger keeps one per method; it delegates to the view that
+        // holds unsaved edits. With none, there is nothing to lose.
+        this.messenger.onRequest(confirmUnsavedChanges, (params: ConfirmUnsavedChangesRequest) =>
+            this._confirmUnsavedChangesHandler
+                ? this._confirmUnsavedChangesHandler(params)
+                : Promise.resolve({ proceed: true, hasUnsavedChanges: false })
+        );
+    }
+
+    /**
+     * Lets the open view answer the extension when it is about to navigate away, run or debug while the view
+     * has unsaved edits. Returns a function that removes the handler.
+     */
+    onConfirmUnsavedChanges(handler: (params: ConfirmUnsavedChangesRequest) => Promise<ConfirmUnsavedChangesResponse>): () => void {
+        this._confirmUnsavedChangesHandler = handler;
+        return () => {
+            if (this._confirmUnsavedChangesHandler === handler) {
+                this._confirmUnsavedChangesHandler = undefined;
+            }
+        };
     }
 
     getAIAgentRpcClient(): AiAgentRpcClient {

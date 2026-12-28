@@ -2,3 +2,6 @@
 
 # Holds a TOML multi-line string, whose line breaks are part of the value: a CRLF checkout on Windows changes it.
 flow-model-generator/modules/flow-model-generator-ls-extension/src/test/resources/configurable_variables_v2_get/source/default_module_projects/string_escape_configs/Config.toml text eol=lf
+
+# Ends without a line break on purpose: the case a value insert must not join to the last line.
+flow-model-generator/modules/flow-model-generator-ls-extension/src/test/resources/configurable_variables_v2_update/source/config_no_final_newline_project/Config.toml text eol=lf

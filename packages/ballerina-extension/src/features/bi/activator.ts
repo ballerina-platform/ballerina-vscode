@@ -37,6 +37,7 @@ import { StateMachine } from "../../stateMachine";
 import { BiDiagramRpcManager } from "../../rpc-managers/bi-diagram/rpc-manager";
 import path from "path";
 import { isICPSupported, isInDevant } from "../../utils";
+import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
 import { isPositionEqual, isPositionWithinDeletedComponent } from "../../utils/history/util";
 import { startDebugging } from "../editor-support/activator";
 import {
@@ -73,6 +74,10 @@ export function activate(context: BallerinaExtension) {
     commands.executeCommand('setContext', 'ballerina.bi.workspaceSupported', isWorkspaceSupported);
 
     commands.registerCommand(BI_COMMANDS.BI_RUN_PROJECT, async () => {
+        // A run reads Config.toml, so it would not see configurable values that are not saved yet.
+        if (!(await unsavedChangesGuard.confirm('run'))) {
+            return;
+        }
         const stateMachineContext = StateMachine.context();
         const { workspacePath, view, projectPath, projectInfo } = stateMachineContext;
         const isWebviewOpen = VisualizerWebview.currentPanel !== undefined;
@@ -101,9 +106,14 @@ export function activate(context: BallerinaExtension) {
         prepareAndGenerateConfig(context, projectPath, false, true, true, needsPackageSelection);
     });
 
-    commands.registerCommand(BI_COMMANDS.BI_DEBUG_PROJECT, () => {
+    commands.registerCommand(BI_COMMANDS.BI_DEBUG_PROJECT, async () => {
+        if (!(await unsavedChangesGuard.confirm('debug'))) {
+            return;
+        }
+        // Still unsaved after the user was asked: they chose "Debug Without Saving".
+        const withoutSaving = unsavedChangesGuard.wouldAsk();
         commands.executeCommand(FOCUS_DEBUG_CONSOLE_COMMAND);
-        handleDebugCommandWithContext();
+        handleDebugCommandWithContext(withoutSaving);
     });
 
     commands.registerCommand(BI_COMMANDS.ADD_CONNECTIONS, async (item?: TreeItem) => {
@@ -385,7 +395,7 @@ async function handleCommandWithContext(
 }
 
 /** Handles the debug command based on current workspace context. */
-async function handleDebugCommandWithContext() {
+async function handleDebugCommandWithContext(withoutSaving: boolean) {
     TracerMachine.startServer();
     const { workspacePath, view, projectPath, projectInfo } = StateMachine.context();
     const isWebviewOpen = VisualizerWebview.currentPanel !== undefined;
@@ -395,13 +405,13 @@ async function handleDebugCommandWithContext() {
     const projectRoot = await findBallerinaPackageRoot(currentBallerinaFile);
 
     if (requiresPackageSelection(workspacePath, view, projectPath, isWebviewOpen, hasActiveTextEditor)) {
-        await handleDebugCommandWithPackageSelection(projectInfo);
+        await handleDebugCommandWithPackageSelection(projectInfo, withoutSaving);
         return;
     }
 
     if (needsProjectDiscovery(projectInfo, projectRoot, projectPath)) {
         try {
-            await handleDebugCommandWithProjectDiscovery();
+            await handleDebugCommandWithProjectDiscovery(withoutSaving);
         } catch {
             window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
         }
@@ -413,7 +423,7 @@ async function handleDebugCommandWithContext() {
         return;
     }
 
-    startDebugging(Uri.file(projectPath), { suggestTryit: true });
+    startDebugging(Uri.file(projectPath), { suggestTryit: true, withoutSaving });
 }
 
 /**
@@ -421,7 +431,7 @@ async function handleDebugCommandWithContext() {
  * @param projectInfo - The project info
  * @returns void
  */
-async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo) {
+async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo, withoutSaving: boolean) {
     const availablePackages = projectInfo?.children.map((child: ProjectInfo) => child.projectPath) ?? [];
 
     const selectedPackage = await selectPackageOrPrompt(availablePackages, "Select an integration to debug");
@@ -430,17 +440,17 @@ async function handleDebugCommandWithPackageSelection(projectInfo: ProjectInfo) 
     }
 
     await StateMachine.updateProjectRootAndInfo(selectedPackage, projectInfo);
-    startDebugging(Uri.file(selectedPackage), { suggestTryit: true });
+    startDebugging(Uri.file(selectedPackage), { suggestTryit: true, withoutSaving });
 }
 
 /** Discovers project root from active file and starts debugging. */
-async function handleDebugCommandWithProjectDiscovery() {
+async function handleDebugCommandWithProjectDiscovery(withoutSaving: boolean) {
     const packageRoot = await getCurrentProjectRoot();
 
     if (packageRoot) {
         const projectInfo = await StateMachine.langClient().getProjectInfo({ projectPath: packageRoot });
         await StateMachine.updateProjectRootAndInfo(packageRoot, projectInfo);
-        startDebugging(Uri.file(packageRoot), { suggestTryit: true });
+        startDebugging(Uri.file(packageRoot), { suggestTryit: true, withoutSaving });
     } else {
         window.showErrorMessage(MESSAGES.NO_PROJECT_FOUND);
     }

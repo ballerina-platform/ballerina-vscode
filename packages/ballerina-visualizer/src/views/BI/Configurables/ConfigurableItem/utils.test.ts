@@ -19,6 +19,9 @@
 // L1 (#596): every LS error on a configurable, at node level or on its `variable` property,
 // reaches the configurables view; warnings, infos and blank messages do not.
 
+// The core package is ESM-only; these helpers need nothing of it.
+jest.mock("@wso2/ballerina-core", () => ({ __esModule: true }));
+
 import { getConfigurableErrorMessages } from "./utils";
 
 const diag = (message: string, severity: "ERROR" | "WARNING" | "INFO" = "ERROR") => ({ message, severity });

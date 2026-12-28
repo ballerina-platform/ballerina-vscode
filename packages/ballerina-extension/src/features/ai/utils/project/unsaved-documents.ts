@@ -29,13 +29,32 @@ function isUnsavedFile(document: TextDocument): boolean {
     return document.uri.scheme === 'file' && document.isDirty && fs.existsSync(document.uri.fsPath);
 }
 
-/** `save()` also returns false when the document was saved in the meantime, which is not a failure. */
-export async function saveDocument(document: TextDocument): Promise<boolean> {
+/** How long a save another caller started on the same document is given to finish. */
+export const COMPETING_SAVE_WAIT_MS = 2000;
+const COMPETING_SAVE_POLL_MS = 50;
+
+async function trySave(document: Pick<TextDocument, 'isDirty' | 'save'>): Promise<boolean> {
     try {
         return (await document.save()) || !document.isDirty;
     } catch {
         return !document.isDirty;
     }
+}
+
+/**
+ * Saves one document. `save()` is also false while another save of it is in flight, or once that save is done:
+ * the visualizer saves every changed document not shown in an editor, so it races the extension's own saves. That
+ * save is given time to finish, and the document is saved again if it still has not been; only a document still
+ * unsaved then has failed.
+ */
+export async function saveDocument(document: Pick<TextDocument, 'isDirty' | 'save'>): Promise<boolean> {
+    if (await trySave(document)) {
+        return true;
+    }
+    for (let waited = 0; document.isDirty && waited < COMPETING_SAVE_WAIT_MS; waited += COMPETING_SAVE_POLL_MS) {
+        await new Promise(resolve => setTimeout(resolve, COMPETING_SAVE_POLL_MS));
+    }
+    return !document.isDirty || trySave(document);
 }
 
 /** Returns the paths that are still unsaved. */

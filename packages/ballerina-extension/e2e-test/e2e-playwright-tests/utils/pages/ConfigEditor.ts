@@ -139,6 +139,21 @@ export class ConfigEditor {
         // Verify the value is set
         const configTomlValue = await configTomlInput.inputValue();
         expect(configTomlValue, `ConfigToml value for variable "${variableName}"`).toBe(value);
+
+        await this.saveChanges();
+    }
+
+    /** Writes the pending configurable values to Config.toml; edits are not saved until this is clicked. */
+    public async saveChanges() {
+        console.log('Save configurable value changes');
+        const saveButton = this.webView.getByTestId('save-changes-btn');
+        await expect(saveButton, 'Save Changes should be enabled after an edit').toBeEnabled({ timeout: 30000 });
+        // `force` — the floating Copilot orb/invite box has been observed to
+        // overlap and intercept pointer events on buttons in this webview.
+        await saveButton.click({ force: true });
+        // Announced only once every edit is written and the view reloaded; the button is disabled while saving too.
+        await expect(this.webView.getByTestId('save-status'), 'Save Changes should confirm the values are written')
+            .toHaveText('Changes saved', { timeout: 30000 });
     }
 
     public async verifyWarning(variableName: string) {

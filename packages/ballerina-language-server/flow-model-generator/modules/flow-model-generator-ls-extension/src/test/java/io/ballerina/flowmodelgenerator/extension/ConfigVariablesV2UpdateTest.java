@@ -71,7 +71,11 @@ public class ConfigVariablesV2UpdateTest extends AbstractLSTest {
         }
     }
 
-    private boolean isEqual(Map<String, TextEdit[]> expected, Map<String, TextEdit[]> actual, Path projectPath) {
+    private boolean isEqual(Map<String, TextEdit[]> expectedByFile, Map<String, TextEdit[]> actualByFile,
+                            Path projectPath) {
+        // A refused update sends no edits at all
+        Map<String, TextEdit[]> expected = expectedByFile == null ? Map.of() : expectedByFile;
+        Map<String, TextEdit[]> actual = actualByFile == null ? Map.of() : actualByFile;
         if (expected.size() != actual.size()) {
             return false;
         }

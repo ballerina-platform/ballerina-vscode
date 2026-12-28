@@ -47,7 +47,7 @@ import { extension } from './BalExtensionContext';
 import { isICPSupported } from './utils/config';
 import { registerAgentChatRpcHandlers } from './rpc-managers/agent-chat/rpc-handler';
 import { ChatPanel } from './views/agent-chat/webview';
-import { activeAgentChanged, tracingStatusChanged, TraceStatus } from '@wso2/ballerina-core';
+import { activeAgentChanged, confirmUnsavedChanges, tracingStatusChanged, TraceStatus } from '@wso2/ballerina-core';
 import { ArtifactsUpdated, ArtifactNotificationHandler } from './utils/project-artifacts-handler';
 import { registerMigrateIntegrationRpcHandlers } from './rpc-managers/migrate-integration/rpc-handler';
 import { registerPlatformExtRpcHandlers } from './rpc-managers/platform-ext/rpc-handler';
@@ -55,6 +55,7 @@ import { MigrationPanelWebview } from './views/migration-panel/webview';
 import { isRecording, recordRpc } from './utils/fixtureRecorder';
 import { chatStateStorage } from './views/ai-panel/chatStateStorage';
 import { shouldSuppressDisruptiveTransition } from './utils/state-machine-utils';
+import { unsavedChangesGuard } from './utils/unsaved-changes-guard';
 
 export class RPCLayer {
     static _messenger: Messenger = new Messenger({ ignoreHiddenViews: false });
@@ -62,6 +63,13 @@ export class RPCLayer {
     constructor(webViewPanel: WebviewPanel | WebviewView) {
         if (isWebviewPanel(webViewPanel)) {
             RPCLayer._messenger.registerWebviewPanel(webViewPanel as WebviewPanel);
+            unsavedChangesGuard.configure({
+                isViewOpen: () => VisualizerWebview.currentPanel !== undefined,
+                reveal: () => VisualizerWebview.currentPanel?.getWebview()?.reveal(undefined, false),
+                ask: (action) => RPCLayer._messenger.sendRequest(
+                    confirmUnsavedChanges, { type: 'webview', webviewType: VisualizerWebview.viewType }, { action }
+                ),
+            });
             StateMachine.service().onTransition((state, event) => {
                 if (shouldSuppressDisruptiveTransition(event, chatStateStorage.hasAnyActiveExecution())) {
                     return;

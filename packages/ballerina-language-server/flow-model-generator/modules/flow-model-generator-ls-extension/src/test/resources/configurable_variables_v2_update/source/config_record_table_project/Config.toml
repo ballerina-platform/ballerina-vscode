@@ -1,0 +1,5 @@
+[config_tests.config_update_test_project]
+requiredConfig = 20
+
+[config_tests.config_update_test_project.poolConfig]
+maxActiveConnections = 5

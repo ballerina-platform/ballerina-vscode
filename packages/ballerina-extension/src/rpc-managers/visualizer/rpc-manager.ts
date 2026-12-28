@@ -37,6 +37,7 @@ import {
     undo,
     UndoRedoStateResponse,
     UpdatedArtifactsResponse,
+    SetUnsavedChangesRequest,
     VisualizerAPI,
     VisualizerLocation
 } from "@wso2/ballerina-core";
@@ -46,7 +47,8 @@ import { commands, Range, Uri, window, workspace, WorkspaceEdit } from "vscode";
 import { URI, Utils } from "vscode-uri";
 import { notifyCurrentWebview } from "../../RPCLayer";
 import { approvalViewManager } from "../../features/ai/state/ApprovalViewManager";
-import { history, openView, StateMachine, undoRedoManager, updateView } from "../../stateMachine";
+import { history, openView, runNavigationWhenConfirmed, StateMachine, undoRedoManager, updateView } from "../../stateMachine";
+import { unsavedChangesGuard } from "../../utils/unsaved-changes-guard";
 import { openPopupView } from "../../stateMachinePopup";
 import { ArtifactNotificationHandler, ArtifactsUpdated } from "../../utils/project-artifacts-handler";
 import { pickClosestArtifact } from "../../utils/state-machine-utils";
@@ -64,25 +66,30 @@ export class VisualizerRpcManager implements VisualizerAPI {
                     openPopupView(params.type, params.location as PopupVisualizerLocation);
                 }
             } else {
-                if (params.resetHistory) {
-                    // Clear history directly without calling setReadyMode() — that resets the
-                    // state machine to extensionReady which can crash updateView when the
-                    // project-structure context is still live.
-                    history.clear();
-                }
-                openView(params.type, params.location as VisualizerLocation);
+                // Asked before clearing history, so a cancelled navigation leaves it as it was.
+                runNavigationWhenConfirmed(params.location as VisualizerLocation, () => {
+                    if (params.resetHistory) {
+                        // Clear history directly without calling setReadyMode() — that resets the
+                        // state machine to extensionReady which can crash updateView when the
+                        // project-structure context is still live.
+                        history.clear();
+                    }
+                    openView(params.type, params.location as VisualizerLocation);
+                });
             }
             resolve();
         });
     }
 
     goBack(params: GoBackRequest): void {
-        const wasReviewMode = StateMachine.context().view === MACHINE_VIEW.ReviewMode;
-        history.pop();
-        updateView(false, params?.identifier, { userInitiated: true });
-        if (wasReviewMode) {
-            approvalViewManager.notifyReviewModeClosed();
-        }
+        runNavigationWhenConfirmed(undefined, () => {
+            const wasReviewMode = StateMachine.context().view === MACHINE_VIEW.ReviewMode;
+            history.pop();
+            updateView(false, params?.identifier, { userInitiated: true });
+            if (wasReviewMode) {
+                approvalViewManager.notifyReviewModeClosed();
+            }
+        });
     }
 
     async getHistory(): Promise<HistoryEntry[]> {
@@ -90,6 +97,10 @@ export class VisualizerRpcManager implements VisualizerAPI {
     }
 
     goHome(params: GoHomeRequest): void {
+        runNavigationWhenConfirmed(undefined, () => this.goHomeNow(params));
+    }
+
+    private goHomeNow(params: GoHomeRequest): void {
         history.clear();
         const isWithinBallerinaWorkspace = !!StateMachine.context().workspacePath;
         const isPackageOverview = params?.isPackageOverview;
@@ -111,13 +122,21 @@ export class VisualizerRpcManager implements VisualizerAPI {
     }
 
     goSelected(index: number): void {
-        history.select(index);
-        updateView(false, undefined, { userInitiated: true });
+        runNavigationWhenConfirmed(undefined, () => {
+            history.select(index);
+            updateView(false, undefined, { userInitiated: true });
+        });
     }
 
     addToHistory(entry: HistoryEntry): void {
-        history.push(entry);
-        updateView(false, undefined, { userInitiated: true });
+        runNavigationWhenConfirmed(entry?.location, () => {
+            history.push(entry);
+            updateView(false, undefined, { userInitiated: true });
+        });
+    }
+
+    setUnsavedChanges(params: SetUnsavedChangesRequest): void {
+        unsavedChangesGuard.setUnsavedChanges(!!params?.hasUnsavedChanges);
     }
 
     private async refreshDataMapperView(): Promise<void> {
