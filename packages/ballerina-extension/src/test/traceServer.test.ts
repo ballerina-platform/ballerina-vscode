@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import * as http from "http";
 import * as net from "net";
 import * as os from "os";
 
@@ -31,6 +32,19 @@ function canConnect(host: string, port = PORT): Promise<boolean> {
         socket.setTimeout(1000, () => { socket.destroy(); resolve(false); });
         socket.once("connect", () => { socket.destroy(); resolve(true); });
         socket.once("error", () => resolve(false));
+    });
+}
+
+// http.request, because fetch does not allow setting the Host header.
+function send(method: string, path: string, headers: Record<string, string>, body?: string): Promise<{ status?: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        const request = http.request({ host: "127.0.0.1", port: PORT, method, path, headers, agent: false }, (response) => {
+            let text = "";
+            response.on("data", (chunk) => { text += chunk; });
+            response.on("end", () => resolve({ status: response.statusCode, body: text }));
+        });
+        request.on("error", reject);
+        request.end(body);
     });
 }
 
@@ -56,6 +70,52 @@ describe("trace server", () => {
     // Skipped, and reported as skipped, on a machine with no non-loopback interface.
     (external ? it : it.skip)("does not accept connections on other interfaces", async () => {
         expect(await canConnect(external!.address)).toBe(false);
+    });
+});
+
+// A website can point its own host name at 127.0.0.1 (DNS rebinding), and the browser then lets it read the
+// responses. Such requests carry the website's name in Host.
+describe("trace server request checks", () => {
+    const span = JSON.stringify({
+        resourceSpans: [{
+            resource: { attributes: [] },
+            scopeSpans: [{ scope: { name: "test" }, spans: [{ traceId: "a".repeat(32), spanId: "b".repeat(16), name: "test-span", attributes: [] }] }],
+        }],
+    });
+
+    beforeAll(() => TraceServer.start(PORT));
+    afterAll(() => TraceServer.stop());
+    beforeEach(() => TraceServer.clearTraces());
+
+    const post = (headers: Record<string, string>) =>
+        send("POST", "/v1/traces", { "Content-Type": "application/json", ...headers }, span);
+
+    it.each([
+        ["localhost", { Host: `localhost:${PORT}` }],
+        ["127.0.0.1", { Host: `127.0.0.1:${PORT}` }],
+        ["::1", { Host: `[::1]:${PORT}` }],
+        ["localhost with a localhost origin", { Host: `localhost:${PORT}`, Origin: "http://localhost:3000" }],
+    ])("stores and returns traces for %s", async (_case, headers) => {
+        expect((await post(headers)).status).toBe(200);
+        expect(TraceServer.getTraces()).toHaveLength(1);
+        expect((await send("GET", "/api/traces", headers)).body).toContain("test-span");
+    });
+
+    it.each([
+        ["another host", { Host: `evil.example:${PORT}` }],
+        ["a host that starts with localhost", { Host: `localhost.evil.example:${PORT}` }],
+        ["a host that is not a valid name", { Host: "[" }],
+        ["another origin", { Host: `localhost:${PORT}`, Origin: "https://evil.example" }],
+        ["an opaque origin", { Host: `localhost:${PORT}`, Origin: "null" }],
+        ["an empty origin", { Host: `localhost:${PORT}`, Origin: "" }],
+    ])("refuses to store or return traces for %s", async (_case, headers) => {
+        expect((await post(headers)).status).toBe(403);
+        expect(TraceServer.getTraces()).toHaveLength(0);
+
+        await post({ Host: `localhost:${PORT}` });
+        const read = await send("GET", "/api/traces", headers);
+        expect(read.status).toBe(403);
+        expect(read.body).not.toContain("test-span");
     });
 });
 
