@@ -17,6 +17,7 @@
  */
 
 export * from './config';
+export * from './shell-quote';
 export * from './logger';
 export * from './webview-utils';
 export * from './file-utils';

@@ -18,8 +18,8 @@
 
 import * as path from "path";
 import { BallerinaProject } from "@wso2/ballerina-core";
-import { Terminal, window, workspace } from "vscode";
-import { isSupportedSLVersion, isWindows, createVersionNumber, quoteShellPath } from "../../../utils";
+import { env as vscodeEnv, Terminal, window, workspace } from "vscode";
+import { isSupportedSLVersion, isWindows, createVersionNumber, quoteShellPath, quoteForShell } from "../../../utils";
 import { extension } from "../../../BalExtensionContext";
 import { TracerMachine } from "../../../features/tracing";
 import { markTerminalRunStarted } from "../integration-runner-state";
@@ -160,9 +160,9 @@ export function runCommandWithConf(file: BallerinaProject | string, executor: st
     if (args && args.length > 0) {
         args.forEach((arg) => {
             try {
-                arg = arg.trim();
-                arg = /\s/g.test(arg) ? `"${arg}"` : arg;
-                argsList += arg.concat(' ');
+                // Quote for the terminal's own shell so a path or argument is one literal word
+                // and any metacharacters in it cannot alter the command.
+                argsList += quoteForShell(arg.trim(), vscodeEnv.shell).concat(' ');
             } catch (e) {
                 // error
             }
@@ -175,33 +175,35 @@ export function runCommandWithConf(file: BallerinaProject | string, executor: st
     } else {
         let env = {};
 
-        // Get launch.json configs
-        const workspaceFolders = workspace.workspaceFolders;
-        if (workspaceFolders && workspaceFolders.length > 0) {
-            const config = workspace.getConfiguration(
-                'launch',
-                workspaceFolders![0].uri
-            );
-            const values: any = config.get('configurations');
+        // launch.json env and programArgs configure running the integration, so they apply to
+        // Run only. Build, Pack and Doc do not take program arguments and must not inherit the
+        // workspace's launch environment.
+        if (isRun) {
+            const workspaceFolders = workspace.workspaceFolders;
+            if (workspaceFolders && workspaceFolders.length > 0) {
+                const config = workspace.getConfiguration(
+                    'launch',
+                    workspaceFolders![0].uri
+                );
+                const values: any = config.get('configurations');
 
-            if (values.length > 0) {
-                const configurations = values[0];
-                // envs
-                if (configurations['env']) {
-                    env = configurations['env'];
-                }
+                if (values.length > 0) {
+                    const configurations = values[0];
+                    // envs
+                    if (configurations['env']) {
+                        env = configurations['env'];
+                    }
 
-                // program args
-                if (configurations['programArgs'] && configurations['programArgs'].length > 0) {
-                    configurations['programArgs'].forEach((arg) => {
-                        try {
-                            arg = arg.trim();
-                            arg = /\s/g.test(arg) ? `"${arg}"` : arg;
-                            argsList += arg.concat(' ');
-                        } catch (e) {
-                            // error
-                        }
-                    });
+                    // program args
+                    if (configurations['programArgs'] && configurations['programArgs'].length > 0) {
+                        configurations['programArgs'].forEach((arg) => {
+                            try {
+                                argsList += quoteForShell(String(arg).trim(), vscodeEnv.shell).concat(' ');
+                            } catch (e) {
+                                // error
+                            }
+                        });
+                    }
                 }
             }
         }
