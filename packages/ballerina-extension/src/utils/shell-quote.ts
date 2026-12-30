@@ -22,12 +22,21 @@
 // or argument a single literal word so metacharacters in it are not interpreted.
 
 /** Shell families whose quoting rules differ enough to matter here. */
-export type ShellFamily = "posix" | "powershell" | "cmd";
+export type ShellFamily = "posix" | "fish" | "powershell" | "cmd";
 
-// Characters that are safe to leave unquoted in every supported shell. An argument made only of
-// these (an ordinary path or flag) is passed through unchanged, so existing command lines stay
-// byte-for-byte the same; anything else (spaces and metacharacters) is quoted.
-const SAFE_UNQUOTED = /^[A-Za-z0-9._\-/\\:=+,@]+$/;
+// Characters safe to leave unquoted, by family. An argument made only of these (an ordinary path
+// or flag) is passed through unchanged, so existing command lines stay byte-for-byte the same;
+// anything else (spaces and metacharacters) is quoted. The set differs because a character that is
+// literal in one shell is active in another.
+const SAFE_UNQUOTED: Record<ShellFamily, RegExp> = {
+    // POSIX and fish: an unquoted backslash escapes the next character, so it is not safe bare.
+    posix: /^[A-Za-z0-9._\-/:=+,@]+$/,
+    fish: /^[A-Za-z0-9._\-/:=+,@]+$/,
+    // PowerShell: backslash is literal, but a leading @ splats a variable.
+    powershell: /^[A-Za-z0-9._\-/\\:=+,]+$/,
+    // cmd: backslash is a path separator and @ is literal.
+    cmd: /^[A-Za-z0-9._\-/\\:=+,@]+$/,
+};
 
 /**
  * Classify the terminal shell from its executable path (as `vscode.env.shell` gives it). bash,
@@ -42,7 +51,10 @@ export function shellFamily(shellPath?: string, platform: NodeJS.Platform = proc
     if (name === "cmd") {
         return "cmd";
     }
-    if (/^(bash|sh|zsh|dash|ksh|ash|fish|wsl|git-bash)$/.test(name)) {
+    if (name === "fish") {
+        return "fish";
+    }
+    if (/^(bash|sh|zsh|dash|ksh|ash|wsl|git-bash)$/.test(name)) {
         return "posix";
     }
     return platform === "win32" ? "cmd" : "posix";
@@ -55,17 +67,25 @@ export function shellFamily(shellPath?: string, platform: NodeJS.Platform = proc
  * the command. An empty string is returned as-is, matching the previous behaviour.
  */
 export function quoteForShell(arg: string, shellPath?: string, platform: NodeJS.Platform = process.platform): string {
-    if (arg === "" || SAFE_UNQUOTED.test(arg)) {
+    if (arg === "") {
         return arg;
     }
-    switch (shellFamily(shellPath, platform)) {
+    const family = shellFamily(shellPath, platform);
+    if (SAFE_UNQUOTED[family].test(arg)) {
+        return arg;
+    }
+    switch (family) {
         case "powershell":
-            // Single-quoted PowerShell strings are literal; an embedded ' is doubled.
-            return `'${arg.replace(/'/g, "''")}'`;
+            // Single-quoted PowerShell strings are literal. PowerShell also accepts the typographic
+            // single quotes as delimiters, so every one of them is doubled, not only ASCII '.
+            return `'${arg.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
         case "cmd":
             // cmd has no command substitution; double quotes stop &, |, <, > acting as operators.
             // An embedded " is doubled.
             return `"${arg.replace(/"/g, '""')}"`;
+        case "fish":
+            // fish treats \ and ' as escapes inside single quotes, so both are backslash-escaped.
+            return `'${arg.replace(/(['\\])/g, "\\$1")}'`;
         default:
             // POSIX single quotes are fully literal; an embedded ' is closed, escaped and reopened.
             return `'${arg.replace(/'/g, "'\\''")}'`;

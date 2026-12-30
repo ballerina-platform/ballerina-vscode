@@ -23,6 +23,7 @@ import * as path from 'path';
 import { quoteForShell, shellFamily } from '../utils/shell-quote';
 
 const POSIX = '/bin/zsh';
+const FISH = '/usr/local/bin/fish';
 const PWSH = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
 const CMD = 'C:\\Windows\\System32\\cmd.exe';
 
@@ -31,6 +32,7 @@ describe('shellFamily', () => {
         expect(shellFamily('/bin/bash', 'linux')).toBe('posix');
         expect(shellFamily('/bin/zsh', 'darwin')).toBe('posix');
         expect(shellFamily('C:\\Windows\\System32\\wsl.exe', 'win32')).toBe('posix');
+        expect(shellFamily('/usr/local/bin/fish', 'darwin')).toBe('fish');
         expect(shellFamily('C:\\...\\pwsh.exe', 'win32')).toBe('powershell');
         expect(shellFamily('powershell.exe', 'win32')).toBe('powershell');
         expect(shellFamily('C:\\Windows\\System32\\cmd.exe', 'win32')).toBe('cmd');
@@ -46,14 +48,20 @@ describe('shellFamily', () => {
 describe('quoteForShell — ordinary values are unchanged', () => {
     // Plain paths and flags must come out byte-for-byte identical on every shell, so existing
     // command lines do not change.
-    const plain = ['/home/user/project', 'C:\\Users\\me\\app', '--all', 'build', 'app-v1.2.0', ''];
-    for (const shell of [POSIX, PWSH, CMD]) {
+    const plain = ['/home/user/project', '--all', 'build', 'app-v1.2.0', ''];
+    for (const shell of [POSIX, FISH, PWSH, CMD]) {
         it(`leaves safe values as-is (${shellFamily(shell)})`, () => {
             for (const value of plain) {
                 expect(quoteForShell(value, shell)).toBe(value);
             }
         });
     }
+
+    it('a Windows path stays bare on PowerShell and cmd but is quoted where backslash is active', () => {
+        expect(quoteForShell('C:\\Users\\me\\app', PWSH)).toBe('C:\\Users\\me\\app');
+        expect(quoteForShell('C:\\Users\\me\\app', CMD)).toBe('C:\\Users\\me\\app');
+        expect(quoteForShell('C:\\Users\\me\\app', POSIX)).toBe("'C:\\Users\\me\\app'");
+    });
 });
 
 describe('quoteForShell — values needing quoting become one literal word', () => {
@@ -84,6 +92,17 @@ describe('quoteForShell — values needing quoting become one literal word', () 
         expect(quoteForShell("O'Brien", PWSH)).toBe("'O''Brien'");
     });
 
+    it('PowerShell quotes a leading @ and doubles typographic single quotes too', () => {
+        expect(quoteForShell('@name', PWSH)).toBe("'@name'");
+        expect(quoteForShell('x\u2019y', PWSH)).toBe("'x\u2019\u2019y'");
+        expect(quoteForShell('C:\\Users\\O\u2019Brien\\My App', PWSH)).toBe("'C:\\Users\\O\u2019\u2019Brien\\My App'");
+    });
+
+    it('fish backslash-escapes \\ and \' inside single quotes', () => {
+        expect(quoteForShell('a\\b', FISH)).toBe("'a\\\\b'");
+        expect(quoteForShell("O'Brien", FISH)).toBe("'O\\'Brien'");
+    });
+
     it('cmd double-quotes (no command substitution to neutralise) and doubles embedded quotes', () => {
         expect(quoteForShell('x & y', CMD)).toBe('"x & y"');
         expect(quoteForShell('a "b" c', CMD)).toBe('"a ""b"" c"');
@@ -98,7 +117,7 @@ const posixShell = process.platform === 'win32' ? undefined : (fs.existsSync('/b
     beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shq-')); });
     afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
-    const cases = ['plain', 'with space', 'sub $(touch pwned)', 'tick `touch pwned`', 'ifs${IFS}x', 'semi; touch pwned', "quote'd"];
+    const cases = ['plain', 'with space', 'sub $(touch pwned)', 'tick `touch pwned`', 'ifs${IFS}x', 'semi; touch pwned', "quote'd", 'back\\slash'];
 
     for (const value of cases) {
         it(`passes ${JSON.stringify(value)} through ${posixShell} unchanged and runs nothing`, () => {
